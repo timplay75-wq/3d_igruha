@@ -58,7 +58,16 @@ func _warm_up() -> void:
 		var black := ColorRect.new()
 		black.color = Color(0.015, 0.02, 0.03)
 		black.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var note := Look.label("Готовлю эффекты…", 32, Look.TEXT, Look.DIM)
+		note.set_anchors_preset(Control.PRESET_FULL_RECT)
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		black.add_child(note)
 		$Interface.add_child(black)
+		# сначала надпись, потом работа для видеокарты: при первом запуске она занимает несколько секунд
+		get_viewport().disable_3d = true
+		for i in 3: await get_tree().process_frame
+		get_viewport().disable_3d = false
 		var at := Vector3(0, 1, 0)
 		for m: Mage in [hero, foe]: m.visual().warm(true)
 		for k: Projectile.Kind in [Projectile.Kind.BOLT, Projectile.Kind.FIREBALL]:
@@ -79,6 +88,7 @@ func _warm_up() -> void:
 		for g: String in ["projectiles", "pillars"]:
 			for n in get_tree().get_nodes_in_group(g): n.queue_free()
 		Fx.clear()
+		note.hide()
 		var tw := black.create_tween()
 		tw.tween_property(black, "color:a", 0.0, 0.8)
 		tw.tween_callback(black.queue_free)

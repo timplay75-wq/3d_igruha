@@ -130,10 +130,13 @@ func _foe_picker() -> Control:
 	var name_ := Look.label("", 26, Look.BOLD)
 	name_.custom_minimum_size.x = 292
 	name_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var show := func() -> void: name_.text = AILevel.get_level(duel.level).title
+	var show := func() -> void:
+		var l := AILevel.get_level(duel.pick)
+		name_.text = l.title
+		if duel.state == Duel.State.TITLE: duel.foe.visual().dress(l)
 	for s: int in [-1, 1]:
 		var b := _button("‹" if s < 0 else "›", func() -> void:
-			duel.level = wrapi(duel.level - 1 + s, 0, 3) + 1
+			duel.pick = wrapi(duel.pick - 1 + s, 0, 3) + 1
 			show.call())
 		b.custom_minimum_size = Vector2(56, 52)
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -165,6 +168,10 @@ func _title() -> void:
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(s)
 	h.add_child(_key_list())
+	var ver := Look.label("версия %s" % ProjectSettings.get_setting("application/config/version"), 20, null, Look.DIM)
+	ver.size_flags_horizontal = Control.SIZE_SHRINK_END
+	ver.size_flags_vertical = Control.SIZE_SHRINK_END
+	_root.add_child(ver)
 
 func _pause() -> void:
 	var h := HBoxContainer.new()

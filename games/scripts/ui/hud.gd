@@ -13,6 +13,8 @@ var hero: Mage
 var foe: Mage
 var icons := {}
 var vignette := ColorRect.new()
+var console := Control.new()          ## панель внизу отдельно: бледнеет, когда за ней стоит враг
+var layer: CanvasItem = self          ## на чём сейчас рисуем
 
 var _hp_old := {}                     ## медленный хвост полоски: видно, сколько только что сняли
 var _hp_wait := {}
@@ -44,6 +46,15 @@ func setup(d: Duel) -> void:
 	m.shader = preload("res://assets/shaders/screen.gdshader")
 	vignette.material = m
 	add_child(vignette)
+	console.set_anchors_preset(Control.PRESET_FULL_RECT)
+	console.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	console.show_behind_parent = true
+	console.draw.connect(func() -> void:
+		if duel.state == Duel.State.TITLE: return
+		layer = console
+		_draw_console()
+		layer = self)
+	add_child(console)
 	for q: Mage in [hero, foe]:
 		_hp_old[q] = q.hp
 		_hp_wait[q] = 0.0
@@ -84,19 +95,28 @@ func _process(dt: float) -> void:
 	var m := vignette.material as ShaderMaterial
 	m.set_shader_parameter("hurt", _hurt)
 	m.set_shader_parameter("low", clampf(1.0 - hero.hp / 30.0, 0.0, 1.0) if hero.alive() else 0.7)
+	console.modulate.a = move_toward(console.modulate.a, 0.28 if _foe_behind_console() else 1.0, dt * 4.0)
+	console.queue_redraw()
 	queue_redraw()
+
+func _foe_behind_console() -> bool:
+	if duel.state != Duel.State.FIGHT: return false
+	var at := foe.get_global_transform_interpolated().origin
+	if duel.camera.is_position_behind(at): return false
+	var feet := duel.camera.unproject_position(at)
+	var panel := Rect2(size.x * 0.5 - BAR_W * 0.5 - 150, size.y - 190, BAR_W + 300, 190)
+	return panel.grow(30).has_point(feet)
 
 # ================================================================ рисование
 func _draw() -> void:
 	if duel.state == Duel.State.TITLE: return
 	_draw_foe()
-	_draw_console()
 	_draw_message()
 	if duel.state == Duel.State.FIGHT and not get_tree().paused: _draw_cursor()
 
 func _text(font: Font, at: Vector2, s: String, size: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, outline := 5) -> void:
-	if outline > 0: draw_string_outline(font, at, s, align, width, size, outline, Color(0.02, 0.03, 0.05, 0.85 * c.a))
-	draw_string(font, at, s, align, width, size, c)
+	if outline > 0: layer.draw_string_outline(font, at, s, align, width, size, outline, Color(0.02, 0.03, 0.05, 0.85 * c.a))
+	layer.draw_string(font, at, s, align, width, size, c)
 
 ## Полоска со скошенными краями.
 func _bar(r: Rect2, k: float, c: Color, old := -1.0, back := Color(0.03, 0.04, 0.06, 0.82)) -> void:
@@ -112,8 +132,9 @@ func _bar(r: Rect2, k: float, c: Color, old := -1.0, back := Color(0.03, 0.04, 0
 func _slab(r: Rect2, s: float, c: Color) -> void:
 	var a := r.position
 	var b := r.end
-	s = minf(s, r.size.x * 0.5)
-	draw_colored_polygon(PackedVector2Array([Vector2(a.x + s, a.y), Vector2(b.x - s, a.y), Vector2(b.x, (a.y + b.y) * 0.5), Vector2(b.x - s, b.y), Vector2(a.x + s, b.y), Vector2(a.x, (a.y + b.y) * 0.5)]), c)
+	s = minf(s, r.size.x * 0.5 - 0.5)                 # углы не должны сойтись в точку: такой многоугольник не рисуется
+	if s <= 0.0: return
+	layer.draw_colored_polygon(PackedVector2Array([Vector2(a.x + s, a.y), Vector2(b.x - s, a.y), Vector2(b.x, (a.y + b.y) * 0.5), Vector2(b.x - s, b.y), Vector2(a.x + s, b.y), Vector2(a.x, (a.y + b.y) * 0.5)]), c)
 
 func _draw_console() -> void:
 	var cx := size.x * 0.5
@@ -135,8 +156,8 @@ func _draw_console() -> void:
 func _keycap(at: Vector2, w: float, s: String) -> void:
 	var tw := Look.BOLD.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 14.0
 	var r := Rect2(at.x + w * 0.5 - tw * 0.5, at.y, tw, 23)
-	draw_style_box(_cap_box(), r)
-	draw_string(Look.BOLD, Vector2(r.position.x, r.position.y + 18), s, HORIZONTAL_ALIGNMENT_CENTER, tw, 19, Look.PALE)
+	layer.draw_style_box(_cap_box(), r)
+	layer.draw_string(Look.BOLD, Vector2(r.position.x, r.position.y + 18), s, HORIZONTAL_ALIGNMENT_CENTER, tw, 19, Look.PALE)
 
 var _cap: StyleBoxFlat
 func _cap_box() -> StyleBoxFlat:
@@ -157,15 +178,15 @@ func _draw_slot(i: int, at: Vector2) -> void:
 	if _slot_box == null: _slot_box = Look.box(Color(0.06, 0.08, 0.12, 0.88), Look.LINE, 2, 8)
 	_slot_box.border_color = c if on else (Color(1, 0.35, 0.3) if _no_mana > 0.0 and _no_mana_skill == skill else Look.LINE)
 	_slot_box.set_border_width_all(3 if on else 2)
-	draw_style_box(_slot_box, r)
-	if on: draw_rect(r.grow(-3), Color(c, 0.16 + 0.05 * sin(_t * 9.0)))
+	layer.draw_style_box(_slot_box, r)
+	if on: layer.draw_rect(r.grow(-3), Color(c, 0.16 + 0.05 * sin(_t * 9.0)))
 	var tint := Color.WHITE if have >= 1.0 else Color(0.38, 0.42, 0.5, 0.75)
-	draw_texture_rect(icons[key], r.grow(-13), false, tint)
+	layer.draw_texture_rect(icons[key], r.grow(-13), false, tint)
 	# пока маны не хватает, снизу подрастает полоска: видно, сколько ждать
-	if have < 1.0: draw_rect(Rect2(r.position.x + 5, r.end.y - 8, (r.size.x - 10) * have, 3), Color(Look.MANA, 0.9))
+	if have < 1.0: layer.draw_rect(Rect2(r.position.x + 5, r.end.y - 8, (r.size.x - 10) * have, 3), Color(Look.MANA, 0.9))
 	var cost: String = ["%d" % Balance.BOLT_COST, "%d+" % Balance.FIREBALL_COST_START, "%d/с" % Balance.FLAME_COST, "%d" % Balance.PILLAR_COST, "%d" % Balance.SHIELD_RAISE][i]
 	_text(Look.BOLD, r.position + Vector2(0, 18), cost, 17, Color(0.68, 0.86, 1.0) if have >= 1.0 else Color(1.0, 0.55, 0.5), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 6, 4)
-	if p > 0.0: draw_rect(r.grow(-2), Color(1, 1, 1, 0.35 * p))
+	if p > 0.0: layer.draw_rect(r.grow(-2), Color(1, 1, 1, 0.35 * p))
 	_keycap(Vector2(at.x, at.y + SLOT - 8), SLOT, Settings.hint(key))
 
 func _draw_potion(at: Vector2) -> void:
@@ -173,21 +194,21 @@ func _draw_potion(at: Vector2) -> void:
 	if _slot_box == null: return
 	_slot_box.border_color = Look.HEAL if hero.act == Mage.Act.DRINK else Look.LINE
 	_slot_box.set_border_width_all(2)
-	draw_style_box(_slot_box, Rect2(at, Vector2(SLOT, SLOT)))
-	draw_texture_rect(icons.potion, Rect2(at, Vector2(SLOT, SLOT)).grow(-12), false, Color.WHITE if have else Color(0.35, 0.38, 0.45, 0.7))
+	layer.draw_style_box(_slot_box, Rect2(at, Vector2(SLOT, SLOT)))
+	layer.draw_texture_rect(icons.potion, Rect2(at, Vector2(SLOT, SLOT)).grow(-12), false, Color.WHITE if have else Color(0.35, 0.38, 0.45, 0.7))
 	_text(Look.BOLD, at + Vector2(0, 22), "×%d" % hero.potions, 23, Look.PALE if have else Look.DIM, HORIZONTAL_ALIGNMENT_RIGHT, SLOT - 6, 4)
 	if hero.act == Mage.Act.DRINK:
 		var k := clampf(hero.act_time / Balance.POTION_HEAL_AT, 0.0, 1.0)
-		draw_rect(Rect2(at.x + 5, at.y + SLOT - 8, (SLOT - 10) * k, 4), Look.HEAL)
+		layer.draw_rect(Rect2(at.x + 5, at.y + SLOT - 8, (SLOT - 10) * k, 4), Look.HEAL)
 	_keycap(Vector2(at.x, at.y + SLOT - 8), SLOT, Settings.hint("potion"))
 
 func _draw_dash(at: Vector2) -> void:
 	for i in Balance.DASH_CHARGES:
 		var r := Rect2(at + Vector2(i * 40.0, 14), Vector2(44, 44))
 		var k := clampf(hero.dash_charges - i, 0.0, 1.0)
-		draw_texture_rect(icons.dash, r, false, Color(0.32, 0.38, 0.47, 0.6))
-		if k >= 1.0: draw_texture_rect(icons.dash, r, false, Color(0.75, 0.92, 1.0).lerp(Color.WHITE, _dash_flash))
-		elif k > 0.0: draw_texture_rect_region(icons.dash, Rect2(r.position, Vector2(r.size.x * k, r.size.y)), Rect2(0, 0, 128 * k, 128), Color(0.55, 0.72, 0.88, 0.85))
+		layer.draw_texture_rect(icons.dash, r, false, Color(0.32, 0.38, 0.47, 0.6))
+		if k >= 1.0: layer.draw_texture_rect(icons.dash, r, false, Color(0.75, 0.92, 1.0).lerp(Color.WHITE, _dash_flash))
+		elif k > 0.0: layer.draw_texture_rect_region(icons.dash, Rect2(r.position, Vector2(r.size.x * k, r.size.y)), Rect2(0, 0, 128 * k, 128), Color(0.55, 0.72, 0.88, 0.85))
 	_keycap(Vector2(at.x, at.y + SLOT - 8), 84, Settings.hint("dash"))
 
 func _draw_foe() -> void:
@@ -196,9 +217,11 @@ func _draw_foe() -> void:
 	var at := foe.get_global_transform_interpolated().origin
 	var head := at + Vector3.UP * 2.0
 	var p := cam.unproject_position(head)
-	var inside := Rect2(Vector2(50, 40), size - Vector2(100, 200)).has_point(p)
-	if inside:
+	var seen := Rect2(Vector2(20, 10), size - Vector2(40, 30)).has_point(cam.unproject_position(at + Vector3.UP))
+	if seen:
 		var w := 150.0
+		# у края экрана полоски прижимаются к нему, но не пропадают
+		p = p.clamp(Vector2(w * 0.5 + 12, 58), size - Vector2(w * 0.5 + 12, 30))
 		p += Vector2(sin(_t * 80.0) * 5.0 * _foe_shake, -14)
 		var r := Rect2(p - Vector2(w * 0.5, 22), Vector2(w, 13))
 		_bar(r, foe.hp / Balance.HP, Look.HP, _hp_old[foe] / Balance.HP)
@@ -220,7 +243,8 @@ func _draw_foe() -> void:
 func _draw_message() -> void:
 	if _say_t > _say_len or _big == "": return
 	var a := minf(clampf(_say_t / 0.25, 0.0, 1.0), clampf((_say_len - _say_t) / 0.4, 0.0, 1.0))
-	var y := size.y * 0.24
+	# ниже героя: над ним обычно стоит враг, и его гибель не должна прятаться за буквами
+	var y := size.y * 0.71
 	var grow := 1.0 + 0.04 * (1.0 - a)
 	_text(Look.TITLE, Vector2(0, y), _big, int(92 * grow), Color(Look.PALE, a), HORIZONTAL_ALIGNMENT_CENTER, size.x, 12)
 	if _small != "": _text(Look.TEXT, Vector2(0, y + 48), _small, 32, Color(Look.DIM, a), HORIZONTAL_ALIGNMENT_CENTER, size.x, 7)

@@ -7,8 +7,8 @@ enum State { TITLE, INTRO, FIGHT, WON, LOST }
 signal state_changed(s: State)
 signal said(big: String, small: String, time: float)
 
-const HERO_AT := Vector3(0, 0, 6.2)
-const FOE_AT := Vector3(0, 0, -5.6)
+const HERO_AT := Vector3(0, 0, 5.2)
+const FOE_AT := Vector3(0, 0, -4.4)
 const INTRO := 1.5
 
 @onready var hero: Mage = $Hero
@@ -20,7 +20,8 @@ const INTRO := 1.5
 @onready var menu: Menu = $Interface/Menu
 
 var state := State.TITLE
-var level := 1
+var level := 1                        ## с кем дерёмся сейчас
+var pick := 1                         ## кого выбрали в меню на следующий бой
 var time := 0.0                       ## сколько идёт текущее состояние
 var fight_time := 0.0
 var tries := 0
@@ -28,12 +29,14 @@ var tries := 0
 func _ready() -> void:
 	Fx.world = $Effects
 	level = Settings.level
+	pick = level
 	var pb := PlayerBrain.new()
 	pb.camera = camera
 	hero.set_brain(pb)
 	var ab := AIBrain.new()
 	foe.set_brain(ab)
 	ab.covers = arena.covers
+	ab.stay_in_view = true
 	camera.target = hero
 	hero.died.connect(func(_h: Hit) -> void: _finish(State.LOST))
 	foe.died.connect(func(_h: Hit) -> void: _finish(State.WON))
@@ -119,7 +122,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and (e as InputEventKey).keycode == KEY_ESCAPE:
 		pause()
 		get_viewport().set_input_as_handled()
-	elif (state == State.WON or state == State.LOST) and time > 1.2 and (e is InputEventKey or (e is InputEventMouseButton and (e as InputEventMouseButton).button_index <= 2)):
+	elif (state == State.WON or state == State.LOST) and time > (2.2 if state == State.WON else 1.5) and (e is InputEventKey or (e is InputEventMouseButton and (e as InputEventMouseButton).button_index <= 2)):
 		next()
 
 func _set_state(s: State) -> void:
@@ -129,7 +132,8 @@ func _set_state(s: State) -> void:
 
 ## Начать бой с выбранным противником.
 func start(lv := 0) -> void:
-	if lv > 0: level = lv
+	if lv > 0: pick = lv
+	level = pick
 	Settings.level = level
 	Settings.save()
 	tries += 1
@@ -156,17 +160,18 @@ func _finish(s: State) -> void:
 	if state != s: return
 	if s == State.WON:
 		Sfx.flat("win")
-		var more := "Дальше: %s" % AILevel.get_level(level + 1).title if level < 3 else "Ты победил всех троих"
+		var more := "Дальше: %s" % AILevel.get_level(_after(s)).title if level < 3 or pick != level else "Ты победил всех троих"
 		said.emit("Победа", "%s. Нажми любую клавишу" % more, 999.0)
 	else:
 		Sfx.flat("lose")
 		said.emit("Ты погиб", "Нажми любую клавишу, чтобы попробовать ещё раз", 999.0)
 
-func next() -> void:
-	match state:
-		State.WON: start(mini(level + 1, 3))
-		State.LOST: start()
-		_: start()
+## Кто следующий: выбранный в меню, иначе после победы следующий по силе, после смерти тот же.
+func _after(s: State) -> int:
+	if pick != level: return pick
+	return mini(level + 1, 3) if s == State.WON else level
+
+func next() -> void: start(_after(state))
 
 func _process(dt: float) -> void:
 	time += dt

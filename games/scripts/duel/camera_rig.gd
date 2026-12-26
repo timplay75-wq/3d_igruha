@@ -2,8 +2,10 @@ class_name CameraRig
 extends Camera3D
 ## Камера под наклоном, намертво привязана к игроку: ни запаздывания, ни сдвига к курсору.
 
-@export var offset := Vector3(0, 12.2, 9.55)
+@export var offset := Vector3(0, 13.6, 9.2)
 @export var look_height := 0.9
+@export var ahead := 1.0              ## герой чуть выше середины экрана: снизу видно меньше, и там же панель скиллов
+@export var view := 42.0
 
 var target: Node3D
 var zoom := 1.0                       ## колесо мыши
@@ -18,12 +20,14 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	if target == null: return
 	_t += dt
+	fov = 40.0 if cinema else view
 	if cinema:
 		var a := 0.28 + sin(_t * 0.09) * 0.10
 		look_at_from_position(Vector3(sin(a) * 8.6, 2.9 + sin(_t * 0.13) * 0.35, cos(a) * 8.6), Vector3(0.55, 1.35, 0))
 		return
 	var at := target.get_global_transform_interpolated().origin
 	at.y = look_height
+	at.z += ahead * zoom
 	var k: float = Fx.shake * Fx.shake * Settings.shake
 	var sh := Vector3(sin(_t * 71.0) + sin(_t * 43.0), sin(_t * 59.0 + 1.0), sin(_t * 67.0 + 2.0) + sin(_t * 37.0)) * 0.13 * k
 	look_at_from_position(at + offset * zoom, at)

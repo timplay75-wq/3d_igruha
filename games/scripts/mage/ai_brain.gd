@@ -38,6 +38,7 @@ const LOG := 90
 var lvl := AILevel.get_level(2)
 var foe: Mage
 var covers: Array[Vector3] = []   ## центры колонн, y = радиус
+var stay_in_view := false         ## не уходить за нижний край экрана игрока: оттуда бить нечестно
 
 var plan := Plan.NONE
 var plan_time := 0.0
@@ -56,6 +57,7 @@ var _seen: Seen                   ## враг, каким маг его знае
 var _last_pos := Vector3.ZERO     ## где видел в последний раз
 var _lost := 0.0                  ## сколько не видит
 var _now := 0.0
+var _dt := 0.0
 var _threats: Dictionary = {}
 
 var _aim := Vector3.ZERO
@@ -112,6 +114,7 @@ func _on_foe_hurt(h: Hit, _d: float) -> void:
 # ================================================================ главный цикл
 func think(it: Intent, dt: float) -> void:
 	_now += dt
+	_dt = dt
 	if foe == null or not foe.alive():
 		it.aim = _aim
 		it.ground = _aim
@@ -151,6 +154,8 @@ func _observe(dt: float) -> void:
 
 func _foe_dist() -> float: return _flat(_last_pos - mage.global_position).length()
 func _flat(v: Vector3) -> Vector3: return Vector3(v.x, 0, v.z)
+## Случай, который бывает примерно столько раз в секунду. От частоты тиков не зависит.
+func _chance(per_second: float) -> bool: return _rng.randf() < per_second * _dt
 func _foe_busy() -> bool:
 	return _seen.los and (_seen.act == Mage.Act.CHARGE or _seen.act == Mage.Act.PILLAR or _seen.act == Mage.Act.DRINK)
 
@@ -264,6 +269,9 @@ func _begin(p: Plan) -> void:
 		Plan.MELEE:
 			_melee_left = 3 if _rng.randf() < 0.75 else 2
 			if mage.mana > 38.0 and _foe_dist() > 3.5 and _rng.randf() < _guard * 0.7: _raise_shield(_rng.randf_range(0.8, 1.4))
+		Plan.DRINK:
+			# глоток длинный, под щитом его не собьют
+			if mage.mana > 30.0 and _seen.los and _rng.randf() < _guard: _raise_shield(1.9)
 		Plan.RECOVER: _flame_for = _rng.randf_range(0.7, 1.6)
 
 func _raise_shield(sec: float) -> void:
@@ -282,7 +290,7 @@ func _do_plan(it: Intent) -> void:
 		Plan.BOLTS:
 			if _shots <= 0 or mage.mana < Balance.BOLT_COST or plan_time > 3.5: _end_plan()
 			elif _lost > 0.35: _end_plan(0.15)
-			elif d < 1.9 and _rng.randf() < 0.1: _begin(Plan.MELEE)
+			elif d < 1.9 and _chance(6.0): _begin(Plan.MELEE)
 			else: it.bolt = los and _aim_ok(9.0)
 		Plan.FIREBALL:
 			if mage.act != Mage.Act.CHARGE and plan_time > 0.35: _end_plan(); return
@@ -302,7 +310,7 @@ func _do_plan(it: Intent) -> void:
 			if d > Balance.FLAME_RANGE + 0.8 and plan_time > 0.5 or plan_time > _flame_for + 0.3 or mage.mana < 5.0 or _lost > 0.25: _end_plan()
 			elif mage.act != Mage.Act.FLAME and plan_time > 0.7: _end_plan()
 			else: it.flame = mage.act == Mage.Act.FLAME or (d < Balance.FLAME_RANGE - 0.4 and _aim_ok(20.0))
-			if plan == Plan.FLAME and _seen.los and d < Balance.FLAME_RANGE - 0.5 and mage.mana > 25.0 and plan_time > _flame_for and _rng.randf() < 0.02: _flame_for += 0.4
+			if plan == Plan.FLAME and _seen.los and d < Balance.FLAME_RANGE - 0.5 and mage.mana > 25.0 and plan_time > _flame_for and _chance(1.2): _flame_for += 0.4
 		Plan.PILLAR:
 			if plan_time < 0.1: it.pillar = true
 			elif mage.act != Mage.Act.PILLAR and plan_time > 0.2: _boost_until = maxf(_boost_until, _now + 0.5); _end_plan(0.08)
@@ -310,7 +318,7 @@ func _do_plan(it: Intent) -> void:
 			if d < 1.75:
 				it.punch = mage.act != Mage.Act.PUNCH or mage.act_time > 0.16
 				if mage.act == Mage.Act.PUNCH and mage.punch_index == 2 or _melee_left <= 0: _end_plan(0.12)
-			elif d > 3.0 and d < 6.5 and mage.dash_charges >= 1.0 and los and (_foe_busy() or _rng.randf() < 0.015 * (0.5 + _mood)):
+			elif d > 3.0 and d < 6.5 and mage.dash_charges >= 1.0 and los and (_foe_busy() or _chance(0.5 + _mood)):
 				_pending_dash = _flat(_last_pos - mage.global_position).normalized()
 			if plan_time > 1.9 or _lost > 0.5: _end_plan()
 		Plan.DRINK:
@@ -326,16 +334,16 @@ func _do_plan(it: Intent) -> void:
 				if _lost < 0.6 or next == Plan.PILLAR: _begin(next)
 				else: _end_plan(0.05)
 			elif mage.mana > 72.0 or plan_time > _flame_for + 3.2: _end_plan(0.05)
-			elif _foe_busy() and mage.mana > 18.0 and _rng.randf() < lvl.punish * 0.05: _begin(Plan.BOLTS)
-			elif d < 2.0 and _rng.randf() < 0.06: _begin(Plan.MELEE)
+			elif _foe_busy() and mage.mana > 18.0 and _chance(lvl.punish * 3.0): _begin(Plan.BOLTS)
+			elif d < 2.0 and _chance(3.6): _begin(Plan.MELEE)
 	# щит: держим, пока по нам стреляют
 	var want := _shield_need > _now
 	var volley := _incoming()
-	if volley > 0 and not want and mage.mana > 40.0 and _rng.randf() < _guard * (0.07 if mage.act == Mage.Act.CHARGE else 0.03) * volley:
-		_shield_need = _now + _rng.randf_range(0.7, 1.6)
+	if volley > 0 and not want and mage.mana > 34.0 and _chance(_guard * (7.0 if mage.act == Mage.Act.CHARGE or mage.act == Mage.Act.DRINK else 4.0) * volley):
+		_shield_need = _now + _rng.randf_range(1.0, 2.2)
 		want = true
 	if mage.shield and volley > 0 and mage.mana > 22.0: _shield_need = maxf(_shield_need, _now + 0.5); want = true
-	if mage.mana < 16.0 or mage.act == Mage.Act.DRINK: want = false
+	if mage.mana < 16.0: want = false
 	if _press_shield or (mage.shield and not want):
 		if mage.shield != want: it.shield = true
 		_press_shield = false
@@ -388,6 +396,7 @@ func _steer() -> Vector3:
 			var free := Combat.free_distance(mage, mage.chest(), dir, 1.7)
 			if free < 1.7: s -= (1.7 - free) * 1.8
 		s -= maxf(0.0, _flat(p).length() - 11.6) * 1.4
+		if stay_in_view: s -= maxf(0.0, p.z - foe_at.z - 5.6) * 1.5
 		# укрытие
 		if hide_at != Vector3.INF:
 			s -= _flat(hide_at - p).length() * 0.9
@@ -477,7 +486,7 @@ func _dodge(it: Intent) -> void:
 			var can_shield := mage.mana > 34.0 and not mage.shield
 			if mage.shield and not t.big: _shield_need = _now + 0.9; continue
 			if not t.big and can_shield and _rng.randf() < _guard:
-				_shield_need = _now + _rng.randf_range(0.6, 1.3)
+				_shield_need = _now + _rng.randf_range(1.0, 2.0)
 				_press_shield = true
 				continue
 			# слабый снаряд во время большого каста терпеть нельзя, но и каст бросать жалко
@@ -500,7 +509,7 @@ func _dodge(it: Intent) -> void:
 				_go_dash(it, _open_dir(out.normalized()))
 				return
 	# струя огня вблизи
-	if _seen.los and _seen.act == Mage.Act.FLAME and mage.act != Mage.Act.FLAME and mage.dash_charges >= 1.0 and _rng.randf() < 0.05 * lvl.dodge_big:
+	if _seen.los and _seen.act == Mage.Act.FLAME and mage.act != Mage.Act.FLAME and mage.dash_charges >= 1.0 and _chance(3.0 * lvl.dodge_big):
 		if _danger(mage.global_position, _move * speed) > 1.4 and _foe_dist() < Balance.FLAME_RANGE: _go_dash(it, _side_dash())
 
 func _dash_from(it: Intent, pr: Projectile) -> void:

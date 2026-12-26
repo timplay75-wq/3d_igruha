@@ -1,7 +1,7 @@
 extends Node
 ## Снимает игру по сценарию в картинки. Нужен только разработчику.
 ## godot --path . res://tests/film.tscn -- window do=fireball at=0.5,1.2 out=/tmp/shots
-var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2
+var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var fast := false
 class Script_ extends Brain:
 	var f: Callable
 	func think(it: Intent, _dt: float) -> void: f.call(it)
@@ -29,7 +29,7 @@ func _ready() -> void:
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
-	if what != "hud" and what != "fight" and what != "menu": (duel.get_node("Interface") as CanvasLayer).visible = false
+	if what != "hud" and what != "fight" and what != "menu" and what != "death" and what != "lose" and what != "behind": (duel.get_node("Interface") as CanvasLayer).visible = false
 	duel.camera.zoom = zoom
 	if tm >= 0: (duel.get_node("WorldEnvironment") as WorldEnvironment).environment.tonemap_mode = tm
 	if what == "menu":
@@ -57,6 +57,8 @@ func _act(it: Intent) -> void:
 		"pillar": it.pillar = t < 0.2
 		"shield", "break": if t > 0.1 and not c.shield and t < 0.5: it.shield = true
 		"punch": it.punch = t > 0.05; it.move = Vector2(0, -1) if t < 0.0 else Vector2.ZERO
+		"south": it.move = Vector2(0.15, 1) if t < 2.2 else Vector2.ZERO
+		"west": it.move = Vector2(-1, 0.25) if t < 3.0 else Vector2.ZERO
 		"dash": it.dash = t > 0.1 and t < 0.12 or t > 0.5 and t < 0.52; it.move = Vector2(1, 0) if t < 0.45 else Vector2(-1, -1).normalized()
 		"drink": it.potion = t > 0.05 and t < 0.1
 		"run": it.move = Vector2(1, 0) if t < 0.6 else (Vector2(0, -1) if t < 1.2 else (Vector2(-1, 0) if t < 1.8 else Vector2(0, 1)))
@@ -72,9 +74,16 @@ func _physics_process(dt: float) -> void:
 		if what == "punch": duel.foe.global_position = duel.hero.global_position + Vector3(0.5, 0, -1.3); duel.foe.reset_physics_interpolation()
 		if what == "flame_wall": duel.hero.global_position = Vector3(duel.arena.covers[0].x, 0, duel.arena.covers[0].z) * 0.45; duel.hero.reset_physics_interpolation()
 		if what == "drink": duel.hero.hp = 40.0
+		if what == "behind": duel.hero.global_position = Vector3(1, 0, -3); duel.hero.reset_physics_interpolation(); duel.foe.global_position = Vector3(2.0, 0, 2.2); duel.foe.reset_physics_interpolation()
+		if what == "lose": duel.hero.take_hit(Hit.make(Hit.Kind.FIREBALL, 500.0, duel.foe, duel.hero.chest()))
 		if what == "death": duel.foe.take_hit(Hit.make(Hit.Kind.FIREBALL, 500.0, duel.hero, duel.foe.chest()))
 	elif t >= 0.0: t += dt
 func _process(_dt: float) -> void:
+	# до нужного момента время идёт быстрее: на машине без видеокарты каждый кадр дорогой
+	var early := duel != null and shot < at.size() and t >= 0.0 and t < at[shot] - 1.2
+	if early: Engine.time_scale = 6.0; Engine.max_physics_steps_per_frame = 100
+	elif fast: Engine.time_scale = 1.0
+	fast = early
 	if shot < at.size() and t >= at[shot]:
 		var i := shot
 		shot += 1

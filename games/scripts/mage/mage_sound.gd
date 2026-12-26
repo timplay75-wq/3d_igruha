@@ -21,7 +21,7 @@ func _ready() -> void:
 		elif a == Mage.Act.CHARGE: _full = false)
 	mage.bolt_fired.connect(func(p: Projectile) -> void:
 		_here("bolt", 0.0, 1.0 if mage.is_player else 0.86)
-		p.burst.connect(func(at: Vector3, _n: Vector3, t: Mage) -> void: Sfx.play("bolt_hit" if t else "bolt_wall", at)))
+		p.burst.connect(func(at: Vector3, _n: Vector3, t: Mage) -> void: Sfx.play("bolt_hit" if t else ("fizzle" if p.burnt else "bolt_wall"), at, -6.0 if p.burnt else 0.0)))
 	mage.fireball_thrown.connect(func(p: Projectile) -> void:
 		var c := p.charge
 		_here("throw", lerpf(-5.0, 1.0, c), lerpf(1.2, 0.92, c))

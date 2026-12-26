@@ -2,7 +2,9 @@ class_name CameraRig
 extends Camera3D
 ## Камера под наклоном, намертво привязана к игроку: ни запаздывания, ни сдвига к курсору.
 
-@export var offset := Vector3(0, 13.6, 9.2)
+const OFFSET := Vector3(0, 13.6, 9.2)
+
+@export var offset := OFFSET
 @export var look_height := 0.9
 @export var ahead := 1.0              ## герой чуть выше середины экрана: снизу видно меньше, и там же панель скиллов
 @export var view := 42.0
@@ -32,6 +34,21 @@ func _process(dt: float) -> void:
 	var sh := Vector3(sin(_t * 71.0) + sin(_t * 43.0), sin(_t * 59.0 + 1.0), sin(_t * 67.0 + 2.0) + sin(_t * 37.0)) * 0.13 * k
 	look_at_from_position(at + offset * zoom, at)
 	position += sh
+
+## На сколько метров точка вышла за край экрана игрока. 0 = её видно. Панель внизу тоже считаем краем.
+func outside(p: Vector3) -> float:
+	var win := get_viewport().get_visible_rect().size
+	return beyond(target.global_position, p, zoom, win.x / win.y, view)
+
+## То же без самой камеры: где стоит игрок, куда смотрим, приближение, пропорции экрана.
+static func beyond(who: Vector3, p: Vector3, near := 1.0, aspect := 16.0 / 9.0, deg := 42.0) -> float:
+	var back := OFFSET * near
+	var fwd := -back.normalized()
+	var v := p + Vector3.UP - (Vector3(who.x, 0.9, who.z + near) + back)
+	var half := v.dot(fwd) * tan(deg_to_rad(deg * 0.5))             # половина высоты экрана на этой глубине
+	var x := absf(v.x) - half * aspect * 0.97
+	var y := v.dot(Vector3.RIGHT.cross(fwd))
+	return maxf(0.0, maxf(x, maxf(y - half * 0.97, -y - half * 0.88)))
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed:

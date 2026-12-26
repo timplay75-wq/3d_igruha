@@ -44,7 +44,7 @@ func _ready() -> void:
 	var ab := AIBrain.new()
 	foe.set_brain(ab)
 	ab.covers = arena.covers
-	ab.stay_in_view = true
+	ab.view = camera.outside
 	camera.target = hero
 	hero.died.connect(func(_h: Hit) -> void: _finish(State.LOST))
 	foe.died.connect(func(_h: Hit) -> void: _finish(State.WON))
@@ -217,7 +217,7 @@ func reset_score() -> void:
 func _write(how: String) -> void:
 	if score.empty(): return
 	var at := Time.get_datetime_string_from_system(false, true)
-	Settings.note("Итоги боёв.txt", "%s | %s | %s | %d с | правила %s | ты: %s | маг: %s" % [at, foe_level().title, how, fight_time, _rules_were, score.line(), foe_score.line()], true)
+	Settings.note("Итоги боёв.txt", "%s | %s | %s | %d с | правила %s | ты: %s | маг: %s | осталось: ты %d и зелий %d, маг %d и зелий %d" % [at, foe_level().title, how, fight_time, _rules_were, score.line(), foe_score.line(), hero.hp, hero.potions, foe.hp, foe.potions], true)
 
 func _finish(s: State) -> void:
 	if state != State.FIGHT: return

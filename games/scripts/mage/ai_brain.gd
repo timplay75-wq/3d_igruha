@@ -41,7 +41,7 @@ const LOG := 90
 var lvl := AILevel.get_level(2)
 var foe: Mage
 var covers: Array[Vector3] = []   ## центры колонн, y = радиус
-var stay_in_view := false         ## не уходить за нижний край экрана игрока: оттуда бить нечестно
+var view := Callable()            ## на сколько метров точка за краем экрана игрока. Не задано: экрана нет
 var knows: Array[int] = [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE]   ## чем владеет
 var knows_shield := true
 var drill := Drill.FIGHT
@@ -68,6 +68,7 @@ var _last_pos := Vector3.ZERO     ## где видел в последний р�
 var _lost := 0.0                  ## сколько не видит
 var _now := 0.0
 var _dt := 0.0
+var _shown := true                ## маг сейчас виден на экране игрока
 var _threats: Dictionary = {}
 
 var _aim := Vector3.ZERO
@@ -133,6 +134,8 @@ func think(it: Intent, dt: float) -> void:
 		it.ground = _aim
 		return
 	_quiet += dt
+	# с запасом в шаг: пока он замахивается, край экрана не должен его спрятать
+	_shown = not view.is_valid() or view.call(mage.global_position + (mage.global_position - foe.global_position).normalized() * 1.2) <= 0.0
 	_observe(dt)
 	if drill == Drill.STAND or drill == Drill.SHIELD:
 		_aim = foe.global_position
@@ -208,7 +211,7 @@ func _notice() -> void:
 		t.node = p
 		t.big = true
 		t.notice_at = _now + (0.0 if (p as FirePillar).source == mage else lvl.reaction * _rng.randf_range(0.7, 1.25))
-		if _rng.randf() > lvl.dodge_big: t.notice_at += _rng.randf_range(0.2, 0.4)
+		if _rng.randf() < lvl.miss_mark: t.notice_at += _rng.randf_range(0.45, 1.1)
 		_threats[p.get_instance_id()] = t
 
 func _tick_mood(dt: float) -> void:
@@ -251,12 +254,15 @@ func _choose() -> void:
 	var closing := clampf(-_flat(_seen.vel).dot(_flat(_last_pos - mage.global_position).normalized()) / Balance.SPEED, 0.0, 1.0) if los else 0.0
 	var burnt := 1.0 if _under_flame() else 0.0
 	var reach := Balance.FLAME_RANGE
+	var fire_wall := Combat.burns_bolt(mage, mage.global_position, _last_pos)
 	var u := {}
-	if los:
+	if los and not fire_wall:
 		u[Plan.BOLTS] = (0.34 if d < 14.0 else 0.2) + 0.12 * push + busy * 0.6 * lvl.punish + foe_dry * 0.15 - foe_shield * 0.25 + boost * 0.1 + burnt * (1.0 - foe_shield) * lvl.punish
 	if fresh:
-		u[Plan.FIREBALL] = (0.50 if d > 4.5 else 0.12) + 0.10 * push + foe_shield * 0.40 + foe_dry * 0.22 * lvl.punish + boost * 0.40 + (0.12 if not los else 0.0) - under_fire * (0.0 if mage.shield else 0.22) - busy * 0.2 - burnt * 0.3
+		u[Plan.FIREBALL] = (0.50 if d > 4.5 else 0.12) + 0.10 * push + foe_shield * 0.40 + foe_dry * 0.22 * lvl.punish + boost * 0.40 + (0.12 if not los else 0.0) - under_fire * (0.0 if mage.shield else 0.22) - busy * 0.2 - burnt * 0.3 + (0.2 if fire_wall else 0.0)
 		u[Plan.PILLAR] = (0.34 if d > 2.4 and d < 12.5 else 0.05) + foe_slow * 0.32 * lvl.punish + (0.35 if not los else 0.0) + foe_shield * (0.35 if Balance.PILLAR_BREAKS_SHIELD else 0.08) + (closing * 0.35 * lvl.punish if d > 2.6 and d < 7.5 else 0.0)
+		# пока мага не видно, столб взялся бы для игрока из ниоткуда
+		if not _shown: u.erase(Plan.PILLAR)
 		var cornered := 0.2 if _flat(_last_pos).length() > 10.8 else 0.0
 		u[Plan.FLAME] = ((0.62 if d < reach - 1.2 else 0.36) if d < reach + 2.6 and los else 0.0) * (0.45 + 0.85 * push) + cornered + boost * 0.25 + foe_shield * 0.22
 		u[Plan.MELEE] = (0.85 if d < 2.2 else (0.36 if d < 7.0 else 0.08)) * (0.4 + 0.8 * push) + busy * 0.55 * lvl.punish * (1.0 if d < 3.0 or d < 7.0 and mage.dash_charges >= 1.0 else 0.0) + (0.30 if m < 24.0 and foe_dry > 0.0 else 0.0) - (0.5 if _seen.act == Mage.Act.FLAME and d > 2.5 else 0.0)
@@ -336,7 +342,7 @@ func _do_plan(it: Intent) -> void:
 	match plan:
 		Plan.BOLTS:
 			if _shots <= 0 or mage.mana < Balance.BOLT_COST or plan_time > 3.5: _end_plan()
-			elif _lost > 0.35: _end_plan(0.15)
+			elif _lost > 0.35 or Combat.burns_bolt(mage, mage.global_position, _last_pos): _end_plan(0.15)
 			elif d < 1.9 and knows.has(Plan.MELEE) and _chance(6.0): _begin(Plan.MELEE)
 			else: it.bolt = los and _aim_ok(9.0) and Combat.free_distance(mage, mage.chest(), mage.facing(), d) > d - 0.7
 		Plan.FIREBALL:
@@ -369,7 +375,8 @@ func _do_plan(it: Intent) -> void:
 			else: it.flame = mage.act == Mage.Act.FLAME or (d < Balance.FLAME_RANGE - 0.4 and _aim_ok(20.0))
 			if plan == Plan.FLAME and _seen.los and d < Balance.FLAME_RANGE - 0.5 and mage.mana > 25.0 and plan_time > _flame_for and _chance(1.2): _flame_for += 0.4
 		Plan.PILLAR:
-			if plan_time < 0.1: it.pillar = true
+			if mage.act != Mage.Act.PILLAR and not _shown: _end_plan(0.2)
+			elif plan_time < 0.1: it.pillar = true
 			elif mage.act != Mage.Act.PILLAR and plan_time > 0.2: _after_pillar()
 		Plan.MELEE:
 			if d < 1.75:
@@ -460,14 +467,14 @@ func _steer() -> Vector3:
 			var free := Combat.free_distance(mage, mage.chest(), dir, 1.7)
 			if free < 1.7: s -= (1.7 - free) * 1.8
 		s -= maxf(0.0, _flat(p).length() - 11.6) * 1.4
-		if stay_in_view: s -= maxf(0.0, p.z - foe_at.z - 5.6) * 1.5
+		if view.is_valid(): s -= minf(view.call(p), 4.0) * 1.1
 		# укрытие
 		if hide_at != Vector3.INF:
 			s -= _flat(hide_at - p).length() * 0.9
 		elif plan == Plan.BOLTS or plan == Plan.FIREBALL or _lost > 0.8:
 			# с готовым фаерболом выходим туда, откуда до врага ничего не мешает
 			var hurry := 0.6 + 1.6 * minf(1.0, mage.charge / _want_charge) if plan == Plan.FIREBALL and not _careless else 1.1
-			if Combat.wall_between(mage, p + Vector3.UP, foe_at + Vector3.UP): s -= hurry
+			if Combat.wall_between(mage, p + Vector3.UP, foe_at + Vector3.UP) or plan == Plan.BOLTS and Combat.burns_bolt(mage, p, foe_at): s -= hurry
 		s -= _danger(p, dir * speed) * 1.0
 		s += _rng.randf() * 0.12
 		if s > best: best = s; out = dir
@@ -515,6 +522,7 @@ func _projectile_danger(pr: Projectile, me: Vector3, vel: Vector3) -> float:
 	if rel.dot(_flat(pr.vel)) < -0.5: return 0.0                      # уже пролетел
 	var dist := (rel + w * t).length()
 	if pr.kind == Projectile.Kind.BOLT:
+		if Combat.burns_bolt(mage, pr.global_position, me): return 0.0 # сгорит по дороге
 		# снаряд ещё довернёт, поэтому отойти надо дальше
 		var bend := 0.5 * Balance.BOLT_SPEED * deg_to_rad(Balance.BOLT_TURN) * t * t
 		var r := pr.radius + mage.hit_radius() + 0.30 + minf(bend, 0.9) * lvl.dodge_bolt

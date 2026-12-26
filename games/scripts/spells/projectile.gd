@@ -1,7 +1,8 @@
 class_name Projectile
 extends Node3D
 ## Мана-снаряд или фаербол. Проверяет путь отрезком, поэтому не проскакивает сквозь врага.
-## Снаряд слегка доворачивает к врагу перед собой. Фаербол летит прямо, но рядом с врагом взрывается сам.
+## Снаряд слегка доворачивает к врагу перед собой, а над горящей землёй сгорает.
+## Фаербол летит прямо, но рядом с врагом взрывается сам.
 
 enum Kind { BOLT, FIREBALL }
 
@@ -15,6 +16,8 @@ var life := 1.0
 var source: Mage
 var born := 0.0
 var dead := false
+var burnt := false                     ## сгорел над горящей землёй
+var _fire := 0.0                       ## сколько метров снаряд уже пролетел над ней
 
 static func spawn(src: Mage, k: Kind, c: float) -> Projectile:
 	var p := Projectile.new()
@@ -57,6 +60,9 @@ func _physics_process(dt: float) -> void:
 			var t := _passes(from, step, m)
 			if t < best: best = t; normal = (from + step * t - m.chest()).normalized()
 	life -= dt
+	if kind == Kind.BOLT and Balance.FIRE_STOPS_BOLTS and best > 1.0:
+		_fire += Combat.fire_on_way(self, from, from + step)
+		if _fire > Balance.PILLAR_RADIUS: best = 1.0; normal = Vector3.UP; burnt = true
 	if best <= 1.0:
 		global_position = from + step * best
 		_burst(normal, target)

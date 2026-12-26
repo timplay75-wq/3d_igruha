@@ -1,7 +1,7 @@
 class_name Rules
 ## Правила боя, которые можно менять прямо в игре. Строка: один переключатель. Вариант: набор чисел для Balance.
 ## Первый вариант в каждой строке всегда такой, как было в версии 0.1.2.
-## Меняются сразу и для героя, и для мага.
+## Меняются сразу и для героя, и для мага, кроме возврата рывка: он у каждого свой.
 
 ## id, раздел, название, варианты [подпись, числа], какой предлагаю
 const TABLE: Array[Array] = [
@@ -23,14 +23,18 @@ const TABLE: Array[Array] = [
 	["pl_speed", "Столб огня", "Взрыв после нажатия", [
 		["1 с", {PILLAR_CAST = 0.42, PILLAR_DELAY = 0.62}],
 		["0,7 с", {PILLAR_CAST = 0.25, PILLAR_DELAY = 0.45}],
-		["0,5 с", {PILLAR_CAST = 0.18, PILLAR_DELAY = 0.32}]], 1],
+		["0,5 с", {PILLAR_CAST = 0.18, PILLAR_DELAY = 0.32}],
+		["1,2 с", {PILLAR_CAST = 0.25, PILLAR_DELAY = 0.95}]], 3],
 	["pl_size", "Столб огня", "Ширина", [
 		["3,5 м", {PILLAR_RADIUS = 1.75}],
 		["4,6 м", {PILLAR_RADIUS = 2.3}]], 1],
 	["pl_burn", "Столб огня", "Земля горит, стенка", [
 		["1,7 с", {PILLAR_BURN_TIME = 1.7}],
 		["3 с", {PILLAR_BURN_TIME = 3.0}],
-		["5 с", {PILLAR_BURN_TIME = 5.0}]], 1],
+		["5 с", {PILLAR_BURN_TIME = 5.0}]], 2],
+	["pl_wall", "Столб огня", "Снаряды сквозь огонь", [
+		["пролетают", {FIRE_STOPS_BOLTS = false}],
+		["сгорают", {FIRE_STOPS_BOLTS = true}]], 1],
 	["pl_cost", "Столб огня", "Цена", [
 		["28 маны", {PILLAR_COST = 28.0}],
 		["22", {PILLAR_COST = 22.0}],
@@ -69,13 +73,19 @@ const TABLE: Array[Array] = [
 		["4 м", {DASH_DISTANCE = 4.0, DASH_TIME = 0.20}],
 		["3 м", {DASH_DISTANCE = 3.0, DASH_TIME = 0.17}],
 		["2,2 м", {DASH_DISTANCE = 2.2, DASH_TIME = 0.14}]], 2],
-	["dash_back", "Движение", "Рывок возвращается", [
+	["dash_back", "Движение", "Твой рывок возвращается", [
 		["2,4 с", {DASH_RECHARGE = 2.4}],
 		["3,5 с", {DASH_RECHARGE = 3.5}],
-		["5 с", {DASH_RECHARGE = 5.0}]], 1],
+		["5 с", {DASH_RECHARGE = 5.0}]], 0],
+	["dash_foe", "Движение", "Рывок мага возвращается", [
+		["2,4 с", {DASH_RECHARGE_FOE = 2.4}],
+		["3,5 с", {DASH_RECHARGE_FOE = 3.5}],
+		["5 с", {DASH_RECHARGE_FOE = 5.0}]], 1],
 ]
 
 enum { ID, GROUP, TITLE, VARIANTS, ADVICE }
+
+const EDITION := 3                    ## растёт, когда меняются «Новые»: тогда игра один раз включает их сама
 
 static var chosen := {}               ## id строки: номер варианта
 static var mine := {}                 ## последний набор, собранный руками

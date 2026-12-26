@@ -21,6 +21,25 @@ static func free_distance(n: Node3D, from: Vector3, dir: Vector3, far: float) ->
 	var r := ray(n, from, from + dir * far)
 	return far if r.is_empty() else from.distance_to(r.position)
 
+## Сколько метров прямого пути от a до b проходит над горящей землёй.
+static func fire_on_way(n: Node, a: Vector3, b: Vector3) -> float:
+	var sum := 0.0
+	var way := Vector2(b.x - a.x, b.z - a.z)
+	var far := way.length()
+	if far < 0.001: return 0.0
+	for p in n.get_tree().get_nodes_in_group("pillars"):
+		var z := p as FirePillar
+		if not z.burning(): continue
+		var from := Vector2(a.x - z.global_position.x, a.z - z.global_position.z)
+		var mid := -from.dot(way) / far                                # здесь путь ближе всего к середине круга
+		var half := Balance.PILLAR_RADIUS * Balance.PILLAR_RADIUS - (from + way * (mid / far)).length_squared()
+		if half > 0.0: sum += maxf(0.0, minf(far, mid + sqrt(half)) - maxf(0.0, mid - sqrt(half)))
+	return sum
+
+## Сгорит ли мана-снаряд по дороге. Край огня он проскочит, врага у ближнего края достанет, насквозь не пролетит.
+static func burns_bolt(n: Node, a: Vector3, b: Vector3) -> bool:
+	return Balance.FIRE_STOPS_BOLTS and fire_on_way(n, a, b) > Balance.PILLAR_RADIUS
+
 static func clamp_to_arena(p: Vector3) -> Vector3:
 	var f := Vector3(p.x, 0, p.z)
 	return f.limit_length(ARENA_RADIUS)

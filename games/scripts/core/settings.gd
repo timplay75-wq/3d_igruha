@@ -145,15 +145,18 @@ func _load() -> void:
 func _load_rules() -> void:
 	var c := ConfigFile.new()
 	if c.load(RULES_PATH) != OK: return
+	# «Новые» стали другими с прошлого запуска: включаем их, а собранное руками ждёт в «Мои»
+	var fresh := int(c.get_value("about", "edition", 0)) == Rules.EDITION
 	for kind: String in ["mine", "now"]:
 		if not c.has_section(kind): continue
 		var got := {}
 		for id in c.get_section_keys(kind): got[id] = c.get_value(kind, id)
 		if kind == "mine": Rules.mine = got
-		else: Rules.load_set(got)
+		elif fresh: Rules.load_set(got)
 
 func save_rules() -> void:
 	var c := ConfigFile.new()
+	c.set_value("about", "edition", Rules.EDITION)
 	for id: String in Rules.chosen: c.set_value("now", id, Rules.chosen[id])
 	for id: String in Rules.mine: c.set_value("mine", id, Rules.mine[id])
 	c.save(RULES_PATH)

@@ -155,7 +155,7 @@ func _upkeep(dt: float) -> void:
 	mana = Balance.MANA if endless_mana else minf(Balance.MANA, mana + Balance.MANA_REGEN * dt)
 	if endless_hp and clock - _hurt_at > 1.5: hp = minf(Balance.HP, hp + 80.0 * dt)
 	slow_left = maxf(0.0, slow_left - dt)
-	dash_charges = minf(Balance.DASH_CHARGES, dash_charges + dt / Balance.DASH_RECHARGE)
+	dash_charges = minf(Balance.DASH_CHARGES, dash_charges + dt / (Balance.DASH_RECHARGE if is_player else Balance.DASH_RECHARGE_FOE))
 	_punch_chain = maxf(0.0, _punch_chain - dt)
 	if shield:
 		mana -= Balance.SHIELD_DRAIN * dt

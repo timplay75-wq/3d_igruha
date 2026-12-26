@@ -307,7 +307,7 @@ func _rules() -> void:
 	sets.custom_minimum_size = Vector2(560, 46)
 	sets.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(sets)
-	v.add_child(Look.label("Действуют сразу и на тебя, и на мага. Самый левый вариант: как было раньше. Подчёркнут тот, что предлагаю я. Твоя смесь сохраняется в «Мои».", 22, null, Look.DIM))
+	v.add_child(Look.label("Действуют сразу и на тебя, и на мага. Самый левый вариант: как было в начале. Подчёркнут тот, что предлагаю я. Твоя смесь сохраняется в «Мои».", 22, null, Look.DIM))
 	v.add_child(_gap(2))
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 60)

@@ -135,8 +135,41 @@ func _run() -> void:
 	check("и сам лечится (%.0f)" % duel.foe.hp, duel.foe.hp > 95.0)
 	await tap(KEY_TAB); press("под щитом"); await tap(KEY_TAB); await wait(0.5)
 	check("маг под щитом", duel.foe.shield)
-	h.mana = 100.0; point(cam.unproject_position(duel.foe.global_position)); await wait(0.1); await tap(KEY_Z); await wait(0.9)
+	h.mana = 100.0; point(cam.unproject_position(duel.foe.global_position)); await wait(0.1); await tap(KEY_Z); await wait(Balance.PILLAR_CAST + Balance.PILLAR_DELAY + 0.15)
 	check("столб ломает щит (набор «новые»)", not duel.foe.shield and duel.score.hit.pillar == 1.0)
+	# огненная стена: снаряд сгорает, фаербол пролетает, врага у ближнего края снаряд достаёт
+	await tap(KEY_TAB); press("стоит"); await tap(KEY_TAB); await wait(0.1)
+	var at := Vector3(0, 0, -4.4)
+	for far: float in [4.0, -1.6]:
+		for n in get_tree().get_nodes_in_group("pillars"): n.queue_free()
+		duel.foe.global_position = at; h.global_position = at + Vector3(0, 0, 8); h.yaw = PI
+		var z := FirePillar.spawn(h, at + Vector3(0, 0, far)); z.age = Balance.PILLAR_DELAY
+		point(cam.unproject_position(duel.foe.chest())); await wait(0.3); point(cam.unproject_position(duel.foe.chest())); await wait(0.1)
+		duel.reset_score(); h.mana = 100.0; await tap(KEY_E); await wait(0.6)
+		if far > 0.0:
+			check("снаряд сквозь огонь не долетел: %s" % duel.score.words("bolt"), duel.score.words("bolt") == "0 из 1")
+			h.mana = 100.0; key(KEY_R, true); await wait(0.6); key(KEY_R, false); await wait(0.7)
+			check("фаербол сквозь огонь попал: %s" % duel.score.words("fireball"), duel.score.words("fireball") == "1 из 1")
+		else: check("до врага у ближнего края огня снаряд долетает: %s" % duel.score.words("bolt"), duel.score.words("bolt") == "1 из 1")
+	# столб мага: только пока его видно на экране
+	await tap(KEY_TAB); press("дерётся"); await tap(KEY_TAB)
+	duel.ai().knows = [AIBrain.Plan.PILLAR]
+	var placed := [0]; duel.foe.pillar_placed.connect(func(_p: FirePillar) -> void: placed[0] += 1)
+	for q: Array in [[Vector3(0, 0, 9), Vector3(0, 0, -3), 0], [Vector3(0, 0, 9), Vector3(0, 0, 2.6), 1]]:
+		await wait(0.6); placed[0] = 0
+		for i in 420:
+			h.global_position = q[0]; duel.foe.global_position = q[1]; duel.foe.mana = 100.0; h.hp = 100.0
+			await get_tree().physics_frame
+		check("маг %s: столбов за 3,5 с %d" % ["на экране" if q[2] else "за краем экрана", placed[0]], placed[0] > 0 if q[2] else placed[0] == 0)
+	h.dash_charges = 0.0; duel.foe.dash_charges = 0.0; duel.ai().drill = AIBrain.Drill.STAND; await wait(1.2)
+	check("рывок возвращается: у героя %.2f, у мага %.2f" % [h.dash_charges, duel.foe.dash_charges], absf(h.dash_charges / duel.foe.dash_charges - 3.5 / 2.4) < 0.1)
+	# файл правил от версии 0.2.0: включаются «Новые», собранное руками остаётся
+	var c2 := ConfigFile.new()
+	for r in Rules.TABLE: if not r[Rules.ID] in ["pl_wall", "dash_foe"]: for kind: String in ["now", "mine"]: c2.set_value(kind, r[Rules.ID], 1)
+	c2.save(Settings.RULES_PATH); Settings._load_rules()
+	var first := Rules.current(); Rules.use("mine")
+	check("правила прошлой версии: сначала «%s», в «Мои» заряд %.1f с и рывок %.1f м" % [first, Balance.FIREBALL_CHARGE, Balance.DASH_DISTANCE], first == "new" and Balance.FIREBALL_CHARGE == 1.1 and Balance.DASH_DISTANCE == 3.0)
+	Rules.use("new"); Settings.save_rules()
 	await tap(KEY_TAB); press("В бой"); await wait(0.3)
 	check("из тренировки в бой: правила обычные", not duel.training and duel.state == Duel.State.INTRO and not duel.foe.endless_hp)
 	print("итог: да %d, нет %d" % [ok, bad])

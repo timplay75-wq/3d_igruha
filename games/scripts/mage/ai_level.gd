@@ -9,6 +9,7 @@ var aim_speed := 10.0             ## как быстро доводит приц
 var lead := 0.8                   ## насколько верно берёт упреждение
 var dodge_bolt := 0.6             ## вероятность, что вообще среагирует
 var dodge_big := 0.88
+var miss_mark := 0.3              ## как часто зевает метку столба под собой
 var shield_skill := 0.5
 var punish := 0.6                 ## как охотно наказывает за каст, зелье, пустую ману
 var aggression := 0.55
@@ -32,19 +33,19 @@ static func get_level(i: int) -> AILevel:
 			l.reaction = 0.40; l.aim_error = 7.0; l.aim_speed = 6.5; l.lead = 0.45
 			l.dodge_bolt = 0.38; l.dodge_big = 0.55; l.shield_skill = 0.35; l.punish = 0.30
 			l.aggression = 0.40; l.gap = 0.95; l.cover = 0.15; l.potions = 1
-			l.careless = 0.80; l.fire_care = 0.35; l.combo = 0.05
+			l.careless = 0.80; l.fire_care = 0.35; l.combo = 0.05; l.miss_mark = 0.50
 			l.robe = Vector3(0.75, 1.9, 1.3); l.trim = Vector3(0.75, 0.9, 0.8); l.tall = 0.96
 		2:
 			l.title = "Боевой маг"
-			l.reaction = 0.29; l.aim_error = 4.2; l.aim_speed = 9.5; l.lead = 0.75
-			l.dodge_bolt = 0.62; l.dodge_big = 0.78; l.shield_skill = 0.65; l.punish = 0.60
-			l.aggression = 0.58; l.gap = 0.55; l.cover = 0.40; l.feint = 0.04; l.potions = 2
-			l.careless = 0.25; l.fire_care = 0.85; l.combo = 0.35
+			l.reaction = 0.33; l.aim_error = 5.0; l.aim_speed = 9.5; l.lead = 0.65
+			l.dodge_bolt = 0.52; l.dodge_big = 0.65; l.shield_skill = 0.65; l.punish = 0.50
+			l.aggression = 0.58; l.gap = 0.70; l.cover = 0.40; l.feint = 0.04; l.potions = 2
+			l.careless = 0.25; l.fire_care = 0.85; l.combo = 0.20; l.miss_mark = 0.38
 		3:
 			l.title = "Архимаг пламени"
-			l.reaction = 0.21; l.aim_error = 2.6; l.aim_speed = 13.0; l.lead = 0.95
-			l.dodge_bolt = 0.78; l.dodge_big = 0.92; l.shield_skill = 0.85; l.punish = 0.88
-			l.aggression = 0.72; l.gap = 0.28; l.cover = 0.60; l.feint = 0.12; l.potions = 3
-			l.careless = 0.0; l.fire_care = 1.0; l.combo = 0.65
+			l.reaction = 0.30; l.aim_error = 4.4; l.aim_speed = 13.0; l.lead = 0.78
+			l.dodge_bolt = 0.60; l.dodge_big = 0.68; l.shield_skill = 0.72; l.punish = 0.62
+			l.aggression = 0.66; l.gap = 0.55; l.cover = 0.60; l.feint = 0.12; l.potions = 3
+			l.careless = 0.0; l.fire_care = 1.0; l.combo = 0.40; l.miss_mark = 0.28
 			l.robe = Vector3(0.20, 0.27, 0.30); l.trim = Vector3(1.25, 1.7, 1.6); l.tall = 1.06
 	return l

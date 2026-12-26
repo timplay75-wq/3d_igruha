@@ -6,6 +6,7 @@ var a: Mage; var b: Mage; var t := 0.0; var round_ := 0
 var res := []
 var dealt := {}; var acts := {}; var broken := 0; var dashes := 0; var shield_breaks := 0; var fired := {bolt = 0, fireball = 0, pillar = 0}; var landed := {}; var potions := 0; var self_hit := 0.0; var charges := []; var raises := 0; var blocked := 0; var plans := {}; var dist_sum := 0.0; var dist_n := 0; var shield_t := 0.0; var man := 0.0
 # точность и глупости: выстрелов, попаданий, в стену, в стену у себя под носом, сам себя задел; заходы в горящую землю
+var tune := {}; var screen := true
 var shots := {}; var by := {}; var zone := {in_own = 0, in_foe = 0, time = 0.0, dmg = 0.0, burst = 0}; var _was := {}
 func _count(k: String, who: Mage) -> void:
 	shots[k] = shots.get(k, 0.0) + 1.0
@@ -21,8 +22,16 @@ func _ready() -> void:
 			"seed": seed_ = int(kv[1])
 			"ka": ka = kv[1]   # что умеет A: B снаряд, F фаербол, L огнемёт, P столб, M кулаки, S щит
 			"kb": kb = kv[1]
+			"screen": screen = kv[1] == "1"   # B знает, где край экрана у A
 			"rules": Rules.use(kv[1])   # old, new
-			_: if Rules.chosen.has(kv[0]): Rules.pick(kv[0], int(kv[1]))   # отдельная строка меню: dash=2
+			"code":                     # набор из файла «Мои правила.txt»
+				var rows := Rules.TABLE.filter(func(r: Array) -> bool: return kv[1].length() != 18 or not r[Rules.ID] in ["pl_wall", "dash_foe"])
+				Rules.use("old")
+				for i in kv[1].length(): Rules.pick(rows[i][Rules.ID], int(kv[1][i]) - 1)
+				if kv[1].length() == 18: Rules.pick("dash_foe", Rules.chosen.dash_back)   # версия 0.2.0: рывок общий
+			_:
+				if Rules.chosen.has(kv[0]): Rules.pick(kv[0], int(kv[1]))   # отдельная строка меню: dash=2
+				elif kv[0].begins_with("A.") or kv[0].begins_with("B."): tune[kv[0]] = float(kv[1])   # поправить голову: A.reaction=0.35
 	Engine.physics_ticks_per_second = 60
 	seed(seed_)
 	var arena: Node3D = (load("res://assets/models/arena.glb") as PackedScene).instantiate()
@@ -68,10 +77,21 @@ func _ready() -> void:
 	var ba := AIBrain.new(); a.set_brain(ba); var bb := AIBrain.new(); b.set_brain(bb)
 	var cov: Array[Vector3] = Arena.covers_of(arena)
 	ba.covers = cov; bb.covers = cov
-	ba.fight(b, AILevel.get_level(la)); bb.fight(a, AILevel.get_level(lb))
+	a.is_player = true
+	if screen: bb.view = func(p: Vector3) -> float: return CameraRig.beyond(a.global_position, p)
+	ba.fight(b, _level(la, "A.")); bb.fight(a, _level(lb, "B."))
 	_teach(ba, ka); _teach(bb, kb)
 	await get_tree().physics_frame
+	b.pillar_placed.connect(func(_p: FirePillar) -> void: _hidden("off_pillar"))
+	b.bolt_fired.connect(func(_p: Projectile) -> void: _hidden("off_bolt"))
+	b.fireball_thrown.connect(func(_p: Projectile) -> void: _hidden("off_ball"))
 	_start()
+func _hidden(k: String) -> void:
+	if CameraRig.beyond(a.global_position, b.global_position) > 0.0: zone[k] = zone.get(k, 0.0) + 1.0
+func _level(i: int, who: String) -> AILevel:
+	var l := AILevel.get_level(i)
+	for k: String in tune: if k.begins_with(who): l.set(k.trim_prefix(who), int(tune[k]) if k.ends_with("potions") else tune[k])
+	return l
 func _teach(x: AIBrain, k: String) -> void:
 	var all := {B = AIBrain.Plan.BOLTS, F = AIBrain.Plan.FIREBALL, L = AIBrain.Plan.FLAME, P = AIBrain.Plan.PILLAR, M = AIBrain.Plan.MELEE}
 	x.knows.clear()
@@ -105,6 +125,7 @@ func _physics_process(dt: float) -> void:
 			if _was.get(m) == null and z.age > Balance.PILLAR_DELAY + 0.1: zone["in_own" if z.source == m else "in_foe"] += 1
 		_was[m] = z
 		man += m.mana * dt
+	if CameraRig.beyond(a.global_position, b.global_position) > 0.0: zone.off_time = zone.get("off_time", 0.0) + dt
 	dist_sum += a.global_position.distance_to(b.global_position) * dt
 	if a.alive() and b.alive() and t < limit: return
 	res.append([a.alive(), b.alive(), t, a.hp, b.hp])

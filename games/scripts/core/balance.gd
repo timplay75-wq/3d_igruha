@@ -1,6 +1,6 @@
 class_name Balance
 ## Все числа боя в одном месте.
-## Герой и маг-противник играют по одним и тем же числам: поменял здесь, поменялось у обоих.
+## Герой и маг-противник играют по одним и тем же числам: поменял здесь, поменялось у обоих. Отдельно только возврат рывка.
 ## const не меняются никогда. static var меняет меню правил во время игры (scripts/core/rules.gd), здесь их прежние значения.
 
 # ---------- тело ----------
@@ -14,7 +14,8 @@ const CHEST := 1.15               ## высота, на которой летя�
 
 # ---------- рывок ----------
 const DASH_CHARGES := 2
-static var DASH_RECHARGE := 2.4        ## секунд на возврат одного заряда
+static var DASH_RECHARGE := 2.4        ## секунд на возврат одного заряда у героя
+static var DASH_RECHARGE_FOE := 2.4    ## и у мага-противника
 static var DASH_TIME := 0.20
 static var DASH_DISTANCE := 4.0
 
@@ -95,6 +96,7 @@ const PILLAR_DAMAGE := 28.0
 static var PILLAR_BURN_TIME := 1.7     ## сколько потом горит земля
 const PILLAR_BURN_DPS := 14.0
 static var PILLAR_BREAKS_SHIELD := false ## бьёт из земли, и щит от него ломается
+static var FIRE_STOPS_BOLTS := false   ## мана-снаряд не пролетает горящую землю насквозь, фаербол пролетает
 const PILLAR_MOVE := 0.40
 const PILLAR_RECOVER := 0.18
 

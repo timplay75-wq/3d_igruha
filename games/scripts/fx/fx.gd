@@ -261,6 +261,7 @@ func bolt(p: Projectile, c: Color) -> void:
 	l.omni_range = 3.6
 	root.add_child(l)
 	p.burst.connect(func(at: Vector3, normal: Vector3, target: Mage) -> void:
+		if p.burnt: fire_burst(at, 0.35, 7, 2.4, 0.45); glow(at, FIRE, 1.6, 0.2, 2.4)
 		glow(at, c, 1.5 if target else 1.0, 0.18, 3.5)
 		sparks(at, normal, c, 14 if target else 9, 7.0, 65.0)
 		light(at, c, 3.0, 4.0, 0.2))
@@ -445,31 +446,45 @@ func _erupt(p: FirePillar, rune: MeshInstance3D, rm: ShaderMaterial, l: OmniLigh
 	lt.tween_property(l, "light_energy", 3.4, 0.45)
 	lt.tween_interval(Balance.PILLAR_BURN_TIME - 0.6)
 	lt.tween_property(l, "light_energy", 0.0, 0.4)
-	# земля догорает
+	# земля горит. Если огонь не пускает снаряды, он стоит стеной в рост мага, и это сразу видно
+	var wall := Balance.FIRE_STOPS_BOLTS
 	var pm := ParticleProcessMaterial.new()
 	pm.direction = Vector3.UP
 	pm.spread = 12.0
-	pm.initial_velocity_min = 0.7
-	pm.initial_velocity_max = 2.0
+	pm.initial_velocity_min = 1.3 if wall else 0.7
+	pm.initial_velocity_max = 3.4 if wall else 2.0
 	pm.gravity = Vector3(0, 1.2, 0)
-	pm.scale_min = 0.55
-	pm.scale_max = 1.25
+	pm.scale_min = 0.6 if wall else 0.55
+	pm.scale_max = 1.5 if wall else 1.25
 	pm.angle_min = -30.0
 	pm.angle_max = 30.0
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
 	pm.emission_ring_axis = Vector3.UP
-	pm.emission_ring_radius = r * 0.92
-	pm.emission_ring_inner_radius = 0.0
+	pm.emission_ring_radius = r * 0.95
+	pm.emission_ring_inner_radius = r * 0.55 if wall else 0.0
 	pm.emission_ring_height = 0.05
 	pm.scale_curve = shared("cv_ground", func() -> CurveTexture: return curve([Vector2(0, 0.4), Vector2(0.3, 1), Vector2(1, 0.5)])) as CurveTexture
-	var f := particles(46, 0.6, quad(Vector2.ONE), fire_mat(1.5, 0.2), pm)
+	var f := particles(96 if wall else 46, 0.7 if wall else 0.6, quad(Vector2.ONE), fire_mat(1.5, 0.2), pm)
 	f.position.y = 0.25
 	p.add_child(f)
+	var f2: GPUParticles3D = null
+	if wall:
+		# внутри круга огонь ниже, чтобы были видны те, кто в нём стоит
+		var low := pm.duplicate() as ParticleProcessMaterial
+		low.initial_velocity_max = 1.8
+		low.scale_max = 1.0
+		low.emission_ring_radius = r * 0.6
+		low.emission_ring_inner_radius = 0.0
+		f2 = particles(26, 0.6, quad(Vector2.ONE), fire_mat(1.5, 0.2), low)
+		f2.position.y = 0.2
+		p.add_child(f2)
 	var rt := rune.create_tween()
 	rm.set_shader_parameter("fill", 0.0)
 	rt.tween_method(func(v: float) -> void: rm.set_shader_parameter("alpha", v), 0.8, 0.5, 0.35)
 	rt.tween_interval(Balance.PILLAR_BURN_TIME - 0.55)
-	rt.tween_callback(func() -> void: f.emitting = false)
+	rt.tween_callback(func() -> void:
+		f.emitting = false
+		if f2: f2.emitting = false)
 	rt.tween_method(func(v: float) -> void: rm.set_shader_parameter("alpha", v), 0.5, 0.0, 0.3)
 	rt.tween_callback(func() -> void: rune.visible = false)
 

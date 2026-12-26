@@ -87,11 +87,27 @@ const TABLE: Array[Array] = [
 		["раздувают друг друга", {WIND_FEEDS_FIRE = true}],
 		["сами по себе", {WIND_FEEDS_FIRE = false}]], 0],
 	["vx_boom", WIND, "Фаербол в вихрь", [
-		["большой взрыв", {VORTEX_BOOM = true}],
-		["просто поджигает", {VORTEX_BOOM = false}]], 0],
+		["полный взрывает", {VORTEX_BOOM_AT = 0.97}],
+		["поджигает", {VORTEX_BOOM_AT = 9.0}],
+		["любой взрывает", {VORTEX_BOOM_AT = 0.0}]], 0],
+	["vx_size", WIND, "Взрыв вихря", [
+		["6 м", {VORTEX_BOOM_SIZE = 2.0}],
+		["4,5 м", {VORTEX_BOOM_SIZE = 1.5}],
+		["7,5 м", {VORTEX_BOOM_SIZE = 2.5}]], 0],
 	["vx_bolts", WIND, "Мана-снаряд в вихрь", [
-		["пропадает", {VORTEX_EATS_BOLTS = true}],
-		["пролетает", {VORTEX_EATS_BOLTS = false}]], 0],
+		["минус 1 с", {VORTEX_EATS_BOLTS = true, BOLT_EATS_VORTEX = 1.0}],
+		["пролетает", {VORTEX_EATS_BOLTS = false, BOLT_EATS_VORTEX = 0.0}],
+		["пропадает", {VORTEX_EATS_BOLTS = true, BOLT_EATS_VORTEX = 0.0}]], 0],
+	["vx_pull", WIND, "Вихрь тянет", [
+		["несильно", {VORTEX_PULL = 14.0, VORTEX_REACH = 4.5}],
+		["сильнее", {VORTEX_PULL = 24.0, VORTEX_REACH = 5.5}],
+		["только вплотную", {VORTEX_PULL = 13.0, VORTEX_REACH = 2.3}]], 0],
+	["slam", WIND, "Отбросило в камень", [
+		["урон, оглушён", {GUST_PUSH = 26.0, SLAM_AT = 6.0}],
+		["ничего", {GUST_PUSH = 17.0, SLAM_AT = 999.0}]], 0],
+	["clash", WIND, "Ветер встретил огонь", [
+		["взрыв", {WIND_CLASH = true}],
+		["пролетает", {WIND_CLASH = false}]], 0],
 	["vx_speed", WIND, "Вихрь идёт", [
 		["3,2 м/с", {VORTEX_SPEED = 3.2}],
 		["4,2 м/с", {VORTEX_SPEED = 4.2}],
@@ -115,7 +131,7 @@ const TABLE: Array[Array] = [
 
 enum { ID, GROUP, TITLE, VARIANTS, ADVICE }
 
-const EDITION := 3                    ## растёт, когда меняются «Новые»: тогда игра один раз включает их сама
+const EDITION := 4                    ## растёт, когда меняются «Новые»: тогда игра один раз включает их сама
 
 static var chosen := {}               ## id строки: номер варианта
 static var mine := {}                 ## последний набор, собранный руками

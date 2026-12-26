@@ -4,6 +4,8 @@ extends Node3D
 ## Огонь его раздувает: чем больше огня влито, тем он шире и больнее, но тем быстрее кончается.
 
 signal ended
+signal armed                          ## в нём полный фаербол: втягивает и сейчас рванёт
+signal boomed(at: Vector3, radius: float)
 signal cut(m: Mage)
 
 var source: Mage
@@ -12,6 +14,8 @@ var heat := 0.0                       ## 0 просто ветер, 1 полно
 var life := 0.0                       ## сколько ещё жить, если не подливать огня
 var age := 0.0
 var over := false
+var fuse := -1.0                      ## сколько до взрыва; меньше нуля = не заряжен
+var bomber: Mage                      ## чей фаербол внутри
 var _tick := 0.3
 
 static func spawn(src: Mage, dir: Vector3) -> Vortex:
@@ -28,8 +32,22 @@ static func spawn(src: Mage, dir: Vector3) -> Vortex:
 
 func radius() -> float: return lerpf(Balance.VORTEX_RADIUS, Balance.VORTEX_RADIUS_HOT, heat)
 func damage() -> float: return lerpf(Balance.VORTEX_DPS, Balance.VORTEX_DPS_HOT, heat)
+## Как тянет на таком расстоянии: у самой воронки сильнее всего, к краю вдвое слабее.
+func pull(d: float) -> float:
+	return Balance.VORTEX_PULL * clampf(age / Balance.VORTEX_SPIN_UP, 0.0, 1.0) * lerpf(1.0, 0.5, clampf((d - radius()) / maxf(Balance.VORTEX_REACH - radius(), 0.1), 0.0, 1.0))
+
 ## Сколько секунд осталось на самом деле, с учётом огня.
 func time_left() -> float: return life / (1.0 + Balance.VORTEX_HUNGER * heat)
+
+## Полный фаербол внутри: вихрь встаёт, втягивает всех вокруг и взрывается.
+func arm(who: Mage) -> void:
+	if over or fuse >= 0.0: return
+	fuse = Balance.VORTEX_FUSE
+	bomber = who
+	heat = 1.0
+	armed.emit()
+
+func boom_radius() -> float: return Balance.fireball_blast(1.0) * Balance.VORTEX_BOOM_SIZE
 
 func feed(k: float) -> void:
 	if Balance.WIND_FEEDS_FIRE and not over: heat = minf(1.0, heat + k)
@@ -45,6 +63,7 @@ func spend() -> void:
 func _physics_process(dt: float) -> void:
 	if over: return
 	age += dt
+	if fuse >= 0.0: _burn_down(dt); return
 	life -= dt * (1.0 + Balance.VORTEX_HUNGER * heat)
 	if life <= 0.0: spend(); return
 	_go(dt)
@@ -59,14 +78,29 @@ func _physics_process(dt: float) -> void:
 		if not m.alive(): continue
 		var to := _flat(m.global_position)
 		var d := to.length()
-		if d > r * Balance.VORTEX_REACH or Combat.wall_between(self, global_position + Vector3.UP, m.chest()): continue
-		if d > 0.15: m.shove(-to / d * Balance.VORTEX_PULL * (0.35 if m.shield else 1.0) * dt)
+		if d > maxf(Balance.VORTEX_REACH, r) or Combat.wall_between(self, global_position + Vector3.UP, m.chest()): continue
+		if d > 0.15: m.shove(-to / d * pull(d) * (0.35 if m.shield else 1.0) * dt)
 		if not bite or d > r + Balance.BODY_RADIUS * 0.5: continue
 		var h := Hit.make(Hit.Kind.VORTEX, damage() * 0.25, source, m.chest() + (-to / maxf(d, 0.01)) * m.hit_radius())
 		h.breaks_cast = false
 		h.burns = heat > 0.3
 		m.take_hit(h)
 		cut.emit(m)
+
+func _burn_down(dt: float) -> void:
+	fuse -= dt
+	var far := boom_radius()
+	if fuse > 0.0:
+		for m in Combat.mages(self):
+			var to := _flat(m.global_position)
+			var d := to.length()
+			if m.alive() and d > 0.3 and d < far and not Combat.wall_between(self, global_position + Vector3.UP, m.chest()): m.shove(-to / d * Balance.VORTEX_FUSE_PULL * dt)
+		return
+	fuse = 0.0
+	var at := global_position + Vector3.UP * Balance.CHEST
+	Combat.explode(self, at, far, Balance.VORTEX_BOOM_DAMAGE, Hit.Kind.FIREBALL, bomber, null, 15.0, 0.6, 1.0, Balance.VORTEX_BOOM_EDGE, true)
+	boomed.emit(at, far)
+	spend()
 
 func _go(dt: float) -> void:
 	var near: Mage = null

@@ -29,7 +29,8 @@ func _ready() -> void:
 		var l := Sfx.loop("fly_loop", p, lerpf(-6.0, 3.0, c))
 		l.pitch_scale = lerpf(1.3, 0.85, c)
 		p.burst.connect(func(at: Vector3, _n: Vector3, _t: Mage) -> void:
-			if c > 0.45: Sfx.play("boom_big", at, lerpf(-3.0, 1.0, c), lerpf(1.18, 0.95, c))
+			if p.eaten: Sfx.play("flame_start", at, 1.0, 0.8)
+			elif c > 0.45 or p.boom > 1.0: Sfx.play("boom_big", at, lerpf(-3.0, 1.0, c), lerpf(1.18, 0.95, c))
 			else: Sfx.play("boom_small", at, 0.0, lerpf(1.15, 0.95, c / 0.45))))
 	mage.pillar_placed.connect(func(p: FirePillar) -> void:
 		Sfx.play("pillar_warn", p.global_position, 0.0, 1.0, 0.0)
@@ -53,6 +54,8 @@ func _ready() -> void:
 		var tick := Fx.Ticker.new()
 		tick.each = func(_dt: float) -> void: fire.volume_linear = v.heat * 0.7; l.pitch_scale = 1.0 + 0.25 * v.heat
 		v.add_child(tick)
+		v.armed.connect(func() -> void: Sfx.play("storm_in", v.global_position, 2.0, 1.0, 0.0))
+		v.boomed.connect(func(at: Vector3, _r: float) -> void: Sfx.play("storm_boom", at, 5.0))
 		v.ended.connect(func() -> void:
 			tick.queue_free()
 			var tw := l.create_tween().set_parallel()
@@ -63,6 +66,7 @@ func _ready() -> void:
 	mage.shield_broken.connect(func(_h: Hit) -> void: _here("shield_break"))
 	mage.punch_swung.connect(func(i: int) -> void: _here("swing_strong" if i == 2 else "swing"))
 	mage.punch_landed.connect(func(m: Mage, i: int) -> void: Sfx.play("punch_strong" if i == 2 else "punch", m.chest()))
+	mage.slammed.connect(func(at: Vector3, _n: Vector3) -> void: Sfx.play("punch_strong", at, 3.0, 0.72); Sfx.play("bolt_wall", at, 2.0, 0.6))
 	mage.dashed.connect(func(_d: Vector3) -> void: _here("dash"))
 	mage.healed.connect(func(_x: float) -> void: _here("heal"))
 	mage.cast_broken.connect(func(_a: int) -> void: _here("fizzle"))

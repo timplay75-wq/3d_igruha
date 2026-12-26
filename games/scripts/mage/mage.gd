@@ -22,6 +22,7 @@ signal vortex_placed(v: Vortex)
 signal punch_swung(index: int)
 signal punch_landed(target: Mage, index: int)
 signal dashed(dir: Vector3)
+signal slammed(at: Vector3, n: Vector3)   ## отбросило в камень
 signal healed(amount: float)
 signal died(hit: Hit)
 signal no_mana(skill: Skill)
@@ -57,6 +58,7 @@ var clock := 0.0
 
 var _walk := Vector3.ZERO
 var _push := Vector3.ZERO
+var _pushed_by: Mage                  ## кто сейчас швырнул: удар о стену на его счету
 var _dash_dir := Vector3.ZERO
 var _stagger := 0.0
 var _bolt_ready := 0.0                ## и снаряд, и лезвие: быстрые броски идут в одном темпе
@@ -344,6 +346,9 @@ func _in_cone(at: Vector3, r: float, far: float, deg: float) -> bool:
 	if d < r: return true
 	return rad_to_deg(facing().angle_to(to)) <= deg + rad_to_deg(asin(r / d)) and not Combat.wall_between(self, chest(), at + Vector3.UP * Balance.CHEST)
 
+## Бьёт ли сейчас струя огнемёта в этот круг.
+func in_flame(at: Vector3, r: float) -> bool: return flaming and _in_cone(at, r, flame_reach, Balance.FLAME_ANGLE)
+
 ## Порыв: отталкивает, разворачивает летящее, уносит вихрь, гонит волну с горящей земли.
 func _blow() -> void:
 	var waves: Array[Vector3] = []
@@ -449,6 +454,7 @@ func take_hit(h: Hit) -> void:
 		if not heavy and cost < mana:
 			mana -= cost
 			_push += h.push * 0.35
+			if h.push.length() * 0.35 >= Balance.SLAM_PUSH: _pushed_by = h.source
 			shield_hit.emit(h)
 			return
 		# щит не выдержал: часть урона проходит, мана улетает
@@ -472,6 +478,7 @@ func take_hit(h: Hit) -> void:
 	if endless_hp: hp = maxf(hp, 1.0)
 	if h.burns: burn_left = Balance.BURN_TIME; _burn_src = h.source
 	_push += h.push
+	if h.push.length() >= Balance.SLAM_PUSH: _pushed_by = h.source
 	hurt.emit(h, dmg)
 	if h.kind == Hit.Kind.BOLT and Balance.BOLT_SLOWS: _count_bolt()
 	if hp <= 0.0:
@@ -540,3 +547,22 @@ func _slide(dt: float) -> void:
 	velocity.y = 0.0
 	move_and_slide()
 	if absf(global_position.y) > 0.001: global_position.y = 0.0
+	if _pushed_by and act != Act.DASH and _push.length() > Balance.SLAM_AT: _slam()
+	else: _pushed_by = null
+
+## Отбросило в стену или колонну: чем быстрее летел, тем больнее. Правило одно для всех.
+func _slam() -> void:
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if c.get_collider() is Mage: continue
+		var n := Vector3(c.get_normal().x, 0, c.get_normal().z).normalized()
+		var over := -_push.dot(n) - Balance.SLAM_AT
+		if over < 0.0: continue
+		_push = _push.bounce(n) * 0.2
+		var who := _pushed_by
+		_pushed_by = null
+		var h := Hit.make(Hit.Kind.SLAM, Balance.SLAM_DAMAGE + over * Balance.SLAM_PER_SPEED, who, Vector3(c.get_position().x, Balance.CHEST, c.get_position().z))
+		h.stagger = Balance.SLAM_STUN + over * Balance.SLAM_STUN_PER_SPEED
+		slammed.emit(h.pos, n)
+		take_hit(h)
+		return

@@ -59,7 +59,7 @@ static func clamp_to_arena(p: Vector3) -> Vector3:
 	return f.limit_length(ARENA_RADIUS)
 
 ## Взрыв. Бьёт всех вокруг, хозяина тоже. direct получает полный урон, остальные долю по расстоянию.
-static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: Hit.Kind, src: Mage, direct: Mage, push: float, stagger: float) -> void:
+static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: Hit.Kind, src: Mage, direct: Mage, push: float, stagger: float, middle := Balance.FIREBALL_SPLASH, edge := Balance.FIREBALL_SPLASH_EDGE, heavy := false) -> void:
 	for m in mages(n):
 		if not m.alive(): continue
 		var to := m.global_position - Vector3(at.x, 0, at.z)
@@ -68,10 +68,11 @@ static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: 
 		if m != direct:
 			if d > radius: continue
 			if wall_between(n, at, m.chest()): continue
-		var k := 1.0 if m == direct else lerpf(Balance.FIREBALL_SPLASH, Balance.FIREBALL_SPLASH_EDGE, d / radius)
+		var k := 1.0 if m == direct else lerpf(middle, edge, d / radius)
 		var dir := to.normalized() if to.length() > 0.05 else -m.facing()
 		var h := Hit.make(kind, damage * k, src, m.chest() - dir * m.hit_radius())
 		h.push = dir * push * lerpf(0.5, 1.0, k)
 		h.stagger = stagger * k
 		h.burns = true
+		h.heavy = heavy
 		m.take_hit(h)

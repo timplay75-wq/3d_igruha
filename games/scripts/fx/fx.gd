@@ -358,7 +358,15 @@ func fireball(p: Projectile) -> void:
 			_add(q, was)
 			q.emitting = false
 			_die(q, 0.8)
-		explosion(at, Balance.fireball_blast(p.charge), p.charge, target != null))
+		if p.eaten: _swallowed(at, p.charge)
+		else: explosion(at, Balance.fireball_blast(p.charge) * p.boom, minf(1.0, p.charge * p.boom), target != null))
+
+## Фаербол вошёл в вихрь: ветер подхватил огонь, взрыва нет.
+func _swallowed(at: Vector3, power: float) -> void:
+	fire_burst(at, 0.5 + 0.4 * power, 16, 4.0, 0.45, 6.0)
+	sparks(at, Vector3.UP, FIRE, 24, 9.0, 55.0, 1.2, 0.5, -4.0)
+	glow(at, FIRE, 2.2 + power, 0.2, 2.6)
+	light(at, FIRE, 6.0, 6.0, 0.35)
 
 func explosion(at: Vector3, radius: float, power: float, direct := false) -> void:
 	var m := MeshInstance3D.new()
@@ -645,6 +653,25 @@ func vortex(v: Vortex) -> void:
 	var lines: GPUParticles3D = spin.call(34, 0.7, quad(Vector2(0.05, 0.34)), spark_mat(air, 2.2), 0.7, 1.5, 4.0)
 	var fire: GPUParticles3D = spin.call(64, 0.6, quad(Vector2.ONE), fire_mat(1.2, 0.15), 0.28, 0.62, 5.0)
 	fire.emitting = false
+	var far := Balance.VORTEX_REACH
+	var am := ParticleProcessMaterial.new()
+	am.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	am.emission_ring_axis = Vector3.UP
+	am.emission_ring_radius = far
+	am.emission_ring_inner_radius = far * 0.6
+	am.emission_ring_height = 0.5
+	am.gravity = Vector3.ZERO
+	am.radial_accel_min = -far * 3.6
+	am.radial_accel_max = -far * 2.6
+	am.tangential_accel_min = far * 0.9
+	am.tangential_accel_max = far * 1.5
+	am.scale_min = 0.8
+	am.scale_max = 1.7
+	am.particle_flag_align_y = true
+	var draw := particles(int(18.0 * far), 0.62, quad(Vector2(0.05, 0.34)), spark_mat(air, 1.7), am)
+	draw.local_coords = true
+	draw.position.y = 0.4
+	v.add_child(draw)
 	var l := OmniLight3D.new()
 	l.light_color = air
 	l.light_energy = 1.2
@@ -656,25 +683,32 @@ func vortex(v: Vortex) -> void:
 		var grow := smoothstep(0.0, 0.35, v.age)
 		var end := smoothstep(0.0, 0.5, v.time_left())
 		var r := v.radius() / 1.12
-		body.scale = Vector3(r, 1.0 + 0.25 * v.heat, r)
+		# полный фаербол внутри: воронка сжимается, вытягивается и белеет, сейчас рванёт
+		var tight := pow(1.0 - v.fuse / Balance.VORTEX_FUSE, 1.5) if v.fuse >= 0.0 else 0.0
+		if tight > 0.0: end = 1.0
+		r *= lerpf(1.0, 0.45, tight)
+		body.scale = Vector3(r, (1.0 + 0.25 * v.heat) * lerpf(1.0, 1.4, tight), r)
 		rim.scale = Vector3.ONE * v.radius() / 0.83
 		for mt in skins:
 			mt.set_shader_parameter("grow", grow)
 			mt.set_shader_parameter("fade", end)
 			mt.set_shader_parameter("heat", v.heat)
+			mt.set_shader_parameter("energy", 1.0 + 0.8 * tight)
 		rm.set_shader_parameter("color", air.lerp(FIRE, minf(1.0, v.heat * 1.6)))
 		fire.emitting = v.heat > 0.12
 		fire.amount_ratio = clampf(v.heat * 1.2, 0.05, 1.0)
 		l.light_color = air.lerp(FIRE, minf(1.0, v.heat * 1.6))
-		l.light_energy = lerpf(1.2, 6.5, v.heat) * grow * end * (0.9 + 0.1 * sin(v.age * 31.0) * v.heat)
-		l.omni_range = lerpf(5.0, 9.0, v.heat)
+		l.light_energy = lerpf(1.2, 6.5, v.heat) * grow * end * (0.9 + 0.1 * sin(v.age * 31.0) * v.heat) + 12.0 * tight
+		l.omni_range = lerpf(5.0, 9.0, v.heat) + 5.0 * tight
 	var tick := Ticker.new()
 	tick.each = live
 	v.add_child(tick)
 	live.call(0.0)
+	v.armed.connect(func() -> void: rim.visible = false; _fuse(v))
+	v.boomed.connect(func(at: Vector3, radius: float) -> void: body.visible = false; firestorm(at, radius))
 	v.ended.connect(func() -> void:
 		tick.queue_free()
-		for p in [dirt, lines, fire]: p.emitting = false
+		for p in [dirt, lines, fire, draw]: p.emitting = false
 		rim.visible = false
 		var tw := v.create_tween().set_parallel()
 		for mt in skins: tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 0.6, 0.0, 0.35)
@@ -682,10 +716,110 @@ func vortex(v: Vortex) -> void:
 		tw.tween_property(l, "light_energy", 0.0, 0.35)
 		dust(v.global_position + Vector3.UP * 0.3, Vector3.UP, 10, 3.0, 1.2, 0.8))
 
+## Вихрь сейчас рванёт: круг показывает, докуда достанет, а всё внутри тянет к середине.
+func _fuse(v: Vortex) -> void:
+	var far := v.boom_radius()
+	var edge := MeshInstance3D.new()
+	edge.mesh = shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
+	edge.position.y = 0.06
+	edge.scale = Vector3.ONE * far / 0.89
+	edge.material_override = mat(SH_RING, {color = FIRE, energy = 9.0, t = 0.75})
+	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	v.add_child(edge)
+	v.boomed.connect(func(_at: Vector3, _r: float) -> void: edge.queue_free())
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = far
+	pm.emission_ring_inner_radius = far * 0.45
+	pm.emission_ring_height = 1.6
+	pm.gravity = Vector3.ZERO
+	pm.radial_accel_min = -far * 13.0
+	pm.radial_accel_max = -far * 9.0
+	pm.tangential_accel_min = far * 2.0
+	pm.tangential_accel_max = far * 4.0
+	pm.scale_min = 1.2
+	pm.scale_max = 2.6
+	pm.particle_flag_align_y = true
+	var p := particles(110, 0.36, quad(Vector2(0.05, 0.34)), spark_mat(FIRE), pm)
+	p.position.y = 0.9
+	v.add_child(p)
+	v.boomed.connect(func(_at: Vector3, _r: float) -> void: p.queue_free())
+
+## Полный фаербол взорвал вихрь: столб огня из середины и огненный вал до самого края круга.
+func firestorm(at: Vector3, radius: float) -> void:
+	var ground := Vector3(at.x, 0.0, at.z)
+	explosion(at, radius * 0.62, 1.0)
+	for k in 2:
+		var c := MeshInstance3D.new()
+		c.mesh = shared("storm%d" % k, func() -> CylinderMesh:
+			var q := CylinderMesh.new()
+			q.top_radius = 2.0 if k == 0 else 1.2
+			q.bottom_radius = 1.5 if k == 0 else 0.9
+			q.height = 9.0 if k == 0 else 7.5
+			q.radial_segments = 32
+			q.rings = 14
+			q.cap_top = false
+			q.cap_bottom = false
+			return q)
+		var pmat := mat(SH_PILLAR, {life = 0.0, twist = 2.4 if k == 0 else -2.0, energy = 1.9 if k == 0 else 2.6})
+		c.material_override = pmat
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_add(c, ground + Vector3.UP * (4.4 if k == 0 else 3.7))
+		var tw := c.create_tween().set_parallel()
+		tw.tween_method(func(x: float) -> void: pmat.set_shader_parameter("life", x), 0.0, 1.0, 0.95)
+		tw.tween_property(c, "scale", Vector3(1.5, 1.0, 1.5), 0.95).set_ease(Tween.EASE_OUT)
+		tw.chain().tween_callback(c.queue_free)
+	# вал закручен, как сам вихрь
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = 1.2
+	pm.emission_ring_inner_radius = 0.4
+	pm.emission_ring_height = 0.3
+	pm.radial_velocity_min = radius * 1.3
+	pm.radial_velocity_max = radius * 2.3
+	pm.orbit_velocity_min = 0.10
+	pm.orbit_velocity_max = 0.22
+	pm.damping_min = radius * 3.3
+	pm.damping_max = radius * 3.6
+	pm.gravity = Vector3(0, 2.2, 0)
+	pm.angle_min = -40.0
+	pm.angle_max = 40.0
+	pm.scale_min = 1.3
+	pm.scale_max = 2.7
+	pm.scale_curve = shared("cv_burst", func() -> CurveTexture: return curve([Vector2(0, 0.45), Vector2(0.25, 1), Vector2(1, 1.25)])) as CurveTexture
+	var w := particles(110, 0.95, quad(Vector2.ONE), fire_mat(1.8, 0.45), pm)
+	w.one_shot = true
+	w.explosiveness = 0.9
+	w.randomness = 0.4
+	_add(w, ground + Vector3.UP * 0.7)
+	w.emitting = true
+	_die(w, 1.4)
+	ring(ground, radius * 1.12, FIRE, 0.55, 5.0)
+	ring(ground, radius * 1.3, WIND, 0.4, 1.3)
+	sparks(at, Vector3.UP, FIRE, 110, 24.0, 85.0, 1.9, 1.2)
+	glow(at + Vector3.UP, Color(1.0, 0.8, 0.5), radius * 3.0, 0.22, 3.4)
+	light(at + Vector3.UP * 2.0, Color(1.0, 0.58, 0.25), 26.0, radius * 3.2, 0.9, true)
+	scorch(at, radius * 0.95, 14.0)
+	dust(ground + Vector3.UP * 0.4, Vector3.UP, 22, radius * 2.2, radius * 0.55, 1.6, true)
+	add_shake(1.0)
+	hit_stop(0.09)
+
 ## Вызывает функцию каждый кадр, пока жив.
 class Ticker extends Node:
 	var each: Callable
 	func _process(dt: float) -> void: each.call(dt)
+
+## Мага отбросило в стену или колонну.
+func slam(at: Vector3, n: Vector3) -> void:
+	dust(at, n, 16, 5.0, 1.3, 0.8)
+	dust(Vector3(at.x, 0.2, at.z), n, 10, 3.5, 1.1, 0.9)
+	sparks(at, n, Color(0.85, 0.80, 0.72), 26, 9.0, 70.0, 1.3, 0.6, 14.0)
+	ring(at, 1.8, Color(0.9, 0.88, 0.82), 0.3, 1.6)
+	glow(at, Color(1.0, 0.95, 0.85), 1.8, 0.14, 2.2)
+	add_shake(0.4)
+	hit_stop(0.05)
 
 ## Порыв: веер полос от рук, а с горящей земли волна огня.
 func gust(who: Mage, at: Vector3, dir: Vector3, waves: Array[Vector3]) -> void:

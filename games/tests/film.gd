@@ -64,7 +64,7 @@ func _act(it: Intent) -> void:
 		"gust": it.gust = t > 0.4 and t < 0.5
 		"vortex": it.vortex = t < 0.2
 		"firestorm": it.vortex = t < 0.2; it.flame = t > 0.6 and t < 2.0; if t > 0.5: for v in Combat.vortexes(c): it.aim = v.global_position + Vector3.UP
-		"boom": it.vortex = t < 0.2; it.fireball = t > 0.6 and t < 1.6
+		"boom": pass
 		"two_vortexes": it.vortex = t < 0.2
 		"turned": it.gust = fmod(t, 1.4) > 0.7 and fmod(t, 1.4) < 0.8
 		"wave": it.pillar = t < 0.2; it.gust = t > 2.2 and t < 2.3
@@ -90,13 +90,20 @@ func _physics_process(dt: float) -> void:
 		if what == "punch": duel.foe.global_position = duel.hero.global_position + Vector3(0.5, 0, -1.3); duel.foe.reset_physics_interpolation()
 		if what == "flame_wall": duel.hero.global_position = Vector3(duel.arena.covers[0].x, 0, duel.arena.covers[0].z) * 0.45; duel.hero.reset_physics_interpolation()
 		if what == "drink": duel.hero.hp = 40.0
+		if what == "boom": _boom()
 		if what == "behind": duel.hero.global_position = Vector3(1, 0, -3); duel.hero.reset_physics_interpolation(); duel.foe.global_position = Vector3(2.0, 0, 2.2); duel.foe.reset_physics_interpolation()
 		if what == "lose": duel.hero.take_hit(Hit.make(Hit.Kind.FIREBALL, 500.0, duel.foe, duel.hero.chest()))
 		if what == "death": duel.foe.take_hit(Hit.make(Hit.Kind.FIREBALL, 500.0, duel.hero, duel.foe.chest()))
 	elif t >= 0.0: t += dt
+## Полный фаербол в вихрь между героем и врагом. Время съёмки считается от мига, когда вихрь начал втягивать.
+func _boom() -> void:
+	var c := duel.hero; var v := Vortex.spawn(c, Vector3(0, 0, -1)); v.global_position = c.global_position + Vector3(0.6, 0, -near + 1.5); v.vel = Vector3.ZERO; Fx.vortex(v)
+	var plan := at.duplicate(); at.assign([99.0]); v.armed.connect(func() -> void: at.assign(plan.map(func(x: float) -> float: return x + t)))
+	await get_tree().create_timer(0.35).timeout
+	c.fireball_thrown.emit(Projectile.spawn(c, Projectile.Kind.FIREBALL, 1.0))
 func _process(_dt: float) -> void:
 	# до далёкого момента время идёт быстрее: на машине без видеокарты каждый кадр дорогой. На близком так можно проскочить сам каст
-	var early := duel != null and shot < at.size() and at[shot] > 2.5 and t >= 0.0 and t < at[shot] - 0.5 and what != "turned"
+	var early := duel != null and shot < at.size() and at[shot] > 2.5 and t >= 0.0 and t < at[shot] - 0.5 and what != "turned" and what != "boom"
 	if early: Engine.time_scale = 6.0; Engine.max_physics_steps_per_frame = 100
 	elif fast: Engine.time_scale = 1.0
 	fast = early

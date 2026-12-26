@@ -45,3 +45,11 @@ turn = lambda f, p: 0.6 + 0.4 * np.sin(2 * np.pi * f * t + p)
 x = mix(band(noise(d, 0.7), 160, 900) * turn(2.5, 0), 0.45 * band(noise(d, 0.4), 900, 2600) * turn(2.5, 2.0), 0.9 * band(noise(d, 1.0), 40, 170) * turn(1.25, 1.0))
 n = int(0.4 * SR); a = np.linspace(0, 1, n); y = x[:-n].copy(); y[:n] = y[:n] * np.sqrt(a) + x[-n:] * np.sqrt(1 - a)
 save('vortex_loop', y, -16, True)
+
+# полный фаербол в вихре: полсекунды втягивает, потом большой взрыв с долгим хвостом
+d = 0.52; n = int(d * SR); up = np.linspace(0, 1, n) ** 2.4
+save('storm_in', mix(sweep(d, 260, 3000, 0.8, 0.5)[:n] * up, 0.7 * band(noise(d, 0.9), 45, 240)[:n] * up, 0.35 * np.sin(2 * np.pi * np.cumsum(np.linspace(60, 210, n)) / SR) * up), -13)
+d = 2.6; t = np.arange(int(d * SR)) / SR; fall = lambda k: np.exp(-t / k)
+hit = np.sin(2 * np.pi * np.cumsum(28 + 74 * np.exp(-t / 0.07)) / SR) * fall(0.42)
+crack = np.where(rng.random(len(t)) < 0.0011, rng.uniform(-1, 1, len(t)), 0) * fall(0.8) * 6
+save('storm_boom', mix(1.25 * hit, 0.95 * band(noise(d, 0.5), 180, 5200) * fall(0.09), 1.0 * band(noise(d, 0.8), 60, 900) * fall(0.36), 0.55 * band(noise(d, 1.0), 40, 420) * fall(0.95), 0.4 * band(crack, 700, 6000)), -7)

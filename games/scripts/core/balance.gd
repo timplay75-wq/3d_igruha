@@ -117,7 +117,7 @@ const GUST_WINDUP := 0.12
 const GUST_TIME := 0.42
 const GUST_RANGE := 5.0
 const GUST_ANGLE := 40.0          ## градусов в каждую сторону
-const GUST_PUSH := 17.0           ## толчок, м/с: отбрасывает метра на два
+static var GUST_PUSH := 26.0      ## толчок, м/с: вплотную отбрасывает почти на четыре метра, издалека на два
 const GUST_STAGGER := 0.22
 static var GUST_TURNS := true     ## снаряды и фаерболы летят обратно, уже как свои
 const GUST_BALL_SPEED := 1.2      ## и чуть быстрее
@@ -132,19 +132,34 @@ static var VORTEX_SPEED := 3.2
 static var VORTEX_LIFE := 6.0
 const VORTEX_DPS := 9.0
 const VORTEX_DPS_HOT := 26.0      ## полностью огненный
-const VORTEX_PULL := 13.0         ## м/с за секунду, тянет к середине; пешком уйти можно
+static var VORTEX_PULL := 14.0    ## м/с за секунду, тянет к середине: идущего замедляет, стоящего несёт до 2 м/с
 static var VORTEX_TURN := 45.0    ## градусов в секунду, на столько поворачивает к ближайшему врагу хозяина
-const VORTEX_REACH := 1.7         ## тянет с такого числа радиусов
+static var VORTEX_REACH := 4.5    ## с скольких метров начинает тянуть, на краю вдвое слабее
+const VORTEX_SPIN_UP := 0.8       ## раскручивается столько секунд, поэтому хозяина за собой не тащит
 static var VORTEX_EATS_BOLTS := true
+static var BOLT_EATS_VORTEX := 1.0 ## и каждый укорачивает ему жизнь на столько секунд
+
+# ---------- удар о камень ----------
+static var SLAM_AT := 6.0         ## отбросило в стену или колонну быстрее, чем столько м/с: больно; больше 100 = никогда
+const SLAM_PUSH := 8.0            ## толчок слабее этого не швыряет: кулаком о стену не ударить
+const SLAM_DAMAGE := 8.0
+const SLAM_PER_SPEED := 0.8       ## и столько за каждый м/с сверх этого
+const SLAM_STUN := 0.35
+const SLAM_STUN_PER_SPEED := 0.03
 
 # ---------- ветер и огонь ----------
 static var WIND_FEEDS_FIRE := true ## огонь поджигает ветер, ветер раздувает огонь
 const VORTEX_HEAT := 0.85         ## за секунду огнемёта; 1 = полностью огненный
 const VORTEX_HEAT_GROUND := 0.55  ## за секунду над горящей землёй
 const VORTEX_HUNGER := 2.2        ## огонь съедает вихрь: полностью огненный живёт в 1 + столько раз меньше
-static var VORTEX_BOOM := true    ## фаербол в вихре взрывается сильнее, и вихрь на этом кончается
-const VORTEX_BOOM_SIZE := 1.4
-const VORTEX_BOOM_DAMAGE := 1.25
+static var VORTEX_BOOM_AT := 0.97 ## с такого заряда фаербол взрывает вихрь, а слабее только поджигает; больше 1 = не взрывает никогда
+static var VORTEX_BOOM_SIZE := 2.0 ## во сколько раз шире обычного полного взрыва
+const VORTEX_BOOM_DAMAGE := 80.0  ## в самой середине, к краю меньше; щит ломает
+const VORTEX_BOOM_EDGE := 0.35
+const VORTEX_FUSE := 0.5          ## перед взрывом втягивает всё вокруг: видно, что сейчас рванёт
+const VORTEX_FUSE_PULL := 22.0
+static var WIND_CLASH := true     ## ветер не пролетает сквозь чужое: с огнём взрывается, снаряд гасит
+const CLASH_SIZE := 1.5           ## во сколько раз шире взрыв фаербола, встретившего лезвие
 const FAN_DAMAGE := 6.0           ## лезвие или порыв по горящему: огонь вспыхивает заново
 const FAN_WAVE := 14.0            ## порыв над горящей землёй гонит волну огня
 const FAN_WAVE_LENGTH := 3.5      ## на столько дальше края огня

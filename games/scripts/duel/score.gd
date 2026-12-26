@@ -7,6 +7,7 @@ const ROWS: Array[Array] = [["bolt", "Снаряд"], ["fireball", "Фаербо
 var used := {}
 var hit := {}
 var damage := 0.0
+var slams := 0                        ## сколько раз враг из-за него ударился о камень
 var _me: Mage
 
 func _init(me: Mage, foe: Mage) -> void:
@@ -33,6 +34,7 @@ func _init(me: Mage, foe: Mage) -> void:
 
 func clear() -> void:
 	damage = 0.0
+	slams = 0
 	for r in ROWS: used[r[0]] = 0.0; hit[r[0]] = 0.0
 
 func _landed(h: Hit, dealt: float) -> void:
@@ -41,6 +43,7 @@ func _landed(h: Hit, dealt: float) -> void:
 	match h.kind:
 		Hit.Kind.FIREBALL: hit.fireball += 1.0
 		Hit.Kind.GUST: hit.gust += 1.0
+		Hit.Kind.SLAM: slams += 1
 		Hit.Kind.PILLAR: hit.pillar += 1.0
 		Hit.Kind.FLAME: if not h.ground: hit.flame += Balance.FLAME_TICK
 
@@ -60,5 +63,6 @@ func words(id: String) -> String:
 func line() -> String:
 	var out := PackedStringArray()
 	for r in ROWS: if used[r[0]] > 0.0: out.append("%s %s" % [(r[1] as String).to_lower(), words(r[0])])
+	if slams > 0: out.append("о камень %d" % slams)
 	out.append("урон %d" % damage)
 	return ", ".join(out)

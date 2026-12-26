@@ -34,6 +34,7 @@ class Threat:
 	var big := false
 	var dash_checked := false
 	var tries := 0
+	var armed_at := INF               ## когда увидит, что вихрь сейчас рванёт
 
 const DIRS := 14
 const LOG := 90
@@ -62,6 +63,7 @@ var _ball_at := Vector3.INF       ## куда лучше бросить фаер
 var _cut_off := false             ## столб ставит туда, куда враг будет уходить от первого
 var _vortex: Vortex               ## последний поставленный
 var _feed: Vortex                 ## огнемёт сейчас льёт не во врага, а в этот вихрь
+var _bomb: Vortex                 ## полный фаербол бросит не во врага, а в этот вихрь рядом с ним
 var _escape_at := INF             ## когда опомнится от кулаков и отпрыгнет
 var _melee_left := 0
 var _gap := 0.8
@@ -120,7 +122,7 @@ func fight(target: Mage, level: AILevel) -> void:
 func restart() -> void:
 	plan = Plan.NONE; _gap = _rng.randf_range(0.3, 0.9); _threats.clear(); _boost_until = 0.0; _quiet = 0.0; _lost = 0.0
 	_aim = foe.global_position; _last_pos = foe.global_position; _pending_dash = Vector3.ZERO; _press_shield = false; _shield_need = 0.0
-	_ball_at = Vector3.INF; _cut_off = false; _escape_at = INF; _feed = null; _vortex = null
+	_ball_at = Vector3.INF; _cut_off = false; _escape_at = INF; _feed = null; _bomb = null; _vortex = null
 	_strafe = 1.0 if _rng.randf() < 0.5 else -1.0
 	for s in _log: _snap(s)
 	for p: int in [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE, Plan.BLADE, Plan.GUST, Plan.VORTEX]: _style[p] = _rng.randf_range(0.72, 1.35)
@@ -225,7 +227,12 @@ func _notice() -> void:
 		_threats[p.get_instance_id()] = t
 
 	for v in Combat.vortexes(mage):
-		if _threats.has(v.get_instance_id()): continue
+		if _threats.has(v.get_instance_id()):
+			var known: Threat = _threats[v.get_instance_id()]
+			if v.fuse >= 0.0 and known.armed_at == INF:
+				known.armed_at = _now + lvl.reaction * _rng.randf_range(0.6, 1.1) * (0.4 if v.bomber == mage else 1.0)
+				known.react = _rng.randf() < lvl.dodge_big
+			continue
 		var t := Threat.new()
 		t.node = v
 		t.dash_checked = true                                        # от вихря уходят пешком
@@ -299,8 +306,7 @@ func _choose() -> void:
 	if fresh and mine.size() < lvl.vortexes:
 		u[Plan.VORTEX] = (0.46 if d > 2.2 and d < 11.0 and los else 0.06) + foe_slow * 0.2 * lvl.punish + 0.1 * push + foe_shield * 0.15 + (0.12 if knows.has(Plan.FLAME) and m > 78.0 else 0.0)
 	# враг возле моего вихря: фаербол туда взорвётся сильнее
-	if u.has(Plan.FIREBALL) and Balance.WIND_FEEDS_FIRE and Balance.VORTEX_BOOM:
-		for v in mine: if v.time_left() > 1.2 and _flat(v.global_position - _last_pos).length() < 3.2: u[Plan.FIREBALL] += 0.35 * lvl.punish; break
+	if u.has(Plan.FIREBALL) and _bomb_near_foe(): u[Plan.FIREBALL] += 0.45 * lvl.punish
 	if mage.hp < 58.0 and mage.potions > 0:
 		var safe := d > 7.5 or not los or _seen.mana < 14.0 or boost > 0.0
 		u[Plan.DRINK] = (0.45 + (1.0 - mage.hp / 58.0) * 1.1) * (1.2 if safe else 0.75)
@@ -323,14 +329,23 @@ func _choose() -> void:
 	else:
 		_begin(pick)
 
-## За спиной у врага горящая земля или вихрь.
+## За спиной у врага горящая земля, вихрь или камень, о который его ударит.
 func _blows_into_harm() -> bool:
 	var dir := _flat(_last_pos - mage.global_position).normalized()
+	if Balance.SLAM_AT < 100.0 and Combat.free_distance(mage, _last_pos + Vector3.UP * Balance.CHEST, dir, 2.0) < 1.9: return true
 	return Balance.WIND_FEEDS_FIRE and Combat.fire_on_way(mage, mage.global_position, _last_pos + dir * 2.0) > 0.5 or Combat.vortex_on_way(mage, _last_pos, _last_pos + dir * 2.5) != null
+
+## Мой вихрь возле врага проживёт до полного фаербола, и я сам не попаду под взрыв.
+func _bomb_near_foe() -> Vortex:
+	if not Balance.WIND_FEEDS_FIRE or Balance.VORTEX_BOOM_AT > 1.0 or mage.mana < 56.0: return null
+	for v in _own_vortexes():
+		if v.fuse < 0.0 and v.time_left() > Balance.FIREBALL_CHARGE * 1.15 + 0.4 and _flat(v.global_position - _last_pos).length() < v.boom_radius() * 0.55 and _flat(v.global_position - mage.global_position).length() > v.boom_radius() * 0.8: return v
+	return null
 
 func _begin(p: Plan) -> void:
 	plan = p
 	_feed = null
+	_bomb = null
 	_vortex = null
 	plan_time = 0.0
 	_lead = clampf(lvl.lead + _rng.randf_range(-0.35, 0.2), 0.0, 1.1)
@@ -343,6 +358,8 @@ func _begin(p: Plan) -> void:
 			_feinting = _rng.randf() < lvl.feint and mage.dash_charges >= 2.0
 			_careless = _rng.randf() < lvl.careless
 			_ball_at = Vector3.INF
+			if _rng.randf() < lvl.combo + 0.35: _bomb = _bomb_near_foe()
+			if _bomb: _want_charge = 1.0; _feinting = false; _careless = false
 			# под щитом заряжать спокойнее: слабые удары не собьют каст
 			if mage.mana > 62.0 and _seen.los and _foe_dist() < 12.0 and _rng.randf() < _guard * 0.85: _raise_shield(_rng.randf_range(1.6, 2.4))
 		Plan.FLAME:
@@ -386,6 +403,7 @@ func _end_plan(gap := -1.0) -> void:
 	plan = Plan.NONE
 	_cut_off = false
 	_feed = null
+	_bomb = null
 	_gap = gap if gap >= 0.0 else lvl.gap * _rng.randf_range(0.4, 1.4) * lerpf(1.3, 0.6, _mood)
 	if _now < _boost_until: _gap *= 0.3
 
@@ -407,7 +425,12 @@ func _do_plan(it: Intent) -> void:
 				_feinting = false
 				_end_plan(0.05)
 				return
-			if _careless:
+			if _bomb and (not is_instance_valid(_bomb) or _bomb.over or _bomb.fuse >= 0.0): _bomb = null
+			if _bomb:
+				var off := _flat(_bomb.global_position - mage.global_position).length()
+				if c >= Balance.VORTEX_BOOM_AT and _aim_ok(7.0) and off > _bomb.boom_radius() * 0.75 and _flat(_bomb.global_position - _last_pos).length() < _bomb.boom_radius() * 0.7: it.fireball = false
+				elif c >= 1.0 and _ball_waits() > 0.8: _bomb = null
+			elif _careless:
 				# не смотрит, что впереди: иногда колонна, иногда враг слишком близко и взрыв достанет обоих
 				if d < 2.6 and c > 0.1: it.fireball = false
 				elif c >= _want_charge and (los and _aim_ok(6.0 + (plan_time - 1.5) * 4.0) or plan_time > 3.2): it.fireball = false
@@ -594,6 +617,11 @@ func _fire_danger(z: FirePillar, me: Vector3, vel: Vector3) -> float:
 ## Вихрь идёт сам: смотрим, где окажемся оба.
 func _vortex_danger(v: Vortex, me: Vector3, vel: Vector3) -> float:
 	if v.over: return 0.0
+	if v.fuse >= 0.0:
+		if _now < (_threats[v.get_instance_id()] as Threat).armed_at: return 0.0
+		var far := v.boom_radius() + 0.6
+		var gap := _flat(me + vel * maxf(v.fuse, 0.2) - v.global_position).length()
+		return 9.0 * (1.0 - gap / far) + 1.0 if gap < far else 0.0
 	var r := v.radius() * 1.15 + 0.7
 	var worst := 0.0
 	for k: float in [0.15, 0.4, 0.7, 1.1]:
@@ -658,6 +686,14 @@ func _dodge(it: Intent) -> void:
 	var speed := Balance.SPEED * maxf(mage.move_mult(), 0.2)
 	for id: int in _threats:
 		var t: Threat = _threats[id]
+		if is_instance_valid(t.node) and t.node is Vortex and _now >= t.armed_at and t.react and t.tries < 2 and mage.dash_charges >= 1.0:
+			# вихрь сейчас рванёт: прочь от середины, хоть до края круга и не достать
+			var storm := t.node as Vortex
+			var out := _flat(mage.global_position - storm.global_position)
+			if not storm.over and out.length() < storm.boom_radius() + 0.3:
+				t.tries += 1
+				_go_dash(it, _open_dir(out.normalized() if out.length() > 0.2 else _away()))
+				return
 		if t.dash_checked or _now < t.notice_at or not is_instance_valid(t.node): continue
 		if t.node is Projectile:
 			var pr := t.node as Projectile
@@ -792,6 +828,8 @@ func _own_share(boom: Vector3, c: float) -> float:
 ## Стоит ли бросать: доля урона врагу минус доля урона себе. Взрыв за колонной врага не достаёт.
 func _throw_worth(dir: Vector3, c: float, target: Vector3) -> float:
 	var boom := _boom_at(dir, c, target)
+	# вихрь на пути проглотит шар
+	if Balance.WIND_FEEDS_FIRE and Combat.vortex_on_way(mage, mage.global_position, boom): return -1.0
 	var gap := maxf(0.0, _flat(boom - target).length() - Balance.BODY_RADIUS)
 	var blast := Balance.fireball_blast(c)
 	var worth := 0.0
@@ -839,7 +877,8 @@ func _take_aim(it: Intent, dt: float) -> void:
 		var off := _flat(target - mage.global_position)
 		if lvl.fire_care > 0.5 and off.length() < Balance.PILLAR_RADIUS + 1.0: target = mage.global_position + off.normalized() * (Balance.PILLAR_RADIUS + 1.0)
 	if _feed and is_instance_valid(_feed): target = _feed.global_position + _feed.vel * 0.15
-	if plan == Plan.FIREBALL and not _careless and _ball_at != Vector3.INF: target = _ball_at
+	if _bomb and is_instance_valid(_bomb): target = _bomb.global_position + _bomb.vel * _flat(_bomb.global_position - mage.global_position).length() / Balance.fireball_speed(mage.charge)
+	if plan == Plan.FIREBALL and not _careless and not _bomb and _ball_at != Vector3.INF: target = _ball_at
 	target = Combat.clamp_to_arena(target)
 	_aim = _aim.lerp(target, 1.0 - exp(-lvl.aim_speed * dt))
 	var err := deg_to_rad(lvl.aim_error) * _noise.get_noise_1d(_now * 1.7) * 2.2 * (0.6 + 0.4 * vel.length() / Balance.SPEED)

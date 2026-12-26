@@ -2,8 +2,9 @@ class_name Projectile
 extends Node3D
 ## Мана-снаряд, фаербол или ветряное лезвие. Проверяет путь отрезком, поэтому не проскакивает сквозь врага.
 ## Снаряд слегка доворачивает к врагу перед собой, а над горящей землёй сгорает.
-## Фаербол летит прямо, но рядом с врагом взрывается сам, а в вихре взрывается сильнее.
+## Фаербол летит прямо, но рядом с врагом взрывается сам. Вихрь он поджигает, а полный заряд его взрывает.
 ## Лезвие летит недалеко, а пролетев сквозь огонь, загорается. Порыв ветра разворачивает снаряд и фаербол.
+## Лезвие и чужое сквозь друг друга не летят: снаряд гаснет вместе с ним, фаербол взрывается шире обычного.
 
 enum Kind { BOLT, FIREBALL, BLADE }
 
@@ -22,8 +23,8 @@ var dead := false
 var burnt := false                     ## сгорел над горящей землёй
 var eaten := false                     ## пропал в вихре
 var lit := false                       ## лезвие горит
-var boom := 1.0                        ## во сколько раз шире взрыв: вихрь раздул
-var _met: Array[Vortex] = []           ## какие вихри уже поджёг
+var boom := 1.0                        ## во сколько раз шире взрыв: ветер раздул
+var force := Balance.BLADE_DAMAGE      ## сколько урона осталось в лезвии: чужие снаряды его гасят
 var _fire := 0.0                       ## сколько метров снаряд уже пролетел над ней
 
 static func spawn(src: Mage, k: Kind, c: float) -> Projectile:
@@ -79,15 +80,13 @@ func _physics_process(dt: float) -> void:
 	var v := Combat.vortex_on_way(self, from, from + step) if best > 1.0 and kind != Kind.BLADE else null
 	if v:
 		if kind == Kind.BOLT:
-			if Balance.VORTEX_EATS_BOLTS: best = 0.5; normal = Vector3.UP; eaten = true
-		elif Balance.WIND_FEEDS_FIRE and not _met.has(v):
-			_met.append(v)
-			if Balance.VORTEX_BOOM:
-				boom = Balance.VORTEX_BOOM_SIZE
-				best = 0.5
-				normal = Vector3.UP
-				v.spend()
-			else: v.feed(lerpf(0.35, 1.0, charge))
+			if Balance.VORTEX_EATS_BOLTS: best = 0.5; normal = Vector3.UP; eaten = true; v.life -= Balance.BOLT_EATS_VORTEX
+		elif Balance.WIND_FEEDS_FIRE:
+			best = 0.5
+			normal = Vector3.UP
+			eaten = true
+			if charge >= Balance.VORTEX_BOOM_AT: v.arm(source)
+			else: v.feed(lerpf(0.35, 0.8, charge))
 	if kind == Kind.BLADE and not lit and Balance.WIND_FEEDS_FIRE and _through_fire(from, from + step): lit = true; caught_fire.emit()
 	if best <= 1.0:
 		global_position = from + step * best
@@ -96,11 +95,34 @@ func _physics_process(dt: float) -> void:
 		_burst(Vector3.UP, null)
 	else:
 		global_position = from + step
+		if kind == Kind.BLADE and Balance.WIND_CLASH: _meet()
+
+## Лезвие встретило в воздухе снаряд или фаербол.
+func _meet() -> void:
+	for q in get_tree().get_nodes_in_group("projectiles"):
+		var p := q as Projectile
+		if p.dead or p.kind == Kind.BLADE or _flat_gap(p) > radius + p.radius: continue
+		if p.kind == Kind.FIREBALL and Balance.WIND_FEEDS_FIRE:
+			p.boom = Balance.CLASH_SIZE
+			p._burst(Vector3.UP, null)
+			_burst(Vector3.UP, null)
+			return
+		if p.kind == Kind.BOLT and p.source != source:
+			p.eaten = true
+			p._burst(Vector3.UP, null)
+			force -= Balance.BOLT_DAMAGE
+			if force < Balance.BOLT_DAMAGE * 0.5: _burst(Vector3.UP, null); return
+
+func _flat_gap(p: Projectile) -> float:
+	return Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length()
 
 func _through_fire(a: Vector3, b: Vector3) -> bool:
 	if Combat.fire_on_way(self, a, b) > 0.0: return true
 	var v := Combat.vortex_on_way(self, a, b)
-	return v != null and v.heat > 0.3
+	if v != null and v.heat > 0.3: return true
+	for m in Combat.mages(self):
+		if m.in_flame(b, radius): return true
+	return false
 
 ## Порыв ветра: летит туда, куда дует, и теперь принадлежит тому, кто дунул.
 func turn_back(who: Mage, dir: Vector3) -> void:
@@ -163,11 +185,10 @@ func _burst(normal: Vector3, target: Mage) -> void:
 			target.take_hit(h)
 	elif kind == Kind.BLADE:
 		if target:
-			var h := Hit.make(Hit.Kind.BLADE, Balance.BLADE_DAMAGE * (Balance.BLADE_LIT if lit else 1.0), source, global_position)
+			var h := Hit.make(Hit.Kind.BLADE, force * (Balance.BLADE_LIT if lit else 1.0), source, global_position)
 			h.push = vel.normalized() * 3.0
 			h.burns = lit
 			target.take_hit(h)
-	else:
-		var more := Balance.VORTEX_BOOM_DAMAGE if boom > 1.0 else 1.0
-		Combat.explode(self, global_position, Balance.fireball_blast(charge) * boom, Balance.fireball_damage(charge) * more, Hit.Kind.FIREBALL, source, target, lerpf(4.0, 10.0, charge), lerpf(0.18, 0.5, charge))
+	elif not eaten:
+		Combat.explode(self, global_position, Balance.fireball_blast(charge) * boom, Balance.fireball_damage(charge), Hit.Kind.FIREBALL, source, target, lerpf(4.0, 10.0, charge), lerpf(0.18, 0.5, charge))
 	queue_free()

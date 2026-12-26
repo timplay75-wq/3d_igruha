@@ -474,6 +474,9 @@ func _on_died(h: Hit) -> void:
 func dress(l: AILevel) -> void:
 	mat.set_shader_parameter("tint", l.robe)
 	mat.set_shader_parameter("trim_tint", l.trim)
+	# маг ветра весь бирюзовый, у мага двух стихий бирюзовая только кайма
+	mat.set_shader_parameter("windy", 1.0 if l.school == AILevel.School.WIND else 0.0)
+	mat.set_shader_parameter("windy_trim", 0.0 if l.school == AILevel.School.FIRE else 1.0)
 	tilt.scale = Vector3.ONE * l.tall
 	_tall = l.tall
 

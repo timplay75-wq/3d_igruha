@@ -13,12 +13,15 @@ uniform vec3 dissolve_color : source_color = vec3(1.0, 0.45, 0.1);
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 tint = vec3(1.0);                       // перекраска одежды для разных противников
 uniform vec3 trim_tint = vec3(1.0);                  // и светящейся каймы
+uniform float windy = 0.0;                         // маг ветра: красное становится бирюзовым
+uniform float windy_trim = 0.0;
 varying vec3 local;
 void vertex() { local = VERTEX; }
 void fragment() {
 	vec3 n = normalize(FRONT_FACING ? NORMAL : -NORMAL);
 	vec3 c = pow(COLOR.rgb, vec3(2.2));
 	float e = 1.0 - COLOR.a;
+	c = mix(c, vec3(min(c.g, c.b), c.r * 0.72, c.r * 0.60), mix(windy, windy_trim, step(0.5, e)));
 	c *= mix(tint, trim_tint, step(0.5, e));
 	float noise = texture(noise_tex, local.xy * 1.3 + local.zx * 0.7).r;
 	if (dissolve > 0.0) {
@@ -32,7 +35,7 @@ void fragment() {
 	SPECULAR = 0.22;
 	NORMAL = n;
 	EMISSION += c * e * mix(0.15, 2.1, energy);
-	EMISSION += rim_color * fres * rim * (1.0 - e);
+	EMISSION += mix(rim_color, vec3(0.25, 0.75, 0.62), windy) * fres * rim * (1.0 - e);
 	EMISSION += vec3(1.0, 0.32, 0.05) * burn * (smoothstep(0.45, 0.8, texture(noise_tex, local.xy * 0.9 - vec2(0.0, TIME * 0.6)).r) * 1.6 + fres * 0.7);
 	EMISSION += flash.rgb * flash.a;
 }

@@ -56,6 +56,6 @@ static func get_level(i: int, of := School.FIRE) -> AILevel:
 	if of != School.FIRE:
 		var wind := of == School.WIND
 		l.title = [["Ученик ветра", "Боевой маг ветра", "Архимаг бури"], ["Ученик двух стихий", "Маг огня и ветра", "Архимаг огненной бури"]][0 if wind else 1][clampi(i, 1, 3) - 1]
-		l.robe = [Vector3(0.7, 1.9, 1.7), Vector3(0.35, 1.5, 1.2), Vector3(0.16, 0.42, 0.40)][clampi(i, 1, 3) - 1] if wind else l.robe * Vector3(0.75, 1.25, 1.1)
-		l.trim = Vector3(0.7, 1.7, 1.5) if wind else Vector3(1.0, 1.5, 1.2)
+		if wind: l.robe = [Vector3(1.0, 1.3, 1.3), Vector3(1.0, 0.9, 0.9), Vector3(0.4, 0.34, 0.4)][clampi(i, 1, 3) - 1]
+		l.trim = Vector3.ONE
 	return l

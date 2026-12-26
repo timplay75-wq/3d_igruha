@@ -29,7 +29,8 @@ const ACTIONS := {
 var volume := {master = 0.8, sfx = 0.9, music = 0.35}
 var shake := 0.5
 var fullscreen := true
-var level := 1                        ## с какого противника начинать
+var level := 1                        ## какой маг против героя, 0 без мага
+var knights := 1                      ## и сколько с ним рыцарей
 var school := AILevel.School.FIRE       ## и какой он стихии
 var best := 0                         ## кого уже победил
 var seen_intro := false
@@ -140,7 +141,7 @@ func _load() -> void:
 	for b: String in volume: volume[b] = clampf(float(c.get_value("sound", b, volume[b])), 0.0, 1.0)
 	shake = clampf(float(c.get_value("game", "shake", shake)), 0.0, 1.0)
 	fullscreen = bool(c.get_value("game", "fullscreen", fullscreen))
-	level = clampi(int(c.get_value("game", "level", level)), 1, 3)
+	level = clampi(int(c.get_value("game", "level", level)), 0, 3)
 	best = clampi(int(c.get_value("game", "best", best)), 0, 3)
 	seen_intro = bool(c.get_value("game", "seen_intro", seen_intro))
 
@@ -173,11 +174,17 @@ func save_kit() -> void:
 	var c := ConfigFile.new()
 	c.set_value("kit", "slots", Kit.slots)
 	c.set_value("foe", "school", school)
+	c.set_value("foe", "mage", level > 0)
+	c.set_value("foe", "knights", knights)
 	c.save(KIT_PATH)
 
 func _load_kit() -> void:
 	var c := ConfigFile.new()
-	if c.load(KIT_PATH) != OK: return
+	var got := c.load(KIT_PATH) == OK
+	# первый запуск версии с рыцарями начинается с одного рыцаря
+	knights = clampi(int(c.get_value("foe", "knights", 1)), 0, 4)
+	if not bool(c.get_value("foe", "mage", false)): level = 0
+	if not got: return
 	Kit.load_from(c.get_value("kit", "slots", []))
 	school = clampi(int(c.get_value("foe", "school", school)), 0, 2) as AILevel.School
 

@@ -1,7 +1,7 @@
 extends Node
 ## Снимает игру по сценарию в картинки. Нужен только разработчику.
 ## godot --path . res://tests/film.tscn -- window do=fireball at=0.5,1.2 out=/tmp/shots
-var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var school := 0; var fast := false
+var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var school := 0; var fast := false; var knight: Knight
 class Script_ extends Brain:
 	var f: Callable
 	func think(it: Intent, _dt: float) -> void: f.call(it)
@@ -49,6 +49,12 @@ func _ready() -> void:
 		var e := Script_.new(); e.f = _foe; duel.foe.set_brain(e)
 	else:
 		var a := AIBrain.new(); duel.hero.set_brain(a); a.covers = duel.arena.covers; a.fight(duel.foe, AILevel.get_level(3, AILevel.School.BOTH)); a.restart()
+func _knight(it: Intent) -> void:
+	it.aim = duel.hero.chest() if near < 5.5 else knight.chest() + Vector3(0.6, 0, 1.0)
+	it.swing = what == "k_swing" and t > 0.1 and knight.act != Knight.Act.STAGGER
+	it.chop = what == "k_chop" and t > 0.1 and t < 0.3
+	it.lunge = what == "k_lunge" and t > 0.1 and t < 0.3
+	if what == "k_walk": it.move = Vector2(0.4, 0.9)
 func _act(it: Intent) -> void:
 	var c := duel.hero
 	var foe := duel.foe.chest()
@@ -93,6 +99,13 @@ func _physics_process(dt: float) -> void:
 	if duel.state == Duel.State.FIGHT and t < 0.0:
 		t = 0.0
 		if what != "fight" and what != "hud" and what != "train": duel.foe.global_position = duel.hero.global_position + Vector3(1.2, 0, -near); duel.foe.reset_physics_interpolation()
+		if what.begins_with("k_"):
+			duel.foe.global_position = Vector3(-7, 0, -7)
+			knight = (load("res://scenes/knight.tscn") as PackedScene).instantiate()
+			duel.add_child(knight)
+			var kb := Script_.new(); kb.f = _knight; knight.set_brain(kb); knight.control = true
+			knight.reset(duel.hero.global_position + Vector3(0.5, 0, -near), duel.hero.global_position)
+			if what == "k_death": knight.take_hit(Hit.make(Hit.Kind.FIREBALL, 500.0, duel.hero, knight.chest()))
 		if what == "punch": duel.foe.global_position = duel.hero.global_position + Vector3(0.5, 0, -1.3); duel.foe.reset_physics_interpolation()
 		if what == "flame_wall": duel.hero.global_position = Vector3(duel.arena.covers[0].x, 0, duel.arena.covers[0].z) * 0.45; duel.hero.reset_physics_interpolation()
 		if what == "drink": duel.hero.hp = 40.0
@@ -119,6 +132,7 @@ func _process(_dt: float) -> void:
 	fast = early
 	# сверло пролетает арену за несколько кадров: чтобы снять полёт, время замедляем
 	if what == "drill" and t > 1.93: Engine.time_scale = 0.08
+	if what.begins_with("k_") and what != "k_walk" and what != "k_death": Engine.time_scale = 0.35
 	if shot < at.size() and t >= at[shot]:
 		var i := shot
 		shot += 1
@@ -130,7 +144,7 @@ func _process(_dt: float) -> void:
 ## Камера рядом с героем, чтобы рассмотреть позу.
 func _close() -> void:
 	duel.camera.set_process(false)
-	var m := duel.foe if cam.begins_with("foe") else duel.hero
+	var m: Fighter = knight if knight and cam.begins_with("kn") else duel.foe if cam.begins_with("foe") else duel.hero
 	var p := m.global_position + Vector3.UP * 1.1
 	var f := m.facing()
 	var side := f.cross(Vector3.UP)

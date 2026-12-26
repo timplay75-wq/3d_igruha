@@ -5,6 +5,7 @@ class_name Rules
 
 const WIND := "Ветер"                  ## появился в 0.4.0, поэтому первый вариант здесь просто предлагаемый
 const FOES := "Маги"
+const KNIGHTS := "Рыцари"              ## появились в 0.5.0, первый вариант здесь тоже предлагаемый
 
 ## id, раздел, название, варианты [подпись, числа], какой предлагаю
 const TABLE: Array[Array] = [
@@ -149,6 +150,36 @@ const TABLE: Array[Array] = [
 		["с четверти", {DRILL_HEAVY_AT = 0.25}],
 		["с любого", {DRILL_HEAVY_AT = 0.0}],
 		["с 60 %", {DRILL_HEAVY_AT = 0.6}]], 0],
+	["kn_hp", KNIGHTS, "Мана-снарядов на рыцаря", [
+		["6", {KNIGHT_HP = 54.0}],
+		["5", {KNIGHT_HP = 45.0}],
+		["8", {KNIGHT_HP = 72.0}]], 0],
+	["kn_steady", KNIGHTS, "Тяжёлый удар сбивает", [
+		["только сильное", {KNIGHT_STEADY = 1}],
+		["любое", {KNIGHT_STEADY = 0}],
+		["ничего", {KNIGHT_STEADY = 2}]], 0],
+	["kn_lunge", KNIGHTS, "Рывок с выпадом", [
+		["часто", {LUNGE_EVERY = 1.5}],
+		["реже", {LUNGE_EVERY = 3.5}],
+		["нет", {LUNGE_EVERY = 9999.0}]], 0],
+	["kn_speed", KNIGHTS, "Ходят", [
+		["чуть медленнее тебя", {KNIGHT_SWIFT = 0.96}],
+		["заметно медленнее", {KNIGHT_SWIFT = 0.85}]], 0],
+	["kn_once", KNIGHTS, "Бьют разом", [
+		["двое", {KNIGHTS_AT_ONCE = 2}],
+		["один", {KNIGHTS_AT_ONCE = 1}],
+		["трое", {KNIGHTS_AT_ONCE = 3}]], 0],
+	["kn_guard", KNIGHTS, "Прикрывают мага", [
+		["один", {KNIGHT_GUARDS = 1}],
+		["двое", {KNIGHT_GUARDS = 2}],
+		["никто", {KNIGHT_GUARDS = 0}]], 0],
+	["kn_fire", KNIGHTS, "Через огонь", [
+		["иногда", {KNIGHT_THROUGH_FIRE = 0.25}],
+		["никогда", {KNIGHT_THROUGH_FIRE = 0.0}],
+		["всегда", {KNIGHT_THROUGH_FIRE = 1.0}]], 0],
+	["kn_own", KNIGHTS, "Меч задевает своих", [
+		["да", {KNIGHT_HITS_OWN = true}],
+		["нет", {KNIGHT_HITS_OWN = false}]], 0],
 ]
 
 enum { ID, GROUP, TITLE, VARIANTS, ADVICE }
@@ -207,7 +238,7 @@ static func text() -> String:
 	for r in TABLE:
 		if r[GROUP] != last: last = r[GROUP]; out += "\n%s\n" % last
 		var i: int = chosen[r[ID]]
-		out += "  %s: %s%s\n" % [r[TITLE], r[VARIANTS][i][0], " (как было)" if i == 0 and not r[GROUP] in [WIND, FOES] else ""]
+		out += "  %s: %s%s\n" % [r[TITLE], r[VARIANTS][i][0], " (как было)" if i == 0 and not r[GROUP] in [WIND, FOES, KNIGHTS] else ""]
 	return out.strip_edges()
 
 ## Коротко: номера вариантов по порядку строк, 1 это как было.

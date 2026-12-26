@@ -10,7 +10,6 @@ const BAR_W := 5 * SLOT + 4 * GAP
 
 var duel: Duel
 var hero: Mage
-var foe: Mage
 var icons := {}
 var vignette := ColorRect.new()
 var console := Control.new()          ## панель внизу отдельно: бледнеет, когда за ней стоит враг
@@ -24,7 +23,7 @@ var _no_mana_skill := -1
 var _press := {}                      ## id скилла: вспышка на нём в момент применения
 var _dash_flash := 0.0
 var _heal := 0.0
-var _foe_shake := 0.0
+var _shaken := {}                     ## враг: насколько дёргается его полоска
 var _hit_mark := 0.0
 var _big := ""
 var _small := ""
@@ -36,7 +35,6 @@ var _score_box: StyleBoxFlat
 func setup(d: Duel) -> void:
 	duel = d
 	hero = d.hero
-	foe = d.foe
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for n: String in Kit.SKILLS.keys() + ["potion", "dash"]: icons[n] = load("res://assets/icons/%s.svg" % n)
@@ -56,17 +54,18 @@ func setup(d: Duel) -> void:
 		_draw_console()
 		layer = self)
 	add_child(console)
-	for q: Mage in [hero, foe]:
+	for q: Fighter in [hero, d.foe] + d.knights:
 		_hp_old[q] = q.hp
 		_hp_wait[q] = 0.0
+		_shaken[q] = 0.0
+		if q != hero: q.hurt.connect(func(h: Hit, dealt: float) -> void:
+			if h.kind == Hit.Kind.BURN: return
+			_hp_wait[q] = 0.45
+			if h.source == hero: _hit_mark = 1.0; _shaken[q] = minf(1.0, dealt / 25.0))
 	hero.hurt.connect(func(h: Hit, dealt: float) -> void:
 		if h.kind == Hit.Kind.BURN: return
 		_hurt = clampf(_hurt + 0.25 + dealt / 45.0, 0.0, 1.0)
 		_hp_wait[hero] = 0.45)
-	foe.hurt.connect(func(h: Hit, dealt: float) -> void:
-		if h.kind == Hit.Kind.BURN: return
-		_hp_wait[foe] = 0.45
-		if h.source == hero: _hit_mark = 1.0; _foe_shake = minf(1.0, dealt / 25.0))
 	hero.no_mana.connect(func(s: Mage.Skill) -> void: _no_mana = 1.0; _no_mana_skill = s)
 	hero.act_started.connect(func(a: Mage.Act) -> void:
 		if ACTS.has(a): _press[ACTS[a]] = 1.0)
@@ -81,7 +80,7 @@ func say(big: String, small: String, time: float) -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	_say_t += dt
-	for q: Mage in [hero, foe]:
+	for q: Fighter in _hp_old:
 		if q.hp > _hp_old[q]: _hp_old[q] = q.hp
 		_hp_wait[q] = maxf(0.0, _hp_wait[q] - dt)
 		if _hp_wait[q] <= 0.0: _hp_old[q] = move_toward(_hp_old[q], q.hp, dt * 55.0)
@@ -89,7 +88,7 @@ func _process(dt: float) -> void:
 	_no_mana = maxf(0.0, _no_mana - dt * 2.6)
 	_dash_flash = maxf(0.0, _dash_flash - dt * 4.0)
 	_heal = maxf(0.0, _heal - dt * 1.5)
-	_foe_shake = maxf(0.0, _foe_shake - dt * 5.0)
+	for q: Fighter in _shaken: _shaken[q] = maxf(0.0, _shaken[q] - dt * 5.0)
 	_hit_mark = maxf(0.0, _hit_mark - dt * 6.0)
 	for k: String in _press: _press[k] = maxf(0.0, _press[k] - dt * 4.0)
 	var m := vignette.material as ShaderMaterial
@@ -101,16 +100,15 @@ func _process(dt: float) -> void:
 
 func _foe_behind_console() -> bool:
 	if duel.state != Duel.State.FIGHT: return false
-	var at := foe.get_global_transform_interpolated().origin
-	if duel.camera.is_position_behind(at): return false
-	var feet := duel.camera.unproject_position(at)
-	var panel := Rect2(size.x * 0.5 - BAR_W * 0.5 - 150, size.y - 190, BAR_W + 300, 190)
-	return panel.grow(30).has_point(feet)
+	var panel := Rect2(size.x * 0.5 - BAR_W * 0.5 - 150, size.y - 190, BAR_W + 300, 190).grow(30)
+	return duel.enemies().any(func(q: Fighter) -> bool:
+		var at := q.get_global_transform_interpolated().origin
+		return q.alive() and not duel.camera.is_position_behind(at) and panel.has_point(duel.camera.unproject_position(at)))
 
 # ================================================================ рисование
 func _draw() -> void:
 	if duel.state == Duel.State.TITLE: return
-	_draw_foe()
+	for q in duel.enemies(): _draw_foe(q)
 	_draw_message()
 	if duel.training or duel.state == Duel.State.WON or duel.state == Duel.State.LOST: _draw_score()
 	if duel.state == Duel.State.FIGHT and not get_tree().paused: _draw_cursor()
@@ -213,22 +211,25 @@ func _draw_dash(at: Vector2) -> void:
 		elif k > 0.0: layer.draw_texture_rect_region(icons.dash, Rect2(r.position, Vector2(r.size.x * k, r.size.y)), Rect2(0, 0, 128 * k, 128), Color(0.55, 0.72, 0.88, 0.85))
 	_keycap(Vector2(at.x, at.y + SLOT - 8), 84, Settings.hint("dash"))
 
-func _draw_foe() -> void:
+## Полоски над врагом: у мага здоровье, мана и зелья, у рыцаря только здоровье. За краем экрана вместо них стрелка.
+func _draw_foe(foe: Fighter) -> void:
 	if not foe.alive(): return
+	var m := foe as Mage
 	var cam := duel.camera
 	var at := foe.get_global_transform_interpolated().origin
 	var head := at + Vector3.UP * 2.0
 	var p := cam.unproject_position(head)
 	var seen := Rect2(Vector2(20, 10), size - Vector2(40, 30)).has_point(cam.unproject_position(at + Vector3.UP))
 	if seen:
-		var w := 150.0
+		var w := 150.0 if m else 86.0
 		# у края экрана полоски прижимаются к нему, но не пропадают
 		p = p.clamp(Vector2(w * 0.5 + 12, 58), size - Vector2(w * 0.5 + 12, 30))
-		p += Vector2(sin(_t * 80.0) * 5.0 * _foe_shake, -14)
-		var r := Rect2(p - Vector2(w * 0.5, 22), Vector2(w, 13))
-		_bar(r, foe.hp / Balance.HP, Look.HP, _hp_old[foe] / Balance.HP)
-		_bar(Rect2(r.position + Vector2(6, 17), Vector2(w - 12, 9)), foe.mana / Balance.MANA, Look.MANA_FOE)
-		for i in foe.potions_max: draw_circle(Vector2(p.x + (i - (foe.potions_max - 1) * 0.5) * 13.0, r.position.y - 9), 4.0, Look.HEAL if i < foe.potions else Color(0.2, 0.24, 0.3, 0.8))
+		p += Vector2(sin(_t * 80.0) * 5.0 * _shaken[foe], -14)
+		var r := Rect2(p - Vector2(w * 0.5, 22), Vector2(w, 13)) if m else Rect2(p - Vector2(w * 0.5, 6), Vector2(w, 10))
+		_bar(r, foe.hp / foe.hp_max, Look.HP, _hp_old[foe] / foe.hp_max)
+		if m == null: return
+		_bar(Rect2(r.position + Vector2(6, 17), Vector2(w - 12, 9)), m.mana / Balance.MANA, Look.MANA_FOE)
+		for i in m.potions_max: draw_circle(Vector2(p.x + (i - (m.potions_max - 1) * 0.5) * 13.0, r.position.y - 9), 4.0, Look.HEAL if i < m.potions else Color(0.2, 0.24, 0.3, 0.8))
 	else:
 		# враг за краем экрана: стрелка у границы
 		var mid := size * 0.5
@@ -240,7 +241,7 @@ func _draw_foe() -> void:
 		var e := mid + d * k
 		e.y = minf(e.y, size.y - 215.0)
 		var n := Vector2(-d.y, d.x)
-		draw_colored_polygon(PackedVector2Array([e + d * 24, e - d * 12 + n * 17, e - d * 4, e - d * 12 - n * 17]), Color(Look.MANA_FOE, 0.75 + 0.25 * sin(_t * 6.0)))
+		draw_colored_polygon(PackedVector2Array([e + d * 24, e - d * 12 + n * 17, e - d * 4, e - d * 12 - n * 17]), Color(Look.MANA_FOE if m else Look.HP, 0.75 + 0.25 * sin(_t * 6.0)))
 
 ## Чем и сколько раз попал. На тренировке видно всегда, после боя вместе с итогом.
 func _draw_score() -> void:
@@ -253,8 +254,10 @@ func _draw_score() -> void:
 	draw_style_box(_score_box, Rect2(at, Vector2(w, 104 + rows.size() * 34 + 36)))
 	at += Vector2(20, 40)
 	_text(Look.TITLE, at, "Тренировка" if duel.training else "Твои попадания", 36, Look.PALE)
-	var what: String = duel.foe_level().title
-	if duel.training: what += [", стоит", ", под щитом", ", уворачивается", ", дерётся"][duel.drill]
+	var what := duel.against()
+	if duel.training:
+		var many := duel.enemies().size() > 1
+		what += ([", стоят", ", под щитом", ", уворачиваются", ", дерутся"] if many else [", стоит", ", под щитом", ", уворачивается", ", дерётся"])[duel.drill]
 	_text(Look.TEXT, at + Vector2(0, 28), what, 21, Look.DIM)
 	at.y += 66
 	for r: Array in rows:

@@ -1,6 +1,7 @@
 class_name Duel
 extends Node3D
-## Ведёт поединок: заставка, вступление, бой, победа или смерть, быстрый повтор. И тренировку: без победы и смерти.
+## Ведёт бой: заставка, вступление, бой, победа или смерть, быстрый повтор. И тренировку: без победы и смерти.
+## Против героя маг, рыцари или те и другие, выбирают в меню.
 
 enum State { TITLE, INTRO, FIGHT, WON, LOST }
 
@@ -10,6 +11,8 @@ signal said(big: String, small: String, time: float)
 const HERO_AT := Vector3(0, 0, 5.2)
 const FOE_AT := Vector3(0, 0, -4.4)
 const INTRO := 1.5
+const MOST := 4                       ## больше рыцарей разом не выходит
+const KNIGHT := preload("res://scenes/knight.tscn")
 
 @onready var hero: Mage = $Hero
 @onready var foe: Mage = $Enemy
@@ -20,8 +23,12 @@ const INTRO := 1.5
 @onready var menu: Menu = $Interface/Menu
 
 var state := State.TITLE
-var level := 1                        ## с кем дерёмся сейчас
-var pick := 1                         ## кого выбрали в меню на следующий бой
+var level := 1                        ## какой маг в этом бою, 0 без мага
+var pick := 1                         ## какого выбрали в меню на следующий бой
+var band := 0                         ## сколько рыцарей в этом бою
+var pack := 0                         ## и сколько выбрали на следующий
+var knights: Array[Knight] = []       ## все, кто может выйти; в бою первые band
+var squad := Squad.new()
 var school := AILevel.School.FIRE       ## его стихия в этом бою; выбранная в меню лежит в Settings
 var time := 0.0                       ## сколько идёт текущее состояние
 var fight_time := 0.0
@@ -40,6 +47,8 @@ func _ready() -> void:
 	level = Settings.level
 	school = Settings.school
 	pick = level
+	pack = Settings.knights
+	band = pack
 	var pb := PlayerBrain.new()
 	pb.camera = camera
 	hero.set_brain(pb)
@@ -49,9 +58,22 @@ func _ready() -> void:
 	ab.view = camera.outside
 	camera.target = hero
 	hero.died.connect(func(_h: Hit) -> void: _finish(State.LOST))
-	foe.died.connect(func(_h: Hit) -> void: _finish(State.WON))
 	score = Score.new(hero)
-	score.watch(foe)
+	add_child(squad)
+	for i in MOST:
+		var k := KNIGHT.instantiate() as Knight
+		k.name = "Knight%d" % (i + 1)
+		add_child(k)
+		var kb := KnightBrain.new()
+		k.set_brain(kb)
+		kb.covers = arena.covers
+		kb.view = camera.outside
+		squad.count(k)
+		k.appear(false)
+		knights.append(k)
+	for m: Fighter in [foe as Fighter] + knights:
+		score.watch(m)
+		m.died.connect(func(_h: Hit) -> void: if enemies().all(func(q: Fighter) -> bool: return not q.alive()): _finish(State.WON))
 	foe_score = Score.new(foe)
 	foe_score.watch(hero)
 	hud.setup(self)
@@ -59,11 +81,35 @@ func _ready() -> void:
 	menu.closed.connect(_resume)
 	get_window().focus_exited.connect(func() -> void: if state == State.FIGHT or state == State.INTRO: pause())
 	_place()
-	# на заставке маги стоят ближе друг к другу, камера облетает двор
-	hero.reset(Vector3(0.3, 0, 2.2), Vector3(0, 0, -5))
-	foe.reset(Vector3(0.1, 0, -2.3), Vector3(0, 0, 5))
+	parade()
 	camera.cinema = true
 	_warm_up()
+
+## На заставке все стоят ближе друг к другу, камера облетает двор. Кого выбрали в меню, тот и вышел.
+func parade() -> void:
+	level = pick
+	band = pack
+	_muster()
+	hero.reset(Vector3(0.3, 0, 2.2), Vector3(0, 0, -5))
+	if level > 0:
+		foe.visual().dress(AILevel.get_level(level, Settings.school))
+		foe.reset(Vector3(0.1, 0, -2.3), Vector3(0, 0, 5))
+	var spots: Array = [Vector3(1.9, 0, -2.6), Vector3(-1.5, 0, -2.9), Vector3(3.6, 0, -3.5), Vector3(-3.0, 0, -3.9)]
+	if level == 0: spots[0] = Vector3(0.6, 0, -2.2); spots[1] = Vector3(-1.4, 0, -2.8)
+	for i in band: knights[i].reset(spots[i], Vector3(0, 0, 4))
+	for m in enemies(): m.visual().reset()
+
+## Кто из врагов на поле. Остальных как будто нет вовсе.
+func enemies() -> Array[Fighter]:
+	var out: Array[Fighter] = []
+	if level > 0: out.append(foe)
+	for i in band: out.append(knights[i])
+	return out
+
+func _muster() -> void:
+	var here := enemies()
+	for m: Fighter in [foe as Fighter] + knights:
+		if m.is_in_group("fighters") != here.has(m): m.appear(here.has(m))
 
 ## Первый показ каждого эффекта заставляет видеокарту собрать шейдер, это рывок на долю секунды.
 ## Поэтому показываем всё сразу под чёрным экраном, до заставки.
@@ -84,6 +130,14 @@ func _warm_up() -> void:
 		get_viewport().disable_3d = false
 		var at := Vector3(0, 1, 0)
 		for m: Mage in [hero, foe]: m.visual().warm(true)
+		var man := knights[0]
+		man.visible = true
+		man.visual().warm(true)
+		Fx.slash(man, 1.9, 72.0, 1.0)
+		Fx.chop(man, 2.1, 0.09)
+		Fx.thrust(man, Vector3.RIGHT, 3.0, 0.3)
+		Fx.sword_hit(at, Vector3.RIGHT, true, false)
+		Fx.glint(at, true)
 		for k: Projectile.Kind in [Projectile.Kind.BOLT, Projectile.Kind.FIREBALL, Projectile.Kind.BLADE, Projectile.Kind.WAVE, Projectile.Kind.DRILL]:
 			var p := Projectile.spawn(hero, k, 1.0)
 			p.set_physics_process(false)
@@ -111,6 +165,8 @@ func _warm_up() -> void:
 		for c: Color in [Fx.MANA_HERO, Fx.MANA_FOE, Fx.HEAL]: Fx.sparks(at, Vector3.UP, c)
 		for i in 12: await get_tree().process_frame
 		for m: Mage in [hero, foe]: m.visual().warm(false)
+		man.visual().warm(false)
+		man.visible = man.is_in_group("fighters")
 		for g: String in ["projectiles", "pillars", "vortexes", "rifts"]:
 			for n in get_tree().get_nodes_in_group(g): n.queue_free()
 		Fx.clear()
@@ -124,6 +180,13 @@ func _warm_up() -> void:
 func ai() -> AIBrain: return foe.brain as AIBrain
 func foe_level() -> AILevel: return AILevel.get_level(level, school)
 
+## Против кого бой, словами.
+func against(lv := level, n := band) -> String:
+	var men: String = "" if n == 0 else "Рыцарь" if n == 1 else "%d рыцаря" % n
+	if lv == 0: return men
+	var who := AILevel.get_level(lv, school).title
+	return who if n == 0 else "%s и %s" % [who, men.to_lower()]
+
 func _place() -> void:
 	said.emit("", "", 0.0)
 	Engine.time_scale = 1.0
@@ -132,21 +195,30 @@ func _place() -> void:
 		for n in get_tree().get_nodes_in_group(g): n.queue_free()
 	hero.control = false
 	foe.control = false
+	for k in knights: k.control = false
+	_muster()
 	_set_up()
 	hero.reset(HERO_AT, FOE_AT)
-	foe.reset(FOE_AT, HERO_AT)
-	ai().restart()
-	for m: Mage in [hero, foe]: m.visual().reset()
+	hero.visual().reset()
+	if level > 0:
+		foe.reset(FOE_AT if band == 0 else FOE_AT + Vector3.FORWARD * 1.4, HERO_AT)
+		ai().restart()
+	for i in band: knights[i].reset(Squad.start_at(i, band, HERO_AT, 8.6 if level == 0 else 7.4), HERO_AT)
+	for m in enemies(): m.visual().reset()
+	squad.gather(knights.slice(0, band), hero, foe if level > 0 else null)
 
 ## Противник и условия. На тренировке их меняют на ходу, поэтому отдельно от расстановки.
 func _set_up() -> void:
-	foe.potions_max = foe_level().potions
+	foe.potions_max = foe_level().potions if level > 0 else 0
 	ai().fight(hero, foe_level())
 	ai().drill = drill if training else AIBrain.Drill.FIGHT
 	for m: Mage in [hero, foe]:
 		m.endless_hp = training and endless_hp
 		m.endless_mana = training and endless_mana
 	foe.visual().dress(foe_level())
+	for k in knights:
+		k.endless_hp = training and endless_hp
+		Squad.head(k).mood = [KnightBrain.Mood.STAND, KnightBrain.Mood.STAND, KnightBrain.Mood.WALK, KnightBrain.Mood.FIGHT][drill] if training else KnightBrain.Mood.FIGHT
 
 ## Esc или потеря окна: всё замирает, открывается меню. Отдельная клавиша сразу открывает правила.
 func pause(page := "pause") -> void:
@@ -178,65 +250,87 @@ func _set_state(s: State) -> void:
 	state_changed.emit(s)
 
 ## Начать бой с выбранным противником.
-func start(lv := 0) -> void:
-	if lv > 0: pick = lv
+func start(lv := -1) -> void:
+	if lv >= 0: pick = lv
 	if training: _write("тренировка")
-	level = pick
-	school = Settings.school
+	_choose()
 	Settings.level = level
+	Settings.knights = band
 	Settings.save()
+	Settings.save_kit()
 	tries += 1
 	training = false
 	_begin()
 	_set_state(State.INTRO)
 	Sfx.flat("fight")
 	Sfx.music(1.0)
-	said.emit(foe_level().title, "Противник %d из 3" % level, INTRO + 0.4)
+	said.emit(against(), "Противник %d из 3" % level if band == 0 else "Блеснул меч: уходи вбок", INTRO + 0.4)
 
 ## Тренировка: маги сразу в деле, никто не побеждает, под рукой меню правил.
 func train() -> void:
 	if training: _write("тренировка")
-	level = pick
-	school = Settings.school
+	_choose()
 	training = true
 	_begin()
 	_go()
 	Sfx.music(0.6)
 	said.emit("Тренировка", "%s открывает правила боя и настройки мага" % Settings.hint("rules"), 4.0)
 
+## Выбранное в меню становится противником этого боя. Совсем без врагов боя не бывает.
+func _choose() -> void:
+	if pick == 0 and pack == 0: pack = 1
+	level = pick
+	band = pack
+	school = Settings.school
+
 func _begin() -> void:
 	fight_time = 0.0
 	camera.cinema = false
 	_rules_were = Rules.code()
-	for q: Score in [score, foe_score]: q.clear()
+	_clear_score()
 	_place()
 
 func _go() -> void:
 	hero.control = true
-	foe.control = true
+	for m in enemies(): m.control = true
 	_set_state(State.FIGHT)
 
 ## Правила поменяли посреди боя: попадания считаем заново, чтобы было видно, что дала правка.
 func _new_rules() -> void:
 	if training:
-		level = pick
-		school = Settings.school
-		_set_up()
+		var same := level == pick and band == pack
+		_choose()
+		if same: _set_up()
+		else: _place(); _go()
 	if _rules_were == Rules.code(): return
 	if training: _write("тренировка")
 	_rules_were = Rules.code()
 	fight_time = 0.0
-	for q: Score in [score, foe_score]: q.clear()
+	_clear_score()
 
 func reset_score() -> void:
 	fight_time = 0.0
+	_clear_score()
+
+func _clear_score() -> void:
 	for q: Score in [score, foe_score]: q.clear()
+	squad.forget()
 
 ## Строка в файл с итогами. По ним удобно видеть, чем человек попадает, а чем нет.
 func _write(how: String) -> void:
 	if score.empty(): return
-	var at := Time.get_datetime_string_from_system(false, true)
-	Settings.note("Итоги боёв.txt", "%s | %s | %s | %d с | правила %s | набор: %s | ты: %s | маг: %s | осталось: ты %d и зелий %d, маг %d и зелий %d" % [at, foe_level().title, how, fight_time, _rules_were, ", ".join(Kit.slots.map(func(id: String) -> String: return (Kit.SKILLS[id][Kit.TITLE] as String).to_lower())), score.line(), foe_score.line(), hero.hp, hero.potions, foe.hp, foe.potions], true)
+	var out := PackedStringArray([Time.get_datetime_string_from_system(false, true), against(), how, "%d с" % fight_time, "правила %s" % _rules_were])
+	out.append("набор: " + ", ".join(Kit.slots.map(func(id: String) -> String: return (Kit.SKILLS[id][Kit.TITLE] as String).to_lower())))
+	out.append("ты: " + score.line())
+	var left := "осталось: ты %d и зелий %d" % [hero.hp, hero.potions]
+	if level > 0:
+		out.append("маг: " + foe_score.line())
+		left += ", маг %d и зелий %d" % [foe.hp, foe.potions]
+	if band > 0:
+		out.append("рыцари: " + squad.line())
+		left += ", рыцарей %d" % squad.living().size()
+	out.append(left)
+	Settings.note("Итоги боёв.txt", " | ".join(out), true)
 
 func _finish(s: State) -> void:
 	if state != State.FIGHT: return
@@ -246,9 +340,9 @@ func _finish(s: State) -> void:
 		return
 	_write("победа" if s == State.WON else "поражение")
 	hero.control = hero.alive()
-	foe.control = false
+	for m in enemies(): m.control = false
 	hero.intent.clear()
-	if s == State.WON:
+	if s == State.WON and level > 0:
 		Settings.best = maxi(Settings.best, level)
 		Settings.save()
 	_set_state(s)
@@ -258,18 +352,24 @@ func _finish(s: State) -> void:
 	if state != s: return
 	if s == State.WON:
 		Sfx.flat("win")
-		var more := "Дальше: %s" % AILevel.get_level(_after(s), Settings.school).title if level < 3 or pick != level else "Ты победил всех троих"
+		var next_ := _after(s)
+		var more := "Дальше: %s" % against(next_.x, next_.y)
+		if next_ == Vector2i(level, band): more = "Ты победил всех троих" if band == 0 else "Дальше они же ещё раз"
 		said.emit("Победа", "%s. Нажми любую клавишу" % more, 999.0)
 	else:
 		Sfx.flat("lose")
 		said.emit("Ты погиб", "Нажми любую клавишу, чтобы попробовать ещё раз", 999.0)
 
-## Кто следующий: выбранный в меню, иначе после победы следующий по силе, после смерти тот же.
-func _after(s: State) -> int:
-	if pick != level: return pick
-	return mini(level + 1, 3) if s == State.WON else level
+## Кто следующий (маг, рыцарей): выбранные в меню, иначе после победы на шаг труднее, после смерти те же.
+## Без мага растёт число рыцарей, с магом сам маг.
+func _after(s: State) -> Vector2i:
+	if pick != level or pack != band or s != State.WON: return Vector2i(pick, pack)
+	return Vector2i(mini(level + 1, 3), band) if level > 0 else Vector2i(0, mini(band + 1, MOST))
 
-func next() -> void: start(_after(state))
+func next() -> void:
+	var n := _after(state)
+	pack = n.y
+	start(n.x)
 
 func _process(dt: float) -> void:
 	time += dt

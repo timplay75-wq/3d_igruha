@@ -1,0 +1,80 @@
+extends Node3D
+## Бои бота за героя против рыцарей, без картинки. Проверяет, сколько рыцарей он тянет, и ловит ошибки.
+## godot --headless --fixed-fps 60 --path . res://tests/crowd.tscn -- n=10 knights=3 mage=0 sips=0 seed=1
+var n := 10; var many := 3; var lv := 0; var school := 0; var sips := false; var react := 0.28; var alert := 0.65; var seed_ := 1; var limit := 150.0; var trace := false
+var hero: Mage; var foe: Mage; var knights: Array[Knight] = []; var squad := Squad.new(); var bot := CrowdBot.new(); var t := 0.0; var round_ := 0; var cov: Array[Vector3] = []
+var res := []; var got := {}; var blows := {}; var own := 0.0; var broken := 0; var by_mage := 0.0; var from_mage := 0.0; var worst := 0; var stuck := 0.0; var _was := {}; var died := {}; var thrown := {}; var mates := {}
+func _ready() -> void:
+	Rules.use("new")
+	for s in OS.get_cmdline_user_args():
+		var kv := s.split("=")
+		match kv[0]:
+			"n": n = int(kv[1])
+			"knights": many = int(kv[1])
+			"mage": lv = int(kv[1])
+			"school": school = int(kv[1])
+			"sips": sips = kv[1] == "1"
+			"react": react = float(kv[1])
+			"alert": alert = float(kv[1])
+			"seed": seed_ = int(kv[1])
+			"trace": trace = kv[1] == "1"
+			"err": bot.err = float(kv[1])
+			"idle": bot.idle = float(kv[1])
+			_:
+				if Rules.chosen.has(kv[0]): Rules.pick(kv[0], int(kv[1]))
+				else: (Balance as GDScript).set(kv[0], float(kv[1]) if kv[1].contains(".") else int(kv[1]))   # число из Balance прямо: KNIGHT_HP=60.0
+	Engine.physics_ticks_per_second = 60
+	seed(seed_)
+	var arena: Node3D = (load("res://assets/models/arena.glb") as PackedScene).instantiate(); add_child(arena); cov = Arena.covers_of(arena)
+	hero = _body(Mage.new()) as Mage; hero.is_player = true; hero.set_brain(bot); bot.sips = sips; bot.react = react; bot.alert = alert; bot.covers = cov
+	hero.hurt.connect(func(h: Hit, d: float) -> void: var k: String = Hit.Kind.keys()[h.kind]; got[k] = got.get(k, 0.0) + d; if h.source == foe and foe: from_mage += d)
+	if lv > 0:
+		foe = _body(Mage.new()) as Mage
+		var ab := AIBrain.new(); foe.set_brain(ab); ab.covers = cov; ab.view = func(p: Vector3) -> float: return CameraRig.beyond(hero.global_position, p)
+		ab.fight(hero, AILevel.get_level(lv, school as AILevel.School))
+	for i in many:
+		var k := _body(Knight.new()) as Knight; knights.append(k)
+		var b := KnightBrain.new(); k.set_brain(b); b.covers = cov; b.view = func(p: Vector3) -> float: return CameraRig.beyond(hero.global_position, p)
+		k.act_started.connect(func(a: Knight.Act) -> void: var q: String = Knight.Act.keys()[a]; blows[q] = blows.get(q, 0) + 1)
+		k.died.connect(func(h: Hit) -> void: var q: String = Hit.Kind.keys()[h.kind]; died[q] = died.get(q, 0) + 1)
+		k.blow_broken.connect(func(_a: Knight.Act) -> void: broken += 1)
+		k.blow_landed.connect(func(m: Fighter, a: Knight.Act) -> void: var q: String = Knight.Act.keys()[a] + (" попал" if m == hero else " по своему"); blows[q] = blows.get(q, 0) + 1)
+		k.hurt.connect(func(h: Hit, d: float) -> void:
+			if h.source is Knight: own += d
+			elif h.source == foe and foe: by_mage += d; var q: String = Hit.Kind.keys()[h.kind]; mates[q] = mates.get(q, 0.0) + d)
+	hero.act_started.connect(func(a: int) -> void: var q: String = Mage.Act.keys()[a]; thrown[q] = thrown.get(q, 0) + 1)
+	hero.bolt_fired.connect(func(_p: Projectile) -> void: thrown["BOLT"] = thrown.get("BOLT", 0) + 1)
+	add_child(squad)
+	var all: Array[Fighter] = []; for k in knights: all.append(k)
+	if foe: all.append(foe)
+	bot.foes = all
+	print("колонны ", cov)
+	await get_tree().physics_frame
+	_start()
+func _body(f: Fighter) -> Fighter:
+	var c := CollisionShape3D.new(); var s := CapsuleShape3D.new(); s.radius = Balance.BODY_RADIUS; s.height = 1.8; c.shape = s; c.position.y = 0.92; f.add_child(c); add_child(f); return f
+func _start() -> void:
+	t = 0.0; round_ += 1
+	for g: String in ["projectiles", "pillars", "vortexes", "rifts"]: for x in get_tree().get_nodes_in_group(g): x.queue_free()
+	hero.reset(Duel.HERO_AT, Duel.FOE_AT); hero.control = true
+	if foe: foe.potions_max = 0; foe.reset(Duel.FOE_AT + Vector3(0, 0, -2.5), Duel.HERO_AT); foe.control = true; (foe.brain as AIBrain).restart()
+	for i in many: knights[i].reset(Squad.start_at(i, many, Duel.HERO_AT, 8.4), Duel.HERO_AT); knights[i].control = true
+	squad.gather(knights, hero, foe)
+func _physics_process(dt: float) -> void:
+	if round_ == 0: return
+	t += dt
+	worst = maxi(worst, knights.filter(func(k: Knight) -> bool: return k.winding()).size())
+	for k in knights:
+		if k.alive() and hero.alive() and k.act == Knight.Act.NONE and Squad.head(k).role == KnightBrain.Role.PRESS and k.global_position.distance_to(hero.global_position) > 3.5 and k.velocity.length() < 0.5: stuck += dt
+	if trace and round_ == 1 and Engine.get_physics_frames() % 15 == 0: print("%.1f герой %d (%.1f %.1f) " % [t, hero.hp, hero.global_position.x, hero.global_position.z], " | ".join(knights.map(func(k: Knight) -> String: return "%d %s %s %.1f" % [k.hp, KnightBrain.Role.keys()[Squad.head(k).role], Knight.Act.keys()[k.act], k.global_position.distance_to(hero.global_position)])))
+	var left := knights.filter(func(k: Knight) -> bool: return k.alive()).size() + (1 if foe and foe.alive() else 0)
+	if hero.alive() and left > 0 and t < limit: return
+	res.append([hero.alive() and left == 0, t, hero.hp, left])
+	if round_ < n: _start(); return
+	var wins := res.filter(func(r: Array) -> bool: return r[0]).size(); var time := 0.0; var hp := 0.0; var alive := 0.0
+	for r: Array in res: time += r[1]; hp += r[2]; alive += r[3]
+	print("ИТОГ рыцарей %d маг %d зелья %d: победил %d из %d, бой %.0f с, осталось здоровья %.0f, врагов %.1f, вместе замахивались %d, стояли без дела %.1f с" % [many, lv, int(sips), wins, n, time / n, hp / n, alive / n, worst, stuck])
+	if foe: print("  от мага рыцарям ", mates)
+	print("  умерли от ", died, " герой делал ", thrown)
+	print("  получил ", got, "\n  удары ", blows, " сбито ", broken, " урон своим мечом %d, от мага рыцарям %d, от мага герою %d" % [own, by_mage, from_mage])
+	get_tree().quit()

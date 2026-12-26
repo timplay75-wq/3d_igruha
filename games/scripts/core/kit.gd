@@ -50,5 +50,13 @@ static func key(id: String) -> String:
 	var i := slots.find(id)
 	return Settings.hint(KEYS[i]) if i >= 0 else ""
 
+## Сколько стоит, словами. Числа берём из Balance: их меняют правила.
+static func cost(id: String) -> String:
+	match id:
+		"shield": return "ману снимают удары"
+		"fireball": return "до %d маны за полный" % roundi(Balance.FIREBALL_COST_FULL)
+		"flame": return "%d маны в секунду" % roundi(Balance.FLAME_COST)
+	return "%d маны" % roundi({"bolt": Balance.BOLT_COST, "pillar": Balance.PILLAR_COST, "blade": Balance.BLADE_COST, "vortex": Balance.VORTEX_COST, "gust": Balance.GUST_COST}[id])
+
 static func color(id: String) -> Color:
 	return {"мана": Look.MANA, "огонь": Look.FIRE, "ветер": Look.WIND}[SKILLS[id][SCHOOL]]

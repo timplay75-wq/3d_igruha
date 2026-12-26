@@ -7,7 +7,7 @@ var a: Mage; var b: Mage; var t := 0.0; var round_ := 0
 var res := []
 var dealt := {}; var acts := {}; var broken := 0; var dashes := 0; var shield_breaks := 0; var fired := {bolt = 0, fireball = 0, pillar = 0}; var landed := {}; var potions := 0; var self_hit := 0.0; var charges := []; var raises := 0; var blocked := 0; var plans := {}; var dist_sum := 0.0; var dist_n := 0; var shield_t := 0.0; var man := 0.0
 # точность и глупости: выстрелов, попаданий, в стену, в стену у себя под носом, сам себя задел; заходы в горящую землю
-var tune := {}; var screen := true
+var tune := {}; var screen := true; var trace := false
 var shots := {}; var by := {}; var zone := {in_own = 0, in_foe = 0, time = 0.0, dmg = 0.0, burst = 0}; var _was := {}
 func _count(k: String, who: Mage) -> void:
 	shots[k] = shots.get(k, 0.0) + 1.0
@@ -26,6 +26,7 @@ func _ready() -> void:
 			"ka": ka = kv[1]   # что умеет A: B снаряд, F фаербол, L огнемёт, P столб, M кулаки, S щит, W лезвие, G порыв, V вихрь
 			"kb": kb = kv[1]
 			"screen": screen = kv[1] == "1"   # B знает, где край экрана у A
+			"trace": trace = kv[1] == "1"     # первый бой по четверти секунды: где B и что делает
 			"rules": Rules.use(kv[1])   # old, new
 			"code":                     # набор из файла «Мои правила.txt»
 				var rows := Rules.TABLE.filter(func(r: Array) -> bool: return kv[1].length() != 18 or not r[Rules.ID] in ["pl_wall", "dash_foe"])
@@ -130,6 +131,9 @@ func _start() -> void:
 func _physics_process(dt: float) -> void:
 	if a == null or not a.control: return
 	t += dt
+	if trace and round_ == 0 and int(t * 4.0) != int((t - dt) * 4.0):
+		var d := a.global_position.distance_to(b.global_position)
+		print("%5.2f с  %4.1f м %s%s  %s %s  рывков %.1f мана %.0f  hp %.0f : %.0f" % [t, d, " ".repeat(int(d * 2.0)), "*", AIBrain.Plan.keys()[(b.brain as AIBrain).plan], Mage.Act.keys()[b.act], b.dash_charges, b.mana, a.hp, b.hp])
 	for m: Mage in [a, b]:
 		var k: String = AIBrain.Plan.keys()[(m.brain as AIBrain).plan]
 		plans[k] = plans.get(k, 0.0) + dt

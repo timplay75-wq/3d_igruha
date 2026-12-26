@@ -10,6 +10,8 @@ var _page := ""
 var _root: Control                    ## текущая страница
 var _wait := {}                       ## какую клавишу сейчас назначаем: action, slot, button
 var _straight := false                ## правила открыты прямо из боя: закрываются тоже сразу в бой
+var _slot := 0                        ## на какую клавишу сейчас ставим скилл
+var _cards := {}                      ## id скилла: его карточка на странице
 
 func setup(d: Duel) -> void:
 	duel = d
@@ -45,11 +47,12 @@ func open(page: String) -> void:
 	_page = page
 	# список клавиш читают внимательно, под ним фон темнее, чем на заставке
 	_shade.modulate.a = 1.0
-	_shade.color = Color(0.02, 0.03, 0.05, {title = 0.0, rules = 0.72, kit = 0.72}.get(page, 0.55))
+	_shade.color = Color(0.02, 0.03, 0.05, {title = 0.0, rules = 0.72, kit = 0.72, wind = 0.72}.get(page, 0.55))
 	if _root: _root.queue_free()
+	_cards.clear()
 	_root = MarginContainer.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var edge := {left = 90, right = 90, top = 36, bottom = 36} if page in ["rules", "kit"] else {left = 130, right = 90, top = 90, bottom = 60}
+	var edge := {left = 90, right = 90, top = 36, bottom = 36} if page in ["rules", "kit", "wind"] else {left = 130, right = 90, top = 90, bottom = 60}
 	for m: String in edge: _root.add_theme_constant_override("margin_" + m, edge[m])
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
@@ -60,6 +63,7 @@ func open(page: String) -> void:
 		"options": _options()
 		"rules": _rules()
 		"kit": _kit()
+		"wind": _wind()
 
 func close() -> void:
 	visible = false
@@ -102,9 +106,10 @@ func _choice(title: String, names: Array, now: int, on: Callable, mark := -1, wi
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := Look.label(title, 23, null, Look.PALE)
-	l.custom_minimum_size.x = wide
-	h.add_child(l)
+	if wide > 0:
+		var l := Look.label(title, 23, null, Look.PALE)
+		l.custom_minimum_size.x = wide
+		h.add_child(l)
 	for i in names.size():
 		var b := Button.new()
 		b.text = names[i]
@@ -113,7 +118,7 @@ func _choice(title: String, names: Array, now: int, on: Callable, mark := -1, wi
 		b.size_flags_stretch_ratio = 1.0
 		b.custom_minimum_size = Vector2(60, 40)
 		b.clip_text = true
-		b.add_theme_font_size_override("font_size", 21)
+		b.add_theme_font_size_override("font_size", 21 if wide > 0 else 20)
 		var on_now := i == now
 		var c := Look.MANA if i == 0 else Look.FIRE
 		var box := Look.box(Color(c, 0.30) if on_now else Color(0.10, 0.13, 0.19, 0.85), c if on_now else Look.LINE, 2 if on_now else 1, 5, 4)
@@ -321,7 +326,7 @@ func _rules() -> void:
 		cols.add_child(c)
 	var last := ""
 	for r in Rules.TABLE:
-		if r[Rules.GROUP] == Rules.WIND: continue                      # эти на странице «Скиллы и стихии»
+		if r[Rules.GROUP] in [Rules.WIND, Rules.FOES]: continue        # эти на странице «Скиллы и стихии»
 		var side := sides[0 if r[Rules.GROUP] in ["Фаербол", "Столб огня"] else 1]
 		if r[Rules.GROUP] != last:
 			last = r[Rules.GROUP]
@@ -351,61 +356,161 @@ func _rules() -> void:
 	if not _straight: row.add_child(_button("Назад", back))
 	for q in row.get_children(): (q as Button).custom_minimum_size = Vector2(300, 54)
 
-func _rule(r: Array) -> Control:
+func _rule(r: Array, wide := 286) -> Control:
 	var id: String = r[Rules.ID]
 	return _choice(r[Rules.TITLE], (r[Rules.VARIANTS] as Array).map(func(q: Array) -> String: return q[0]), Rules.chosen[id], func(i: int) -> void:
 		Rules.pick(id, i)
-		Settings.save_rules(), r[Rules.ADVICE])
+		Settings.save_rules(), r[Rules.ADVICE], wide)
 
-## Что стоит на пяти клавишах, какой стихии враг и правила ветра.
+## Вверху пять клавиш, под ними все скиллы карточками, сбоку готовые наборы и противник.
 func _kit() -> void:
-	var v := _column(1740, 8)
+	var v := _column(1740, 10)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	_root.add_child(v)
 	v.add_child(Look.label("Скиллы и стихии", 60, Look.TITLE))
-	v.add_child(Look.label("Мест пять, скиллов восемь. Нажми на скилл в строке клавиши, и он встанет на неё. Если он уже стоял на другой, они поменяются.", 22, null, Look.DIM))
+	v.add_child(Look.label("Нажми на клавишу, потом на скилл. Или наведи мышь на скилл и нажми саму клавишу. Если он уже стоял на другой, они поменяются.", 22, null, Look.DIM))
 	v.add_child(_gap(4))
+	var both := HBoxContainer.new()
+	both.add_theme_constant_override("separation", 56)
+	v.add_child(both)
+	var left := _column(1264, 14)
+	both.add_child(left)
+	var keys := HBoxContainer.new()
+	keys.add_theme_constant_override("separation", 14)
+	left.add_child(keys)
+	for i in Kit.KEYS.size(): keys.add_child(_place(i))
+	left.add_child(_gap(6))
+	var cards := GridContainer.new()
+	cards.columns = 4
+	cards.add_theme_constant_override("h_separation", 14)
+	cards.add_theme_constant_override("v_separation", 14)
+	left.add_child(cards)
+	for id: String in Kit.SKILLS: cards.add_child(_card(id))
+	var right := _column(420, 6)
+	both.add_child(right)
 	var names: Array = Kit.READY.map(func(q: Array) -> String: return q[0])
-	var done := func() -> void: Settings.save_kit()
-	v.add_child(_choice("Готовый набор", names, Kit.ready_one(), func(i: int) -> void:
+	right.add_child(_head("Готовые наборы"))
+	right.add_child(_choice("", names, Kit.ready_one(), func(i: int) -> void:
 		Kit.slots.assign(Kit.READY[i][1])
-		done.call(), -1, 200))
-	v.add_child(_gap(4))
-	var ids: Array = Kit.SKILLS.keys()
-	for s in Kit.KEYS.size():
-		var row := _choice("Клавиша " + Settings.hint(Kit.KEYS[s]), ids.map(func(id: String) -> String: return Kit.SKILLS[id][Kit.TITLE]), ids.find(Kit.slots[s]), func(i: int) -> void:
-			Kit.put(s, ids[i])
-			done.call(), -1, 200)
-		# цвет стихии вместо обычного: сразу видно, из чего собран набор
-		for i in ids.size():
-			var b := row.get_child(i + 1) as Button
-			var c := Kit.color(ids[i])
-			var here: bool = Kit.slots[s] == ids[i]
-			b.tooltip_text = Kit.SKILLS[ids[i]][Kit.NOTE]
-			b.icon = load("res://assets/icons/%s.svg" % ids[i])
-			b.expand_icon = true
-			b.add_theme_constant_override("icon_max_width", 26)
-			b.add_theme_stylebox_override("normal", Look.box(Color(c, 0.30) if here else Color(0.10, 0.13, 0.19, 0.85), c if here else Look.LINE, 2 if here else 1, 5, 4))
-			b.add_theme_color_override("font_color", Color.WHITE if here else (Look.DIM if Kit.slots.has(ids[i]) else Color(c, 0.75)))
-		v.add_child(row)
-	v.add_child(_gap(8))
-	v.add_child(_head("Противник"))
-	v.add_child(_choice("Стихия", AILevel.SCHOOLS, Settings.school, func(i: int) -> void:
+		Settings.save_kit(), -1, 0))
+	right.add_child(_gap(10))
+	right.add_child(_head("Противник"))
+	right.add_child(_choice("", AILevel.SCHOOLS, Settings.school, func(i: int) -> void:
 		Settings.school = i as AILevel.School
 		if duel.state == Duel.State.TITLE: duel.foe.visual().dress(AILevel.get_level(duel.pick, Settings.school))
-		done.call(), -1, 200))
-	v.add_child(_choice("Сила", ["ученик", "боевой маг", "архимаг"], duel.pick - 1, func(i: int) -> void: duel.pick = i + 1, -1, 200))
-	if duel.state != Duel.State.TITLE and not duel.training: v.add_child(Look.label("Противник сменится со следующего боя.", 22, null, Look.DIM))
+		Settings.save_kit(), -1, 0))
+	right.add_child(_choice("", ["Ученик", "Боевой маг", "Архимаг"], duel.pick - 1, func(i: int) -> void: duel.pick = i + 1, -1, 0))
+	for r in Rules.TABLE:
+		if r[Rules.GROUP] != Rules.FOES: continue
+		right.add_child(Look.label(r[Rules.TITLE], 22, null, Look.DIM))
+		right.add_child(_rule(r, 0))
+	if duel.state != Duel.State.TITLE and not duel.training: right.add_child(Look.label("Сменится со следующего боя.", 22, null, Look.DIM))
+	right.add_child(_gap(10))
+	right.add_child(_button("Правила ветра", func() -> void: open("wind")))
+	v.add_child(_gap(10))
+	_go_row(v)
+
+## Место под скилл: клавиша, значок и название. Выбранное обведено.
+func _place(i: int) -> Control:
+	var id := Kit.slots[i]
+	var here := i == _slot
+	var b := _tile(Vector2(241, 118), Kit.color(id), here, 0.34 if here else 0.16)
+	b.pressed.connect(func() -> void: Sfx.ui("click"); _slot = i; open("kit"))
+	var h := b.get_child(0) as HBoxContainer
+	h.add_child(_cap(Settings.hint(Kit.KEYS[i])))
+	h.add_child(_icon(id, 54))
+	var l := Look.label(Kit.SKILLS[id][Kit.TITLE], 25, Look.BOLD, Color.WHITE)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
+	return b
+
+## Карточка скилла. Нажал, и он встал на выбранную клавишу.
+func _card(id: String) -> Control:
+	var at := Kit.slots.find(id)
+	var c := Kit.color(id)
+	var b := _tile(Vector2(305, 148), c, at >= 0, 0.13 if at >= 0 else 0.0)
+	b.pressed.connect(func() -> void: _put(_slot, id))
+	_cards[id] = b
+	var h := b.get_child(0) as HBoxContainer
+	var side := _column(0, 8)
+	side.add_child(_icon(id, 58))
+	if at >= 0:
+		var k := _cap(Settings.hint(Kit.KEYS[at]))
+		k.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		side.add_child(k)
+	h.add_child(side)
+	var v := _column(0, 0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	v.add_child(Look.label(Kit.SKILLS[id][Kit.TITLE], 26, Look.BOLD, Color.WHITE))
+	v.add_child(Look.label(Kit.cost(id), 20, null, c))
+	var note := Look.label(Kit.SKILLS[id][Kit.NOTE], 20, null, Look.PALE if at >= 0 else Look.DIM)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD
+	note.add_theme_constant_override("line_spacing", -3)
+	v.add_child(note)
+	return b
+
+func _put(place: int, id: String) -> void:
+	Sfx.ui("click")
+	Kit.put(place, id)
+	Settings.save_kit()
+	open("kit")
+
+## Кнопка-плитка цвета стихии с пустой строкой внутри.
+func _tile(size_: Vector2, c: Color, lit: bool, fill: float) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = size_
+	b.focus_mode = Control.FOCUS_NONE
+	var back_ := Color(0.09, 0.12, 0.18, 0.92).lerp(Color(c, 0.92), fill)
+	b.add_theme_stylebox_override("normal", Look.box(back_, c if lit else Color(c, 0.28), 2 if lit else 1, 7))
+	for st: String in ["hover", "pressed"]: b.add_theme_stylebox_override(st, Look.box(back_.lightened(0.07), c.lightened(0.35), 2, 7))
+	b.mouse_entered.connect(func() -> void: Sfx.ui("hover"))
+	var h := HBoxContainer.new()
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 13)
+	h.add_theme_constant_override("separation", 12)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	return b
+
+func _icon(id: String, side: float) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = load("res://assets/icons/%s.svg" % id)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(side, side)
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+func _cap(text: String) -> Label:
+	var k := Look.label(text, 24, Look.BOLD, Look.PALE)
+	k.add_theme_stylebox_override("normal", Look.box(Color(0.13, 0.17, 0.24), Color(0.45, 0.56, 0.70, 0.8), 1, 5, 6))
+	k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	k.custom_minimum_size.x = 46
+	k.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return k
+
+func _wind() -> void:
+	var v := _column(1740, 8)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	_root.add_child(v)
+	v.add_child(Look.label("Правила ветра", 60, Look.TITLE))
+	v.add_child(Look.label("Действуют сразу и на тебя, и на мага. Самый левый вариант предлагаю я.", 22, null, Look.DIM))
 	v.add_child(_gap(8))
-	v.add_child(_head("Правила ветра"))
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 60)
 	v.add_child(cols)
-	var sides: Array[VBoxContainer] = [_column(840, 6), _column(840, 6)]
+	var sides: Array[VBoxContainer] = [_column(840, 10), _column(840, 10)]
 	for c in sides: c.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cols.add_child(c)
 	var wind := Rules.TABLE.filter(func(r: Array) -> bool: return r[Rules.GROUP] == Rules.WIND)
 	for i in wind.size(): sides[0 if i < ceili(wind.size() * 0.5) else 1].add_child(_rule(wind[i]))
-	v.add_child(_gap(10))
+	v.add_child(_gap(16))
+	_go_row(v, "kit")
+
+## Нижний ряд: в бой, на тренировку или назад.
+func _go_row(v: Control, to := "") -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
@@ -413,7 +518,7 @@ func _kit() -> void:
 	if fighting: row.add_child(_button("Продолжить", close, true))
 	if not (fighting and duel.training): row.add_child(_button("Тренировка", func() -> void: close(); duel.train(), not fighting))
 	row.add_child(_button("В бой", func() -> void: close(); duel.start()))
-	row.add_child(_button("Назад", back))
+	row.add_child(_button("Назад", back if to == "" else open.bind(to)))
 	for q in row.get_children(): (q as Button).custom_minimum_size = Vector2(300, 54)
 
 func _options() -> void:
@@ -472,7 +577,18 @@ func _input(e: InputEvent) -> void:
 		match _page:
 			"pause": close()
 			"keys", "options", "kit": Settings.save(); back()
+			"wind": open("kit")
 			"rules": _leave_rules()
+	elif _page == "kit" and not (e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT):
+		# мышь над скиллом, нажата клавиша места: ставим его прямо туда
+		for i in Kit.KEYS.size():
+			if not e.is_action_pressed(Kit.KEYS[i]): continue
+			for id: String in _cards:
+				var card := _cards[id] as Control
+				if not card.get_global_rect().has_point(card.get_global_mouse_position()): continue
+				get_viewport().set_input_as_handled()
+				_put(i, id)
+				return
 	elif _page == "rules" and e.is_action_pressed("rules"):
 		get_viewport().set_input_as_handled()
 		_leave_rules()

@@ -308,7 +308,10 @@ func _choose() -> void:
 		u[Plan.MELEE] = (0.85 if d < 2.2 else (0.36 if d < 7.0 else 0.08)) * (0.4 + 0.8 * push) + busy * 0.55 * lvl.punish * (1.0 if d < 3.0 or d < 7.0 and mage.dash_charges >= 1.0 else 0.0) + (0.30 if m < 24.0 and foe_dry > 0.0 else 0.0) - (0.5 if _seen.act == Mage.Act.FLAME and d > 2.5 else 0.0)
 	if los:
 		var burning := 0.25 if foe.burn_left > 0.6 and Balance.WIND_FEEDS_FIRE else 0.0
-		u[Plan.BLADE] = (0.52 if d < Balance.BLADE_RANGE - 0.6 else (0.2 if d < Balance.BLADE_RANGE + 2.0 else 0.0)) + 0.18 * push + busy * 0.6 * lvl.punish + foe_dry * 0.15 - foe_shield * 0.25 + burning * lvl.punish
+		# шустрый наскакивает, когда есть оба рывка: на один вперёд, на другой назад. Между наскоками держится подальше
+		var leap := lvl.nimble and mage.dash_charges >= 2.0
+		var arm := Balance.BLADE_RANGE - 0.6 + (Balance.DASH_DISTANCE if leap else 0.0)
+		u[Plan.BLADE] = ((0.34 if lvl.nimble and not leap else 0.52) if d < arm else (0.2 if d < arm + 2.6 else 0.0)) + 0.18 * push + busy * 0.6 * lvl.punish + foe_dry * 0.15 - foe_shield * 0.25 + burning * lvl.punish
 		# порыв: разорвать дистанцию, сбить каст, а главное вбросить врага в огонь или в вихрь
 		var near := Balance.GUST_RANGE - 0.8 + (Balance.DASH_DISTANCE if lvl.nimble and mage.dash_charges >= 1.0 else 0.0)
 		u[Plan.GUST] = ((0.6 if lvl.nimble else 0.42) if d < near else 0.0) * (1.0 + busy * 1.6 * lvl.punish + (0.7 if d < 2.4 else 0.0) + burnt) + (0.45 * lvl.punish if d < Balance.GUST_RANGE - 0.5 and _blows_into_harm() else 0.0)
@@ -476,8 +479,10 @@ func _do_plan(it: Intent) -> void:
 		Plan.BLADE:
 			if _shots <= 0 or mage.mana < Balance.BLADE_COST or plan_time > 2.8 or _lost > 0.35:
 				# шустрый порезал и тут же отскочил
-				if lvl.nimble and _shots <= 0 and d < 5.0 and mage.dash_charges >= 1.0 and _rng.randf() < 0.7: _pending_dash = _away()
-				_end_plan()
+				if lvl.nimble and _shots <= 0 and mage.dash_charges >= 1.0 and _now > _boost_until:
+					if d < 5.5: _pending_dash = _away()
+					_end_plan(_rng.randf_range(0.7, 1.2))
+				else: _end_plan()
 			elif _lunge(d, Balance.BLADE_RANGE - 0.6): pass
 			elif d < 1.9 and knows.has(Plan.MELEE) and _chance(4.0): _begin(Plan.MELEE)
 			else: it.blade = los and d < Balance.BLADE_RANGE + 0.3 and _aim_ok(10.0) and Combat.free_distance(mage, mage.chest(), mage.facing(), d) > d - 0.7

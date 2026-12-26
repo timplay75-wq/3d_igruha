@@ -87,7 +87,7 @@ const TABLE: Array[Array] = [
 	["foe_edge", FOES, "Архимаг", [
 		["мягче", {FOE_EDGE = 0.0}],
 		["сложный", {FOE_EDGE = 0.5}],
-		["очень сложный", {FOE_EDGE = 1.0}]], 1],
+		["злее", {FOE_EDGE = 1.0}]], 1],
 	["foe_gait", FOES, "Повадки", [
 		["одинаковые", {FOE_GAIT = false}],
 		["у стихий разные", {FOE_GAIT = true}]], 1],
@@ -118,7 +118,7 @@ const TABLE: Array[Array] = [
 		["сильнее", {GUST_RECOIL = 14.0}],
 		["нет", {GUST_RECOIL = 0.0}]], 0],
 	["slam", WIND, "Отбросило в камень", [
-		["урон, оглушён", {GUST_PUSH = 32.0, SLAM_AT = 6.0}],
+		["урон, оглушён", {GUST_PUSH = 38.0, SLAM_AT = 6.0}],
 		["ничего", {GUST_PUSH = 17.0, SLAM_AT = 999.0}]], 0],
 	["clash", WIND, "Ветер встретил огонь", [
 		["взрыв", {WIND_CLASH = true}],

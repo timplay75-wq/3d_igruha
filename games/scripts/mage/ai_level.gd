@@ -52,18 +52,23 @@ static func get_level(i: int, of := School.FIRE) -> AILevel:
 			l.careless = 0.25; l.fire_care = 0.85; l.combo = 0.20; l.miss_mark = 0.38; l.habit = 0.4
 		3:
 			l.title = "Архимаг пламени"
-			# в кастах маг огня стоит, поэтому голова у него нужна острее
-			var e := Balance.FOE_EDGE + (0.5 if of == School.FIRE else 0.0)
+			# маг огня в кастах почти стоит, поэтому голова у него нужна острее, а шустрому магу ветра хватает и попроще
+			var e: float = Balance.FOE_EDGE + {School.FIRE: 0.5, School.WIND: -0.15, School.BOTH: 0.0}[of]
 			l.reaction = lerpf(0.30, 0.21, e); l.aim_error = lerpf(4.4, 2.6, e); l.aim_speed = 13.0; l.lead = lerpf(0.78, 0.95, e)
 			l.dodge_bolt = lerpf(0.60, 0.78, e); l.dodge_big = lerpf(0.68, 0.92, e); l.shield_skill = lerpf(0.72, 0.85, e); l.punish = lerpf(0.62, 0.88, e)
-			l.aggression = lerpf(0.66, 0.72, e); l.gap = lerpf(0.55, 0.28, e); l.cover = 0.60; l.feint = 0.12; l.potions = 3
+			l.aggression = lerpf(0.66, 0.72, e) + (0.08 if of == School.FIRE else 0.0); l.gap = lerpf(0.55, 0.28, e); l.cover = 0.60; l.feint = 0.12; l.potions = 3
 			l.careless = 0.0; l.fire_care = 1.0; l.combo = lerpf(0.40, 0.65, e); l.miss_mark = lerpf(0.28, 0.10, e); l.habit = 0.8
 			l.robe = Vector3(0.20, 0.27, 0.30); l.trim = Vector3(1.25, 1.7, 1.6); l.tall = 1.06
 	l.school = of
-	if Balance.FOE_GAIT and of != School.BOTH:
-		l.nimble = of == School.WIND
-		l.swift = 1.12 if l.nimble else 0.92
-		l.dash_back = 1.5 if l.nimble else 1.0
+	# повадки стихий: маг ветра наскакивает и отскакивает, маг огня медленный и берёт точностью
+	if Balance.FOE_GAIT and of == School.WIND:
+		l.nimble = i > 1
+		if i == 2: l.gap = 0.90; l.aim_error = 5.6
+		l.swift = 1.12 if l.nimble else 1.05
+		l.dash_back = 1.5 if l.nimble else 1.2
+	elif Balance.FOE_GAIT and of == School.FIRE:
+		l.swift = 0.92
+		if i == 2: l.reaction = 0.30; l.aim_error = 4.2; l.lead = 0.80; l.gap = 0.50; l.dodge_big = 0.72; l.combo = 0.40; l.careless = 0.1
 	if of != School.FIRE:
 		var wind := of == School.WIND
 		l.title = [["Ученик ветра", "Боевой маг ветра", "Архимаг бури"], ["Ученик двух стихий", "Маг огня и ветра", "Архимаг огненной бури"]][0 if wind else 1][clampi(i, 1, 3) - 1]

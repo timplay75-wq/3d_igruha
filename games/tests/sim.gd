@@ -124,7 +124,7 @@ func _in_fire(m: Mage) -> FirePillar:
 func _start() -> void:
 	t = 0.0
 	_was.clear()
-	for p in get_tree().get_nodes_in_group("projectiles") + get_tree().get_nodes_in_group("pillars") + get_tree().get_nodes_in_group("vortexes"): p.queue_free()
+	for p in get_tree().get_nodes_in_group("projectiles") + get_tree().get_nodes_in_group("pillars") + get_tree().get_nodes_in_group("vortexes") + get_tree().get_nodes_in_group("rifts"): p.queue_free()
 	a.reset(Vector3(0, 0, 6.2), Vector3(0, 0, -6)); b.reset(Vector3(0, 0, -6.2), Vector3(0, 0, 6))
 	a.control = true; b.control = true
 	(a.brain as AIBrain).restart(); (b.brain as AIBrain).restart()

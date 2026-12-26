@@ -53,3 +53,19 @@ d = 2.6; t = np.arange(int(d * SR)) / SR; fall = lambda k: np.exp(-t / k)
 hit = np.sin(2 * np.pi * np.cumsum(28 + 74 * np.exp(-t / 0.07)) / SR) * fall(0.42)
 crack = np.where(rng.random(len(t)) < 0.0011, rng.uniform(-1, 1, len(t)), 0) * fall(0.8) * 6
 save('storm_boom', mix(1.25 * hit, 0.95 * band(noise(d, 0.5), 180, 5200) * fall(0.09), 1.0 * band(noise(d, 0.8), 60, 900) * fall(0.36), 0.55 * band(noise(d, 1.0), 40, 420) * fall(0.95), 0.4 * band(crack, 700, 6000)), -7)
+
+# сверло: ровный вой, который игра разгоняет по мере раскрутки, и хлёсткий выстрел
+d = 2.4; t = np.arange(int(d * SR)) / SR
+beat = lambda f, p, k: 1 - k + k * np.sin(2 * np.pi * f * t + p)
+hum = sum(np.sin(2 * np.pi * f * t + p) / (i + 1) for i, (f, p) in enumerate(((150, 0), (300, 1.1), (450, 2.0), (750, 0.4))))
+x = mix(0.8 * band(noise(d, 0.3), 700, 2600) * beat(15, 0, 0.45), 0.5 * band(noise(d, 0.6), 200, 700) * beat(15, 1.6, 0.35), 0.10 * hum * beat(15, 0.6, 0.3))
+n = int(0.4 * SR); a = np.linspace(0, 1, n); y = x[:-n].copy(); y[:n] = y[:n] * np.sqrt(a) + x[-n:] * np.sqrt(1 - a)
+save('drill_loop', y, -17, True)
+d = 0.7; t = np.arange(int(d * SR)) / SR; fall = lambda k: np.exp(-t / k)
+save('drill', mix(1.3 * band(noise(d, 0.0), 1800, 12000) * fall(0.012), sweep(0.32, 7600, 520, 0.6, 0.2) * bell(0.32, 0.05, 1.2), 1.1 * np.sin(2 * np.pi * np.cumsum(46 + 150 * np.exp(-t / 0.03)) / SR) * fall(0.10), 0.35 * band(noise(d, 0.8), 120, 900) * fall(0.22)), -9)
+# сильные разрезы
+save('sweep', mix(sweep(0.36, 900, 4600, 0.7, 0.3) * bell(0.36, 0.42, 1.8), 0.8 * sweep(0.40, 260, 900, 0.8, 0.6) * bell(0.40, 0.40), 0.35 * sweep(0.24, 6000, 2600, 0.5, 0.2) * bell(0.24, 0.5, 1.5)), -12)
+save('wave', mix(sweep(0.55, 3600, 520, 0.8, 0.35) * bell(0.55, 0.14, 1.4), 1.0 * band(noise(0.55, 0.9), 50, 300) * bell(0.55, 0.18), 0.4 * sweep(0.18, 9000, 2600, 0.6, 0.2) * bell(0.18, 0.08, 1.4)), -11)
+save('rift_open', sweep(0.36, 2200, 9500, 0.35, 0.1) * np.linspace(0, 1, int(0.36 * SR)) ** 1.8, -20)
+d = 0.45; t = np.arange(int(d * SR)) / SR
+save('rift_cut', mix(1.2 * band(noise(d, 0.0), 2500, 12000) * np.exp(-t / 0.014), sweep(0.20, 10500, 1500, 0.6, 0.2) * bell(0.20, 0.05, 1.2), 0.9 * np.sin(2 * np.pi * np.cumsum(55 + 110 * np.exp(-t / 0.03)) / SR) * np.exp(-t / 0.08)), -11)

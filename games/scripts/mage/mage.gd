@@ -3,8 +3,8 @@ extends CharacterBody3D
 ## Маг: тело, мана, касты, рывок, кулаки, зелья, щит. Одинаковый для игрока и врага.
 ## Картинка и звук живут отдельно (MageVisual) и только слушают сигналы.
 
-enum Act { NONE, BOLT, CHARGE, FLAME, PILLAR, PUNCH, DRINK, DASH, STAGGER, DEAD, BLADE, GUST, VORTEX }
-enum Skill { BOLT, FIREBALL, FLAME, PILLAR, SHIELD, BLADE, GUST, VORTEX }
+enum Act { NONE, BOLT, CHARGE, FLAME, PILLAR, PUNCH, DRINK, DASH, STAGGER, DEAD, BLADE, GUST, VORTEX, SWEEP, RIFT, WAVE, DRILL }
+enum Skill { BOLT, FIREBALL, FLAME, PILLAR, SHIELD, BLADE, GUST, VORTEX, SWEEP, RIFT, WAVE, DRILL }
 
 signal act_started(a: Act)
 signal cast_broken(a: Act)            ## каст сбили ударом
@@ -16,7 +16,9 @@ signal shield_broken(hit: Hit)
 signal bolt_fired(p: Projectile)
 signal fireball_thrown(p: Projectile)
 signal pillar_placed(p: FirePillar)
-signal blade_fired(p: Projectile)
+signal blade_fired(p: Projectile)       ## и разрез, и волна, и сверло
+signal swept(got: Array[Mage], lit: bool) ## взмах прошёл
+signal rift_placed(r: Rift)
 signal gusted(waves: Array[Vector3])  ## откуда порыв погнал волну огня
 signal vortex_placed(v: Vortex)
 signal punch_swung(index: int)
@@ -50,10 +52,11 @@ var slow_left := 0.0
 
 var act := Act.NONE
 var act_time := 0.0
-var charge := 0.0                     ## заряд фаербола, 0..1
+var charge := 0.0                     ## заряд фаербола или раскрутка сверла, 0..1
 var flaming := false                  ## струя огнемёта сейчас бьёт
 var flame_reach := 0.0                ## докуда струя достаёт (стена может быть ближе)
 var pillar_point := Vector3.ZERO
+var rift_point := Vector3.ZERO
 var punch_index := 0
 var yaw := 0.0                        ## куда смотрит, радианы; 0 = к камере (+Z)
 var clock := 0.0
@@ -63,8 +66,8 @@ var _push := Vector3.ZERO
 var _pushed_by: Mage                  ## кто сейчас швырнул: удар о стену на его счету
 var _dash_dir := Vector3.ZERO
 var _stagger := 0.0
-var _bolt_ready := 0.0                ## и снаряд, и лезвие: быстрые броски идут в одном темпе
-var _gusted := false
+var _bolt_ready := 0.0                ## и снаряд, и разрез: быстрые броски идут в одном темпе
+var _struck := false                  ## порыв или взмах уже ударил
 var _blown: Array[Node] = []          ## что этот порыв уже подхватил
 var _hands_free_at := 0.0
 var _punch_chain := 0.0
@@ -77,8 +80,8 @@ var _no_mana_at := -9.0
 var _bolts_in := 0                    ## сколько снарядов подряд поймал
 var _bolts_until := 0.0
 var _hurt_at := -9.0
-var _held := {bolt = false, fireball = false, flame = false, pillar = false, punch = false, blade = false, gust = false, vortex = false}
-var _buf := {bolt = 0.0, fireball = 0.0, flame = 0.0, pillar = 0.0, punch = 0.0, blade = 0.0, gust = 0.0, vortex = 0.0, dash = 0.0, shield = 0.0, potion = 0.0}
+var _held := {bolt = false, fireball = false, flame = false, pillar = false, punch = false, blade = false, gust = false, vortex = false, sweep = false, rift = false, wave = false, drill = false}
+var _buf := {bolt = 0.0, fireball = 0.0, flame = 0.0, pillar = 0.0, punch = 0.0, blade = 0.0, gust = 0.0, vortex = 0.0, sweep = 0.0, rift = 0.0, wave = 0.0, drill = 0.0, dash = 0.0, shield = 0.0, potion = 0.0}
 
 func _ready() -> void:
 	add_to_group("mages")
@@ -112,7 +115,7 @@ func chest() -> Vector3: return global_position + Vector3.UP * Balance.CHEST
 func muzzle() -> Vector3: return chest() + facing() * 0.62
 func hit_radius() -> float: return Balance.SHIELD_RADIUS if shield else Balance.BODY_RADIUS
 func is_casting() -> bool:
-	return act == Act.CHARGE or act == Act.PILLAR or act == Act.FLAME or act == Act.DRINK or act == Act.BOLT or act == Act.BLADE or act == Act.GUST or act == Act.VORTEX
+	return act == Act.CHARGE or act == Act.PILLAR or act == Act.FLAME or act == Act.DRINK or act == Act.BOLT or act == Act.BLADE or act >= Act.GUST
 func skill_cost(s: Skill) -> float:
 	match s:
 		Skill.BOLT: return Balance.BOLT_COST
@@ -122,6 +125,10 @@ func skill_cost(s: Skill) -> float:
 		Skill.BLADE: return Balance.BLADE_COST
 		Skill.GUST: return Balance.GUST_COST
 		Skill.VORTEX: return Balance.VORTEX_COST
+		Skill.SWEEP: return Balance.SWEEP_COST
+		Skill.RIFT: return Balance.RIFT_COST
+		Skill.WAVE: return Balance.WAVE_COST
+		Skill.DRILL: return Balance.DRILL_COST_START
 	return Balance.SHIELD_RAISE
 
 # ------------------------------------------------------------ тик
@@ -186,7 +193,7 @@ func _set_act(a: Act) -> void:
 	if act == Act.FLAME and a != Act.FLAME: flaming = false
 	act = a
 	act_time = 0.0
-	if a != Act.CHARGE: charge = 0.0
+	if a != Act.CHARGE and a != Act.DRILL: charge = 0.0
 	if a != Act.NONE: act_started.emit(a)
 
 func _try_start() -> void:
@@ -218,9 +225,17 @@ func _try_start() -> void:
 			_set_act(Act.FLAME)
 		else: _buf.flame = 0.0; _lack(Skill.FLAME)
 	elif _wants("gust"):
-		if _pay(Skill.GUST): _gusted = false; _set_act(Act.GUST)
+		if _pay(Skill.GUST): _struck = false; _set_act(Act.GUST)
 	elif _wants("vortex"):
 		if _pay(Skill.VORTEX): _set_act(Act.VORTEX)
+	elif _wants("drill"):
+		if _pay(Skill.DRILL): charge = 0.0; _set_act(Act.DRILL)
+	elif _wants("rift"):
+		if _pay(Skill.RIFT): _set_act(Act.RIFT); _aim_rift()
+	elif _wants("sweep") and clock >= _bolt_ready:
+		if _pay(Skill.SWEEP): _struck = false; _set_act(Act.SWEEP)
+	elif _wants("wave") and clock >= _bolt_ready:
+		if _pay(Skill.WAVE): _set_act(Act.WAVE)
 	elif _wants("blade") and clock >= _bolt_ready:
 		if _pay(Skill.BLADE): _set_act(Act.BLADE)
 	elif _wants("bolt") and clock >= _bolt_ready:
@@ -258,8 +273,8 @@ func _run_act(dt: float) -> void:
 				_set_act(Act.NONE)
 				blade_fired.emit(p)
 		Act.GUST:
-			if not _gusted and act_time >= Balance.GUST_WINDUP: _gusted = true; _buf.gust = 0.0; _blow()
-			elif _gusted and act_time < Balance.GUST_WINDUP + Balance.GUST_LASTS: _sweep_air()
+			if not _struck and act_time >= Balance.GUST_WINDUP: _struck = true; _buf.gust = 0.0; _blow()
+			elif _struck and act_time < Balance.GUST_WINDUP + Balance.GUST_LASTS: _sweep_air()
 			if act_time >= Balance.GUST_TIME: _set_act(Act.NONE)
 		Act.VORTEX:
 			if act_time >= Balance.VORTEX_CAST:
@@ -268,7 +283,25 @@ func _run_act(dt: float) -> void:
 				var v := Vortex.spawn(self, facing())
 				_set_act(Act.NONE)
 				vortex_placed.emit(v)
-		Act.CHARGE: _run_charge(dt)
+		Act.SWEEP:
+			if not _struck and act_time >= Balance.SWEEP_WINDUP: _struck = true; _buf.sweep = 0.0; _sweep()
+			if act_time >= Balance.SWEEP_TIME: _set_act(Act.NONE)
+		Act.WAVE:
+			if act_time >= Balance.WAVE_WINDUP:
+				_buf.wave = 0.0
+				_hands_free_at = clock + Balance.WAVE_RECOVER
+				var p := Projectile.spawn(self, Projectile.Kind.WAVE, 0.0)
+				_set_act(Act.NONE)
+				blade_fired.emit(p)
+		Act.RIFT:
+			if act_time < Balance.RIFT_CAST: _aim_rift()
+			elif rift_point != Vector3.INF:
+				var r := Rift.spawn(self, rift_point)
+				rift_point = Vector3.INF
+				_buf.rift = 0.0
+				rift_placed.emit(r)
+			elif act_time >= Balance.RIFT_CAST + Balance.RIFT_RECOVER: _set_act(Act.NONE)
+		Act.CHARGE, Act.DRILL: _run_charge(dt)
 		Act.FLAME: _run_flame(dt)
 		Act.PILLAR:
 			if act_time < Balance.PILLAR_CAST: _aim_pillar()
@@ -296,21 +329,24 @@ func _run_act(dt: float) -> void:
 		Act.STAGGER:
 			if act_time >= _stagger: _set_act(Act.NONE)
 
+## Копит фаербол или раскручивает сверло: держишь кнопку, отпустил, полетело.
 func _run_charge(dt: float) -> void:
+	var drill := act == Act.DRILL
 	if charge < 1.0:
-		var step := minf(dt / Balance.FIREBALL_CHARGE, 1.0 - charge)
-		var cost := step * (Balance.FIREBALL_COST_FULL - Balance.FIREBALL_COST_START)
+		var step := minf(dt / (Balance.DRILL_CHARGE if drill else Balance.FIREBALL_CHARGE), 1.0 - charge)
+		var cost := step * (Balance.DRILL_COST_FULL - Balance.DRILL_COST_START if drill else Balance.FIREBALL_COST_FULL - Balance.FIREBALL_COST_START)
 		if mana >= cost: mana -= cost; charge += step
 	else:
 		mana = maxf(0.0, mana - Balance.FIREBALL_HOLD * dt)
-	var let_go: bool = not _held.fireball or (charge >= 1.0 and mana <= 0.0)
+	var let_go: bool = not _held["drill" if drill else "fireball"] or (charge >= 1.0 and mana <= 0.0)
 	if act_time >= Balance.FIREBALL_MIN and let_go:
 		var c := charge
-		_buf.fireball = 0.0
-		var p := Projectile.spawn(self, Projectile.Kind.FIREBALL, c)
+		_buf["drill" if drill else "fireball"] = 0.0
+		var p := Projectile.spawn(self, Projectile.Kind.DRILL if drill else Projectile.Kind.FIREBALL, c)
 		_hands_free_at = clock + Balance.FIREBALL_RECOVER
 		_set_act(Act.NONE)
-		fireball_thrown.emit(p)
+		if drill: shove(-facing() * Balance.DRILL_RECOIL * c); blade_fired.emit(p)
+		else: fireball_thrown.emit(p)
 
 func _run_flame(dt: float) -> void:
 	if act_time < Balance.FLAME_WINDUP: return
@@ -397,13 +433,37 @@ func _sweep_air() -> void:
 			var p := q as Projectile
 			if p.source == self or _blown.has(p) or not _in_cone(p.global_position, p.radius + 0.3, Balance.GUST_RANGE, Balance.GUST_ANGLE): continue
 			_blown.append(p)
-			if p.kind == Projectile.Kind.BLADE: p.veer(randf_range(0.9, 1.6) * (1.0 if p.vel.signed_angle_to(facing(), Vector3.UP) > 0.0 else -1.0))
+			if p.cuts(): p.veer(randf_range(0.9, 1.6) * (1.0 if p.vel.signed_angle_to(facing(), Vector3.UP) > 0.0 else -1.0))
 			else: p.turn_back(self, facing())
 	for v in Combat.vortexes(self):
 		if _blown.has(v) or not _in_cone(v.global_position, v.radius(), Balance.GUST_RANGE, Balance.GUST_ANGLE): continue
 		_blown.append(v)
 		v.vel = facing() * maxf(v.vel.length(), Balance.VORTEX_SPEED * 2.0)
 		v.life += Balance.GUST_FEEDS_VORTEX
+
+## Взмах: широкая дуга перед собой режет всё сразу.
+func _sweep() -> void:
+	var lit := Combat.fire_across(self, global_position, global_position + facing() * Balance.SWEEP_RANGE)
+	var power := 1.0
+	for p in Combat.cut_air(self, self, func(q: Projectile) -> bool: return _in_cone(q.global_position, q.radius, Balance.SWEEP_RANGE, Balance.SWEEP_ANGLE)):
+		if p.kind == Projectile.Kind.FIREBALL: lit = true
+		else: power = maxf(Balance.CUT_LEAST, power - Balance.CUT_WEAKENS)
+	var got: Array[Mage] = []
+	for m in Combat.mages(self):
+		if m != self and m.alive() and _in_cone(m.global_position, m.hit_radius(), Balance.SWEEP_RANGE, Balance.SWEEP_ANGLE): got.append(m)
+	swept.emit(got, lit)
+	for m in got:
+		var to := m.global_position - global_position
+		to.y = 0
+		var h := Hit.make(Hit.Kind.BLADE, Balance.SWEEP_DAMAGE * power * (Balance.BLADE_LIT if lit else 1.0), self, m.chest() - to.normalized() * m.hit_radius())
+		h.push = to.normalized() * Balance.SWEEP_PUSH
+		h.burns = lit
+		m.take_hit(h)
+
+func _aim_rift() -> void:
+	var to := intent.ground - global_position
+	to.y = 0
+	rift_point = Combat.clamp_to_arena(global_position + to.limit_length(Balance.RIFT_REACH))
 
 ## Толчок без урона.
 func shove(v: Vector3) -> void:
@@ -540,7 +600,10 @@ func move_mult() -> float:
 	match act:
 		Act.BOLT, Act.BLADE: k = Balance.BOLT_MOVE
 		Act.GUST: k = 0.55
-		Act.VORTEX: k = Balance.PILLAR_MOVE
+		Act.VORTEX, Act.RIFT: k = Balance.PILLAR_MOVE
+		Act.SWEEP: k = Balance.SWEEP_MOVE
+		Act.WAVE: k = Balance.WAVE_MOVE
+		Act.DRILL: k = Balance.DRILL_MOVE
 		Act.CHARGE: k = Balance.FIREBALL_MOVE
 		Act.FLAME: k = Balance.FLAME_MOVE
 		Act.PILLAR: k = Balance.PILLAR_MOVE

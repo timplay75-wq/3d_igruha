@@ -1,17 +1,19 @@
 class_name Projectile
 extends Node3D
-## Мана-снаряд, фаербол или разрез. Проверяет путь отрезком, поэтому не проскакивает сквозь врага.
+## Мана-снаряд, фаербол, разрез, волна или сверло. Проверяет путь отрезком, поэтому не проскакивает сквозь врага.
 ## Снаряд слегка доворачивает к врагу перед собой, а над горящей землёй сгорает.
 ## Фаербол летит прямо, но рядом с врагом взрывается сам. Вихрь он поджигает, а полный заряд его взрывает.
 ## Разрез это широкая дуга: режет всех на пути и летит дальше. Гаснет о чужой снаряд, от фаербола взрывается, сквозь огонь загорается.
-## Вихрь загибает к себе путь всего, что летит рядом, а разрез ещё и сбивает с пути. Порыв ветра разворачивает снаряд и фаербол.
+## Волна это сильный разрез: снаряд её только ослабляет, а от взорванного фаербола она загорается. Сверло узкое и не слабеет вовсе.
+## Вихрь загибает к себе путь всего, что летит рядом, а разрез ещё и сбивает с пути, но не сверло. Порыв ветра разворачивает снаряд и фаербол.
 
-enum Kind { BOLT, FIREBALL, BLADE }
+enum Kind { BOLT, FIREBALL, BLADE, WAVE, DRILL }
 
 signal burst(at: Vector3, normal: Vector3, target: Mage)
 signal sliced(m: Mage)                 ## разрез прошёл по магу и летит дальше
 signal caught_fire                     ## разрез загорелся
 signal turned                          ## ветер сбил с пути
+signal weakened                        ## волна погасила снаряд и ослабла
 
 var kind := Kind.BOLT
 var charge := 0.0
@@ -24,6 +26,7 @@ var dead := false
 var burnt := false                     ## сгорел над горящей землёй
 var eaten := false                     ## пропал в вихре
 var lit := false                       ## разрез горит
+var power := 1.0                       ## сила волны
 var boom := 1.0                        ## во сколько раз шире взрыв: ветер раздул
 var _fire := 0.0                       ## сколько метров снаряд уже пролетел над ней
 var _gone := 0.0                       ## сколько метров прошёл разрез: на первых он раскрывается
@@ -36,10 +39,11 @@ static func spawn(src: Mage, k: Kind, c: float) -> Projectile:
 		p.vel = src.facing() * Balance.BOLT_SPEED
 		p.radius = Balance.BOLT_RADIUS
 		p.life = Balance.BOLT_LIFE
-	elif k == Kind.BLADE:
-		p.vel = src.facing() * Balance.BLADE_SPEED
-		p.radius = Balance.BLADE_BIRTH
-		p.life = Balance.BLADE_RANGE / Balance.BLADE_SPEED
+	elif p.cuts():
+		var speed: float = {Kind.BLADE: Balance.BLADE_SPEED, Kind.WAVE: Balance.WAVE_SPEED, Kind.DRILL: Balance.drill_speed(c)}[k]
+		p.vel = src.facing() * speed
+		p.radius = p._shape().x
+		p.life = {Kind.BLADE: Balance.BLADE_RANGE, Kind.WAVE: Balance.WAVE_RANGE, Kind.DRILL: Balance.DRILL_RANGE}[k] / speed
 	else:
 		p.vel = src.facing() * Balance.fireball_speed(c)
 		p.radius = Balance.fireball_radius(c)
@@ -52,13 +56,23 @@ static func spawn(src: Mage, k: Kind, c: float) -> Projectile:
 	p.reset_physics_interpolation()
 	return p
 
+## Режет насквозь, а не бьёт в одного.
+func cuts() -> bool: return kind >= Kind.BLADE
+
+## Половина ширины дуги у руки, половина раскрытой, и на скольких метрах она раскрывается.
+func _shape() -> Vector3:
+	match kind:
+		Kind.WAVE: return Vector3(Balance.WAVE_BIRTH, Balance.WAVE_WIDTH, Balance.WAVE_OPEN)
+		Kind.DRILL: return Vector3(Balance.DRILL_RADIUS, Balance.DRILL_RADIUS, 1.0)
+	return Vector3(Balance.BLADE_BIRTH, Balance.BLADE_WIDTH, Balance.BLADE_OPEN)
+
 func _physics_process(dt: float) -> void:
 	if dead: return
 	if kind == Kind.BOLT: _bend(dt)
-	if Balance.VORTEX_BEND > 0.0: _draw_in(dt)
+	if Balance.VORTEX_BEND > 0.0 and kind != Kind.DRILL: _draw_in(dt)
 	var from := global_position
 	var step := vel * dt
-	if kind == Kind.BLADE: _slash(from, vel.normalized(), step.length(), dt); return
+	if cuts(): _slash(from, vel.normalized(), step.length(), dt); return
 	var best := 2.0
 	var target: Mage = null
 	var normal := -vel.normalized()
@@ -101,24 +115,27 @@ func _physics_process(dt: float) -> void:
 ## Шаг разреза. О стену он ударяется серединой, а не краем.
 func _slash(from: Vector3, dir: Vector3, far: float, dt: float) -> void:
 	_gone += far
-	radius = lerpf(Balance.BLADE_BIRTH, Balance.BLADE_WIDTH, minf(1.0, _gone / Balance.BLADE_OPEN))
+	var shape := _shape()
+	radius = lerpf(shape.x, shape.y, minf(1.0, _gone / shape.z)) * lerpf(0.55, 1.0, power)
 	var w := Combat.ray(self, from, from + dir * (far + 0.15))
 	if not w.is_empty(): far = maxf(0.0, from.distance_to(w.position) - 0.15)
-	if not lit and Balance.WIND_FEEDS_FIRE and _through_fire(from, from + dir * far): lit = true; caught_fire.emit()
+	if not lit and Combat.fire_across(self, from, from + dir * far, radius): lit = true; caught_fire.emit()
 	for m in Combat.mages(self):
 		if m == source or not m.alive() or _met.has(m) or not _reaches(from, dir, far, m.global_position, m.hit_radius()): continue
 		if Combat.wall_between(self, from, m.chest()): continue
 		_met.append(m)
-		var h := Hit.make(Hit.Kind.BLADE, Balance.BLADE_DAMAGE * (Balance.BLADE_LIT if lit else 1.0), source, m.chest() - dir * m.hit_radius())
-		h.push = dir * 3.0
+		var damage: float = {Kind.BLADE: Balance.BLADE_DAMAGE, Kind.WAVE: Balance.WAVE_DAMAGE, Kind.DRILL: Balance.drill_damage(charge)}[kind]
+		var h := Hit.make(Hit.Kind.BLADE, damage * power * (Balance.BLADE_LIT if lit else 1.0), source, m.chest() - dir * m.hit_radius())
+		h.push = dir * {Kind.BLADE: 3.0, Kind.WAVE: 6.0, Kind.DRILL: Balance.DRILL_PUSH * charge}[kind]
 		h.burns = lit
+		if kind == Kind.DRILL: h.heavy = charge >= Balance.DRILL_HEAVY_AT; h.stagger = 0.3 * charge
 		sliced.emit(m)
 		m.take_hit(h)
 	life -= dt
 	global_position = from + dir * far
 	if not w.is_empty(): _burst(w.normal, null)
 	elif life <= 0.0: _burst(Vector3.UP, null)
-	elif not (Balance.WIND_CLASH and _clash(from, dir, far)): _through_vortex()
+	elif not _clash(from, dir, far) and kind != Kind.DRILL: _through_vortex()
 
 ## Задела ли дуга круг r вокруг точки, пройдя far метров.
 func _reaches(from: Vector3, dir: Vector3, far: float, at: Vector3, r: float) -> bool:
@@ -128,16 +145,20 @@ func _reaches(from: Vector3, dir: Vector3, far: float, at: Vector3, r: float) ->
 
 ## Разрез встретил в воздухе чужой снаряд или любой фаербол.
 func _clash(from: Vector3, dir: Vector3, far: float) -> bool:
-	for q in get_tree().get_nodes_in_group("projectiles"):
-		var p := q as Projectile
-		var fire := p.kind == Kind.FIREBALL and Balance.WIND_FEEDS_FIRE
-		if p.dead or not fire and (p.kind != Kind.BOLT or p.source == source) or not _reaches(from, dir, far, p.global_position, p.radius + 0.25): continue
-		if fire: p.boom = Balance.CLASH_SIZE
-		else: p.eaten = true
-		p._burst(Vector3.UP, null)
-		_burst(Vector3.UP, null)
-		return true
+	var met := Combat.cut_air(self, source, func(p: Projectile) -> bool: return _reaches(from, dir, far, p.global_position, p.radius + 0.25))
+	if met.is_empty(): return false
+	if kind == Kind.BLADE: _burst(Vector3.UP, null); return true
+	for p in met:
+		if p.kind == Kind.FIREBALL:
+			if not lit: lit = true; caught_fire.emit()
+		elif kind == Kind.WAVE: power = maxf(Balance.CUT_LEAST, power - Balance.CUT_WEAKENS); weakened.emit()
 	return false
+
+## Разрез достал это в воздухе: снаряд гаснет, фаербол рвётся шире обычного.
+func shatter() -> void:
+	if kind == Kind.FIREBALL: boom = Balance.CLASH_SIZE
+	else: eaten = true
+	_burst(Vector3.UP, null)
 
 ## Вихрь закручивает разрез и выбрасывает в случайную сторону, но не прямо назад.
 func _through_vortex() -> void:
@@ -163,14 +184,6 @@ func _draw_in(dt: float) -> void:
 		a = clampf(a, -most, most)
 		vel = vel.rotated(Vector3.UP, a)
 		rotate_y(a)
-
-func _through_fire(a: Vector3, b: Vector3) -> bool:
-	if Combat.fire_on_way(self, a, b) > 0.0: return true
-	var v := Combat.vortex_on_way(self, a, b)
-	if v != null and v.heat > 0.3: return true
-	for m in Combat.mages(self):
-		if m.in_flame(b, radius): return true
-	return false
 
 ## Порыв ветра: летит туда, куда дует, и теперь принадлежит тому, кто дунул.
 func turn_back(who: Mage, dir: Vector3) -> void:

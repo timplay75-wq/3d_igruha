@@ -5,6 +5,7 @@ extends Node3D
 var mage: Mage
 var _charge: AudioStreamPlayer3D
 var _flame: AudioStreamPlayer3D
+var _drill: AudioStreamPlayer3D
 var _was_flaming := false
 var _full := false
 var _walked := 0.0
@@ -15,11 +16,12 @@ func _ready() -> void:
 	position.y = 1.0
 	_charge = Sfx.loop("charge_loop", self)
 	_flame = Sfx.loop("flame_loop", self)
+	_drill = Sfx.loop("drill_loop", self)
 	mage.act_started.connect(func(a: Mage.Act) -> void:
 		if a == Mage.Act.PILLAR: _here("pillar_cast")
 		elif a == Mage.Act.VORTEX: _here("vortex_cast")
 		elif a == Mage.Act.DRINK: _here("drink")
-		elif a == Mage.Act.CHARGE: _full = false)
+		elif a == Mage.Act.CHARGE or a == Mage.Act.DRILL: _full = false)
 	mage.bolt_fired.connect(func(p: Projectile) -> void:
 		_here("bolt", 0.0, 1.0 if mage.is_player else 0.86)
 		p.burst.connect(func(at: Vector3, _n: Vector3, t: Mage) -> void: Sfx.play("bolt_hit" if t else ("fizzle" if p.burnt else "bolt_wall"), at, -6.0 if p.burnt else 0.0)))
@@ -42,9 +44,20 @@ func _ready() -> void:
 			tw.tween_property(l, "volume_db", -50.0, 0.9)
 			tw.tween_callback(l.queue_free)))
 	mage.blade_fired.connect(func(p: Projectile) -> void:
-		_here("blade", 0.0, 1.0 if mage.is_player else 0.9)
+		var drill := p.kind == Projectile.Kind.DRILL
+		if drill: _here("drill", lerpf(-5.0, 3.0, p.charge), lerpf(1.25, 0.95, p.charge))
+		else: _here("wave" if p.kind == Projectile.Kind.WAVE else "blade", 0.0, 1.0 if mage.is_player else 0.9)
 		p.caught_fire.connect(func() -> void: Sfx.play("flame_start", p.global_position, -2.0, 1.4))
-		p.sliced.connect(func(m: Mage) -> void: Sfx.play("blade_hit", m.chest())))
+		p.burst.connect(func(at: Vector3, n: Vector3, _t: Mage) -> void: if drill and n != Vector3.UP: Sfx.play("bolt_wall", at, 3.0, 0.6))
+		p.sliced.connect(func(m: Mage) -> void: _cut(m, p.kind != Projectile.Kind.BLADE)))
+	mage.swept.connect(func(got: Array[Mage], _lit: bool) -> void:
+		_here("sweep")
+		for m in got: _cut(m, true))
+	mage.rift_placed.connect(func(r: Rift) -> void:
+		Sfx.play("rift_open", r.global_position)
+		r.struck.connect(func(got: Array[Mage]) -> void:
+			Sfx.play("rift_cut", r.global_position, 2.0)
+			for m in got: _cut(m, true)))
 	mage.gusted.connect(func(waves: Array[Vector3]) -> void:
 		_here("gust")
 		for w in waves: Sfx.play("pillar_burst", w, -4.0, 1.25))
@@ -77,15 +90,21 @@ func _ready() -> void:
 	mage.died.connect(func(_h: Hit) -> void: _here("death"))
 	mage.no_mana.connect(func(_s: int) -> void: if mage.is_player: Sfx.flat("no_mana"))
 
+func _cut(m: Mage, strong: bool) -> void:
+	Sfx.play("blade_hit", m.chest(), 3.0 if strong else 0.0, 0.78 if strong else 1.0)
+
 func _here(n: String, vol := 0.0, pitch := 1.0) -> void: Sfx.play(n, mage.chest(), vol, pitch)
 
 func _process(dt: float) -> void:
 	var c := mage.act == Mage.Act.CHARGE
 	_charge.volume_linear = move_toward(_charge.volume_linear, lerpf(0.35, 1.25, mage.charge) if c else 0.0, dt * (5.0 if c else 9.0))
 	if c: _charge.pitch_scale = lerpf(0.72, 1.45, mage.charge)
-	if c and mage.charge >= 0.999 and not _full:
+	var d := mage.act == Mage.Act.DRILL
+	_drill.volume_linear = move_toward(_drill.volume_linear, lerpf(0.35, 1.3, mage.charge) if d else 0.0, dt * (5.0 if d else 14.0))
+	if d: _drill.pitch_scale = lerpf(0.55, 1.9, mage.charge)
+	if (c or d) and mage.charge >= 0.999 and not _full:
 		_full = true
-		_here("charge_ready")
+		_here("charge_ready", 0.0, 1.35 if d else 1.0)
 	_flame.volume_linear = move_toward(_flame.volume_linear, 1.0 if mage.flaming else 0.0, dt * (12.0 if mage.flaming else 7.0))
 	if mage.flaming != _was_flaming:
 		_was_flaming = mage.flaming

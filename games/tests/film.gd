@@ -62,6 +62,10 @@ func _act(it: Intent) -> void:
 		"pillar": it.pillar = t < 0.2
 		"blade": it.blade = true; it.move = Vector2(sin(t * 2.0), 0)
 		"gust": it.gust = t > 0.4 and t < 0.5
+		"sweep": it.sweep = t > 0.4 and t < 0.5
+		"rift": it.rift = t > 0.4 and t < 0.5
+		"serp": it.wave = t > 0.4 and t < 0.5
+		"drill": it.drill = t > 0.1 and t < 1.95
 		"slam": it.gust = t > 0.3 and t < 0.4
 		"vortex": it.vortex = t < 0.2
 		"firestorm": it.vortex = t < 0.2; it.flame = t > 0.6 and t < 2.0; if t > 0.5: for v in Combat.vortexes(c): it.aim = v.global_position + Vector3.UP

@@ -82,11 +82,12 @@ func _warm_up() -> void:
 		get_viewport().disable_3d = false
 		var at := Vector3(0, 1, 0)
 		for m: Mage in [hero, foe]: m.visual().warm(true)
-		for k: Projectile.Kind in [Projectile.Kind.BOLT, Projectile.Kind.FIREBALL, Projectile.Kind.BLADE]:
+		for k: Projectile.Kind in [Projectile.Kind.BOLT, Projectile.Kind.FIREBALL, Projectile.Kind.BLADE, Projectile.Kind.WAVE, Projectile.Kind.DRILL]:
 			var p := Projectile.spawn(hero, k, 1.0)
 			p.set_physics_process(false)
 			if k == Projectile.Kind.BOLT: Fx.bolt(p, Fx.MANA_HERO)
-			elif k == Projectile.Kind.BLADE: Fx.blade(p); p.caught_fire.emit()
+			elif k == Projectile.Kind.DRILL: Fx.drill(p)
+			elif p.cuts(): Fx.blade(p); p.caught_fire.emit()
 			else: Fx.fireball(p)
 		var z := FirePillar.spawn(hero, Vector3(1, 0, 0))
 		z.set_physics_process(false)
@@ -97,13 +98,18 @@ func _warm_up() -> void:
 		v.heat = 0.6
 		Fx.vortex(v)
 		Fx.gust(hero, at, Vector3.RIGHT, [] as Array[Vector3])
+		Fx.sweep(hero, [] as Array[Mage], false, 1.0)
+		var r := Rift.spawn(hero, Vector3(-1, 0, 0))
+		r.set_physics_process(false)
+		Fx.rift(r)
+		r.struck.emit([] as Array[Mage])
 		Fx.explosion(at, 2.0, 1.0)
 		Fx.fizzle(at, Fx.FIRE, 1.0)
 		Fx.punch_hit(at, Vector3.RIGHT, true)
 		for c: Color in [Fx.MANA_HERO, Fx.MANA_FOE, Fx.HEAL]: Fx.sparks(at, Vector3.UP, c)
 		for i in 12: await get_tree().process_frame
 		for m: Mage in [hero, foe]: m.visual().warm(false)
-		for g: String in ["projectiles", "pillars", "vortexes"]:
+		for g: String in ["projectiles", "pillars", "vortexes", "rifts"]:
 			for n in get_tree().get_nodes_in_group(g): n.queue_free()
 		Fx.clear()
 		note.hide()
@@ -120,7 +126,7 @@ func _place() -> void:
 	said.emit("", "", 0.0)
 	Engine.time_scale = 1.0
 	Fx.clear()
-	for g: String in ["projectiles", "pillars", "vortexes"]:
+	for g: String in ["projectiles", "pillars", "vortexes", "rifts"]:
 		for n in get_tree().get_nodes_in_group(g): n.queue_free()
 	hero.control = false
 	foe.control = false

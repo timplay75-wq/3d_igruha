@@ -41,6 +41,26 @@ static func vortexes(n: Node) -> Array[Vortex]:
 	for v in n.get_tree().get_nodes_in_group("vortexes"): out.append(v as Vortex)
 	return out
 
+## Разрез от a до b проходит через огонь: горящую землю, огненный вихрь или струю огнемёта.
+static func fire_across(n: Node, a: Vector3, b: Vector3, wide := 0.5) -> bool:
+	if not Balance.WIND_FEEDS_FIRE: return false
+	if fire_on_way(n, a, b) > 0.0: return true
+	var v := vortex_on_way(n, a, b)
+	if v != null and v.heat > 0.3: return true
+	return mages(n).any(func(m: Mage) -> bool: return m.in_flame(b, wide))
+
+## Сильный разрез прошёлся по воздуху: чужие снаряды гаснут, любой фаербол взрывается. Возвращает, что задело.
+static func cut_air(n: Node, who: Mage, touches: Callable) -> Array[Projectile]:
+	var out: Array[Projectile] = []
+	if not Balance.WIND_CLASH: return out
+	for q in n.get_tree().get_nodes_in_group("projectiles"):
+		var p := q as Projectile
+		var fire := p.kind == Projectile.Kind.FIREBALL and Balance.WIND_FEEDS_FIRE
+		if p.dead or not fire and (p.kind != Projectile.Kind.BOLT or p.source == who) or not touches.call(p): continue
+		out.append(p)
+		p.shatter()
+	return out
+
 ## Вихрь, который стоит на прямом пути от a до b.
 static func vortex_on_way(n: Node, a: Vector3, b: Vector3) -> Vortex:
 	for v in vortexes(n):

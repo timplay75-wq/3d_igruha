@@ -1,28 +1,6 @@
-extends Node
+extends "res://tests/bench.gd"
 ## Правила ветра и выбор скиллов, без картинки.
 ## godot --headless --fixed-fps 120 --path . res://tests/wind_test.tscn
-var duel: Duel; var h: Mage; var f: Mage; var ok := 0; var bad := 0; var hits := {}; var own := 0.0; var act := ""
-class Hands extends Brain:
-	var it_: Callable
-	func think(it: Intent, _dt: float) -> void: it_.call(it)
-func check(what: String, yes: bool) -> void:
-	if yes: ok += 1
-	else: bad += 1
-	print(("  да   " if yes else "  НЕТ  "), what)
-func wait(s: float) -> void: for i in int(s * 120.0): await get_tree().physics_frame
-func key(k: int, down: bool) -> void:
-	var e := InputEventKey.new(); e.physical_keycode = k as Key; e.keycode = k as Key; e.pressed = down; Input.parse_input_event(e)
-func got(k: Hit.Kind) -> float: return hits.get(k, 0.0)
-## Чистая сцена: герой смотрит на врага, между ними dist метров.
-func fresh(dist: float) -> void:
-	for g: String in ["projectiles", "pillars", "vortexes"]: for n in get_tree().get_nodes_in_group(g): n.remove_from_group(g); n.queue_free()
-	f.reset(Vector3(0, 0, -2), Vector3(0, 0, 9)); h.reset(Vector3(0, 0, -2 + dist), f.position)
-	h.control = true; f.control = true; act = ""
-	await get_tree().physics_frame
-	hits.clear(); own = 0.0
-func cast(k: String, s := 0.06) -> void: act = k; await wait(s); act = ""
-func fire_at(z: float) -> FirePillar:
-	var p := FirePillar.spawn(h, Vector3(0, 0, z)); p.age = Balance.PILLAR_DELAY; return p
 ## Вихрь стоит в near метрах перед врагом, и в него летит фаербол с таким зарядом.
 func storm(dist: float, near: float, c: float) -> Vortex:
 	await fresh(dist)
@@ -30,14 +8,9 @@ func storm(dist: float, near: float, c: float) -> Vortex:
 	Projectile.spawn(h, Projectile.Kind.FIREBALL, c)
 	return v
 func _ready() -> void:
-	Rules.use("new"); Kit.slots.assign(Kit.BOTH); Settings.reset_keys(false)
-	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
-	while not duel.menu.visible: await get_tree().process_frame
-	h = duel.hero; f = duel.foe
-	duel.menu.close(); duel.start(1); await wait(1.7)
+	await open(Kit.BOTH)
 	# клавиши ведут к тому, что стоит в наборе
 	var acts := []; h.act_started.connect(func(a: int) -> void: acts.append(Mage.Act.keys()[a]))
-	f.set_brain(Brain.new())
 	for q: Array in [[KEY_E, "BLADE"], [KEY_Z, "VORTEX"]]:
 		acts.clear(); h.mana = 100.0; key(q[0], true); await wait(0.05); key(q[0], false); await wait(0.7)
 		check("набор «%s»: клавиша даёт %s" % [Kit.title(), acts], acts == [q[1]])
@@ -48,13 +21,7 @@ func _ready() -> void:
 	Settings.save_kit(); Settings.save(); Kit.slots.assign(Kit.FIRE); Settings._load_kit()
 	check("набор помнится после перезапуска", Kit.slots[0] == "vortex")
 	Kit.slots.assign(Kit.BOTH); Settings.save_kit()
-	# дальше руки героя водит сценарий
-	var b := Hands.new(); b.it_ = func(it: Intent) -> void:
-		it.aim = f.chest(); it.ground = f.global_position
-		if act != "": it.set(act, true)
-	h.set_brain(b)
-	for m: Mage in [h, f]: m.hurt.connect(func(x: Hit, d: float) -> void: if m == f: hits[x.kind] = hits.get(x.kind, 0.0) + d
-	else: own += d)
+	take_hands()
 	await fresh(5.0); await cast("blade"); await wait(0.5)
 	check("разрез с 5 м: урон %.0f" % got(Hit.Kind.BLADE), got(Hit.Kind.BLADE) == Balance.BLADE_DAMAGE)
 	await fresh(9.0); await cast("blade"); await wait(0.6)
@@ -106,7 +73,7 @@ func _ready() -> void:
 	# вихрь тянет
 	for q: Array in [[4.0, 0.0], [4.0, 1.0]]:
 		await fresh(12.0); var pit := Vortex.spawn(h, Vector3(0, 0, 1)); pit.global_position = f.global_position + Vector3(0, 0, q[0]); pit.vel = Vector3.ZERO
-		var legs := Hands.new(); legs.it_ = func(it: Intent) -> void: it.move = Vector2(0, -q[1])
+		var legs := Hands.new(); legs.does = func(it: Intent) -> void: it.move = Vector2(0, -q[1])
 		f.set_brain(legs); z0 = f.global_position.z; await wait(1.5)
 		var went := f.global_position.z - z0
 		if q[1] == 0.0: check("стоящего в 4 м вихрь подтянул на %.1f м за 1,5 с" % went, went > 0.8 and went < 3.0)
@@ -155,5 +122,4 @@ func _ready() -> void:
 	for i in 1200: await get_tree().physics_frame; far = maxf(far, w.global_position.length())
 	check("вихрь не уходит за стены: дальше всего %.1f м" % far, far < Combat.ARENA_RADIUS + 0.2)
 	await fresh(4.0); f.brain.queue_free(); duel.training = false
-	print("итог: да %d, нет %d" % [ok, bad])
-	get_tree().quit(1 if bad else 0)
+	finish()

@@ -114,6 +114,54 @@ const BLADE_WINDUP := 0.16
 const BLADE_TIME := 0.80          ## темп
 const BLADE_LIT := 1.5            ## пролетело сквозь огонь: урон во столько раз больше, и поджигает
 
+# ---------- сильные разрезы: дорогие, снаряд о них гаснет, а они только слабеют ----------
+const CUT_WEAKENS := 0.3          ## столько силы отнимает каждый погашенный снаряд
+const CUT_LEAST := 0.4            ## слабее этого уже не станет
+
+static var SWEEP_COST := 35.0     ## взмах: широкая дуга перед собой режет всё сразу, ничего не летит
+static var SWEEP_DAMAGE := 30.0
+const SWEEP_RANGE := 4.5
+const SWEEP_ANGLE := 80.0         ## градусов в каждую сторону
+static var SWEEP_WINDUP := 0.32   ## при замахе короче 0,3 архимаг не успевает отскочить, и взмах бьёт наверняка
+static var SWEEP_TIME := 0.80
+const SWEEP_PUSH := 7.0
+const SWEEP_MOVE := 0.60
+
+static var RIFT_COST := 30.0      ## рассечение: под прицелом вспыхивает линия и через миг режет всё, что на ней
+static var RIFT_DAMAGE := 30.0
+const RIFT_REACH := 9.5           ## дальше этого от себя не поставить
+const RIFT_LONG := 6.0
+static var RIFT_THICK := 0.40     ## половина толщины
+static var RIFT_CAST := 0.15
+static var RIFT_DELAY := 0.22
+const RIFT_RECOVER := 0.30
+
+static var WAVE_COST := 40.0      ## волна: серп в четыре метра проносится насквозь. Уйти от неё труднее всего, поэтому и дороже
+static var WAVE_DAMAGE := 30.0
+const WAVE_SPEED := 27.0
+static var WAVE_RANGE := 8.0
+const WAVE_BIRTH := 0.8
+const WAVE_WIDTH := 2.0
+const WAVE_OPEN := 2.5
+static var WAVE_WINDUP := 0.32
+const WAVE_RECOVER := 0.40
+const WAVE_MOVE := 0.50
+
+# ---------- сверло: долго закручивается, летит почти мгновенно, прошивает всё, кроме камня ----------
+static var DRILL_CHARGE := 1.7    ## секунд до полной раскрутки
+const DRILL_COST_START := 10.0
+const DRILL_COST_FULL := 45.0
+const DRILL_DAMAGE_MIN := 12.0
+static var DRILL_DAMAGE := 50.0
+const DRILL_SPEED_MIN := 36.0
+static var DRILL_SPEED := 75.0    ## через всю арену за треть секунды
+const DRILL_RADIUS := 0.28
+const DRILL_RANGE := 27.0
+const DRILL_HEAVY_AT := 0.6       ## с такой раскрутки пробивает щит
+const DRILL_PUSH := 10.0
+const DRILL_RECOIL := 6.0         ## отдача
+const DRILL_MOVE := 0.38
+
 # ---------- порыв ветра ----------
 const GUST_COST := 18.0
 const GUST_DAMAGE := 5.0
@@ -192,6 +240,8 @@ const SHIELD_MOVE := 0.90
 # ---------- удобство управления ----------
 const INPUT_BUFFER := 0.18        ## нажал чуть раньше срока: действие не теряется
 
+static func drill_damage(c: float) -> float: return lerpf(DRILL_DAMAGE_MIN, DRILL_DAMAGE, pow(c, 1.4))
+static func drill_speed(c: float) -> float: return lerpf(DRILL_SPEED_MIN, DRILL_SPEED, c)
 static func fireball_damage(c: float) -> float:
 	return lerpf(FIREBALL_DAMAGE_MIN, FIREBALL_DAMAGE_MAX, pow(c, 1.35))
 static func fireball_blast(c: float) -> float:

@@ -46,6 +46,9 @@ var orb_glow_mat: ShaderMaterial
 var orb_light: OmniLight3D
 var orb_pull: GPUParticles3D
 var orb_fire: GPUParticles3D
+var drill: Array[MeshInstance3D] = [] ## заготовка сверла: тугая внутри, рыхлая снаружи
+var drill_pull: GPUParticles3D
+var _wind := 0.0                      ## на какой угол руки уже закрутили сверло
 var hand_glow: Array[MeshInstance3D] = []
 var hand_glow_mat: Array[ShaderMaterial] = []
 var hand_fire: Array[GPUParticles3D] = []
@@ -221,6 +224,22 @@ func _build_fx() -> void:
 	orb_fire.emitting = false
 	orb_fire.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(orb_fire)
+	# сверло в руках
+	for q: Array in [[5.0, 1.0, 1.5], [2.4, 0.55, 1.1]]:
+		var d := Fx.twist({color = Fx.wind_of(mage), energy = q[0], nose = q[1], turns = q[2], spin = 0.0})
+		d.visible = false
+		d.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(d)
+		drill.append(d)
+	var dm := pm.duplicate() as ParticleProcessMaterial
+	dm.emission_sphere_radius = 1.3
+	dm.tangential_accel_min = 14.0
+	dm.tangential_accel_max = 22.0
+	drill_pull = Fx.particles(36, 0.4, Fx.quad(Vector2(0.05, 0.34)), Fx.spark_mat(Fx.wind_of(mage), 3.0), dm)
+	drill_pull.local_coords = true
+	drill_pull.emitting = false
+	drill_pull.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(drill_pull)
 	# ладони
 	for i in 2:
 		var gm := Fx.mat(Fx.SH_GLOW, {color = mana_color, energy = 0.0})
@@ -393,9 +412,13 @@ func _listen() -> void:
 		_slam = 1.0
 		Fx.pillar(p))
 	mage.blade_fired.connect(func(p: Projectile) -> void:
-		_thrust[0 if _hand > 0.0 else 1] = 1.0
+		if p.kind == Projectile.Kind.BLADE: _thrust[0 if _hand > 0.0 else 1] = 1.0
+		else: _throw = 1.0
 		_hand = -_hand
-		Fx.blade(p))
+		if p.kind == Projectile.Kind.DRILL: Fx.drill(p); Fx.add_shake(0.3 * p.charge)
+		else: Fx.blade(p))
+	mage.swept.connect(func(got: Array[Mage], lit: bool) -> void: Fx.sweep(mage, got, lit, _hand))
+	mage.rift_placed.connect(func(r: Rift) -> void: Fx.rift(r))
 	mage.vortex_placed.connect(func(v: Vortex) -> void:
 		_slam = 1.0
 		Fx.vortex(v))
@@ -415,8 +438,7 @@ func _listen() -> void:
 	mage.hurt.connect(_on_hurt)
 	mage.cast_broken.connect(func(a: Mage.Act) -> void:
 		if a == Mage.Act.DRINK: return
-		var windy := a == Mage.Act.BLADE or a == Mage.Act.GUST or a == Mage.Act.VORTEX
-		Fx.fizzle(orb.global_position if a == Mage.Act.CHARGE else mage.muzzle(), mana_color if a == Mage.Act.BOLT else (Fx.WIND if windy else Fx.FIRE), orb.scale.x))
+		Fx.fizzle(orb.global_position if a == Mage.Act.CHARGE else mage.muzzle(), mana_color if a == Mage.Act.BOLT else (Fx.WIND if a >= Mage.Act.BLADE else Fx.FIRE), 0.3 if a == Mage.Act.DRILL else orb.scale.x))
 	mage.shield_raised.connect(func() -> void: _shatter = -1.0; _hits.clear(); _bubble_raise = 0.0; _block = 1.0)
 	mage.shield_hit.connect(func(h: Hit) -> void:
 		_add_ripple(h)
@@ -446,7 +468,7 @@ func _listen() -> void:
 
 func _on_act(a: Mage.Act) -> void:
 	match a:
-		Mage.Act.CHARGE: _ready_ping = false
+		Mage.Act.CHARGE, Mage.Act.DRILL: _ready_ping = false
 		Mage.Act.DASH: tree.set("parameters/punch/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 
 func _on_hurt(h: Hit, dealt: float) -> void:
@@ -499,8 +521,8 @@ func _add_ripple(h: Hit) -> void:
 
 ## Показать разом всё, что обычно спрятано: видеокарта готовит шейдеры заранее, а не посреди боя.
 func warm(on: bool) -> void:
-	for n: Node3D in [orb, orb_glow, bubble, jet, flask]: n.visible = on
-	for p: GPUParticles3D in [orb_pull, orb_fire, flame, flame_sparks, body_fire, hand_fire[0], hand_fire[1]]: p.emitting = on
+	for n: Node3D in [orb, orb_glow, bubble, jet, flask, drill[0], drill[1]]: n.visible = on
+	for p: GPUParticles3D in [orb_pull, orb_fire, drill_pull, flame, flame_sparks, body_fire, hand_fire[0], hand_fire[1]]: p.emitting = on
 	bubble_mat.set_shader_parameter("raise", 1.0)
 	set_process(not on)
 
@@ -550,6 +572,7 @@ func _arms(dt: float) -> void:
 	var k := 14.0
 	var act := mage.act
 	var c := mage.charge
+	if act == Mage.Act.DRILL: _wind += dt * lerpf(6.0, 19.0, c)
 	var shiver := Vector3(sin(_t * 61.0), sin(_t * 53.0 + 1.0), sin(_t * 47.0 + 2.0))
 	for a: CastPose.Arm in [pose.left, pose.right]:
 		var s := a.side
@@ -586,6 +609,36 @@ func _arms(dt: float) -> void:
 				pos = Vector3(cos(turn) * 0.20, 1.12 + 0.18 * mage.act_time / Balance.VORTEX_CAST, 0.38 + sin(turn) * 0.13)
 				dir = Vector3(-s * 0.4, 0.4, 0.8); palm = Vector3(-s, 0, 0.1); weight = 1.0; curl = 0.15
 				k = 30.0
+			Mage.Act.SWEEP:
+				# весь корпус уходит в замах, потом рука проносится от плеча до плеча
+				var done := mage.act_time >= Balance.SWEEP_WINDUP
+				if (i == 0) == (_hand > 0.0):
+					pos = Vector3(s * 0.62, 1.16, 0.26) if done else Vector3(-s * 0.32, 1.34, 0.10)
+					dir = Vector3(s * 0.9, 0.1, 0.4) if done else Vector3(-s * 0.8, 0.5, 0.1); palm = Vector3(s * 0.5, -0.4, 0.6); weight = 1.0; curl = 0.0
+					twist = -s * 0.60 if done else s * 0.75
+				k = 40.0 if done else 20.0
+			Mage.Act.WAVE:
+				# обе руки уходят за плечо, потом швыряют серп
+				var f := minf(1.0, mage.act_time / Balance.WAVE_WINDUP)
+				pos = Vector3(_hand * 0.28 + s * 0.15, 1.28 + 0.16 * f, 0.10); dir = Vector3(-_hand * 0.3, 0.9, 0.2); palm = Vector3(-_hand * 0.4, 0, 1); weight = 1.0; curl = 0.1
+				twist = -_hand * 0.55 * f; bend = -0.10 * f
+				k = 22.0
+			Mage.Act.RIFT:
+				# рука вверх и рубит сверху вниз
+				var chop := mage.act_time >= Balance.RIFT_CAST
+				if (i == 0) == (_hand > 0.0):
+					pos = Vector3(s * 0.08, 0.98, 0.58) if chop else Vector3(s * 0.18, 1.86, 0.08)
+					dir = Vector3(0, -0.1, 1) if chop else Vector3(0, 1, -0.2); palm = Vector3(-s, 0, 0.1); weight = 1.0; curl = 0.0
+				bend = 0.24 if chop else -0.12
+				k = 44.0 if chop else 26.0
+			Mage.Act.DRILL:
+				# ладони ходят вокруг сверла: чем туже закручено, тем быстрее и ближе
+				var a2 := _wind + (0.0 if s > 0.0 else PI)
+				var r := lerpf(0.25, 0.15, c)
+				pos = Vector3(cos(a2) * r, 1.22 + 0.06 * c + sin(a2) * r, 0.38 + 0.06 * c) + shiver * 0.010 * c * c
+				dir = Vector3(-cos(a2) * 0.4, 0.5 - sin(a2) * 0.4, 0.8); palm = Vector3(-cos(a2), -sin(a2), 0.1); weight = 1.0; curl = 0.2
+				bend = -0.14 * c; nod = 0.10 * c
+				k = 36.0
 			Mage.Act.BOLT:
 				var mine := (i == 0) == (_hand > 0.0)
 				if mine:
@@ -694,7 +747,9 @@ func _cast_fx(dt: float) -> void:
 		elif pil: want = 0.6 + 1.6 * mage.act_time / Balance.PILLAR_CAST; col = Fx.FIRE
 		elif act == Mage.Act.GUST: want = 2.2; col = Fx.WIND
 		elif act == Mage.Act.VORTEX: want = 0.8 + 2.0 * mage.act_time / Balance.VORTEX_CAST; col = Fx.WIND
-		elif act == Mage.Act.BLADE and (i == 0) == (_hand > 0.0): want = 3.0; col = Fx.WIND
+		elif act == Mage.Act.WAVE: want = 1.0 + 2.4 * mage.act_time / Balance.WAVE_WINDUP; col = Fx.WIND
+		elif act == Mage.Act.DRILL: want = 0.3 + 1.0 * mage.charge; col = Fx.WIND
+		elif (act == Mage.Act.BLADE or act == Mage.Act.SWEEP or act == Mage.Act.RIFT) and (i == 0) == (_hand > 0.0): want = 3.0; col = Fx.WIND
 		elif act == Mage.Act.BOLT and (i == 0) == (_hand > 0.0): want = 3.0
 		elif _thrust[i] > 0.0: want = 2.4 * _thrust[i]
 		elif mage.alive() and mage.control: want = 0.25 * mage.mana / Balance.MANA
@@ -729,7 +784,8 @@ func _cast_fx(dt: float) -> void:
 			var gp := orb.global_position
 			Fx.glow(gp, Color(1.0, 0.8, 0.45), 2.8, 0.22, 3.0)
 			Fx.ring(mage.global_position, 1.8, Fx.FIRE, 0.35, 2.4)
-	else: orb_light.light_energy = lerpf(orb_light.light_energy, 0.0, _ease(18.0, dt))
+	elif act != Mage.Act.DRILL: orb_light.light_energy = lerpf(orb_light.light_energy, 0.0, _ease(18.0, dt))
+	_drill_fx(act == Mage.Act.DRILL, (hl + hr) * 0.5)
 	# струя огнемёта
 	flame.emitting = mage.flaming
 	flame_sparks.emitting = mage.flaming
@@ -752,6 +808,32 @@ func _cast_fx(dt: float) -> void:
 	if flask.visible:
 		flask.position = hr + Vector3(0.05, 0.07, 0.03)
 		flask.rotation = Vector3(-1.1 * smoothstep(0.2, 0.45, mage.act_time), 0, 0.3)
+
+## Сверло между ладонями: воздух затягивает внутрь, и чем дольше крутишь, тем оно длиннее и туже.
+func _drill_fx(on: bool, mid: Vector3) -> void:
+	drill_pull.emitting = on and mage.charge < 0.999
+	for d in drill: d.visible = on and mage.act_time > 0.03
+	orb_light.light_color = Fx.wind_of(mage) if on else Color(1.0, 0.52, 0.2)
+	if not on: return
+	var c := mage.charge
+	var full := c >= 0.999
+	var at := Vector3(mid.x * 0.5, mid.y, mid.z - 0.10)
+	for i in 2:
+		var mt := drill[i].material_override as ShaderMaterial
+		drill[i].transform = Transform3D(Basis(Vector3.UP, PI), at)
+		mt.set_shader_parameter("far", lerpf([0.35, 0.60][i], [1.55, 1.35][i], c))
+		mt.set_shader_parameter("wide", lerpf([0.16, 0.62][i], [0.24, 0.34][i], c) * (1.0 + (0.08 * sin(_t * 40.0) if full else 0.0)))
+		mt.set_shader_parameter("turned", _wind * [0.42, -0.30][i])
+		mt.set_shader_parameter("loose", (1.0 - c) * 0.3)
+		mt.set_shader_parameter("energy", lerpf([1.3, 0.9][i], [3.0, 1.5][i], c))
+	drill_pull.position = at + Vector3(0, 0, 0.5)
+	orb_light.position = at + Vector3(0, 0.2, 0.5)
+	orb_light.light_energy = lerpf(0.5, 4.5, c)
+	orb_light.omni_range = lerpf(3.0, 6.5, c)
+	if full and not _ready_ping:
+		_ready_ping = true
+		Fx.glow(drill[0].global_position + mage.facing() * 1.2, Color(0.85, 1.0, 0.95), 2.4, 0.22, 3.0)
+		Fx.ring(mage.global_position, 1.8, Fx.wind_of(mage), 0.35, 2.4)
 
 func _shield_fx(dt: float) -> void:
 	_bubble_raise = move_toward(_bubble_raise, 1.0 if mage.shield else 0.0, dt * (5.5 if mage.shield else 8.0))

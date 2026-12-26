@@ -67,6 +67,7 @@ var _vortex: Vortex               ## последний поставленный
 var _feed: Vortex                 ## огнемёт сейчас льёт не во врага, а в этот вихрь
 var _bomb: Vortex                 ## полный фаербол бросит не во врага, а в этот вихрь рядом с ним
 var _escape_at := INF             ## когда опомнится от кулаков и отпрыгнет
+var _swept := false               ## уже видел в этом бою взмах: близко больше не подпустит
 var _melee_left := 0
 var _gap := 0.8
 var _save_for := Plan.NONE          ## копит ману на этот план
@@ -122,11 +123,12 @@ func fight(target: Mage, level: AILevel) -> void:
 	if not foe.hurt.is_connected(_on_foe_hurt):
 		foe.hurt.connect(_on_foe_hurt)
 		foe.shield_broken.connect(func(_h: Hit) -> void: _boost_until = _now + 1.6)
+		foe.swept.connect(func(_got: Array[Mage], _lit: bool) -> void: _swept = true)
 
 func restart() -> void:
 	plan = Plan.NONE; _gap = _rng.randf_range(0.3, 0.9); _threats.clear(); _boost_until = 0.0; _quiet = 0.0; _lost = 0.0
 	_aim = foe.global_position; _last_pos = foe.global_position; _pending_dash = Vector3.ZERO; _press_shield = false; _shield_need = 0.0
-	_ball_at = Vector3.INF; _cut_off = false; _escape_at = INF; _feed = null; _bomb = null; _vortex = null
+	_ball_at = Vector3.INF; _cut_off = false; _escape_at = INF; _swept = false; _feed = null; _bomb = null; _vortex = null
 	_strafe = 1.0 if _rng.randf() < 0.5 else -1.0
 	_opening = lvl.habit > 0.6
 	for s in _log: _snap(s)
@@ -199,7 +201,7 @@ func _flat(v: Vector3) -> Vector3: return Vector3(v.x, 0, v.z)
 func _chance(per_second: float) -> bool: return _rng.randf() < per_second * _dt
 ## Враг занят тем, что сбивается любым попаданием.
 func _foe_busy() -> bool:
-	return _seen.los and (_seen.act == Mage.Act.CHARGE or _seen.act == Mage.Act.PILLAR or _seen.act == Mage.Act.DRINK or _seen.act == Mage.Act.FLAME or _seen.act == Mage.Act.VORTEX)
+	return _seen.los and (_seen.act == Mage.Act.CHARGE or _seen.act == Mage.Act.PILLAR or _seen.act == Mage.Act.DRINK or _seen.act == Mage.Act.FLAME or _seen.act == Mage.Act.VORTEX or _seen.act == Mage.Act.DRILL or _seen.act == Mage.Act.RIFT)
 ## Враг поливает огнемётом, и мы под струёй или рядом.
 func _under_flame() -> bool:
 	return _seen.los and _seen.act == Mage.Act.FLAME and _foe_dist() < Balance.FLAME_RANGE + 1.2
@@ -214,9 +216,9 @@ func _notice() -> void:
 		if Combat.wall_between(mage, mage.chest(), pr.global_position): continue
 		var t := Threat.new()
 		t.node = pr
-		t.big = pr.kind == Projectile.Kind.FIREBALL
-		# замах фаербола маг видел заранее, поэтому к броску готов
-		var k := 0.55 if t.big else (0.8 if pr.kind == Projectile.Kind.BLADE else 1.0)
+		t.big = pr.kind == Projectile.Kind.FIREBALL or pr.kind == Projectile.Kind.WAVE
+		# замах фаербола и волны маг видел заранее, поэтому к броску готов
+		var k := 0.55 if t.big else (0.8 if pr.cuts() else 1.0)
 		t.notice_at = _now + lvl.reaction * k * _rng.randf_range(0.8, 1.3)
 		var load := 0.08 * _threats.size() + (0.15 if mage.is_casting() else 0.0)
 		t.react = _rng.randf() < (lvl.dodge_big if t.big else lvl.dodge_bolt) - load
@@ -231,6 +233,14 @@ func _notice() -> void:
 		if _rng.randf() < lvl.miss_mark: t.notice_at += _rng.randf_range(0.45, 1.1)
 		_threats[p.get_instance_id()] = t
 
+	for r in get_tree().get_nodes_in_group("rifts"):
+		if _threats.has(r.get_instance_id()): continue
+		var t := Threat.new()
+		t.node = r
+		t.big = true
+		t.notice_at = _now + (0.0 if (r as Rift).source == mage else lvl.reaction * _rng.randf_range(0.6, 1.1))
+		t.react = _rng.randf() < lvl.dodge_big
+		_threats[r.get_instance_id()] = t
 	for v in Combat.vortexes(mage):
 		if _threats.has(v.get_instance_id()):
 			var known: Threat = _threats[v.get_instance_id()]
@@ -253,7 +263,7 @@ func _tick_mood(dt: float) -> void:
 		_mood_for = _rng.randf_range(3.0, 7.0)
 		_mood = clampf(lvl.aggression + _rng.randf_range(-0.55, 0.5), 0.0, 1.0)
 		if mage.hp < 35.0: _mood *= 0.6
-	_strafe_for -= dt
+	_strafe_for -= dt * (3.0 if _seen.act == Mage.Act.DRILL else 1.0)      # под прицелом сверла мечется
 	if _strafe_for <= 0.0:
 		_strafe_for = _rng.randf_range(0.35, 1.1) if lvl.nimble else _rng.randf_range(0.6, 2.2)
 		if _rng.randf() < 0.65: _strafe = -_strafe
@@ -288,7 +298,7 @@ func _choose() -> void:
 	var busy := 1.0 if _foe_busy() else 0.0
 	var under_fire := 1.0 if _incoming() > 0 else 0.0
 	var foe_dry := 1.0 if _seen.mana < 25.0 else 0.0
-	var foe_slow := 1.0 if _seen.act in [Mage.Act.CHARGE, Mage.Act.DRINK, Mage.Act.FLAME, Mage.Act.PILLAR, Mage.Act.STAGGER] else 0.0
+	var foe_slow := 1.0 if _seen.act in [Mage.Act.CHARGE, Mage.Act.DRILL, Mage.Act.DRINK, Mage.Act.FLAME, Mage.Act.PILLAR, Mage.Act.STAGGER] else 0.0
 	var foe_shield := 1.0 if _seen.shield else 0.0
 	# враг быстро идёт на меня: метка окажется у него под ногами
 	var closing := clampf(-_flat(_seen.vel).dot(_flat(_last_pos - mage.global_position).normalized()) / Balance.SPEED, 0.0, 1.0) if los else 0.0
@@ -577,7 +587,7 @@ func _steer() -> Vector3:
 	var tan := Vector3(-fwd.z, 0, fwd.x) * _strafe
 	var want := _want_dist()
 	var speed := Balance.SPEED * mage.swift * maxf(mage.move_mult(), 0.2)
-	var hide: bool = (plan == Plan.DRINK or plan == Plan.RECOVER and mage.hp < 45.0) or (_seen.act == Mage.Act.CHARGE and _seen.charge > 0.35 and lvl.cover > 0.3 and plan != Plan.MELEE)
+	var hide: bool = (plan == Plan.DRINK or plan == Plan.RECOVER and mage.hp < 45.0) or ((_seen.act == Mage.Act.CHARGE or _seen.act == Mage.Act.DRILL) and _seen.charge > 0.35 and lvl.cover > 0.3 and plan != Plan.MELEE)
 	var hide_at := _cover_spot() if hide and _rng.randf() < 0.3 + lvl.cover else Vector3.INF
 	var w_strafe := 0.9
 	if plan == Plan.MELEE: w_strafe = 0.15 + (0.5 if d > 3.0 else 0.0)
@@ -627,6 +637,7 @@ func _danger(p: Vector3, vel: Vector3) -> float:
 		if t.node is Projectile:
 			sum += _projectile_danger(t.node as Projectile, me, vel)
 		elif t.node is Vortex: sum += _vortex_danger(t.node as Vortex, me, vel)
+		elif t.node is Rift: sum += _rift_danger(t.node as Rift, me, vel)
 		else:
 			sum += _fire_danger(t.node as FirePillar, me, vel)
 	if _seen.los and _seen.act == Mage.Act.FLAME:
@@ -652,6 +663,12 @@ func _fire_danger(z: FirePillar, me: Vector3, vel: Vector3) -> float:
 		if _flat(me + vel * k - at).length() < r: return lvl.fire_care * (6.0 - 5.0 * k) if z.time_left() > k else 0.0
 	return 0.0
 
+## Линия рассечения: уйти с неё до удара.
+func _rift_danger(r: Rift, me: Vector3, vel: Vector3) -> float:
+	var wide := Balance.RIFT_THICK + mage.hit_radius() + 0.3
+	var dist := r.gap(me + vel * maxf(r.time_to_burst(), 0.05))
+	return 5.0 * (1.0 - dist / wide) + 1.0 if not r.fired and dist < wide else 0.0
+
 ## Вихрь идёт сам: смотрим, где окажемся оба.
 func _vortex_danger(v: Vortex, me: Vector3, vel: Vector3) -> float:
 	if v.over: return 0.0
@@ -674,9 +691,9 @@ func _projectile_danger(pr: Projectile, me: Vector3, vel: Vector3) -> float:
 	var t := clampf(-rel.dot(w) / maxf(w.length_squared(), 0.01), 0.0, 1.3)
 	if rel.dot(_flat(pr.vel)) < -0.5: return 0.0                      # уже пролетел
 	var dist := (rel + w * t).length()
-	if pr.kind == Projectile.Kind.BLADE:
-		if _flat(me - pr.global_position).length() - mage.hit_radius() > pr.life * Balance.BLADE_SPEED + pr.radius: return 0.0   # не долетит
-		var wide := pr.radius + mage.hit_radius() + 0.25
+	if pr.cuts():
+		if _flat(me - pr.global_position).length() - mage.hit_radius() > pr.life * pr.vel.length() + pr.radius: return 0.0   # не долетит
+		var wide := (maxf(pr.radius, Balance.WAVE_WIDTH) if pr.kind == Projectile.Kind.WAVE else pr.radius) + mage.hit_radius() + 0.25
 		return 2.8 * (1.0 - dist / wide) + 0.4 if dist < wide else 0.0
 	if pr.kind == Projectile.Kind.BOLT:
 		if Combat.burns_bolt(mage, pr.global_position, me): return 0.0 # сгорит по дороге
@@ -721,6 +738,11 @@ func _dodge(it: Intent) -> void:
 		_escape_at = INF
 		if _foe_dist() < 2.8 and mage.dash_charges >= 1.0: _go_dash(it, _away()); return
 	if knows.has(Plan.GUST) and _gust_back(it): return
+	# сверло летит быстрее любой реакции, поэтому рваться вбок надо, пока враг его докручивает
+	if _seen.los and _seen.act == Mage.Act.DRILL and _seen.charge > 0.85 and mage.dash_charges >= 1.0 and _chance(2.4 * lvl.dodge_big): _go_dash(it, _side_dash()); return
+	# взмах: кто успел заметить замах, отскакивает, а опытный маг, увидев его раз, близко уже не подпускает
+	if _seen.act == Mage.Act.SWEEP and _seen.act_time + lvl.reaction < Balance.SWEEP_WINDUP and _foe_dist() < Balance.SWEEP_RANGE + 0.5 and mage.dash_charges >= 1.0 and _chance(14.0 * lvl.dodge_big): _go_dash(it, _away()); return
+	if _swept and lvl.punish > 0.4 and plan != Plan.MELEE and plan != Plan.FLAME and _seen.mana > Balance.SWEEP_COST and _foe_dist() < Balance.SWEEP_RANGE + 0.6 and mage.dash_charges >= 1.0 and _chance(3.0 * lvl.dodge_big): _go_dash(it, _away()); return
 	var speed := Balance.SPEED * mage.swift * maxf(mage.move_mult(), 0.2)
 	for id: int in _threats:
 		var t: Threat = _threats[id]
@@ -746,6 +768,12 @@ func _dodge(it: Intent) -> void:
 			if not t.react: t.dash_checked = true; continue
 			var can_shield := mage.mana > 34.0 and not mage.shield
 			if mage.shield and not t.big: _shield_need = _now + 0.9; continue
+			# волна шире рывка, поэтому вернее закрыться
+			if pr.kind == Projectile.Kind.WAVE and can_shield and _rng.randf() < lvl.shield_skill:
+				t.dash_checked = true
+				_shield_need = _now + 0.5
+				_press_shield = true
+				continue
 			if not t.big and can_shield and _rng.randf() < _guard:
 				_shield_need = _now + _rng.randf_range(1.0, 2.0)
 				_press_shield = true
@@ -757,6 +785,15 @@ func _dodge(it: Intent) -> void:
 				_dash_from(it, pr)
 				return
 			elif t.big and can_shield and pr.charge < 0.55: _shield_need = _now + 0.6; _press_shield = true
+		elif t.node is Rift:
+			var r := t.node as Rift
+			var left := r.time_to_burst()
+			if left > 0.24: continue
+			t.dash_checked = true
+			if t.react and r.gap(mage.global_position + _move * speed * left) < Balance.RIFT_THICK + mage.hit_radius() + 0.1 and mage.dash_charges >= 1.0:
+				var off := r.along.cross(Vector3.UP)
+				_go_dash(it, _open_dir(off if off.dot(mage.global_position - r.global_position) >= 0.0 else -off))
+				return
 		else:
 			var z := t.node as FirePillar
 			if z.fired: t.dash_checked = true; continue
@@ -780,7 +817,7 @@ func _gust_back(it: Intent) -> bool:
 		var t: Threat = _threats[id]
 		if t.dash_checked or not t.react or _now < t.notice_at or not is_instance_valid(t.node) or not t.node is Projectile: continue
 		var pr := t.node as Projectile
-		if pr.kind == Projectile.Kind.BLADE or pr.source == mage: continue
+		if pr.kind == Projectile.Kind.BLADE or pr.kind == Projectile.Kind.DRILL or pr.source == mage: continue
 		var way := _flat(pr.global_position - mage.global_position)
 		var eta := way.length() / pr.vel.length()
 		if eta < Balance.GUST_WINDUP + 0.04 or eta > 0.36 or _projectile_danger(pr, mage.global_position, Vector3.ZERO) <= 0.0: continue
@@ -796,6 +833,10 @@ func _dash_from(it: Intent, pr: Projectile) -> void:
 	var side := Vector3(-pr.vel.z, 0, pr.vel.x).normalized()
 	if side.dot(_flat(mage.global_position - pr.global_position)) < 0.0: side = -side
 	if absf(side.dot(_flat(mage.global_position - pr.global_position))) < 0.15 and _rng.randf() < 0.5: side = -side
+	if pr.kind == Projectile.Kind.WAVE:
+		# волна широкая, но короткая: у самого её края проще отскочить назад
+		var off := _flat(mage.global_position - pr.global_position)
+		if pr.life * pr.vel.length() - off.dot(pr.vel.normalized()) < Balance.WAVE_WIDTH - absf(off.dot(side)): side = _flat(pr.vel).normalized()
 	_go_dash(it, _open_dir((side + _move * 0.35).normalized()))
 
 func _go_dash(it: Intent, dir: Vector3) -> void:

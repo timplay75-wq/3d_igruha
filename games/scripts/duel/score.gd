@@ -2,7 +2,7 @@ class_name Score
 extends RefCounted
 ## Считает, сколько раз маг применил каждый скилл и сколько раз попал. Для тренировки и итогов боя.
 
-const ROWS: Array[Array] = [["bolt", "Снаряд"], ["fireball", "Фаербол"], ["pillar", "Столб огня"], ["flame", "Огнемёт"], ["blade", "Разрез"], ["vortex", "Вихрь"], ["gust", "Порыв"], ["punch", "Кулаки"]]
+const ROWS: Array[Array] = [["bolt", "Снаряд"], ["fireball", "Фаербол"], ["pillar", "Столб огня"], ["flame", "Огнемёт"], ["blade", "Разрез"], ["vortex", "Вихрь"], ["gust", "Порыв"], ["drill", "Сверло"], ["sweep", "Взмах"], ["rift", "Рассечение"], ["wave", "Волна"], ["punch", "Кулаки"]]
 
 var used := {}
 var hit := {}
@@ -17,8 +17,15 @@ func _init(me: Mage, foe: Mage) -> void:
 		used.bolt += 1.0
 		p.burst.connect(func(_at: Vector3, _n: Vector3, m: Mage) -> void: if m == foe: hit.bolt += 1.0))
 	me.blade_fired.connect(func(p: Projectile) -> void:
-		used.blade += 1.0
-		p.sliced.connect(func(m: Mage) -> void: if m == foe: hit.blade += 1.0))
+		var id: String = {Projectile.Kind.WAVE: "wave", Projectile.Kind.DRILL: "drill"}.get(p.kind, "blade")
+		used[id] += 1.0
+		p.sliced.connect(func(m: Mage) -> void: if m == foe: hit[id] += 1.0))
+	me.swept.connect(func(got: Array[Mage], _lit: bool) -> void:
+		used.sweep += 1.0
+		if got.has(foe): hit.sweep += 1.0)
+	me.rift_placed.connect(func(r: Rift) -> void:
+		used.rift += 1.0
+		r.struck.connect(func(got: Array[Mage]) -> void: if got.has(foe): hit.rift += 1.0))
 	# вихрь считаем пойманным врагом один раз, сколько бы он его ни резал
 	me.vortex_placed.connect(func(v: Vortex) -> void:
 		used.vortex += 1.0

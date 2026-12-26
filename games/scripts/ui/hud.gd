@@ -3,7 +3,7 @@ extends Control
 ## Экран боя: здоровье, мана, пять скиллов, зелья, рывки; полоски над врагом; прицел; надписи; счёт попаданий.
 ## Всё рисуется кодом в _draw, картинки только у значков.
 
-const ACTS := {Mage.Act.BOLT: "bolt", Mage.Act.CHARGE: "fireball", Mage.Act.FLAME: "flame", Mage.Act.PILLAR: "pillar", Mage.Act.BLADE: "blade", Mage.Act.VORTEX: "vortex", Mage.Act.GUST: "gust"}
+const ACTS := {Mage.Act.BOLT: "bolt", Mage.Act.CHARGE: "fireball", Mage.Act.FLAME: "flame", Mage.Act.PILLAR: "pillar", Mage.Act.BLADE: "blade", Mage.Act.VORTEX: "vortex", Mage.Act.GUST: "gust", Mage.Act.DRILL: "drill", Mage.Act.SWEEP: "sweep", Mage.Act.RIFT: "rift", Mage.Act.WAVE: "wave"}
 const SLOT := 72.0
 const GAP := 10.0
 const BAR_W := 5 * SLOT + 4 * GAP
@@ -186,7 +186,7 @@ func _draw_slot(i: int, at: Vector2) -> void:
 	layer.draw_texture_rect(icons[key], r.grow(-13), false, tint)
 	# пока маны не хватает, снизу подрастает полоска: видно, сколько ждать
 	if have < 1.0: layer.draw_rect(Rect2(r.position.x + 5, r.end.y - 8, (r.size.x - 10) * have, 3), Color(Look.MANA, 0.9))
-	var cost := "%d/с" % Balance.FLAME_COST if key == "flame" else "%d%s" % [need, "+" if key == "fireball" else ""]
+	var cost := "%d/с" % Balance.FLAME_COST if key == "flame" else "%d%s" % [need, "+" if key in ["fireball", "drill"] else ""]
 	_text(Look.BOLD, r.position + Vector2(0, 18), cost, 17, Color(0.68, 0.86, 1.0) if have >= 1.0 else Color(1.0, 0.55, 0.5), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 6, 4)
 	if p > 0.0: layer.draw_rect(r.grow(-2), Color(1, 1, 1, 0.35 * p))
 	_keycap(Vector2(at.x, at.y + SLOT - 8), SLOT, Settings.hint(Kit.KEYS[i]))
@@ -282,10 +282,10 @@ func _draw_cursor() -> void:
 	draw_arc(m, r, 0, TAU, 28, Color(0, 0, 0, 0.55), 5.0, true)
 	draw_arc(m, r, 0, TAU, 28, c, 2.0, true)
 	draw_circle(m, 2.6, c)
-	if hero.act == Mage.Act.CHARGE:
+	if hero.act == Mage.Act.CHARGE or hero.act == Mage.Act.DRILL:
 		var full := hero.charge >= 0.999
 		draw_arc(m, r + 8, -PI * 0.5, -PI * 0.5 + TAU, 36, Color(0, 0, 0, 0.45), 7.0, true)
-		draw_arc(m, r + 8, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.02, hero.charge), 36, Color(1, 0.9, 0.6) if full else Look.FIRE, 5.0 + (1.5 * sin(_t * 30.0) if full else 0.0), true)
+		draw_arc(m, r + 8, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.02, hero.charge), 36, (Color(1, 0.9, 0.6) if full else Look.FIRE) if hero.act == Mage.Act.CHARGE else (Color(0.95, 1, 0.98) if full else Look.WIND), 5.0 + (1.5 * sin(_t * 30.0) if full else 0.0), true)
 	if _hit_mark > 0.0:
 		for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			var u := d.normalized()

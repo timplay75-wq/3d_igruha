@@ -11,6 +11,10 @@ const SKILLS := {
 	blade = ["Разрез", Mage.Skill.BLADE, "ветер", "широко и резко, насквозь; сквозь огонь загорается"],
 	vortex = ["Вихрь", Mage.Skill.VORTEX, "ветер", "тянет к себе всё и режет; влей в него огонь"],
 	gust = ["Порыв", Mage.Skill.GUST, "ветер", "швыряет врага и снаряды, тебя чуть назад"],
+	drill = ["Сверло", Mage.Skill.DRILL, "ветер", "держи и закручивай; прошивает всё, даже щит"],
+	sweep = ["Взмах", Mage.Skill.SWEEP, "ветер", "широкая дуга перед тобой режет всё сразу"],
+	rift = ["Рассечение", Mage.Skill.RIFT, "ветер", "линия под прицелом, через миг режет всё на ней"],
+	wave = ["Волна", Mage.Skill.WAVE, "ветер", "серп в 4 метра шириной, насквозь"],
 }
 enum { TITLE, SKILL, SCHOOL, NOTE }
 
@@ -56,7 +60,8 @@ static func cost(id: String) -> String:
 		"shield": return "ману снимают удары"
 		"fireball": return "до %d маны за полный" % roundi(Balance.FIREBALL_COST_FULL)
 		"flame": return "%d маны в секунду" % roundi(Balance.FLAME_COST)
-	return "%d маны" % roundi({"bolt": Balance.BOLT_COST, "pillar": Balance.PILLAR_COST, "blade": Balance.BLADE_COST, "vortex": Balance.VORTEX_COST, "gust": Balance.GUST_COST}[id])
+		"drill": return "до %d маны за полное" % roundi(Balance.DRILL_COST_FULL)
+	return "%d маны" % roundi({"bolt": Balance.BOLT_COST, "pillar": Balance.PILLAR_COST, "blade": Balance.BLADE_COST, "vortex": Balance.VORTEX_COST, "gust": Balance.GUST_COST, "sweep": Balance.SWEEP_COST, "rift": Balance.RIFT_COST, "wave": Balance.WAVE_COST}[id])
 
 static func color(id: String) -> Color:
 	return {"мана": Look.MANA, "огонь": Look.FIRE, "ветер": Look.WIND}[SKILLS[id][SCHOOL]]

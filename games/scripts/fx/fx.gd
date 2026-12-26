@@ -24,6 +24,9 @@ const SH_WIND := preload("res://assets/shaders/wind.gdshader")
 const SH_BLADE := preload("res://assets/shaders/blade.gdshader")
 const SH_CUT := preload("res://assets/shaders/cut.gdshader")
 const SH_SPARK_STILL := preload("res://assets/shaders/gash.gdshader")
+const SH_TWIST := preload("res://assets/shaders/twist.gdshader")
+const SH_SWEEP := preload("res://assets/shaders/sweep.gdshader")
+const SH_RIFT := preload("res://assets/shaders/rift.gdshader")
 const SH_GHOST := preload("res://assets/shaders/ghost.gdshader")
 
 var world: Node3D                     ## куда складывать эффекты; ставит сцена дуэли
@@ -561,18 +564,20 @@ func _sickle() -> ArrayMesh:
 		for q: int in [b, b + 2, b + 1, b + 1, b + 2, b + 3]: st.add_index(q)
 	return st.commit()
 
-## Разрез. Весь полёт занимает миг, поэтому глаз видит не дугу, а рассечённый воздух за ней: он гаснет чуть позже.
+## Разрез и волна. Весь полёт занимает миг, поэтому глаз видит не дугу, а рассечённый воздух за ней: он гаснет чуть позже.
 func blade(p: Projectile) -> void:
 	var color := [wind_of(p.source)]
+	var big := p.kind == Projectile.Kind.WAVE
 	var root := Node3D.new()
 	root.basis = Basis.looking_at(p.vel.normalized())
 	p.add_child(root)
 	var paint: Array[ShaderMaterial] = []
-	# вторая дуга чуть наклонена: сбоку разрез не превращается в линию
-	for q: Array in [[0.0, 7.0], [0.22, 3.0]]:
+	# вторая дуга чуть наклонена: сбоку разрез не превращается в линию. Волна стоит стеной из трёх дуг
+	for q: Array in [[0.0, 9.0, 0.0], [0.05, 5.0, 0.42], [-0.05, 5.0, -0.42]] if big else [[0.0, 7.0, 0.0], [0.22, 3.0, 0.0]]:
 		var m := MeshInstance3D.new()
 		m.mesh = shared("sickle", _sickle)
 		m.rotation.z = q[0]
+		m.position = Vector3(0, q[2], absf(q[2]) * 0.35)
 		var mt := mat(SH_BLADE, {color = color[0], energy = q[1]})
 		m.material_override = mt
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -580,9 +585,27 @@ func blade(p: Projectile) -> void:
 		paint.append(mt)
 	var l := OmniLight3D.new()
 	l.light_color = color[0]
-	l.light_energy = 2.4
-	l.omni_range = 4.5
+	l.light_energy = 5.0 if big else 2.4
+	l.omni_range = 6.5 if big else 4.5
 	root.add_child(l)
+	if big:
+		var pm := ParticleProcessMaterial.new()
+		pm.direction = Vector3(0, 0.5, 1)
+		pm.spread = 30.0
+		pm.initial_velocity_max = 2.5
+		pm.scale_min = 0.6
+		pm.scale_max = 1.3
+		pm.angle_min = -180.0
+		pm.angle_max = 180.0
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.emission_box_extents = Vector3(0.9, 0.05, 0.1)
+		var d := particles(40, 0.5, quad(Vector2.ONE), shared("dust", func() -> ShaderMaterial: return mat(SH_DUST, {color = Color(0.36, 0.35, 0.34), opacity = 0.30})) as ShaderMaterial, pm)
+		d.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 9, 24))
+		d.position.y = 0.2 - p.position.y
+		root.add_child(d)
+		p.weakened.connect(func() -> void:
+			for i in paint.size(): paint[i].set_shader_parameter("energy", (9.0 if i == 0 else 5.0) * p.power)
+			sparks(p.global_position, -p.vel.normalized(), color[0], 16, 8.0, 70.0, 1.1, 0.35))
 	var trail: Array[MeshInstance3D] = [_cut(p, color[0])]
 	var live := func(_dt: float) -> void:
 		root.scale = Vector3(p.radius, 1.0, p.radius)
@@ -617,10 +640,7 @@ func blade(p: Projectile) -> void:
 		f.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 9, 24))
 		root.add_child(f))
 	p.sliced.connect(func(m: Mage) -> void:
-		_gash(m.chest(), color[0])
-		sparks(m.chest(), p.vel.normalized(), color[0], 22, 12.0, 35.0, 1.3, 0.35)
-		if p.lit: fire_burst(m.chest(), 0.5, 9, 3.0, 0.45)
-		add_shake(0.14))
+		_slit(m, p.vel.normalized(), color[0], p.lit, big))
 	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Mage) -> void:
 		live.call(0.0)
 		_heal(trail[0])
@@ -648,6 +668,180 @@ func _heal(m: MeshInstance3D) -> void:
 	var tw := m.create_tween()
 	tw.tween_method(func(k: float) -> void: (m.material_override as ShaderMaterial).set_shader_parameter("fade", k), 1.0, 0.0, 0.2)
 	tw.tween_callback(m.queue_free)
+
+## Разрез прошёл сквозь мага. Сильный ещё и придерживает время.
+func _slit(m: Mage, dir: Vector3, c: Color, lit: bool, strong: bool) -> void:
+	_gash(m.chest(), c)
+	if strong: _gash(m.chest(), c)
+	sparks(m.chest(), dir, c, 40 if strong else 22, 14.0 if strong else 12.0, 35.0, 1.3, 0.35)
+	if lit: fire_burst(m.chest(), 0.5, 9, 3.0, 0.45)
+	add_shake(0.3 if strong else 0.14)
+	if strong: hit_stop(0.05)
+
+## Сектор взмаха: внешний радиус единица, середина смотрит вперёд (-Z).
+func _fan() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 40
+	for i in n + 1:
+		var a := deg_to_rad(lerpf(-Balance.SWEEP_ANGLE, Balance.SWEEP_ANGLE, float(i) / n))
+		for k in 2:
+			st.set_uv(Vector2(float(i) / n, k))
+			st.add_vertex(Vector3(sin(a), 0, -cos(a)) * (1.0 if k == 0 else 0.16))
+	for i in n:
+		var b := i * 2
+		for q: int in [b, b + 2, b + 1, b + 1, b + 2, b + 3]: st.add_index(q)
+	return st.commit()
+
+## Взмах: режущий край проносится от плеча до плеча. hand: с какой стороны начал, 1 или -1.
+func sweep(who: Mage, got: Array[Mage], lit: bool, hand: float) -> void:
+	var c := FIRE if lit else wind_of(who)
+	var at := who.global_position + Vector3.UP * 1.05
+	for i in 3:
+		var m := MeshInstance3D.new()
+		m.mesh = shared("fan", _fan)
+		var mt := mat(SH_SWEEP, {color = c, energy = [4.6, 2.4, 1.6][i], head = 0.0})
+		m.material_override = mt
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var size: float = Balance.SWEEP_RANGE * [1.0, 0.86, 0.70][i]
+		m.basis = Basis.looking_at(who.facing()) * Basis(Vector3.BACK, [0.0, 0.10, -0.12][i]) * Basis.from_scale(Vector3(hand * size, 1.0, size))
+		_add(m, at + Vector3.UP * [0.0, 0.18, -0.16][i])
+		var tw := m.create_tween().set_parallel()
+		tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("head", k), 0.15, 1.0, 0.09 + 0.02 * i)
+		tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 1.0, 0.0, 0.20).set_delay(0.10 + 0.03 * i)
+		tw.chain().tween_callback(m.queue_free)
+	light(at + who.facing() * 2.0, c, 5.0, 7.0, 0.25)
+	for i in 5:
+		var d := who.facing().rotated(Vector3.UP, deg_to_rad(Balance.SWEEP_ANGLE) * (i - 2) / 2.2)
+		sparks(at + d * Balance.SWEEP_RANGE * 0.8, d.cross(Vector3.UP) * -hand, c, 7, 9.0, 25.0, 1.2, 0.3, 2.0)
+		dust(Vector3(at.x, 0.2, at.z) + d * 2.4, d, 4, 5.0, 1.2, 0.55)
+		if lit: fire_burst(at + d * Balance.SWEEP_RANGE * 0.7, 0.6, 7, 3.0, 0.4)
+	add_shake(0.16)
+	for m in got: _slit(m, (m.global_position - who.global_position).normalized(), c, lit, true)
+
+## Рассечение: щель на земле раскрывается от середины к концам, потом из неё бьёт стена рассечённого воздуха.
+func rift(r: Rift) -> void:
+	var c := wind_of(r.source)
+	var way := Basis(r.along, Vector3.UP, r.along.cross(Vector3.UP))
+	var half := Balance.RIFT_LONG * 0.5
+	var line := MeshInstance3D.new()
+	line.mesh = shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
+	line.basis = way * Basis.from_scale(Vector3(half, 1.0, 0.34))
+	line.position.y = 0.07
+	var lm := mat(SH_RIFT, {color = c, open = 0.0, thick = 0.25, energy = 5.0})
+	line.material_override = lm
+	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	r.add_child(line)
+	var tw := line.create_tween().set_parallel()
+	tw.tween_method(func(k: float) -> void: lm.set_shader_parameter("open", k), 0.05, 1.0, 0.12).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_method(func(k: float) -> void: lm.set_shader_parameter("thick", k), 0.25, 0.7, Balance.RIFT_DELAY).set_ease(Tween.EASE_IN)
+	var l := light(r.global_position + Vector3.UP * 0.8, c, 0.1, 6.0, Balance.RIFT_DELAY + 0.4)
+	r.struck.connect(func(got: Array[Mage]) -> void:
+		var hue := FIRE if r.lit else c
+		lm.set_shader_parameter("color", hue)
+		lm.set_shader_parameter("energy", 9.0)
+		var out := r.create_tween().set_parallel()
+		out.tween_method(func(k: float) -> void: lm.set_shader_parameter("thick", k), 1.0, 0.12, 0.55).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		out.tween_method(func(k: float) -> void: lm.set_shader_parameter("energy", k), 9.0, 0.0, 0.85)
+		for i in 2:
+			var m := MeshInstance3D.new()
+			m.mesh = shared("quad_up", func() -> QuadMesh: var q := QuadMesh.new(); q.size = Vector2(2, 1); q.center_offset = Vector3(0, 0.5, 0); return q)
+			var mt := mat(SH_RIFT, {color = hue, up = 1.0, energy = [6.0, 3.0][i]})
+			m.material_override = mt
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.basis = way * Basis(Vector3.RIGHT, [0.0, 0.22][i])
+			r.add_child(m)
+			var up := m.create_tween().set_parallel()
+			up.tween_method(func(k: float) -> void: m.scale = Vector3(half, k, 1.0), 0.5, 3.0 - 0.7 * i, 0.10).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+			up.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 1.0, 0.0, 0.26).set_delay(0.06)
+			up.chain().tween_callback(m.queue_free)
+		l.light_energy = 8.0
+		l.light_color = hue
+		for i in 5:
+			var at := r.global_position + r.along * half * (i - 2) * 0.42
+			sparks(at + Vector3.UP * 0.3, Vector3.UP, hue, 9, 11.0, 22.0, 1.2, 0.4, 8.0)
+			dust(at + Vector3.UP * 0.2, Vector3.UP, 4, 3.0, 1.1, 0.6)
+			if r.lit: fire_burst(at + Vector3.UP * 0.5, 0.7, 8, 3.5, 0.5)
+		add_shake(0.22)
+		for m in got: _slit(m, Vector3.UP, hue, r.lit, true))
+
+## Закрученная трубка воздуха: ей рисуются и само сверло, и след за ним, и заготовка в руках.
+func twist(params: Dictionary) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = shared("tube", func() -> CylinderMesh:
+		var c := CylinderMesh.new()
+		c.height = 1.0
+		c.radial_segments = 18
+		c.rings = 20
+		c.cap_top = false
+		c.cap_bottom = false
+		return c)
+	m.material_override = mat(SH_TWIST, params)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.extra_cull_margin = Balance.DRILL_RANGE
+	return m
+
+## Сверло: само остриё глаз почти не ловит, поэтому главное тут витой след через всю арену, он расплетается полсекунды.
+func drill(p: Projectile) -> void:
+	var c := [wind_of(p.source)]
+	var k := p.charge
+	var root := Node3D.new()
+	root.basis = Basis.looking_at(p.vel.normalized())
+	p.add_child(root)
+	var tip := twist({color = c[0], far = lerpf(0.9, 1.7, k), wide = lerpf(0.22, 0.40, k), nose = 1.0, turns = 1.3, spin = 11.0, energy = lerpf(2.6, 4.5, k)})
+	tip.position.z = 0.6
+	root.add_child(tip)
+	var l := OmniLight3D.new()
+	l.light_color = c[0]
+	l.light_energy = lerpf(2.0, 7.0, k)
+	l.omni_range = 6.0
+	root.add_child(l)
+	var lay := func() -> Array[MeshInstance3D]:
+		var out: Array[MeshInstance3D] = []
+		for q: Array in [[lerpf(0.16, 0.36, k), 0.0, 2.4], [lerpf(0.012, 0.028, k), 1.0, 2.2]]:
+			var m := twist({color = c[0], far = 0.05, wide = q[0], solid = q[1], turns = 0.42, spin = 5.0, energy = q[2]})
+			m.basis = Basis.looking_at(p.vel.normalized())
+			_add(m, p.global_position)
+			out.append(m)
+		return out
+	var trail: Array[MeshInstance3D] = lay.call()
+	var live := func(_dt: float) -> void:
+		for m in trail: (m.material_override as ShaderMaterial).set_shader_parameter("far", maxf(0.05, m.global_position.distance_to(p.global_position)))
+	var tick := Ticker.new()
+	tick.each = live
+	p.add_child(tick)
+	p.turned.connect(func() -> void:
+		live.call(0.0)
+		_untwist(trail)
+		trail.assign(lay.call())
+		root.basis = Basis.looking_at(p.vel.normalized())
+		sparks(p.global_position, p.vel.normalized(), c[0], 18, 10.0, 50.0, 1.1, 0.3))
+	p.caught_fire.connect(func() -> void:
+		c[0] = FIRE
+		l.light_color = FIRE
+		for m: MeshInstance3D in [tip] + trail: (m.material_override as ShaderMaterial).set_shader_parameter("color", FIRE)
+		fire_burst(p.global_position, 0.6, 12, 3.0, 0.4))
+	p.sliced.connect(func(m: Mage) -> void:
+		_slit(m, p.vel.normalized(), c[0], p.lit, k > 0.5)
+		ring(m.global_position, 1.6, c[0], 0.3, 2.0))
+	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Mage) -> void:
+		live.call(0.0)
+		_untwist(trail)
+		if normal == Vector3.UP: return
+		# упёрлось в камень
+		dust(at, normal, int(8 + 10 * k), 4.0, 1.2, 0.7)
+		sparks(at, normal, c[0], int(14 + 26 * k), 11.0, 60.0, 1.3, 0.45)
+		glow(at, c[0], 1.0 + 1.4 * k, 0.16, 3.0)
+		add_shake(0.25 * k))
+
+## Витой след расплетается и гаснет.
+func _untwist(trail: Array[MeshInstance3D]) -> void:
+	for m in trail:
+		var mt := m.material_override as ShaderMaterial
+		var tw := m.create_tween().set_parallel()
+		tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("loose", k), 0.0, 1.0, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 1.0, 0.0, 0.16 if mt.get_shader_parameter("solid") == 1.0 else 0.5)
+		tw.chain().tween_callback(m.queue_free)
 
 ## След на том, кого рассекло: тонкая яркая черта наискосок, на миг.
 func _gash(at: Vector3, c: Color) -> void:

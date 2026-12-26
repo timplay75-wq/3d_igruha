@@ -317,8 +317,10 @@ func _clear_score() -> void:
 	squad.forget()
 
 ## Строка в файл с итогами. По ним удобно видеть, чем человек попадает, а чем нет.
-func _write(how: String) -> void:
-	if score.empty(): return
+func _write(how: String) -> void: if not score.empty(): Settings.note("Итоги боёв.txt", summary(how), true)
+
+## Бой одной строкой: против кого, чем кончился, кто чем попадал и что у кого осталось.
+func summary(how: String) -> String:
 	var out := PackedStringArray([Time.get_datetime_string_from_system(false, true), against(), how, "%d с" % fight_time, "правила %s" % _rules_were])
 	out.append("набор: " + ", ".join(Kit.slots.map(func(id: String) -> String: return (Kit.SKILLS[id][Kit.TITLE] as String).to_lower())))
 	out.append("ты: " + score.line())
@@ -330,7 +332,7 @@ func _write(how: String) -> void:
 		out.append("рыцари: " + squad.line())
 		left += ", рыцарей %d" % squad.living().size()
 	out.append(left)
-	Settings.note("Итоги боёв.txt", " | ".join(out), true)
+	return " | ".join(out)
 
 func _finish(s: State) -> void:
 	if state != State.FIGHT: return

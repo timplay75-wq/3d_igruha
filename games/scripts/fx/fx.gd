@@ -28,6 +28,7 @@ const SH_SPARK_STILL := preload("res://assets/shaders/gash.gdshader")
 const SH_TWIST := preload("res://assets/shaders/twist.gdshader")
 const SH_SWEEP := preload("res://assets/shaders/sweep.gdshader")
 const SH_ARC := preload("res://assets/shaders/arc.gdshader")
+const SH_THRUST := preload("res://assets/shaders/thrust.gdshader")
 const SH_RIFT := preload("res://assets/shaders/rift.gdshader")
 const SH_GHOST := preload("res://assets/shaders/ghost.gdshader")
 
@@ -758,8 +759,8 @@ func chop(who: Fighter, reach: float, time: float) -> void:
 ## Выпад: прямая черта за остриём, пока несёт рывок.
 func thrust(k: Fighter, way: Vector3, long: float, time: float) -> void:
 	var m := MeshInstance3D.new()
-	m.mesh = quad(Vector2(0.30, 1.0))
-	var mt := mat(SH_SPARK_STILL, {color = STEEL, energy = 2.6})
+	m.mesh = quad(Vector2(0.55, 1.0))
+	var mt := mat(SH_THRUST, {color = STEEL, energy = 1.6})
 	m.material_override = mt
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.extra_cull_margin = 6.0
@@ -781,7 +782,7 @@ func thrust(k: Fighter, way: Vector3, long: float, time: float) -> void:
 	m.add_child(tick)
 	var tw := m.create_tween()
 	tw.tween_interval(time * 0.75)
-	tw.tween_method(func(e: float) -> void: mt.set_shader_parameter("energy", e), 2.6, 0.0, 0.18)
+	tw.tween_method(func(e: float) -> void: mt.set_shader_parameter("energy", e), 1.6, 0.0, 0.18)
 	tw.tween_callback(m.queue_free)
 
 ## Меч попал. shield: в мана-щит, иначе в тело.

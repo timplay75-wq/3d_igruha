@@ -81,7 +81,7 @@ func _process(dt: float) -> void:
 	_t += dt
 	_say_t += dt
 	for q: Fighter in _hp_old:
-		if q.hp > _hp_old[q]: _hp_old[q] = q.hp
+		if q.hp > _hp_old[q] or duel.state == Duel.State.INTRO: _hp_old[q] = q.hp
 		_hp_wait[q] = maxf(0.0, _hp_wait[q] - dt)
 		if _hp_wait[q] <= 0.0: _hp_old[q] = move_toward(_hp_old[q], q.hp, dt * 55.0)
 	_hurt = maxf(0.0, _hurt - dt * 1.8)

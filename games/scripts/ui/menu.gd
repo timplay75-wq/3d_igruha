@@ -121,7 +121,7 @@ func _choice(title: String, names: Array, now: int, on: Callable, mark := -1, wi
 		b.clip_text = true
 		b.add_theme_font_size_override("font_size", 21 if wide > 0 else 20)
 		var on_now := i == now
-		var c := Look.MANA if i == 0 else Look.FIRE
+		var c := Look.MANA if i == 0 or mark < 0 else Look.FIRE
 		var box := Look.box(Color(c, 0.30) if on_now else Color(0.10, 0.13, 0.19, 0.85), c if on_now else Look.LINE, 2 if on_now else 1, 5, 4)
 		if i == mark and not on_now: box.border_width_bottom = 3; box.border_color = Color(Look.FIRE, 0.6)
 		b.add_theme_stylebox_override("normal", box)
@@ -176,7 +176,9 @@ func _key_list() -> Control:
 ## Кто выйдет против тебя: маг, рыцари или те и другие. wide: место под подпись.
 func _foe_picker(wide := 96) -> Control:
 	var v := _column(0, 6)
-	v.add_child(_choice("Маг", ["нет", "ученик", "боевой", "архимаг"], duel.pick, func(i: int) -> void: _against(i, duel.pack), -1, wide))
+	var mage := _choice("Маг", ["нет", "ученик", "боевой", "архимаг"], duel.pick, func(i: int) -> void: _against(i, duel.pack), -1, wide)
+	(mage.get_child(1) as Control).size_flags_stretch_ratio = 0.7    # короткому слову места меньше, иначе «архимаг» не влезает
+	v.add_child(mage)
 	v.add_child(_choice("Рыцари", ["нет", "1", "2", "3", "4"], duel.pack, func(i: int) -> void: _against(duel.pick, i), -1, wide))
 	return v
 

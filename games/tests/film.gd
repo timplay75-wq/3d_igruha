@@ -1,7 +1,7 @@
 extends Node
 ## Снимает игру по сценарию в картинки. Нужен только разработчику.
 ## godot --path . res://tests/film.tscn -- window do=fireball at=0.5,1.2 out=/tmp/shots
-var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var school := 0; var fast := false; var knight: Knight
+var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var school := 0; var fast := false; var knight: Knight; var kn := 0
 class Script_ extends Brain:
 	var f: Callable
 	func think(it: Intent, _dt: float) -> void: f.call(it)
@@ -19,6 +19,7 @@ func _ready() -> void:
 			"near": near = float(kv[1])
 			"page": page = kv[1]
 			"lv": lv = int(kv[1])
+			"kn": kn = int(kv[1])
 			"school": school = int(kv[1])
 			"kit": Kit.slots.assign(Kit.READY[int(kv[1])][1])
 	seed(7)
@@ -34,12 +35,14 @@ func _ready() -> void:
 	if what != "hud" and what != "fight" and what != "menu" and what != "death" and what != "lose" and what != "behind" and what != "train": (duel.get_node("Interface") as CanvasLayer).visible = false
 	duel.camera.zoom = zoom
 	if tm >= 0: (duel.get_node("WorldEnvironment") as WorldEnvironment).environment.tonemap_mode = tm
+	duel.pick = lv; duel.pack = kn
 	if what == "menu":
+		duel.parade()
 		duel.menu.open(page)
 		t = 0.0
 		return
 	duel.menu.close()
-	if what == "train": duel.pick = maxi(lv, 1); duel.train()
+	if what == "train": duel.train()
 	else: Settings.school = school as AILevel.School; duel.start(lv)
 	duel.time = 9.0
 	# снять сразу после того, как порыв развернул снаряд: заранее этот миг не угадать
@@ -47,6 +50,8 @@ func _ready() -> void:
 	var b := Script_.new(); b.f = _act; duel.hero.set_brain(b)
 	if what != "fight" and what != "hud" and what != "train":
 		var e := Script_.new(); e.f = _foe; duel.foe.set_brain(e)
+	elif kn > 0:
+		var g := CrowdBot.new(); duel.hero.set_brain(g); g.covers = duel.arena.covers; g.foes = duel.enemies()
 	else:
 		var a := AIBrain.new(); duel.hero.set_brain(a); a.covers = duel.arena.covers; a.fight(duel.foe, AILevel.get_level(3, AILevel.School.BOTH)); a.restart()
 func _knight(it: Intent) -> void:
@@ -132,7 +137,7 @@ func _process(_dt: float) -> void:
 	fast = early
 	# сверло пролетает арену за несколько кадров: чтобы снять полёт, время замедляем
 	if what == "drill" and t > 1.93: Engine.time_scale = 0.08
-	if what.begins_with("k_") and what != "k_walk" and what != "k_death": Engine.time_scale = 0.35
+	if what.begins_with("k_") and what != "k_walk" and what != "k_death" and at.size() > 0: Engine.time_scale = 0.35 if t > at[0] - 0.15 else 1.0
 	if shot < at.size() and t >= at[shot]:
 		var i := shot
 		shot += 1

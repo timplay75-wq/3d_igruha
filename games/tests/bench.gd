@@ -22,7 +22,7 @@ func cast(k: String, s := 0.06) -> void: act = k; await wait(s); act = ""
 func fire_at(z: float) -> FirePillar:
 	var p := FirePillar.spawn(h, Vector3(0, 0, z)); p.age = Balance.PILLAR_DELAY; return p
 func open(kit: Array[String]) -> void:
-	Rules.use("new"); Kit.slots.assign(kit); Settings.reset_keys(false)
+	Rules.use("new"); Kit.slots.assign(kit); Settings.reset_keys(false); Settings.knights = 0
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
 	h = duel.hero; f = duel.foe

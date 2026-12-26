@@ -62,6 +62,7 @@ func _act(it: Intent) -> void:
 		"pillar": it.pillar = t < 0.2
 		"blade": it.blade = true; it.move = Vector2(sin(t * 2.0), 0)
 		"gust": it.gust = t > 0.4 and t < 0.5
+		"slam": it.gust = t > 0.3 and t < 0.4
 		"vortex": it.vortex = t < 0.2
 		"firestorm": it.vortex = t < 0.2; it.flame = t > 0.6 and t < 2.0; if t > 0.5: for v in Combat.vortexes(c): it.aim = v.global_position + Vector3.UP
 		"boom": pass
@@ -91,6 +92,10 @@ func _physics_process(dt: float) -> void:
 		if what == "flame_wall": duel.hero.global_position = Vector3(duel.arena.covers[0].x, 0, duel.arena.covers[0].z) * 0.45; duel.hero.reset_physics_interpolation()
 		if what == "drink": duel.hero.hp = 40.0
 		if what == "boom": _boom()
+		if what == "slam":
+			var c: Vector3 = duel.arena.covers[1]; var way := Vector3(c.x, 0, c.z).normalized()
+			duel.foe.global_position = Vector3(c.x, 0, c.z) - way * (c.y + 1.3); duel.hero.global_position = duel.foe.global_position - way * 2.0
+			for m: Mage in [duel.foe, duel.hero]: m.reset_physics_interpolation()
 		if what == "behind": duel.hero.global_position = Vector3(1, 0, -3); duel.hero.reset_physics_interpolation(); duel.foe.global_position = Vector3(2.0, 0, 2.2); duel.foe.reset_physics_interpolation()
 		if what == "lose": duel.hero.take_hit(Hit.make(Hit.Kind.FIREBALL, 500.0, duel.foe, duel.hero.chest()))
 		if what == "death": duel.foe.take_hit(Hit.make(Hit.Kind.FIREBALL, 500.0, duel.hero, duel.foe.chest()))

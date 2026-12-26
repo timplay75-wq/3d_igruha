@@ -404,7 +404,7 @@ func _kit() -> void:
 	var sides: Array[VBoxContainer] = [_column(840, 6), _column(840, 6)]
 	for c in sides: c.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cols.add_child(c)
 	var wind := Rules.TABLE.filter(func(r: Array) -> bool: return r[Rules.GROUP] == Rules.WIND)
-	for i in wind.size(): sides[0 if i < 4 else 1].add_child(_rule(wind[i]))
+	for i in wind.size(): sides[0 if i < ceili(wind.size() * 0.5) else 1].add_child(_rule(wind[i]))
 	v.add_child(_gap(10))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)

@@ -132,9 +132,11 @@ func _boom() -> void:
 func _process(_dt: float) -> void:
 	# до далёкого момента время идёт быстрее: на машине без видеокарты каждый кадр дорогой. На близком так можно проскочить сам каст
 	var early := duel != null and shot < at.size() and at[shot] > 2.5 and t >= 0.0 and t < at[shot] - 0.5 and what != "turned" and what != "boom"
-	if early: Engine.time_scale = 6.0; Engine.max_physics_steps_per_frame = 100
+	# сам бой между кадрами можно и пробежать: каждый кадр не дольше четверти секунды боя
+	var run := what in ["hud", "fight", "train"] and shot < at.size() and t >= 0.0 and t < at[shot] - 0.3
+	if early or run: Engine.time_scale = 6.0; Engine.max_physics_steps_per_frame = 100 if early else 30
 	elif fast: Engine.time_scale = 1.0
-	fast = early
+	fast = early or run
 	# сверло пролетает арену за несколько кадров: чтобы снять полёт, время замедляем
 	if what == "drill" and t > 1.93: Engine.time_scale = 0.08
 	if what.begins_with("k_") and what != "k_walk" and what != "k_death" and at.size() > 0: Engine.time_scale = 0.35 if t > at[0] - 0.15 else 1.0

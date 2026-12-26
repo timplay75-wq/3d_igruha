@@ -153,6 +153,7 @@ func _load_rules() -> void:
 		for id in c.get_section_keys(kind): got[id] = c.get_value(kind, id)
 		if kind == "mine": Rules.mine = got
 		elif fresh: Rules.load_set(got)
+	if not fresh: save_rules()                                       # и в файле рядом с игрой тоже
 
 func save_rules() -> void:
 	var c := ConfigFile.new()

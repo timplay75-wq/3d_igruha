@@ -25,13 +25,13 @@ func _ready() -> void:
 		elif a == Mage.Act.CHARGE or a == Mage.Act.DRILL: _full = false; _sharp = false)
 	mage.bolt_fired.connect(func(p: Projectile) -> void:
 		_here("bolt", 0.0, 1.0 if mage.is_player else 0.86)
-		p.burst.connect(func(at: Vector3, _n: Vector3, t: Mage) -> void: Sfx.play("bolt_hit" if t else ("fizzle" if p.burnt else "bolt_wall"), at, -6.0 if p.burnt else 0.0)))
+		p.burst.connect(func(at: Vector3, _n: Vector3, t: Fighter) -> void: Sfx.play("bolt_hit" if t else ("fizzle" if p.burnt else "bolt_wall"), at, -6.0 if p.burnt else 0.0)))
 	mage.fireball_thrown.connect(func(p: Projectile) -> void:
 		var c := p.charge
 		_here("throw", lerpf(-5.0, 1.0, c), lerpf(1.2, 0.92, c))
 		var l := Sfx.loop("fly_loop", p, lerpf(-6.0, 3.0, c))
 		l.pitch_scale = lerpf(1.3, 0.85, c)
-		p.burst.connect(func(at: Vector3, _n: Vector3, _t: Mage) -> void:
+		p.burst.connect(func(at: Vector3, _n: Vector3, _t: Fighter) -> void:
 			if p.eaten: Sfx.play("flame_start", at, 1.0, 0.8)
 			elif c > 0.45 or p.boom > 1.0: Sfx.play("boom_big", at, lerpf(-3.0, 1.0, c), lerpf(1.18, 0.95, c))
 			else: Sfx.play("boom_small", at, 0.0, lerpf(1.15, 0.95, c / 0.45))))
@@ -49,14 +49,14 @@ func _ready() -> void:
 		if drill: _here("drill", lerpf(-5.0, 3.0, p.charge), lerpf(1.25, 0.95, p.charge))
 		else: _here("wave" if p.kind == Projectile.Kind.WAVE else "blade", 0.0, 1.0 if mage.is_player else 0.9)
 		p.caught_fire.connect(func() -> void: Sfx.play("flame_start", p.global_position, -2.0, 1.4))
-		p.burst.connect(func(at: Vector3, n: Vector3, _t: Mage) -> void: if drill and n != Vector3.UP: Sfx.play("bolt_wall", at, 3.0, 0.6))
-		p.sliced.connect(func(m: Mage) -> void: _cut(m, p.kind != Projectile.Kind.BLADE)))
-	mage.swept.connect(func(got: Array[Mage], _lit: bool) -> void:
+		p.burst.connect(func(at: Vector3, n: Vector3, _t: Fighter) -> void: if drill and n != Vector3.UP: Sfx.play("bolt_wall", at, 3.0, 0.6))
+		p.sliced.connect(func(m: Fighter) -> void: _cut(m, p.kind != Projectile.Kind.BLADE)))
+	mage.swept.connect(func(got: Array[Fighter], _lit: bool) -> void:
 		_here("sweep")
 		for m in got: _cut(m, true))
 	mage.rift_placed.connect(func(r: Rift) -> void:
 		Sfx.play("rift_open", r.global_position)
-		r.struck.connect(func(got: Array[Mage]) -> void:
+		r.struck.connect(func(got: Array[Fighter]) -> void:
 			Sfx.play("rift_cut", r.global_position, 2.0)
 			for m in got: _cut(m, true)))
 	mage.gusted.connect(func(waves: Array[Vector3]) -> void:
@@ -79,7 +79,7 @@ func _ready() -> void:
 	mage.shield_hit.connect(func(h: Hit) -> void: _here("shield_hit", -12.0 if h.kind == Hit.Kind.FLAME or h.kind == Hit.Kind.VORTEX else 0.0))
 	mage.shield_broken.connect(func(_h: Hit) -> void: _here("shield_break"))
 	mage.punch_swung.connect(func(i: int) -> void: _here("swing_strong" if i == 2 else "swing"))
-	mage.punch_landed.connect(func(m: Mage, i: int) -> void: Sfx.play("punch_strong" if i == 2 else "punch", m.chest()))
+	mage.punch_landed.connect(func(m: Fighter, i: int) -> void: Sfx.play("punch_strong" if i == 2 else "punch", m.chest()))
 	mage.slammed.connect(func(at: Vector3, _n: Vector3) -> void: Sfx.play("punch_strong", at, 3.0, 0.72); Sfx.play("bolt_wall", at, 2.0, 0.6))
 	mage.stood.connect(func(_d: Vector3) -> void: _here("shield_hit", -6.0, 0.55))
 	mage.dashed.connect(func(_d: Vector3) -> void: _here("dash"))
@@ -92,7 +92,7 @@ func _ready() -> void:
 	mage.died.connect(func(_h: Hit) -> void: _here("death"))
 	mage.no_mana.connect(func(_s: int) -> void: if mage.is_player: Sfx.flat("no_mana"))
 
-func _cut(m: Mage, strong: bool) -> void:
+func _cut(m: Fighter, strong: bool) -> void:
 	Sfx.play("blade_hit", m.chest(), 3.0 if strong else 0.0, 0.78 if strong else 1.0)
 
 func _here(n: String, vol := 0.0, pitch := 1.0) -> void: Sfx.play(n, mage.chest(), vol, pitch)

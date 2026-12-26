@@ -6,7 +6,7 @@ extends Node3D
 signal ended
 signal armed                          ## в нём полный фаербол: втягивает и сейчас рванёт
 signal boomed(at: Vector3, radius: float)
-signal cut(m: Mage)
+signal cut(m: Fighter)
 
 var source: Mage
 var vel := Vector3.ZERO
@@ -74,12 +74,12 @@ func _physics_process(dt: float) -> void:
 	_tick -= dt
 	var bite := _tick <= 0.0
 	if bite: _tick += 0.25
-	for m in Combat.mages(self):
+	for m in Combat.fighters(self):
 		if not m.alive(): continue
 		var to := _flat(m.global_position)
 		var d := to.length()
 		if d > maxf(Balance.VORTEX_REACH, r) or Combat.wall_between(self, global_position + Vector3.UP, m.chest()): continue
-		if d > 0.15: m.shove(-to / d * pull(d) * (0.35 if m.shield else 1.0) * dt)
+		if d > 0.15: m.shove(-to / d * pull(d) * (0.35 if m.shielded() else 1.0) * m.drawn * dt)
 		if not bite or d > r + Balance.BODY_RADIUS * 0.5: continue
 		var h := Hit.make(Hit.Kind.VORTEX, damage() * 0.25, source, m.chest() + (-to / maxf(d, 0.01)) * m.hit_radius())
 		h.breaks_cast = false
@@ -91,7 +91,7 @@ func _burn_down(dt: float) -> void:
 	fuse -= dt
 	var far := boom_radius()
 	if fuse > 0.0:
-		for m in Combat.mages(self):
+		for m in Combat.fighters(self):
 			var to := _flat(m.global_position)
 			var d := to.length()
 			if m.alive() and d > 0.3 and d < far and not Combat.wall_between(self, global_position + Vector3.UP, m.chest()): m.shove(-to / d * Balance.VORTEX_FUSE_PULL * dt)
@@ -103,9 +103,9 @@ func _burn_down(dt: float) -> void:
 	spend()
 
 func _go(dt: float) -> void:
-	var near: Mage = null
-	for m in Combat.mages(self):
-		if m != source and m.alive() and (near == null or _flat(m.global_position).length() < _flat(near.global_position).length()): near = m
+	var near: Fighter = null
+	for m in Combat.fighters(self):
+		if source.against(m) and m.alive() and (near == null or _flat(m.global_position).length() < _flat(near.global_position).length()): near = m
 	if near and _flat(near.global_position).length() > 0.4:
 		var most := deg_to_rad(Balance.VORTEX_TURN) * dt
 		vel = vel.rotated(Vector3.UP, clampf(vel.signed_angle_to(_flat(near.global_position), Vector3.UP), -most, most))

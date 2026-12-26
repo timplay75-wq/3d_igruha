@@ -9,8 +9,8 @@ extends Node3D
 
 enum Kind { BOLT, FIREBALL, BLADE, WAVE, DRILL }
 
-signal burst(at: Vector3, normal: Vector3, target: Mage)
-signal sliced(m: Mage)                 ## разрез прошёл по магу и летит дальше
+signal burst(at: Vector3, normal: Vector3, target: Fighter)
+signal sliced(m: Fighter)              ## разрез прошёл по врагу и летит дальше
 signal caught_fire                     ## разрез загорелся
 signal turned                          ## ветер сбил с пути
 signal weakened                        ## волна погасила снаряд и ослабла
@@ -74,20 +74,20 @@ func _physics_process(dt: float) -> void:
 	var step := vel * dt
 	if cuts(): _slash(from, vel.normalized(), step.length(), dt); return
 	var best := 2.0
-	var target: Mage = null
+	var target: Fighter = null
 	var normal := -vel.normalized()
 	var nose := radius * 0.6
 	var w := Combat.ray(self, from, from + step + vel.normalized() * nose)
 	if not w.is_empty():
 		best = clampf((from.distance_to(w.position) - nose) / step.length(), 0.0, 1.0)
 		normal = w.normal
-	for m in Combat.mages(self):
+	for m in Combat.fighters(self):
 		if m == source or not m.alive(): continue
 		var t := _sweep(from, step, m.global_position, radius + m.hit_radius())
 		if t < best: best = t; target = m; normal = (from + step * t - m.chest()).normalized()
 	if kind == Kind.FIREBALL and target == null:
-		for m in Combat.mages(self):
-			if m == source or not m.alive(): continue
+		for m in Combat.fighters(self):
+			if not source.against(m) or not m.alive(): continue
 			var t := _passes(from, step, m)
 			if t < best: best = t; normal = (from + step * t - m.chest()).normalized()
 	life -= dt
@@ -120,7 +120,7 @@ func _slash(from: Vector3, dir: Vector3, far: float, dt: float) -> void:
 	var w := Combat.ray(self, from, from + dir * (far + 0.15))
 	if not w.is_empty(): far = maxf(0.0, from.distance_to(w.position) - 0.15)
 	if not lit and Combat.fire_across(self, from, from + dir * far, radius): lit = true; caught_fire.emit()
-	for m in Combat.mages(self):
+	for m in Combat.fighters(self):
 		if m == source or not m.alive() or _met.has(m) or not _reaches(from, dir, far, m.global_position, m.hit_radius()): continue
 		if Combat.wall_between(self, from, m.chest()): continue
 		_met.append(m)
@@ -198,8 +198,8 @@ func turn_back(who: Mage, dir: Vector3) -> void:
 func _bend(dt: float) -> void:
 	var near := deg_to_rad(Balance.BOLT_TURN_CONE)
 	var turn := 0.0
-	for m in Combat.mages(self):
-		if m == source or not m.alive(): continue
+	for m in Combat.fighters(self):
+		if not source.against(m) or not m.alive(): continue
 		var to := m.global_position - global_position
 		to.y = 0
 		var a := vel.angle_to(to)
@@ -212,7 +212,7 @@ func _bend(dt: float) -> void:
 	rotate_y(turn)
 
 ## Фаербол поравнялся с врагом и дальше только удаляется: если до него близко, взрываемся здесь.
-func _passes(from: Vector3, step: Vector3, m: Mage) -> float:
+func _passes(from: Vector3, step: Vector3, m: Fighter) -> float:
 	var o := Vector2(m.global_position.x - from.x, m.global_position.z - from.z)
 	var d := Vector2(step.x, step.z)
 	var t := o.dot(d) / d.length_squared()
@@ -235,7 +235,7 @@ static func _sweep(from: Vector3, step: Vector3, c: Vector3, r: float) -> float:
 	var t := (-b - sqrt(disc)) / a
 	return t if t <= 1.0 else 2.0
 
-func _burst(normal: Vector3, target: Mage) -> void:
+func _burst(normal: Vector3, target: Fighter) -> void:
 	dead = true
 	remove_from_group("projectiles")
 	burst.emit(global_position, normal, target)

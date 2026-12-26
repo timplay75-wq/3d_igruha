@@ -2,7 +2,7 @@ class_name Rift
 extends Node3D
 ## Рассечение: поперёк взгляда вспыхивает тонкая линия и через миг режет всё, что на ней. Своих тоже.
 
-signal struck(got: Array[Mage])
+signal struck(got: Array[Fighter])
 
 var source: Mage
 var along := Vector3.RIGHT              ## вдоль линии
@@ -44,8 +44,8 @@ func _strike() -> void:
 	for p in Combat.cut_air(self, source, func(q: Projectile) -> bool: return gap(q.global_position) < Balance.RIFT_THICK + q.radius + 0.2):
 		if p.kind == Projectile.Kind.FIREBALL: lit = true
 		else: power = maxf(Balance.CUT_LEAST, power - Balance.CUT_WEAKENS)
-	var got: Array[Mage] = []
-	for m in Combat.mages(self):
+	var got: Array[Fighter] = []
+	for m in Combat.fighters(self):
 		if m.alive() and gap(m.global_position) < Balance.RIFT_THICK + m.hit_radius(): got.append(m)
 	struck.emit(got)
 	for m in got:

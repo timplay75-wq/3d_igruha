@@ -59,12 +59,12 @@ func _ready() -> void:
 		m.healed.connect(func(_x: float) -> void: potions += 1)
 		m.bolt_fired.connect(func(p: Projectile) -> void:
 			_count("снаряд", m)
-			p.burst.connect(func(_at: Vector3, _n: Vector3, x: Mage) -> void: if x: _count("снаряд попал", m)))
+			p.burst.connect(func(_at: Vector3, _n: Vector3, x: Fighter) -> void: if x: _count("снаряд попал", m)))
 		m.fireball_thrown.connect(func(p: Projectile) -> void:
 			_count("фаербол", m)
 			p.turned.connect(func() -> void: _count("порыв вернул", p.source))
 			var from := m.global_position
-			p.burst.connect(func(at: Vector3, _n: Vector3, x: Mage) -> void:
+			p.burst.connect(func(at: Vector3, _n: Vector3, x: Fighter) -> void:
 				var other := b if m == a else a
 				if x: _count("фаербол прямо", m)
 				elif Vector2(at.x - other.global_position.x, at.z - other.global_position.z).length() < Balance.fireball_blast(p.charge) + 0.4: _count("фаербол взорвался рядом", m)
@@ -74,11 +74,11 @@ func _ready() -> void:
 		m.blade_fired.connect(func(p: Projectile) -> void:
 			_count("лезвие", m)
 			p.caught_fire.connect(func() -> void: _count("лезвие загорелось", m))
-			p.sliced.connect(func(_x: Mage) -> void: _count("лезвие попало", m)))
+			p.sliced.connect(func(_x: Fighter) -> void: _count("лезвие попало", m)))
 		m.vortex_placed.connect(func(v: Vortex) -> void:
 			_count("вихрь", m)
 			var got := {}
-			v.cut.connect(func(x: Mage) -> void: if not got.has(x): got[x] = true; _count("вихрь по себе" if x == m else "вихрь поймал", m))
+			v.cut.connect(func(x: Fighter) -> void: if not got.has(x): got[x] = true; _count("вихрь по себе" if x == m else "вихрь поймал", m))
 			v.ended.connect(func() -> void:
 				if v.heat > 0.3: _count("вихрь горел", m)
 				if v.life > 0.0: _count("вихрь взорвали", m)))

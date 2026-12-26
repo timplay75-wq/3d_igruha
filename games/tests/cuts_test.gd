@@ -5,7 +5,7 @@ func blade() -> float: return got(Hit.Kind.BLADE)
 func near(a: float, b: float) -> bool: return absf(a - b) < 0.6
 ## Раскрутить сверло до конца и отпустить. Возвращает, через сколько секунд после выстрела попало.
 func drill(s := 1.8) -> float:
-	var born := [0.0]; var met := [-1.0]; var seen := func(p: Projectile) -> void: born[0] = duel.time; p.sliced.connect(func(_m: Mage) -> void: met[0] = duel.time - born[0])
+	var born := [0.0]; var met := [-1.0]; var seen := func(p: Projectile) -> void: born[0] = duel.time; p.sliced.connect(func(_m: Fighter) -> void: met[0] = duel.time - born[0])
 	h.blade_fired.connect(seen, CONNECT_ONE_SHOT); await cast("drill", s); await wait(0.6)
 	return met[0]
 func _ready() -> void:

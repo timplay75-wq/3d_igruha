@@ -56,9 +56,9 @@ func _physics_process(dt: float) -> void:
 ## Порыв раздул огонь волной: земля догорит раньше.
 func fan() -> void: age += Balance.FAN_EATS
 
-func _inside() -> Array[Mage]:
-	var out: Array[Mage] = []
-	for m in Combat.mages(self):
+func _inside() -> Array[Fighter]:
+	var out: Array[Fighter] = []
+	for m in Combat.fighters(self):
 		if not m.alive(): continue
 		var d := Vector2(m.global_position.x - global_position.x, m.global_position.z - global_position.z).length()
 		if d <= Balance.PILLAR_RADIUS + Balance.BODY_RADIUS * 0.5: out.append(m)

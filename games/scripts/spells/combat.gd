@@ -1,13 +1,14 @@
 class_name Combat
-## Общие проверки боя: стены, взрывы, поиск магов.
+## Общие проверки боя: стены, взрывы, поиск бойцов.
 
 const LAYER_WORLD := 1
-const LAYER_MAGE := 2
+const LAYER_BODY := 2
 const ARENA_RADIUS := 13.35       ## дальше этого от центра стоять нельзя
 
-static func mages(n: Node) -> Array[Mage]:
-	var out: Array[Mage] = []
-	for m in n.get_tree().get_nodes_in_group("mages"): out.append(m as Mage)
+## Все, кто на поле: герой, маг, рыцари. И живые, и мёртвые.
+static func fighters(n: Node) -> Array[Fighter]:
+	var out: Array[Fighter] = []
+	for m in n.get_tree().get_nodes_in_group("fighters"): out.append(m as Fighter)
 	return out
 
 static func ray(n: Node3D, from: Vector3, to: Vector3) -> Dictionary:
@@ -47,7 +48,7 @@ static func fire_across(n: Node, a: Vector3, b: Vector3, wide := 0.5) -> bool:
 	if fire_on_way(n, a, b) > 0.0: return true
 	var v := vortex_on_way(n, a, b)
 	if v != null and v.heat > 0.3: return true
-	return mages(n).any(func(m: Mage) -> bool: return m.in_flame(b, wide))
+	return fighters(n).any(func(m: Fighter) -> bool: return m is Mage and (m as Mage).in_flame(b, wide))
 
 ## Сильный разрез прошёлся по воздуху: чужие снаряды гаснут, любой фаербол взрывается. Возвращает, что задело.
 static func cut_air(n: Node, who: Mage, touches: Callable) -> Array[Projectile]:
@@ -79,8 +80,8 @@ static func clamp_to_arena(p: Vector3) -> Vector3:
 	return f.limit_length(ARENA_RADIUS)
 
 ## Взрыв. Бьёт всех вокруг, хозяина тоже. direct получает полный урон, остальные долю по расстоянию.
-static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: Hit.Kind, src: Mage, direct: Mage, push: float, stagger: float, middle := Balance.FIREBALL_SPLASH, edge := Balance.FIREBALL_SPLASH_EDGE, heavy := false) -> void:
-	for m in mages(n):
+static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: Hit.Kind, src: Fighter, direct: Fighter, push: float, stagger: float, middle := Balance.FIREBALL_SPLASH, edge := Balance.FIREBALL_SPLASH_EDGE, heavy := false) -> void:
+	for m in fighters(n):
 		if not m.alive(): continue
 		var to := m.global_position - Vector3(at.x, 0, at.z)
 		to.y = 0

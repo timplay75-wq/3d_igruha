@@ -73,7 +73,7 @@ func _ready() -> void:
 		for side: float in [1.5, 2.0, 2.5, 3.0, 3.4]:
 			await fresh(12.0); f.global_position = Vector3(-9, 0, -9); h.global_position = Vector3(0, 0, 7); h.yaw = PI
 			var w2 := Vortex.spawn(f, Vector3(0, 0, 1)); w2.vel = Vector3.ZERO; w2.global_position = Vector3(side, 0, 0)
-			var shot := Projectile.spawn(h, k, 0.5); var in_it := [false]; shot.burst.connect(func(_a: Vector3, _n: Vector3, _m: Mage) -> void: in_it[0] = shot.eaten); await wait(1.0)
+			var shot := Projectile.spawn(h, k, 0.5); var in_it := [false]; shot.burst.connect(func(_a: Vector3, _n: Vector3, _m: Fighter) -> void: in_it[0] = shot.eaten); await wait(1.0)
 			line += "%.1f м %s, " % [side, "да" if in_it[0] else "нет"]; caught.append(in_it[0])
 		check("%s мимо вихря затянуло: %s" % ["снаряд" if k == Projectile.Kind.BOLT else "фаербол", line], caught[0] and caught[1] and not caught[4])
 	# вихрь тянет
@@ -119,7 +119,7 @@ func _ready() -> void:
 	await fresh(8.0); f.yaw = 0.0; Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.8)
 	check("разрез и снаряд погасили друг друга", got(Hit.Kind.BLADE) == 0.0 and own == 0.0)
 	await fresh(8.0); f.yaw = 0.0; var ball2 := Projectile.spawn(f, Projectile.Kind.FIREBALL, 0.7); var where := [Vector3.ZERO]
-	ball2.burst.connect(func(p: Vector3, _n: Vector3, _m: Mage) -> void: where[0] = p); await wait(0.15); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.7)
+	ball2.burst.connect(func(p: Vector3, _n: Vector3, _m: Fighter) -> void: where[0] = p); await wait(0.15); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.7)
 	check("разрез взорвал чужой фаербол в %.1f м от меня, в %.1f от него" % [where[0].distance_to(h.chest()), where[0].distance_to(f.chest())], where[0].distance_to(h.chest()) > 2.0 and where[0].distance_to(f.chest()) > 1.0)
 	Rules.pick("clash", 1); await fresh(8.0); f.yaw = 0.0; Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.8)
 	check("правило выключено: снаряд пролетел сквозь разрез", own > 0.0); Rules.use("new")

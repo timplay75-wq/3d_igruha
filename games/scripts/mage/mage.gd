@@ -1,6 +1,6 @@
 class_name Mage
-extends CharacterBody3D
-## Маг: тело, мана, касты, рывок, кулаки, зелья, щит. Одинаковый для игрока и врага.
+extends Fighter
+## Маг: мана, касты, рывок, кулаки, зелья, щит. Одинаковый для игрока и врага. Тело, толчки и урон в Fighter.
 ## Картинка и звук живут отдельно (MageVisual) и только слушают сигналы.
 
 enum Act { NONE, BOLT, CHARGE, FLAME, PILLAR, PUNCH, DRINK, DASH, STAGGER, DEAD, BLADE, GUST, VORTEX, SWEEP, RIFT, WAVE, DRILL }
@@ -8,7 +8,6 @@ enum Skill { BOLT, FIREBALL, FLAME, PILLAR, SHIELD, BLADE, GUST, VORTEX, SWEEP, 
 
 signal act_started(a: Act)
 signal cast_broken(a: Act)            ## каст сбили ударом
-signal hurt(hit: Hit, dealt: float)
 signal shield_raised
 signal shield_dropped
 signal shield_hit(hit: Hit)
@@ -17,57 +16,35 @@ signal bolt_fired(p: Projectile)
 signal fireball_thrown(p: Projectile)
 signal pillar_placed(p: FirePillar)
 signal blade_fired(p: Projectile)       ## и разрез, и волна, и сверло
-signal swept(got: Array[Mage], lit: bool) ## взмах прошёл
+signal swept(got: Array[Fighter], lit: bool) ## взмах прошёл
 signal rift_placed(r: Rift)
 signal gusted(waves: Array[Vector3])  ## откуда порыв погнал волну огня
 signal vortex_placed(v: Vortex)
 signal punch_swung(index: int)
-signal punch_landed(target: Mage, index: int)
+signal punch_landed(target: Fighter, index: int)
 signal dashed(dir: Vector3)
-signal slammed(at: Vector3, n: Vector3)   ## отбросило в камень
-signal stood(dir: Vector3)             ## упёрся, и порыв его не швырнул
 signal healed(amount: float)
-signal died(hit: Hit)
 signal no_mana(skill: Skill)
-signal slowed                        ## три снаряда подряд, ноги вязнут
 signal backfired(power: float)       ## сбитый заряд взорвался в руках
 
-@export var is_player := false
-
-var brain: Brain
-var control := false                  ## false: стоит и ждёт (до начала боя, на паузе между боями)
-var intent := Intent.new()
-var endless_hp := false               ## тренировка: не умирает и быстро лечится сам
 var endless_mana := false
 
-var hp := Balance.HP
 var mana := Balance.MANA
 var potions := Balance.POTIONS
 var potions_max := Balance.POTIONS
 var dash_charges := float(Balance.DASH_CHARGES)
-var swift := 1.0                      ## во сколько раз быстрее ходит
-var dash_back := 1.0                  ## и во сколько раз быстрее возвращается рывок
+var dash_back := 1.0                  ## во сколько раз быстрее возвращается рывок
 var shield := false
-var burn_left := 0.0
-var slow_left := 0.0
 
 var act := Act.NONE
-var act_time := 0.0
 var charge := 0.0                     ## заряд фаербола или раскрутка сверла, 0..1
 var flaming := false                  ## струя огнемёта сейчас бьёт
 var flame_reach := 0.0                ## докуда струя достаёт (стена может быть ближе)
 var pillar_point := Vector3.ZERO
 var rift_point := Vector3.ZERO
 var punch_index := 0
-var yaw := 0.0                        ## куда смотрит, радианы; 0 = к камере (+Z)
-var clock := 0.0
 
-var _walk := Vector3.ZERO
-var _push := Vector3.ZERO
-var _pushed_by: Mage                  ## кто сейчас швырнул: удар о стену на его счету
-var _braced_until := 0.0              ## после удара о камень упирается
 var _dash_dir := Vector3.ZERO
-var _stagger := 0.0
 var _bolt_ready := 0.0                ## и снаряд, и разрез: быстрые броски идут в одном темпе
 var _struck := false                  ## порыв или взмах уже ударил
 var _blown: Array[Node] = []          ## что этот порыв уже подхватил
@@ -76,46 +53,24 @@ var _punch_chain := 0.0
 var _punch_done := false
 var _healed := false
 var _flame_tick := 0.0
-var _burn_tick := 0.0
-var _burn_src: Mage
 var _no_mana_at := -9.0
-var _bolts_in := 0                    ## сколько снарядов подряд поймал
-var _bolts_until := 0.0
-var _hurt_at := -9.0
 var _held := {bolt = false, fireball = false, flame = false, pillar = false, punch = false, blade = false, gust = false, vortex = false, sweep = false, rift = false, wave = false, drill = false}
 var _buf := {bolt = 0.0, fireball = 0.0, flame = 0.0, pillar = 0.0, punch = 0.0, blade = 0.0, gust = 0.0, vortex = 0.0, sweep = 0.0, rift = 0.0, wave = 0.0, drill = 0.0, dash = 0.0, shield = 0.0, potion = 0.0}
 
-func _ready() -> void:
-	add_to_group("mages")
-	collision_layer = Combat.LAYER_MAGE
-	collision_mask = Combat.LAYER_WORLD | Combat.LAYER_MAGE
-	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
-
-func set_brain(b: Brain) -> void:
-	if brain: brain.queue_free()
-	brain = b
-	b.mage = self
-	add_child(b)
-
 func reset(at: Vector3, look: Vector3) -> void:
-	hp = Balance.HP; mana = Balance.MANA; potions = potions_max
-	dash_charges = Balance.DASH_CHARGES; burn_left = 0.0; charge = 0.0; slow_left = 0.0; _bolts_in = 0
-	_walk = Vector3.ZERO; _push = Vector3.ZERO; velocity = Vector3.ZERO; _braced_until = 0.0; _bolt_ready = 0.0; _hands_free_at = 0.0; _punch_chain = 0.0
+	mana = Balance.MANA; potions = potions_max
+	dash_charges = Balance.DASH_CHARGES; charge = 0.0; _bolt_ready = 0.0; _hands_free_at = 0.0; _punch_chain = 0.0
 	for k: String in _buf: _buf[k] = 0.0
 	if shield: _drop_shield()
 	flaming = false
-	global_position = at
-	yaw = atan2(look.x - at.x, look.z - at.z)
 	_set_act(Act.NONE)
-	reset_physics_interpolation()
+	super(at, look)
 
 # ------------------------------------------------------------ полезное снаружи
-func alive() -> bool: return act != Act.DEAD
 func visual() -> MageVisual: return get_node_or_null("Visual") as MageVisual
-func facing() -> Vector3: return Vector3(sin(yaw), 0, cos(yaw))
-func chest() -> Vector3: return global_position + Vector3.UP * Balance.CHEST
 func muzzle() -> Vector3: return chest() + facing() * 0.62
 func hit_radius() -> float: return Balance.SHIELD_RADIUS if shield else Balance.BODY_RADIUS
+func shielded() -> bool: return shield
 func is_casting() -> bool:
 	return act == Act.CHARGE or act == Act.PILLAR or act == Act.FLAME or act == Act.DRINK or act == Act.BOLT or act == Act.BLADE or act >= Act.GUST
 func skill_cost(s: Skill) -> float:
@@ -134,22 +89,13 @@ func skill_cost(s: Skill) -> float:
 	return Balance.SHIELD_RAISE
 
 # ------------------------------------------------------------ тик
-func _physics_process(dt: float) -> void:
-	clock += dt
-	if act == Act.DEAD:
-		_walk = Vector3.ZERO
-		_slide(dt)
-		return
-	intent.clear()
-	if control and brain: brain.think(intent, dt)
+func _live(dt: float) -> void:
 	_read_presses(dt)
 	_turn(dt)
 	_upkeep(dt)
-	if act == Act.DEAD: return
-	act_time += dt
+	if not alive(): return
 	_run_act(dt)
 	_try_start()
-	_slide(dt)
 
 func _read_presses(dt: float) -> void:
 	for k: String in _buf: _buf[k] = maxf(0.0, _buf[k] - dt)
@@ -174,21 +120,12 @@ func _turn(dt: float) -> void:
 
 func _upkeep(dt: float) -> void:
 	mana = Balance.MANA if endless_mana else minf(Balance.MANA, mana + Balance.MANA_REGEN * dt)
-	if endless_hp and clock - _hurt_at > 1.5: hp = minf(Balance.HP, hp + 80.0 * dt)
-	slow_left = maxf(0.0, slow_left - dt)
 	dash_charges = minf(Balance.DASH_CHARGES, dash_charges + dt * dash_back / (Balance.DASH_RECHARGE if is_player else Balance.DASH_RECHARGE_FOE))
 	_punch_chain = maxf(0.0, _punch_chain - dt)
 	if shield:
 		mana -= Balance.SHIELD_DRAIN * dt
 		if mana <= 0.0: mana = 0.0; _drop_shield()
-	if burn_left > 0.0:
-		burn_left -= dt
-		_burn_tick -= dt
-		if _burn_tick <= 0.0:
-			_burn_tick = 0.25
-			var h := Hit.make(Hit.Kind.BURN, Balance.BURN_DPS * 0.25, _burn_src, chest())
-			h.breaks_cast = false
-			take_hit(h)
+	super(dt)
 
 # ------------------------------------------------------------ действия
 func _set_act(a: Act) -> void:
@@ -215,7 +152,7 @@ func _try_start() -> void:
 	if _wants("punch"): _start_punch()
 	elif _buf.potion > 0.0:
 		_buf.potion = 0.0
-		if potions > 0 and hp < Balance.HP: _healed = false; _set_act(Act.DRINK)
+		if potions > 0 and hp < hp_max: _healed = false; _set_act(Act.DRINK)
 	elif _wants("pillar"):
 		if _pay(Skill.PILLAR): _set_act(Act.PILLAR); _aim_pillar()
 	elif _wants("fireball"):
@@ -323,7 +260,7 @@ func _run_act(dt: float) -> void:
 				_healed = true
 				potions -= 1
 				var was := hp
-				hp = minf(Balance.HP, hp + Balance.POTION_HEAL)
+				hp = minf(hp_max, hp + Balance.POTION_HEAL)
 				healed.emit(hp - was)
 			if act_time >= Balance.POTION_TIME: _set_act(Act.NONE)
 		Act.DASH:
@@ -365,7 +302,7 @@ func _run_flame(dt: float) -> void:
 	_flame_tick += Balance.FLAME_TICK
 	for v in Combat.vortexes(self):
 		if _in_cone(v.global_position, v.radius() * 0.7, minf(Balance.FLAME_RANGE, flame_reach + 0.5), Balance.FLAME_ANGLE): v.feed(Balance.VORTEX_HEAT * Balance.FLAME_TICK)
-	for m in Combat.mages(self):
+	for m in Combat.fighters(self):
 		if m == self or not m.alive(): continue
 		var to := m.chest() - from
 		var d := to.length()
@@ -402,7 +339,7 @@ func _blow() -> void:
 			waves.append(z.global_position)
 			z.fan()
 			# волна идёт по ветру от огня: полоса шириной с сам огонь
-			for m in Combat.mages(self):
+			for m in Combat.fighters(self):
 				if m == self or not m.alive(): continue
 				var off := m.global_position - z.global_position
 				off.y = 0
@@ -412,7 +349,7 @@ func _blow() -> void:
 				if not Combat.wall_between(self, z.global_position + Vector3.UP, m.chest()): hot[m] = true
 	_blown.clear()
 	_sweep_air()
-	for m in Combat.mages(self):
+	for m in Combat.fighters(self):
 		if m == self or not m.alive(): continue
 		var near := _in_cone(m.global_position, m.hit_radius(), Balance.GUST_RANGE, Balance.GUST_ANGLE)
 		if not near and not hot.has(m): continue
@@ -450,8 +387,8 @@ func _sweep() -> void:
 	for p in Combat.cut_air(self, self, func(q: Projectile) -> bool: return _in_cone(q.global_position, q.radius, Balance.SWEEP_RANGE, Balance.SWEEP_ANGLE)):
 		if p.kind == Projectile.Kind.FIREBALL: lit = true
 		else: power = maxf(Balance.CUT_LEAST, power - Balance.CUT_WEAKENS)
-	var got: Array[Mage] = []
-	for m in Combat.mages(self):
+	var got: Array[Fighter] = []
+	for m in Combat.fighters(self):
 		if m != self and m.alive() and _in_cone(m.global_position, m.hit_radius(), Balance.SWEEP_RANGE, Balance.SWEEP_ANGLE): got.append(m)
 	swept.emit(got, lit)
 	for m in got:
@@ -466,10 +403,6 @@ func _aim_rift() -> void:
 	var to := intent.ground - global_position
 	to.y = 0
 	rift_point = Combat.clamp_to_arena(global_position + to.limit_length(Balance.RIFT_REACH))
-
-## Толчок без урона.
-func shove(v: Vector3) -> void:
-	if act != Act.DEAD and control: _push += v
 
 func _aim_pillar() -> void:
 	var to := intent.ground - global_position
@@ -497,11 +430,11 @@ func _start_punch() -> void:
 		if to.length() > 1.0 and facing().angle_to(to) < 1.2: _push = to.normalized() * Balance.PUNCH_LUNGE
 
 func _land_punch() -> void:
-	for m in Combat.mages(self):
+	for m in Combat.fighters(self):
 		if m == self or not m.alive(): continue
 		var to := m.global_position - global_position
 		to.y = 0
-		if to.length() > Balance.PUNCH_RANGE + (0.4 if m.shield else 0.0): continue
+		if to.length() > Balance.PUNCH_RANGE + (0.4 if m.shielded() else 0.0): continue
 		if to.length() > 0.6 and rad_to_deg(facing().angle_to(to)) > Balance.PUNCH_ARC: continue
 		if Combat.wall_between(self, chest(), m.chest()): continue
 		var h := Hit.make(Hit.Kind.PUNCH, Balance.PUNCH_DAMAGE[punch_index], self, m.chest() - to.normalized() * m.hit_radius())
@@ -511,10 +444,10 @@ func _land_punch() -> void:
 		m.take_hit(h)
 		punch_landed.emit(m, punch_index)
 
-func _nearest_foe(within: float) -> Mage:
-	var best: Mage = null
-	for m in Combat.mages(self):
-		if m == self or not m.alive(): continue
+func _nearest_foe(within: float) -> Fighter:
+	var best: Fighter = null
+	for m in Combat.fighters(self):
+		if not against(m) or not m.alive(): continue
 		var d := m.global_position.distance_to(global_position)
 		if d < within: within = d; best = m
 	return best
@@ -524,55 +457,32 @@ func _drop_shield() -> void:
 	shield_dropped.emit()
 
 # ------------------------------------------------------------ получить удар
-func take_hit(h: Hit) -> void:
-	if act == Act.DEAD or not control: return
-	# иначе у стены порывами можно забить, не дав пошевелиться
-	if h.kind == Hit.Kind.GUST and braced():
-		stood.emit(h.push.normalized())
-		h.push *= Balance.BRACE_LETS
-		h.stagger = 0.0
-		h.breaks_cast = false
+## Мана-щит. Слабый удар съедает ману, сильный ломает щит и частью проходит.
+func _guard(h: Hit) -> float:
 	var dmg := h.amount
-	if shield and h.kind != Hit.Kind.BURN:
-		var cost := dmg * Balance.SHIELD_PER_DAMAGE
-		var heavy := h.heavy or dmg >= Balance.SHIELD_BREAK_AT
-		if not heavy and cost < mana:
-			mana -= cost
-			_push += h.push * 0.35
-			if h.push.length() * 0.35 >= Balance.SLAM_PUSH: _pushed_by = h.source
-			shield_hit.emit(h)
-			return
-		# щит не выдержал: часть урона проходит, мана улетает
-		if heavy:
-			dmg *= Balance.SHIELD_LEAK
-			mana = maxf(0.0, mana - Balance.SHIELD_BREAK_MANA)
-		else:
-			dmg -= mana / Balance.SHIELD_PER_DAMAGE
-			mana = 0.0
-		shield = false
-		h.stagger = maxf(h.stagger, Balance.SHIELD_BREAK_STAGGER)
-		h.breaks_cast = true
-		shield_broken.emit(h)
-	# ветер по горящему раздувает огонь на нём
-	if burn_left > 0.0 and Balance.WIND_FEEDS_FIRE and (h.kind == Hit.Kind.BLADE or h.kind == Hit.Kind.GUST):
-		dmg += Balance.FAN_DAMAGE
-		h.burns = true
-		h.fanned = true
-	hp -= dmg
-	_hurt_at = clock
-	if endless_hp: hp = maxf(hp, 1.0)
-	if h.burns: burn_left = Balance.BURN_TIME; _burn_src = h.source
-	_push += h.push
-	if h.push.length() >= Balance.SLAM_PUSH: _pushed_by = h.source
-	hurt.emit(h, dmg)
-	if h.kind == Hit.Kind.BOLT and Balance.BOLT_SLOWS: _count_bolt()
-	if hp <= 0.0:
-		hp = 0.0
-		burn_left = 0.0
-		if shield: _drop_shield()
-		_set_act(Act.DEAD)
-		died.emit(h)
-		return
+	if not shield or h.kind == Hit.Kind.BURN: return dmg
+	var cost := dmg * Balance.SHIELD_PER_DAMAGE
+	var heavy := h.heavy or dmg >= Balance.SHIELD_BREAK_AT
+	if not heavy and cost < mana:
+		mana -= cost
+		_push += h.push * 0.35 / heft
+		if h.push.length() * 0.35 >= Balance.SLAM_PUSH: _pushed_by = h.source
+		shield_hit.emit(h)
+		return -1.0
+	# щит не выдержал: часть урона проходит, мана улетает
+	if heavy:
+		dmg *= Balance.SHIELD_LEAK
+		mana = maxf(0.0, mana - Balance.SHIELD_BREAK_MANA)
+	else:
+		dmg -= mana / Balance.SHIELD_PER_DAMAGE
+		mana = 0.0
+	shield = false
+	h.stagger = maxf(h.stagger, Balance.SHIELD_BREAK_STAGGER)
+	h.breaks_cast = true
+	shield_broken.emit(h)
+	return dmg
+
+func _flinch(h: Hit) -> void:
 	if h.breaks_cast and is_casting():
 		var was := act
 		var power := charge
@@ -584,14 +494,9 @@ func take_hit(h: Hit) -> void:
 		_stagger = h.stagger
 		_set_act(Act.STAGGER)
 
-func _count_bolt() -> void:
-	if clock > _bolts_until: _bolts_in = 0
-	_bolts_until = clock + Balance.SLOW_WINDOW
-	_bolts_in += 1
-	if _bolts_in < 3: return
-	_bolts_in = 0
-	slow_left = Balance.SLOW_TIME
-	slowed.emit()
+func _fall() -> void:
+	if shield: _drop_shield()
+	_set_act(Act.DEAD)
 
 func _backfire(power: float) -> void:
 	backfired.emit(power)
@@ -619,41 +524,7 @@ func move_mult() -> float:
 		Act.DRINK: k = 0.40
 		Act.STAGGER, Act.DEAD: k = 0.0
 	if clock < _bolt_ready: k = minf(k, Balance.BOLT_MOVE)
-	if slow_left > 0.0: k *= Balance.SLOW_MOVE
-	return k * (Balance.SHIELD_MOVE if shield else 1.0)
+	return k * (Balance.SHIELD_MOVE if shield else 1.0) * super()
 
-func _slide(dt: float) -> void:
-	var want := Vector3(intent.move.x, 0, intent.move.y).limit_length(1.0) * Balance.SPEED * swift * move_mult()
-	_walk = _walk.move_toward(want, Balance.ACCEL * dt)
-	if act == Act.DASH:
-		var t := clampf(act_time / Balance.DASH_TIME, 0.0, 1.0)
-		velocity = _dash_dir * (Balance.DASH_DISTANCE / Balance.DASH_TIME) * lerpf(1.4, 0.6, t)
-	else:
-		velocity = _walk + _push
-	_push *= exp(-7.0 * dt)
-	if _push.length() < 0.05: _push = Vector3.ZERO
-	velocity.y = 0.0
-	move_and_slide()
-	if absf(global_position.y) > 0.001: global_position.y = 0.0
-	if _pushed_by and act != Act.DASH and _push.length() > Balance.SLAM_AT: _slam()
-	else: _pushed_by = null
-
-## Отбросило в стену или колонну: чем быстрее летел, тем больнее. Правило одно для всех.
-func braced() -> bool: return clock < _braced_until
-
-func _slam() -> void:
-	for i in get_slide_collision_count():
-		var c := get_slide_collision(i)
-		if c.get_collider() is Mage: continue
-		var n := Vector3(c.get_normal().x, 0, c.get_normal().z).normalized()
-		var over := -_push.dot(n) - Balance.SLAM_AT
-		if over < 0.0: continue
-		_push = _push.bounce(n) * 0.2
-		var who := _pushed_by
-		_pushed_by = null
-		_braced_until = clock + Balance.BRACE_TIME
-		var h := Hit.make(Hit.Kind.SLAM, Balance.SLAM_DAMAGE + over * Balance.SLAM_PER_SPEED, who, Vector3(c.get_position().x, Balance.CHEST, c.get_position().z))
-		h.stagger = Balance.SLAM_STUN + over * Balance.SLAM_STUN_PER_SPEED
-		slammed.emit(h.pos, n)
-		take_hit(h)
-		return
+func _darting() -> bool: return act == Act.DASH
+func _dart() -> Vector3: return _dash_dir * (Balance.DASH_DISTANCE / Balance.DASH_TIME) * lerpf(1.4, 0.6, clampf(act_time / Balance.DASH_TIME, 0.0, 1.0))

@@ -6,7 +6,7 @@ enum Kind { BOLT, FIREBALL, PILLAR, FLAME, BURN, PUNCH, BLADE, GUST, VORTEX, SLA
 
 var kind := Kind.BOLT
 var amount := 0.0
-var source: Mage
+var source: Fighter
 var pos := Vector3.ZERO
 var push := Vector3.ZERO          ## толчок, м/с
 var stagger := 0.0                ## на сколько секунд теряется управление
@@ -17,7 +17,7 @@ var ground := false               ## жжёт горящая земля, а не
 
 var fanned := false               ## ветер раздул огонь на горящем
 
-static func make(k: Kind, dmg: float, src: Mage, p: Vector3) -> Hit:
+static func make(k: Kind, dmg: float, src: Fighter, p: Vector3) -> Hit:
 	var h := Hit.new()
 	h.kind = k; h.amount = dmg; h.source = src; h.pos = p
 	return h

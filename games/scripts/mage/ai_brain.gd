@@ -123,7 +123,7 @@ func fight(target: Mage, level: AILevel) -> void:
 	if not foe.hurt.is_connected(_on_foe_hurt):
 		foe.hurt.connect(_on_foe_hurt)
 		foe.shield_broken.connect(func(_h: Hit) -> void: _boost_until = _now + 1.6)
-		foe.swept.connect(func(_got: Array[Mage], _lit: bool) -> void: _swept = true)
+		foe.swept.connect(func(_got: Array[Fighter], _lit: bool) -> void: _swept = true)
 
 func restart() -> void:
 	plan = Plan.NONE; _gap = _rng.randf_range(0.3, 0.9); _threats.clear(); _boost_until = 0.0; _quiet = 0.0; _lost = 0.0

@@ -1,6 +1,7 @@
 class_name Score
 extends RefCounted
-## Считает, сколько раз маг применил каждый скилл и сколько раз попал. Для тренировки и итогов боя.
+## Считает, сколько раз маг применил каждый скилл и сколько раз попал по врагам. Для тренировки и итогов боя.
+## Задел одним ударом двоих: это одно попадание, иначе вышло бы «три из двух».
 
 const ROWS: Array[Array] = [["bolt", "Снаряд"], ["fireball", "Фаербол"], ["pillar", "Столб огня"], ["flame", "Огнемёт"], ["blade", "Разрез"], ["vortex", "Вихрь"], ["gust", "Порыв"], ["drill", "Сверло"], ["sweep", "Взмах"], ["rift", "Рассечение"], ["wave", "Волна"], ["punch", "Кулаки"]]
 
@@ -9,35 +10,46 @@ var hit := {}
 var damage := 0.0
 var slams := 0                        ## сколько раз враг из-за него ударился о камень
 var _me: Mage
+var _last := {}                       ## вид удара: тик, когда он попал в прошлый раз
 
-func _init(me: Mage, foe: Mage) -> void:
+func _init(me: Mage) -> void:
 	_me = me
 	clear()
 	me.bolt_fired.connect(func(p: Projectile) -> void:
 		used.bolt += 1.0
-		p.burst.connect(func(_at: Vector3, _n: Vector3, m: Mage) -> void: if m == foe: hit.bolt += 1.0))
+		p.burst.connect(func(_at: Vector3, _n: Vector3, m: Fighter) -> void: if me.against(m): hit.bolt += 1.0))
 	me.blade_fired.connect(func(p: Projectile) -> void:
 		var id: String = {Projectile.Kind.WAVE: "wave", Projectile.Kind.DRILL: "drill"}.get(p.kind, "blade")
 		used[id] += 1.0
-		p.sliced.connect(func(m: Mage) -> void: if m == foe: hit[id] += 1.0))
-	me.swept.connect(func(got: Array[Mage], _lit: bool) -> void:
+		var got := [false]
+		p.sliced.connect(func(m: Fighter) -> void: if me.against(m) and not got[0]: got[0] = true; hit[id] += 1.0))
+	me.swept.connect(func(got: Array[Fighter], _lit: bool) -> void:
 		used.sweep += 1.0
-		if got.has(foe): hit.sweep += 1.0)
+		if got.any(me.against): hit.sweep += 1.0)
 	me.rift_placed.connect(func(r: Rift) -> void:
 		used.rift += 1.0
-		r.struck.connect(func(got: Array[Mage]) -> void: if got.has(foe): hit.rift += 1.0))
+		r.struck.connect(func(got: Array[Fighter]) -> void: if got.any(me.against): hit.rift += 1.0))
 	# вихрь считаем пойманным врагом один раз, сколько бы он его ни резал
 	me.vortex_placed.connect(func(v: Vortex) -> void:
 		used.vortex += 1.0
 		var got := [false]
-		v.cut.connect(func(m: Mage) -> void: if m == foe and not got[0]: got[0] = true; hit.vortex += 1.0))
+		v.cut.connect(func(m: Fighter) -> void: if me.against(m) and not got[0]: got[0] = true; hit.vortex += 1.0))
 	me.gusted.connect(func(_w: Array[Vector3]) -> void: used.gust += 1.0)
 	me.fireball_thrown.connect(func(_p: Projectile) -> void: used.fireball += 1.0)
 	me.pillar_placed.connect(func(_p: FirePillar) -> void: used.pillar += 1.0)
 	me.punch_swung.connect(func(_i: int) -> void: used.punch += 1.0)
-	me.punch_landed.connect(func(_m: Mage, _i: int) -> void: hit.punch += 1.0)
+	me.punch_landed.connect(func(_m: Fighter, _i: int) -> void: if _once("punch"): hit.punch += 1.0)
+
+## С этого врага теперь тоже считаем.
+func watch(foe: Fighter) -> void:
 	foe.hurt.connect(_landed)
-	foe.shield_hit.connect(func(h: Hit) -> void: _landed(h, 0.0))
+	if foe is Mage: (foe as Mage).shield_hit.connect(func(h: Hit) -> void: _landed(h, 0.0))
+
+func _once(what: String) -> bool:
+	var now := Engine.get_physics_frames()
+	var first: bool = _last.get(what, -1) != now
+	_last[what] = now
+	return first
 
 func clear() -> void:
 	damage = 0.0
@@ -48,11 +60,11 @@ func _landed(h: Hit, dealt: float) -> void:
 	if h.source != _me: return
 	damage += dealt
 	match h.kind:
-		Hit.Kind.FIREBALL: hit.fireball += 1.0
-		Hit.Kind.GUST: hit.gust += 1.0
+		Hit.Kind.FIREBALL: if _once("fireball"): hit.fireball += 1.0
+		Hit.Kind.GUST: if _once("gust"): hit.gust += 1.0
 		Hit.Kind.SLAM: slams += 1
-		Hit.Kind.PILLAR: hit.pillar += 1.0
-		Hit.Kind.FLAME: if not h.ground: hit.flame += Balance.FLAME_TICK
+		Hit.Kind.PILLAR: if _once("pillar"): hit.pillar += 1.0
+		Hit.Kind.FLAME: if not h.ground and _once("flame"): hit.flame += Balance.FLAME_TICK
 
 ## Огнемёт считаем по времени: сколько секунд горел и сколько из них по врагу.
 func tick(dt: float) -> void:

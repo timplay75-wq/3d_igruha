@@ -418,7 +418,7 @@ func _listen() -> void:
 		_hand = -_hand
 		if p.kind == Projectile.Kind.DRILL: Fx.drill(p); Fx.add_shake(0.3 * p.charge)
 		else: Fx.blade(p))
-	mage.swept.connect(func(got: Array[Mage], lit: bool) -> void: Fx.sweep(mage, got, lit, _hand))
+	mage.swept.connect(func(got: Array[Fighter], lit: bool) -> void: Fx.sweep(mage, got, lit, _hand))
 	mage.rift_placed.connect(func(r: Rift) -> void: Fx.rift(r))
 	mage.vortex_placed.connect(func(v: Vortex) -> void:
 		_slam = 1.0
@@ -433,7 +433,7 @@ func _listen() -> void:
 		_ghost_in = 0.0
 		Fx.dust(mage.global_position + Vector3.UP * 0.15, -d, 10, 4.0, 1.0, 0.55))
 	mage.punch_swung.connect(func(i: int) -> void: _play_shot("punch", ["Jab_R", "Jab_L", "Hook"][i]))
-	mage.punch_landed.connect(func(m: Mage, i: int) -> void:
+	mage.punch_landed.connect(func(m: Fighter, i: int) -> void:
 		var d := (m.global_position - mage.global_position).normalized()
 		Fx.punch_hit(m.chest() + Vector3.UP * 0.2 - d * 0.35, d, i == 2)
 		if i == 2: Fx.hit_stop(0.045))

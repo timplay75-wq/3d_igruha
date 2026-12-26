@@ -272,7 +272,7 @@ func bolt(p: Projectile, c: Color) -> void:
 	paint.call(c)
 	# порыв развернул: теперь это снаряд того, кто дунул, и цвет его
 	p.turned.connect(func() -> void: _turned(p); paint.call(_mana_of(p.source)))
-	p.burst.connect(func(at: Vector3, normal: Vector3, target: Mage) -> void:
+	p.burst.connect(func(at: Vector3, normal: Vector3, target: Fighter) -> void:
 		var now := _mana_of(p.source)
 		if p.burnt: fire_burst(at, 0.35, 7, 2.4, 0.45); glow(at, FIRE, 1.6, 0.2, 2.4)
 		glow(at, now, 1.5 if target else 1.0, 0.18, 3.5)
@@ -355,7 +355,7 @@ func fireball(p: Projectile) -> void:
 	l.omni_range = lerpf(4.5, 9.0, p.charge)
 	l.shadow_enabled = p.charge > 0.5
 	p.add_child(l)
-	p.burst.connect(func(at: Vector3, _n: Vector3, target: Mage) -> void:
+	p.burst.connect(func(at: Vector3, _n: Vector3, target: Fighter) -> void:
 		# хвост догорает сам, без шара
 		for q: GPUParticles3D in [trail, emb]:
 			var was := q.global_position
@@ -639,9 +639,9 @@ func blade(p: Projectile) -> void:
 		var f := particles(90, 0.3, quad(Vector2.ONE), fire_mat(1.6, 0.1), pm)
 		f.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 9, 24))
 		root.add_child(f))
-	p.sliced.connect(func(m: Mage) -> void:
+	p.sliced.connect(func(m: Fighter) -> void:
 		_slit(m, p.vel.normalized(), color[0], p.lit, big))
-	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Mage) -> void:
+	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Fighter) -> void:
 		live.call(0.0)
 		_heal(trail[0])
 		# дуга не пропадает разом, а истончается
@@ -670,7 +670,7 @@ func _heal(m: MeshInstance3D) -> void:
 	tw.tween_callback(m.queue_free)
 
 ## Разрез прошёл сквозь мага. Сильный ещё и придерживает время.
-func _slit(m: Mage, dir: Vector3, c: Color, lit: bool, strong: bool) -> void:
+func _slit(m: Fighter, dir: Vector3, c: Color, lit: bool, strong: bool) -> void:
 	_gash(m.chest(), c)
 	if strong: _gash(m.chest(), c)
 	sparks(m.chest(), dir, c, 40 if strong else 22, 14.0 if strong else 12.0, 35.0, 1.3, 0.35)
@@ -694,7 +694,7 @@ func _fan() -> ArrayMesh:
 	return st.commit()
 
 ## Взмах: режущий край проносится от плеча до плеча. hand: с какой стороны начал, 1 или -1.
-func sweep(who: Mage, got: Array[Mage], lit: bool, hand: float) -> void:
+func sweep(who: Mage, got: Array[Fighter], lit: bool, hand: float) -> void:
 	var c := FIRE if lit else wind_of(who)
 	var at := who.global_position + Vector3.UP * 1.05
 	for i in 3:
@@ -736,7 +736,7 @@ func rift(r: Rift) -> void:
 	tw.tween_method(func(k: float) -> void: lm.set_shader_parameter("open", k), 0.05, 1.0, 0.12).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	tw.tween_method(func(k: float) -> void: lm.set_shader_parameter("thick", k), 0.25, 0.7, Balance.RIFT_DELAY).set_ease(Tween.EASE_IN)
 	var l := light(r.global_position + Vector3.UP * 0.8, c, 0.1, 6.0, Balance.RIFT_DELAY + 0.4)
-	r.struck.connect(func(got: Array[Mage]) -> void:
+	r.struck.connect(func(got: Array[Fighter]) -> void:
 		var hue := FIRE if r.lit else c
 		lm.set_shader_parameter("color", hue)
 		lm.set_shader_parameter("energy", 9.0)
@@ -826,8 +826,8 @@ func drill(p: Projectile) -> void:
 		l.light_color = FIRE
 		for m in parts: (m.material_override as ShaderMaterial).set_shader_parameter("color", FIRE)
 		fire_burst(p.global_position, 0.6, 12, 3.0, 0.4))
-	p.sliced.connect(func(m: Mage) -> void: _slit(m, p.vel.normalized(), c[0], p.lit, k > 0.5))
-	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Mage) -> void:
+	p.sliced.connect(func(m: Fighter) -> void: _slit(m, p.vel.normalized(), c[0], p.lit, k > 0.5))
+	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Fighter) -> void:
 		if normal == Vector3.UP: return
 		# упёрлось в камень
 		dust(at, normal, int(5 + 6 * k), 4.0, 0.9, 0.35)

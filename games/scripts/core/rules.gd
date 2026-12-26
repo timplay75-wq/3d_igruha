@@ -120,6 +120,9 @@ const TABLE: Array[Array] = [
 	["slam", WIND, "Отбросило в камень", [
 		["урон, оглушён", {GUST_PUSH = 38.0, SLAM_AT = 6.0}],
 		["ничего", {GUST_PUSH = 17.0, SLAM_AT = 999.0}]], 0],
+	["brace", WIND, "О камень подряд", [
+		["нет, упрётся на 3 с", {BRACE_TIME = 3.0}],
+		["можно", {BRACE_TIME = 0.0}]], 0],
 	["clash", WIND, "Ветер встретил огонь", [
 		["взрыв", {WIND_CLASH = true}],
 		["пролетает", {WIND_CLASH = false}]], 0],

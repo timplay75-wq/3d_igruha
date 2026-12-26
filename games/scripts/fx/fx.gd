@@ -1085,6 +1085,11 @@ func slam(at: Vector3, n: Vector3) -> void:
 	add_shake(0.4)
 	hit_stop(0.05)
 
+## Упёрся: порыв обтекает его, только пыль из-под ног.
+func stand(at: Vector3, dir: Vector3) -> void:
+	ring(at, 1.2, Color(0.9, 0.88, 0.82), 0.28, 1.8)
+	for side: float in [-1.0, 1.0]: dust(at + Vector3.UP * 0.2 + dir.cross(Vector3.UP) * side * 0.4, (dir + dir.cross(Vector3.UP) * side * 0.6).normalized(), 7, 6.0, 1.0, 0.5)
+
 ## Порыв: веер полос от рук, а с горящей земли волна огня.
 func gust(who: Mage, at: Vector3, dir: Vector3, waves: Array[Vector3]) -> void:
 	var air := wind_of(who)

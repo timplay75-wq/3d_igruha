@@ -324,7 +324,7 @@ func _choose() -> void:
 		u[Plan.BLADE] = ((0.34 if lvl.nimble and not leap else 0.52) if d < arm else (0.2 if d < arm + 2.6 else 0.0)) + 0.18 * push + busy * 0.6 * lvl.punish + foe_dry * 0.15 - foe_shield * 0.25 + burning * lvl.punish
 		# порыв: разорвать дистанцию, сбить каст, а главное вбросить врага в огонь или в вихрь
 		var near := Balance.GUST_RANGE - 0.8 + (Balance.DASH_DISTANCE if lvl.nimble and mage.dash_charges >= 1.0 else 0.0)
-		u[Plan.GUST] = ((0.6 if lvl.nimble else 0.42) if d < near else 0.0) * (1.0 + busy * 1.6 * lvl.punish + (0.7 if d < 2.4 else 0.0) + burnt) + (0.45 * lvl.punish if d < Balance.GUST_RANGE - 0.5 and _blows_into_harm() else 0.0)
+		u[Plan.GUST] = ((0.6 if lvl.nimble else 0.42) if d < near else 0.0) * (1.0 + busy * 1.6 * lvl.punish + (0.7 if d < 2.4 else 0.0) + burnt) * (0.35 if foe.braced() else 1.0) + (0.45 * lvl.punish if d < Balance.GUST_RANGE - 0.5 and _blows_into_harm() else 0.0)
 	var mine := _own_vortexes()
 	if fresh and mine.size() < lvl.vortexes:
 		u[Plan.VORTEX] = (0.46 if d > 2.2 and d < 11.0 and los else 0.06) + foe_slow * 0.2 * lvl.punish + 0.1 * push + foe_shield * 0.15 + (0.12 if knows.has(Plan.FLAME) and m > 78.0 else 0.0)

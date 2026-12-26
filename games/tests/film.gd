@@ -67,6 +67,7 @@ func _act(it: Intent) -> void:
 		"serp": it.wave = t > 0.4 and t < 0.5
 		"drill": it.drill = t > 0.1 and t < 1.95
 		"slam": it.gust = t > 0.3 and t < 0.4
+		"brace": it.gust = t > 0.3 and t < 0.4 or t > 1.6 and t < 1.7
 		"vortex": it.vortex = t < 0.2
 		"firestorm": it.vortex = t < 0.2; it.flame = t > 0.6 and t < 2.0; if t > 0.5: for v in Combat.vortexes(c): it.aim = v.global_position + Vector3.UP
 		"boom": pass
@@ -96,7 +97,7 @@ func _physics_process(dt: float) -> void:
 		if what == "flame_wall": duel.hero.global_position = Vector3(duel.arena.covers[0].x, 0, duel.arena.covers[0].z) * 0.45; duel.hero.reset_physics_interpolation()
 		if what == "drink": duel.hero.hp = 40.0
 		if what == "boom": _boom()
-		if what == "slam":
+		if what in ["slam", "brace"]:
 			var c: Vector3 = duel.arena.covers[1]; var way := Vector3(c.x, 0, c.z).normalized()
 			duel.foe.global_position = Vector3(c.x, 0, c.z) - way * (c.y + 1.3); duel.hero.global_position = duel.foe.global_position - way * 2.0
 			for m: Mage in [duel.foe, duel.hero]: m.reset_physics_interpolation()

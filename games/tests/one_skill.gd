@@ -1,26 +1,28 @@
 extends Node
 ## Насколько силён один скилл. Герой по сценарию бьёт только им, маг дерётся как обычно.
-## B.SWEEP_COST=35 меняет число баланса на этот запуск (только static var).
+## B.SWEEP_COST=35 меняет число баланса на этот запуск (только static var), foe_edge=2 строку меню правил.
 ## win=0: оба бессмертны, считаем попадания. win=1: честные бои, считаем победы. Сравнивай с прежними скиллами: flame, fireball.
 ## godot --headless --fixed-fps 60 --path . res://tests/one_skill.tscn -- skill=drill lv=3 school=0 n=20 win=0
 const Hands := preload("res://tests/hands.gd")
-const NEAR := {sweep = 3.6, wave = 6.0, blade = 5.5, bolt = 8.0, pillar = 8.0, rift = 8.0, drill = 11.0, fireball = 11.0, flame = 4.5}
-const FLY := {drill = 0.1, fireball = 0.5, wave = 0.4, blade = 0.2, bolt = 0.35, pillar = 1.0, rift = 0.55, sweep = 0.26, flame = 0.1}
-var duel: Duel; var skill := "drill"; var lv := 3; var school := 0; var n := 20; var win := 0; var tune := {}
+const NEAR := {sweep = 3.6, wave = 6.0, blade = 5.5, bolt = 8.0, pillar = 8.0, rift = 8.0, gust = 4.0, drill = 11.0, fireball = 11.0, flame = 4.5}
+const FLY := {drill = 0.1, fireball = 0.5, wave = 0.4, blade = 0.2, bolt = 0.35, pillar = 1.0, rift = 0.55, gust = 0.12, sweep = 0.26, flame = 0.1}
+var duel: Duel; var skill := "drill"; var lv := 3; var school := 0; var n := 20; var win := 0; var tune := {}; var picks := {}
 var side := 1.0; var side_for := 0.0; var rest := false; var dash_in := 0.0
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args():
 		var kv := s.split("=")
 		if kv.size() < 2: continue
 		if kv[0].begins_with("B."): tune[kv[0].trim_prefix("B.")] = float(kv[1])
+		elif Rules.chosen.has(kv[0]): picks[kv[0]] = int(kv[1])
 		else: set(kv[0], kv[1] if kv[0] == "skill" else int(kv[1]))
 	Rules.use("new"); Kit.slots.assign(Kit.BOTH); seed(5)
+	for k: String in picks: Rules.pick(k, picks[k])
 	for k: String in tune: (Balance as GDScript).set(k, tune[k])
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
 	duel.menu.close(); Settings.school = school as AILevel.School
 	var b := Hands.new(); b.does = _act; duel.hero.set_brain(b)
-	var who := "%s по магу %d уровня, стихия %d %s: " % [skill, lv, school, tune if tune else ""]
+	var who := "%s по магу %d уровня, стихия %d %s: " % [skill, lv, school, str(tune if tune else "") + str(picks if picks else "")]
 	if win == 0:
 		await _begin()
 		while duel.score.used[skill] < n and duel.time < 200.0:

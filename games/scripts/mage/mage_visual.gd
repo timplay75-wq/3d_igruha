@@ -426,6 +426,7 @@ func _listen() -> void:
 		_throw = 1.0
 		Fx.gust(mage, mage.muzzle(), mage.facing(), waves))
 	mage.slammed.connect(func(at: Vector3, n: Vector3) -> void: Fx.slam(at, n))
+	mage.stood.connect(func(dir: Vector3) -> void: Fx.stand(mage.global_position, dir))
 	mage.dashed.connect(func(d: Vector3) -> void:
 		_ghosts = 3
 		_ghost_in = 0.0

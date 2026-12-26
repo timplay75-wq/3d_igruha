@@ -25,6 +25,7 @@ signal punch_swung(index: int)
 signal punch_landed(target: Mage, index: int)
 signal dashed(dir: Vector3)
 signal slammed(at: Vector3, n: Vector3)   ## отбросило в камень
+signal stood(dir: Vector3)             ## упёрся, и порыв его не швырнул
 signal healed(amount: float)
 signal died(hit: Hit)
 signal no_mana(skill: Skill)
@@ -64,6 +65,7 @@ var clock := 0.0
 var _walk := Vector3.ZERO
 var _push := Vector3.ZERO
 var _pushed_by: Mage                  ## кто сейчас швырнул: удар о стену на его счету
+var _braced_until := 0.0              ## после удара о камень упирается
 var _dash_dir := Vector3.ZERO
 var _stagger := 0.0
 var _bolt_ready := 0.0                ## и снаряд, и разрез: быстрые броски идут в одном темпе
@@ -98,7 +100,7 @@ func set_brain(b: Brain) -> void:
 func reset(at: Vector3, look: Vector3) -> void:
 	hp = Balance.HP; mana = Balance.MANA; potions = potions_max
 	dash_charges = Balance.DASH_CHARGES; burn_left = 0.0; charge = 0.0; slow_left = 0.0; _bolts_in = 0
-	_walk = Vector3.ZERO; _push = Vector3.ZERO; velocity = Vector3.ZERO; _bolt_ready = 0.0; _hands_free_at = 0.0; _punch_chain = 0.0
+	_walk = Vector3.ZERO; _push = Vector3.ZERO; velocity = Vector3.ZERO; _braced_until = 0.0; _bolt_ready = 0.0; _hands_free_at = 0.0; _punch_chain = 0.0
 	for k: String in _buf: _buf[k] = 0.0
 	if shield: _drop_shield()
 	flaming = false
@@ -524,6 +526,12 @@ func _drop_shield() -> void:
 # ------------------------------------------------------------ получить удар
 func take_hit(h: Hit) -> void:
 	if act == Act.DEAD or not control: return
+	# иначе у стены порывами можно забить, не дав пошевелиться
+	if h.kind == Hit.Kind.GUST and braced():
+		stood.emit(h.push.normalized())
+		h.push *= Balance.BRACE_LETS
+		h.stagger = 0.0
+		h.breaks_cast = false
 	var dmg := h.amount
 	if shield and h.kind != Hit.Kind.BURN:
 		var cost := dmg * Balance.SHIELD_PER_DAMAGE
@@ -631,6 +639,8 @@ func _slide(dt: float) -> void:
 	else: _pushed_by = null
 
 ## Отбросило в стену или колонну: чем быстрее летел, тем больнее. Правило одно для всех.
+func braced() -> bool: return clock < _braced_until
+
 func _slam() -> void:
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
@@ -641,6 +651,7 @@ func _slam() -> void:
 		_push = _push.bounce(n) * 0.2
 		var who := _pushed_by
 		_pushed_by = null
+		_braced_until = clock + Balance.BRACE_TIME
 		var h := Hit.make(Hit.Kind.SLAM, Balance.SLAM_DAMAGE + over * Balance.SLAM_PER_SPEED, who, Vector3(c.get_position().x, Balance.CHEST, c.get_position().z))
 		h.stagger = Balance.SLAM_STUN + over * Balance.SLAM_STUN_PER_SPEED
 		slammed.emit(h.pos, n)

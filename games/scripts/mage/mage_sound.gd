@@ -80,6 +80,7 @@ func _ready() -> void:
 	mage.punch_swung.connect(func(i: int) -> void: _here("swing_strong" if i == 2 else "swing"))
 	mage.punch_landed.connect(func(m: Mage, i: int) -> void: Sfx.play("punch_strong" if i == 2 else "punch", m.chest()))
 	mage.slammed.connect(func(at: Vector3, _n: Vector3) -> void: Sfx.play("punch_strong", at, 3.0, 0.72); Sfx.play("bolt_wall", at, 2.0, 0.6))
+	mage.stood.connect(func(_d: Vector3) -> void: _here("shield_hit", -6.0, 0.55))
 	mage.dashed.connect(func(_d: Vector3) -> void: _here("dash"))
 	mage.healed.connect(func(_x: float) -> void: _here("heal"))
 	mage.cast_broken.connect(func(_a: int) -> void: _here("fizzle"))

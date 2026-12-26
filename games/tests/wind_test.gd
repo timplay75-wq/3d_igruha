@@ -50,6 +50,12 @@ func _ready() -> void:
 	check("посреди арены никто не ушибся", got(Hit.Kind.SLAM) == 0.0)
 	Rules.pick("slam", 1); await fresh(3.0); f.global_position = Vector3(0, 0, -12.0); h.global_position = Vector3(0, 0, -10.2); await cast("gust"); await wait(0.5)
 	check("правило выключено: о стену не больно", got(Hit.Kind.SLAM) == 0.0); Rules.use("new")
+	for q in 2:
+		Rules.pick("brace", q); await fresh(3.0); f.global_position = Vector3(0, 0, -12.0); h.global_position = Vector3(0, 0, -10.4)
+		var slams := [0]; var count := func(_a: Vector3, _n: Vector3) -> void: slams[0] += 1
+		f.slammed.connect(count); act = "gust"; await wait(1.6); act = ""; f.slammed.disconnect(count)
+		check("порывы подряд у стены, %s: о камень %d раз, оглушён %s" % [["упирается", "как было"][q], slams[0], f.act == Mage.Act.STAGGER], slams[0] == 1 if q == 0 else slams[0] > 1)
+	Rules.use("new")
 	# вихрь и порыв сбивают с пути
 	var angles := []
 	for i in 8:

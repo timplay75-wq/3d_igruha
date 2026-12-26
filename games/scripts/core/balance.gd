@@ -239,6 +239,30 @@ const SHIELD_BREAK_STAGGER := 0.45
 const SHIELD_RADIUS := 1.05
 const SHIELD_MOVE := 0.90
 
+# ---------- рыцарь с мечом: маны нет, каждый удар выдаёт замах ----------
+static var KNIGHT_HP := 54.0      ## шесть мана-снарядов или один полный фаербол прямо в него
+static var KNIGHT_SWIFT := 0.96   ## идёт чуть медленнее героя: отойти можно, а убежать мешает рывок
+const KNIGHT_TURN := 9.0          ## радиан в секунду, пока не бьёт
+const KNIGHT_DRAWN := 1.4         ## вихрь тянет его сильнее, чем мага
+static var KNIGHT_STEADY := 1     ## что сбивает тяжёлый удар: 0 любое попадание, 1 только сильное, 2 ничего
+static var KNIGHT_HITS_OWN := true ## меч задевает и своих
+static var KNIGHTS_AT_ONCE := 2   ## сколько рыцарей бьют одновременно, остальные заходят с боков
+static var KNIGHT_GUARDS := 1     ## сколько прикрывают мага, пока он заряжает сильное
+static var KNIGHT_THROUGH_FIRE := 0.25 ## как часто решает идти прямо через огонь: 0 никогда, 1 всегда
+static var KNIGHT_DODGES := 0.6     ## от какой доли замеченных мана-снарядов отходит
+const KNIGHT_FLINCH := 0.45       ## сбили замах: столько приходит в себя
+const KNIGHT_REEL := 3.0          ## и на столько м/с откидывается
+## windup замах, lasts меч режет, time весь удар; reach от середины рыцаря до края тела врага, angle градусов в каждую сторону;
+## lock за столько до удара он уже не доворачивает, turn радиан в секунду до этого; walk во сколько раз медленнее идёт на замахе
+static var BLOWS := {
+	swing = {damage = 15.0, windup = 0.40, lasts = 0.10, time = 0.95, reach = 1.70, angle = 72.0, lock = 0.08, turn = 6.0, walk = 0.75, step = 2.6, push = 2.5, stagger = 0.0},
+	chop = {damage = 34.0, windup = 0.95, lasts = 0.09, time = 1.80, reach = 1.95, angle = 26.0, lock = 0.24, turn = 3.2, walk = 0.35, step = 4.5, push = 7.0, stagger = 0.35},
+	lunge = {damage = 15.0, windup = 0.45, lasts = 0.36, time = 1.20, reach = 1.40, angle = 50.0, lock = 0.14, turn = 5.0, walk = 0.85, step = 0.0, push = 4.5, stagger = 0.12},
+}
+static var LUNGE_EVERY := 1.5     ## чаще этого один рыцарь не рвётся, секунд
+const LUNGE_SPEED := 16.5
+const LUNGE_FAR := 6.0            ## рывок не дальше этого, а до близкого врага ровно столько, сколько надо
+
 # ---------- удобство управления ----------
 const INPUT_BUFFER := 0.18        ## нажал чуть раньше срока: действие не теряется
 

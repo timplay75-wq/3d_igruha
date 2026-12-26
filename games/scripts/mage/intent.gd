@@ -1,7 +1,7 @@
 class_name Intent
 extends RefCounted
-## Чего маг хочет в этот тик. Игрок заполняет это клавишами, ИИ своими решениями.
-## Сам маг не знает, кто им управляет, поэтому правила у обоих одинаковые.
+## Чего боец хочет в этот тик. Игрок заполняет это клавишами, ИИ своими решениями.
+## Сам боец не знает, кто им управляет, поэтому правила у всех одинаковые.
 
 var move := Vector2.ZERO          ## куда идти, x вправо, y к камере, длина до 1
 var aim := Vector3.ZERO           ## точка прицела на высоте груди
@@ -24,9 +24,14 @@ var drill := false
 var dash := false
 var shield := false
 var potion := false
+# удары рыцаря, тоже нажатия
+var swing := false
+var chop := false
+var lunge := false
 
 func clear() -> void:
 	move = Vector2.ZERO
 	bolt = false; fireball = false; flame = false; pillar = false; punch = false
 	blade = false; gust = false; vortex = false; sweep = false; rift = false; wave = false; drill = false
 	dash = false; shield = false; potion = false
+	swing = false; chop = false; lunge = false

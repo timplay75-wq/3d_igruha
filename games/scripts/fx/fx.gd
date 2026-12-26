@@ -7,6 +7,7 @@ const MANA_FOE := Color(0.66, 0.30, 1.0)
 const FIRE := Color(1.0, 0.42, 0.10)
 const WIND := Color(0.56, 1.0, 0.82)
 const HEAL := Color(0.55, 1.0, 0.45)
+const STEEL := Color(0.80, 0.88, 1.0)
 
 const NOISE := preload("res://assets/textures/noise.png")
 const SCORCH := preload("res://assets/textures/scorch.png")
@@ -26,6 +27,7 @@ const SH_CUT := preload("res://assets/shaders/cut.gdshader")
 const SH_SPARK_STILL := preload("res://assets/shaders/gash.gdshader")
 const SH_TWIST := preload("res://assets/shaders/twist.gdshader")
 const SH_SWEEP := preload("res://assets/shaders/sweep.gdshader")
+const SH_ARC := preload("res://assets/shaders/arc.gdshader")
 const SH_RIFT := preload("res://assets/shaders/rift.gdshader")
 const SH_GHOST := preload("res://assets/shaders/ghost.gdshader")
 
@@ -679,15 +681,15 @@ func _slit(m: Fighter, dir: Vector3, c: Color, lit: bool, strong: bool) -> void:
 	if strong: hit_stop(0.05)
 
 ## Сектор взмаха: внешний радиус единица, середина смотрит вперёд (-Z).
-func _fan() -> ArrayMesh:
+func _fan(angle := Balance.SWEEP_ANGLE, inner := 0.16) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := 40
 	for i in n + 1:
-		var a := deg_to_rad(lerpf(-Balance.SWEEP_ANGLE, Balance.SWEEP_ANGLE, float(i) / n))
+		var a := deg_to_rad(lerpf(-angle, angle, float(i) / n))
 		for k in 2:
 			st.set_uv(Vector2(float(i) / n, k))
-			st.add_vertex(Vector3(sin(a), 0, -cos(a)) * (1.0 if k == 0 else 0.16))
+			st.add_vertex(Vector3(sin(a), 0, -cos(a)) * (1.0 if k == 0 else inner))
 	for i in n:
 		var b := i * 2
 		for q: int in [b, b + 2, b + 1, b + 1, b + 2, b + 3]: st.add_index(q)
@@ -718,6 +720,94 @@ func sweep(who: Mage, got: Array[Fighter], lit: bool, hand: float) -> void:
 		if lit: fire_burst(at + d * Balance.SWEEP_RANGE * 0.7, 0.6, 7, 3.0, 0.4)
 	add_shake(0.16)
 	for m in got: _slit(m, (m.global_position - who.global_position).normalized(), c, lit, true)
+
+## Дуга стали: край проносится за время time и гаснет. way: куда смотрит середина дуги и в какой плоскости она лежит.
+func _steel(at: Vector3, way: Basis, reach: float, angle: float, time: float, energy: float) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = shared("steel%d" % int(angle), func() -> ArrayMesh: return _fan(angle, 0.45))
+	var mt := mat(SH_ARC, {color = STEEL, energy = energy, head = 0.0})
+	m.material_override = mt
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.basis = way * Basis.from_scale(Vector3.ONE * reach)
+	_add(m, at)
+	var tw := m.create_tween().set_parallel()
+	tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("head", k), 0.0, 1.0, time)
+	tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 1.0, 0.0, 0.13).set_delay(time)
+	tw.chain().tween_callback(m.queue_free)
+
+## Взмах мечом. hand: с какой стороны начал, 1 справа, -1 слева.
+func slash(who: Fighter, reach: float, angle: float, hand: float) -> void:
+	var way := Basis.looking_at(who.facing()) * Basis(Vector3.BACK, 0.10 * hand) * Basis.from_scale(Vector3(-hand, 1.0, 1.0))
+	_steel(who.global_position + Vector3.UP * 1.12, way, reach, angle, 0.10, 1.7)
+
+## Удар сверху: дуга от затылка до земли, в конце меч бьёт в камни.
+func chop(who: Fighter, reach: float, time: float) -> void:
+	var f := who.facing()
+	var side := f.cross(Vector3.UP)
+	# середина дуги смотрит вперёд и вверх, край идёт сверху вниз
+	var mid := (f + Vector3.UP * 0.75).normalized()
+	_steel(who.global_position + Vector3.UP * 0.95, Basis(mid.cross(side), side, -mid), reach, 66.0, time, 2.2)
+	get_tree().create_timer(time, false).timeout.connect(func() -> void:
+		if world == null or not is_instance_valid(who): return
+		var at := who.global_position + f * (reach - 0.35)
+		dust(at + Vector3.UP * 0.1, f, 13, 4.2, 1.1, 0.6)
+		sparks(at + Vector3.UP * 0.08, Vector3.UP, Color(1.0, 0.82, 0.55), 20, 7.5, 60.0, 1.0, 0.4, 12.0)
+		ring(at, 1.25, STEEL, 0.24, 1.5)
+		add_shake(0.22))
+
+## Выпад: прямая черта за остриём, пока несёт рывок.
+func thrust(k: Fighter, way: Vector3, long: float, time: float) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = quad(Vector2(0.30, 1.0))
+	var mt := mat(SH_SPARK_STILL, {color = STEEL, energy = 2.6})
+	m.material_override = mt
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.extra_cull_margin = 6.0
+	var from := k.global_position + Vector3.UP * 1.16 + way * 0.8
+	_add(m, from)
+	var flat := Basis(way.cross(Vector3.UP), way, Vector3.UP)
+	var tick := Ticker.new()
+	var id := k.get_instance_id()
+	var t := [0.0]
+	tick.each = func(dt: float) -> void:
+		t[0] += dt
+		var who := instance_from_id(id) as Fighter
+		if who == null: return
+		# начало черты подтягивается за рыцарем, иначе она висит через всю арену
+		var now := (who.global_position + Vector3.UP * 1.16 - from).dot(way) + 1.55
+		var tail := maxf(0.0, now - minf(long, 0.9 + t[0] * 7.0))
+		m.basis = flat * Basis.from_scale(Vector3(1.0, maxf(now - tail, 0.05), 1.0))
+		m.position = from + way * (now + tail) * 0.5
+	m.add_child(tick)
+	var tw := m.create_tween()
+	tw.tween_interval(time * 0.75)
+	tw.tween_method(func(e: float) -> void: mt.set_shader_parameter("energy", e), 2.6, 0.0, 0.18)
+	tw.tween_callback(m.queue_free)
+
+## Меч попал. shield: в мана-щит, иначе в тело.
+func sword_hit(at: Vector3, dir: Vector3, heavy: bool, shield: bool) -> void:
+	if not shield: _gash(at, STEEL, 1.7 if heavy else 1.1, 3.0)
+	glow(at, Color(1.0, 0.94, 0.86), 1.7 if heavy else 1.1, 0.12, 2.2)
+	sparks(at, dir, Color(1.0, 0.84, 0.58), 24 if heavy else 13, 11.0 if heavy else 7.5, 48.0, 1.0, 0.32)
+	add_shake(0.42 if heavy else 0.2)
+	hit_stop(0.07 if heavy else 0.03)
+
+## Блеск на клинке за миг до удара: дальше он уже не доворачивает.
+func glint(at: Vector3, heavy: bool) -> void:
+	var c := Color(1.0, 0.86, 0.62) if heavy else STEEL
+	glow(at, c, 1.5 if heavy else 0.7, 0.16, 3.0 if heavy else 1.8)
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: return
+	for i in 2:
+		var m := MeshInstance3D.new()
+		m.mesh = quad(Vector2(0.11, 1.9 if heavy else 0.9))
+		m.material_override = mat(SH_SPARK_STILL, {color = c, energy = 6.0 if heavy else 3.5})
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_add(m, at)
+		m.global_basis = cam.global_basis * Basis(Vector3.BACK, PI * 0.5 * i + 0.3)
+		var tw := m.create_tween()
+		tw.tween_property(m, "scale", Vector3(0.05, 0.4, 1.0), 0.2).set_ease(Tween.EASE_IN)
+		tw.tween_callback(m.queue_free)
 
 ## Рассечение: щель на земле раскрывается от середины к концам, потом из неё бьёт стена рассечённого воздуха.
 func rift(r: Rift) -> void:
@@ -836,10 +926,10 @@ func drill(p: Projectile) -> void:
 		add_shake(0.25 * k))
 
 ## След на том, кого рассекло: тонкая яркая черта наискосок, на миг.
-func _gash(at: Vector3, c: Color) -> void:
+func _gash(at: Vector3, c: Color, long := 2.6, energy := 7.0) -> void:
 	var m := MeshInstance3D.new()
-	m.mesh = quad(Vector2(0.16, 2.6))
-	m.material_override = mat(SH_SPARK_STILL, {color = c.lerp(Color.WHITE, 0.55), energy = 7.0})
+	m.mesh = quad(Vector2(0.16, long))
+	m.material_override = mat(SH_SPARK_STILL, {color = c.lerp(Color.WHITE, 0.55), energy = energy})
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_add(m, at)
 	var cam := get_viewport().get_camera_3d()

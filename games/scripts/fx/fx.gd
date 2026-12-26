@@ -245,29 +245,40 @@ func bolt(p: Projectile, c: Color) -> void:
 	p.add_child(root)
 	var tail := MeshInstance3D.new()
 	tail.mesh = shared("bolt_tail", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(0.34, 2.2); q.center_offset = Vector3(0, 0, 0.92); return q)
-	tail.material_override = shared("bolt%s" % c.to_html(), func() -> ShaderMaterial: return mat(SH_BOLT, {color = c, energy = 3.0}))
 	tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(tail)
 	var core := MeshInstance3D.new()
 	core.mesh = shared("bolt_core", _crystal)
-	core.material_override = shared("core%s" % c.to_html(), func() -> StandardMaterial3D: return _bright(c.lerp(Color.WHITE, 0.45), 2.6))
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(core)
 	var g := MeshInstance3D.new()
 	g.mesh = quad(Vector2(0.95, 0.95))
-	g.material_override = shared("bglow%s" % c.to_html(), func() -> ShaderMaterial: return mat(SH_GLOW, {color = c, energy = 0.75}))
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(g)
 	var l := OmniLight3D.new()
-	l.light_color = c
 	l.light_energy = 1.6
 	l.omni_range = 3.6
 	root.add_child(l)
+	var paint := func(k: Color) -> void:
+		tail.material_override = shared("bolt%s" % k.to_html(), func() -> ShaderMaterial: return mat(SH_BOLT, {color = k, energy = 3.0}))
+		core.material_override = shared("core%s" % k.to_html(), func() -> StandardMaterial3D: return _bright(k.lerp(Color.WHITE, 0.45), 2.6))
+		g.material_override = shared("bglow%s" % k.to_html(), func() -> ShaderMaterial: return mat(SH_GLOW, {color = k, energy = 0.75}))
+		l.light_color = k
+	paint.call(c)
+	# порыв развернул: теперь это снаряд того, кто дунул, и цвет его
+	p.turned.connect(func() -> void: _turned(p); paint.call(_mana_of(p.source)))
 	p.burst.connect(func(at: Vector3, normal: Vector3, target: Mage) -> void:
+		var now := _mana_of(p.source)
 		if p.burnt: fire_burst(at, 0.35, 7, 2.4, 0.45); glow(at, FIRE, 1.6, 0.2, 2.4)
-		glow(at, c, 1.5 if target else 1.0, 0.18, 3.5)
-		sparks(at, normal, c, 14 if target else 9, 7.0, 65.0)
-		light(at, c, 3.0, 4.0, 0.2))
+		glow(at, now, 1.5 if target else 1.0, 0.18, 3.5)
+		sparks(at, normal, now, 14 if target else 9, 7.0, 65.0)
+		light(at, now, 3.0, 4.0, 0.2))
+
+func _mana_of(m: Mage) -> Color: return MANA_HERO if m.is_player else MANA_FOE
+
+func _turned(p: Projectile) -> void:
+	glow(p.global_position, WIND, 1.8, 0.18, 2.6)
+	sparks(p.global_position, p.vel.normalized(), WIND, 16, 9.0, 50.0, 1.1, 0.35)
 
 func _crystal() -> Mesh:
 	var s := SphereMesh.new()
@@ -290,6 +301,7 @@ func orb_mesh() -> SphereMesh:
 
 func fireball(p: Projectile) -> void:
 	var r := p.radius
+	p.turned.connect(func() -> void: _turned(p))
 	var orb := MeshInstance3D.new()
 	orb.mesh = orb_mesh()
 	orb.material_override = mat(SH_ORB, {power = p.charge})
@@ -504,6 +516,9 @@ func fizzle(at: Vector3, c: Color, k: float) -> void:
 	glow(at, c, 1.2 + k, 0.16, 2.0)
 
 # ------------------------------------------------------------ ветер
+## Оттенок ветра по хозяину: у героя голубее, у врага сиреневый. Чужой вихрь идёт за тобой, и это надо видеть сразу.
+func wind_of(m: Mage) -> Color: return WIND.lerp(MANA_HERO, 0.22) if m.is_player else WIND.lerp(MANA_FOE, 0.55)
+
 ## Серп в плоскости земли, остриём вперёд (-Z).
 func _crescent() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -522,6 +537,7 @@ func _crescent() -> ArrayMesh:
 	return st.commit()
 
 func blade(p: Projectile) -> void:
+	var air := wind_of(p.source)
 	var root := Node3D.new()
 	root.basis = Basis.looking_at(p.vel.normalized())
 	p.add_child(root)
@@ -532,13 +548,13 @@ func blade(p: Projectile) -> void:
 		m.mesh = shared("crescent", _crescent)
 		m.rotation.z = q[0]
 		m.scale = Vector3.ONE * q[1]
-		var mt := mat(SH_BLADE, {color = WIND, energy = q[2]})
+		var mt := mat(SH_BLADE, {color = air, energy = q[2]})
 		m.material_override = mt
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(m)
 		paint.append(mt)
 	var l := OmniLight3D.new()
-	l.light_color = WIND
+	l.light_color = air
 	l.light_energy = 1.3
 	l.omni_range = 3.4
 	root.add_child(l)
@@ -560,7 +576,7 @@ func blade(p: Projectile) -> void:
 		f.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 9, 24))
 		root.add_child(f))
 	p.burst.connect(func(at: Vector3, normal: Vector3, target: Mage) -> void:
-		var c := FIRE if p.lit else WIND
+		var c := FIRE if p.lit else air
 		if target:
 			glow(at, c, 1.7, 0.16, 2.6)
 			sparks(at, p.vel.normalized(), c, 18, 9.0, 40.0, 1.1, 0.35)
@@ -570,6 +586,7 @@ func blade(p: Projectile) -> void:
 			dust(at, normal, 4, 1.5, 0.8, 0.45))
 
 func vortex(v: Vortex) -> void:
+	var air := wind_of(v.source)
 	var skins: Array[ShaderMaterial] = []
 	var body := Node3D.new()
 	v.add_child(body)
@@ -587,7 +604,7 @@ func vortex(v: Vortex) -> void:
 			c.cap_bottom = false
 			return c)
 		m.position.y = q[1] * 0.5 + 0.05
-		var mt := mat(SH_WIND, {color = WIND, spin = q[2], grow = 0.0, energy = 1.0})
+		var mt := mat(SH_WIND, {color = air, spin = q[2], grow = 0.0, energy = 1.0})
 		m.material_override = mt
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(m)
@@ -596,7 +613,7 @@ func vortex(v: Vortex) -> void:
 	var rim := MeshInstance3D.new()
 	rim.mesh = shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
 	rim.position.y = 0.05
-	var rm := mat(SH_RING, {color = WIND, energy = 1.8, t = 0.6})
+	var rm := mat(SH_RING, {color = air, energy = 1.8, t = 0.6})
 	rim.material_override = rm
 	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	v.add_child(rim)
@@ -625,11 +642,11 @@ func vortex(v: Vortex) -> void:
 		body.add_child(p)
 		return p
 	var dirt: GPUParticles3D = spin.call(22, 0.9, quad(Vector2.ONE), shared("dust", func() -> ShaderMaterial: return mat(SH_DUST, {color = Color(0.36, 0.35, 0.34), opacity = 0.30})), 0.6, 1.2, 1.4)
-	var lines: GPUParticles3D = spin.call(34, 0.7, quad(Vector2(0.05, 0.34)), spark_mat(WIND, 2.2), 0.7, 1.5, 4.0)
+	var lines: GPUParticles3D = spin.call(34, 0.7, quad(Vector2(0.05, 0.34)), spark_mat(air, 2.2), 0.7, 1.5, 4.0)
 	var fire: GPUParticles3D = spin.call(64, 0.6, quad(Vector2.ONE), fire_mat(1.2, 0.15), 0.28, 0.62, 5.0)
 	fire.emitting = false
 	var l := OmniLight3D.new()
-	l.light_color = WIND
+	l.light_color = air
 	l.light_energy = 1.2
 	l.omni_range = 5.0
 	l.position.y = 1.4
@@ -645,10 +662,10 @@ func vortex(v: Vortex) -> void:
 			mt.set_shader_parameter("grow", grow)
 			mt.set_shader_parameter("fade", end)
 			mt.set_shader_parameter("heat", v.heat)
-		rm.set_shader_parameter("color", WIND.lerp(FIRE, minf(1.0, v.heat * 1.6)))
+		rm.set_shader_parameter("color", air.lerp(FIRE, minf(1.0, v.heat * 1.6)))
 		fire.emitting = v.heat > 0.12
 		fire.amount_ratio = clampf(v.heat * 1.2, 0.05, 1.0)
-		l.light_color = WIND.lerp(FIRE, minf(1.0, v.heat * 1.6))
+		l.light_color = air.lerp(FIRE, minf(1.0, v.heat * 1.6))
 		l.light_energy = lerpf(1.2, 6.5, v.heat) * grow * end * (0.9 + 0.1 * sin(v.age * 31.0) * v.heat)
 		l.omni_range = lerpf(5.0, 9.0, v.heat)
 	var tick := Ticker.new()
@@ -671,11 +688,12 @@ class Ticker extends Node:
 	func _process(dt: float) -> void: each.call(dt)
 
 ## Порыв: веер полос от рук, а с горящей земли волна огня.
-func gust(at: Vector3, dir: Vector3, waves: Array[Vector3]) -> void:
+func gust(who: Mage, at: Vector3, dir: Vector3, waves: Array[Vector3]) -> void:
+	var air := wind_of(who)
 	for i in 3:
 		var m := MeshInstance3D.new()
 		m.mesh = shared("crescent", _crescent)
-		var mt := mat(SH_BLADE, {color = WIND, energy = 1.5 - 0.3 * i})
+		var mt := mat(SH_BLADE, {color = air, energy = 1.5 - 0.3 * i})
 		m.material_override = mt
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.basis = Basis.looking_at(dir) * Basis(Vector3.BACK, [0.25, -0.35, 0.05][i])
@@ -686,7 +704,7 @@ func gust(at: Vector3, dir: Vector3, waves: Array[Vector3]) -> void:
 		tw.tween_method(func(k: float) -> void: m.scale = Vector3.ONE * k, 0.7, 3.4 - 0.5 * i, time).set_ease(Tween.EASE_OUT)
 		tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 1.0, 0.0, time).set_ease(Tween.EASE_IN)
 		tw.chain().tween_callback(m.queue_free)
-	sparks(at, dir, WIND, 34, 17.0, Balance.GUST_ANGLE * 0.8, 1.5, 0.38, 0.0)
+	sparks(at, dir, air, 34, 17.0, Balance.GUST_ANGLE * 0.8, 1.5, 0.38, 0.0)
 	dust(Vector3(at.x, 0.25, at.z) + dir, dir, 12, 9.0, 1.3, 0.6)
 	add_shake(0.12)
 	for w in waves:

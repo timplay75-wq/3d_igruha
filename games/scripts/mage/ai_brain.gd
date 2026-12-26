@@ -60,6 +60,7 @@ var _feinting := false
 var _careless := false            ## этот фаербол бросает не глядя
 var _ball_at := Vector3.INF       ## куда лучше бросить фаербол; INF = хорошего броска сейчас нет
 var _cut_off := false             ## столб ставит туда, куда враг будет уходить от первого
+var _vortex: Vortex               ## последний поставленный
 var _feed: Vortex                 ## огнемёт сейчас льёт не во врага, а в этот вихрь
 var _escape_at := INF             ## когда опомнится от кулаков и отпрыгнет
 var _melee_left := 0
@@ -102,6 +103,7 @@ func _ready() -> void:
 	_seen = _log[0]
 	mage.bolt_fired.connect(func(_p: Projectile) -> void: _shots -= 1)
 	mage.blade_fired.connect(func(_p: Projectile) -> void: _shots -= 1)
+	mage.vortex_placed.connect(func(v: Vortex) -> void: _vortex = v)
 	mage.hurt.connect(_on_hurt)
 	mage.cast_broken.connect(func(_a: int) -> void: _end_plan(_rng.randf_range(0.1, 0.35)))
 	mage.died.connect(func(_h: Hit) -> void: plan = Plan.NONE)
@@ -118,7 +120,7 @@ func fight(target: Mage, level: AILevel) -> void:
 func restart() -> void:
 	plan = Plan.NONE; _gap = _rng.randf_range(0.3, 0.9); _threats.clear(); _boost_until = 0.0; _quiet = 0.0; _lost = 0.0
 	_aim = foe.global_position; _last_pos = foe.global_position; _pending_dash = Vector3.ZERO; _press_shield = false; _shield_need = 0.0
-	_ball_at = Vector3.INF; _cut_off = false; _escape_at = INF; _feed = null
+	_ball_at = Vector3.INF; _cut_off = false; _escape_at = INF; _feed = null; _vortex = null
 	_strafe = 1.0 if _rng.randf() < 0.5 else -1.0
 	for s in _log: _snap(s)
 	for p: int in [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE, Plan.BLADE, Plan.GUST, Plan.VORTEX]: _style[p] = _rng.randf_range(0.72, 1.35)
@@ -230,9 +232,8 @@ func _notice() -> void:
 		t.notice_at = _now + (0.0 if v.source == mage else lvl.reaction * _rng.randf_range(0.7, 1.25))
 		_threats[v.get_instance_id()] = t
 
-func _own_vortex() -> Vortex:
-	for v in Combat.vortexes(mage): if v.source == mage: return v
-	return null
+func _own_vortexes() -> Array[Vortex]:
+	return Combat.vortexes(mage).filter(func(v: Vortex) -> bool: return v.source == mage)
 
 func _tick_mood(dt: float) -> void:
 	_mood_for -= dt
@@ -294,12 +295,12 @@ func _choose() -> void:
 		u[Plan.BLADE] = (0.52 if d < Balance.BLADE_RANGE - 0.6 else (0.2 if d < Balance.BLADE_RANGE + 2.0 else 0.0)) + 0.18 * push + busy * 0.6 * lvl.punish + foe_dry * 0.15 - foe_shield * 0.25 + burning * lvl.punish
 		# порыв: разорвать дистанцию, сбить каст, а главное вбросить врага в огонь или в вихрь
 		u[Plan.GUST] = (0.42 if d < Balance.GUST_RANGE - 0.8 else 0.0) * (1.0 + busy * 1.6 * lvl.punish + (0.7 if d < 2.4 else 0.0) + burnt) + (0.45 * lvl.punish if d < Balance.GUST_RANGE - 0.5 and _blows_into_harm() else 0.0)
-	var mine := _own_vortex()
-	if fresh and mine == null:
+	var mine := _own_vortexes()
+	if fresh and mine.size() < lvl.vortexes:
 		u[Plan.VORTEX] = (0.46 if d > 2.2 and d < 11.0 and los else 0.06) + foe_slow * 0.2 * lvl.punish + 0.1 * push + foe_shield * 0.15 + (0.12 if knows.has(Plan.FLAME) and m > 78.0 else 0.0)
-	elif mine and Balance.WIND_FEEDS_FIRE and mine.time_left() > 1.2:
-		var by_foe := _flat(mine.global_position - _last_pos).length()
-		if by_foe < 3.2 and u.has(Plan.FIREBALL) and Balance.VORTEX_BOOM: u[Plan.FIREBALL] += 0.35 * lvl.punish
+	# враг возле моего вихря: фаербол туда взорвётся сильнее
+	if u.has(Plan.FIREBALL) and Balance.WIND_FEEDS_FIRE and Balance.VORTEX_BOOM:
+		for v in mine: if v.time_left() > 1.2 and _flat(v.global_position - _last_pos).length() < 3.2: u[Plan.FIREBALL] += 0.35 * lvl.punish; break
 	if mage.hp < 58.0 and mage.potions > 0:
 		var safe := d > 7.5 or not los or _seen.mana < 14.0 or boost > 0.0
 		u[Plan.DRINK] = (0.45 + (1.0 - mage.hp / 58.0) * 1.1) * (1.2 if safe else 0.75)
@@ -330,6 +331,7 @@ func _blows_into_harm() -> bool:
 func _begin(p: Plan) -> void:
 	plan = p
 	_feed = null
+	_vortex = null
 	plan_time = 0.0
 	_lead = clampf(lvl.lead + _rng.randf_range(-0.35, 0.2), 0.0, 1.1)
 	match p:
@@ -369,8 +371,8 @@ func _after_pillar() -> void:
 
 ## Связка: в свой вихрь вливает огнемёт, пока тот рядом.
 func _after_vortex() -> void:
-	var v := _own_vortex()
-	if v and Balance.WIND_FEEDS_FIRE and knows.has(Plan.FLAME) and mage.mana > 34.0 and _rng.randf() < lvl.combo + 0.35:
+	var v := _vortex
+	if is_instance_valid(v) and not v.over and Balance.WIND_FEEDS_FIRE and knows.has(Plan.FLAME) and mage.mana > 34.0 and _rng.randf() < lvl.combo + 0.35:
 		_begin(Plan.FLAME)
 		_feed = v
 		_flame_for = _rng.randf_range(0.6, 1.1)
@@ -431,7 +433,7 @@ func _do_plan(it: Intent) -> void:
 			else: it.gust = _aim_ok(16.0)
 		Plan.VORTEX:
 			if mage.act == Mage.Act.VORTEX: pass
-			elif _own_vortex(): _after_vortex()
+			elif _vortex != null: _after_vortex()
 			elif plan_time > 1.0: _end_plan(0.1)
 			else: it.vortex = _aim_ok(14.0) and Combat.free_distance(mage, mage.chest(), mage.facing(), 3.5) > 3.0
 		Plan.FLAME when _feed != null:

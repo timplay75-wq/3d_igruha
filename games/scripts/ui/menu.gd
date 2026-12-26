@@ -366,7 +366,7 @@ func _kit() -> void:
 	v.add_child(Look.label("Мест пять, скиллов восемь. Нажми на скилл в строке клавиши, и он встанет на неё. Если он уже стоял на другой, они поменяются.", 22, null, Look.DIM))
 	v.add_child(_gap(4))
 	var names: Array = Kit.READY.map(func(q: Array) -> String: return q[0])
-	var done := func() -> void: Settings.save()
+	var done := func() -> void: Settings.save_kit()
 	v.add_child(_choice("Готовый набор", names, Kit.ready_one(), func(i: int) -> void:
 		Kit.slots.assign(Kit.READY[i][1])
 		done.call(), -1, 200))

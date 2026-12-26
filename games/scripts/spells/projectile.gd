@@ -104,10 +104,11 @@ func _through_fire(a: Vector3, b: Vector3) -> bool:
 
 ## Порыв ветра: летит туда, куда дует, и теперь принадлежит тому, кто дунул.
 func turn_back(who: Mage, dir: Vector3) -> void:
+	var was := vel
 	vel = dir * vel.length() * (Balance.GUST_BALL_SPEED if kind == Kind.FIREBALL else 1.0)
+	rotate_y(was.signed_angle_to(vel, Vector3.UP))
 	source = who
 	life = maxf(life, 1.2)
-	rotation = Vector3.ZERO
 	turned.emit()
 
 ## Доворот снаряда. Рывок, щит и колонна всё ещё спасают, а шаг в сторону уже не всегда.

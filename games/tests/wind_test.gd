@@ -39,9 +39,9 @@ func _ready() -> void:
 	check("щит переехал на E и ставится", h.shield)
 	Kit.put(0, "vortex")
 	check("скиллы поменялись местами: %s" % [Kit.slots], Kit.slots[0] == "vortex" and Kit.slots[3] == "shield")
-	Settings.save(); Kit.slots.assign(Kit.FIRE); Settings._load()
+	Settings.save_kit(); Settings.save(); Kit.slots.assign(Kit.FIRE); Settings._load_kit()
 	check("набор помнится после перезапуска", Kit.slots[0] == "vortex")
-	Kit.slots.assign(Kit.BOTH); Settings.save()
+	Kit.slots.assign(Kit.BOTH); Settings.save_kit()
 	# дальше руки героя водит сценарий
 	var b := Hands.new(); b.it_ = func(it: Intent) -> void:
 		it.aim = f.chest(); it.ground = f.global_position

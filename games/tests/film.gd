@@ -42,6 +42,8 @@ func _ready() -> void:
 	if what == "train": duel.pick = maxi(lv, 1); duel.train()
 	else: Settings.school = school as AILevel.School; duel.start(lv)
 	duel.time = 9.0
+	# снять сразу после того, как порыв развернул снаряд: заранее этот миг не угадать
+	if what == "turned": at = [99.0]; duel.foe.bolt_fired.connect(func(p: Projectile) -> void: p.turned.connect(func() -> void: at[0] = minf(at[0], t + 0.09)))
 	var b := Script_.new(); b.f = _act; duel.hero.set_brain(b)
 	if what != "fight" and what != "hud" and what != "train":
 		var e := Script_.new(); e.f = _foe; duel.foe.set_brain(e)
@@ -63,6 +65,8 @@ func _act(it: Intent) -> void:
 		"vortex": it.vortex = t < 0.2
 		"firestorm": it.vortex = t < 0.2; it.flame = t > 0.6 and t < 2.0; if t > 0.5: for v in Combat.vortexes(c): it.aim = v.global_position + Vector3.UP
 		"boom": it.vortex = t < 0.2; it.fireball = t > 0.6 and t < 1.6
+		"two_vortexes": it.vortex = t < 0.2
+		"turned": it.gust = fmod(t, 1.4) > 0.7 and fmod(t, 1.4) < 0.8
 		"wave": it.pillar = t < 0.2; it.gust = t > 2.2 and t < 2.3
 		"litblade": it.pillar = t < 0.2; it.blade = t > 1.8
 		"shield", "break": if t > 0.1 and not c.shield and t < 0.5: it.shield = true
@@ -77,6 +81,8 @@ func _foe(it: Intent) -> void:
 	match what:
 		"shield": it.bolt = t > 0.3
 		"break": it.fireball = t < 1.7
+		"two_vortexes": it.vortex = t < 0.2
+		"turned": it.bolt = true
 func _physics_process(dt: float) -> void:
 	if duel.state == Duel.State.FIGHT and t < 0.0:
 		t = 0.0
@@ -89,8 +95,8 @@ func _physics_process(dt: float) -> void:
 		if what == "death": duel.foe.take_hit(Hit.make(Hit.Kind.FIREBALL, 500.0, duel.hero, duel.foe.chest()))
 	elif t >= 0.0: t += dt
 func _process(_dt: float) -> void:
-	# до нужного момента время идёт быстрее: на машине без видеокарты каждый кадр дорогой
-	var early := duel != null and shot < at.size() and t >= 0.0 and t < at[shot] - 0.5
+	# до далёкого момента время идёт быстрее: на машине без видеокарты каждый кадр дорогой. На близком так можно проскочить сам каст
+	var early := duel != null and shot < at.size() and at[shot] > 2.5 and t >= 0.0 and t < at[shot] - 0.5 and what != "turned"
 	if early: Engine.time_scale = 6.0; Engine.max_physics_steps_per_frame = 100
 	elif fast: Engine.time_scale = 1.0
 	fast = early

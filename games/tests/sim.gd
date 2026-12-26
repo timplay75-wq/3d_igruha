@@ -106,7 +106,7 @@ func _hidden(k: String) -> void:
 	if CameraRig.beyond(a.global_position, b.global_position) > 0.0: zone[k] = zone.get(k, 0.0) + 1.0
 func _level(i: int, who: String, of: AILevel.School) -> AILevel:
 	var l := AILevel.get_level(i, of)
-	for k: String in tune: if k.begins_with(who): l.set(k.trim_prefix(who), int(tune[k]) if k.ends_with("potions") else tune[k])
+	for k: String in tune: if k.begins_with(who): l.set(k.trim_prefix(who), int(tune[k]) if k.ends_with("potions") or k.ends_with("vortexes") else tune[k])
 	return l
 func _teach(x: AIBrain, k: String) -> void:
 	var all := {B = AIBrain.Plan.BOLTS, F = AIBrain.Plan.FIREBALL, L = AIBrain.Plan.FLAME, P = AIBrain.Plan.PILLAR, M = AIBrain.Plan.MELEE, W = AIBrain.Plan.BLADE, G = AIBrain.Plan.GUST, V = AIBrain.Plan.VORTEX}

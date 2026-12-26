@@ -6,6 +6,7 @@ signal changed
 
 const PATH := "user://settings.cfg"
 const RULES_PATH := "user://rules.cfg"
+const KIT_PATH := "user://kit.cfg"
 
 ## Пять мест под скиллы названы по скиллам, которые стояли там сначала; что стоит сейчас, знает Kit.
 ## имя действия: [название, клавиша 1, клавиша 2]. Мышь: "m1" левая, "m2" правая, "m3" колесо, "m4"/"m5" боковые.
@@ -40,6 +41,7 @@ func _ready() -> void:
 	reset_keys(false)
 	_load()
 	_load_rules()
+	_load_kit()
 	apply()
 
 # ------------------------------------------------------------ клавиши
@@ -125,8 +127,6 @@ func save() -> void:
 	c.set_value("game", "fullscreen", fullscreen)
 	c.set_value("game", "level", level)
 	c.set_value("game", "best", best)
-	c.set_value("game", "school", school)
-	c.set_value("game", "kit", Kit.slots)
 	c.set_value("game", "seen_intro", seen_intro)
 	c.save(PATH)
 
@@ -142,8 +142,6 @@ func _load() -> void:
 	fullscreen = bool(c.get_value("game", "fullscreen", fullscreen))
 	level = clampi(int(c.get_value("game", "level", level)), 1, 3)
 	best = clampi(int(c.get_value("game", "best", best)), 0, 3)
-	school = clampi(int(c.get_value("game", "school", school)), 0, 2) as AILevel.School
-	Kit.load_from(c.get_value("game", "kit", []))
 	seen_intro = bool(c.get_value("game", "seen_intro", seen_intro))
 
 # ------------------------------------------------------------ правила боя
@@ -168,6 +166,20 @@ func save_rules() -> void:
 	for id: String in Rules.mine: c.set_value("mine", id, Rules.mine[id])
 	c.save(RULES_PATH)
 	note("Мои правила.txt", "Набор: %s\nКод: %s\n\n%s" % [{old = "как было", new = "новые", mine = "свой"}[Rules.current()], Rules.code(), Rules.text()])
+
+# ------------------------------------------------------------ набор скиллов
+## Тоже отдельным файлом и по той же причине.
+func save_kit() -> void:
+	var c := ConfigFile.new()
+	c.set_value("kit", "slots", Kit.slots)
+	c.set_value("foe", "school", school)
+	c.save(KIT_PATH)
+
+func _load_kit() -> void:
+	var c := ConfigFile.new()
+	if c.load(KIT_PATH) != OK: return
+	Kit.load_from(c.get_value("kit", "slots", []))
+	school = clampi(int(c.get_value("foe", "school", school)), 0, 2) as AILevel.School
 
 # ------------------------------------------------------------ файлы рядом с игрой
 ## Набор правил и итоги боёв лежат обычным текстом в папке игры, чтобы по ним можно было настраивать баланс.

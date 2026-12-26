@@ -401,7 +401,7 @@ func _listen() -> void:
 		Fx.vortex(v))
 	mage.gusted.connect(func(waves: Array[Vector3]) -> void:
 		_throw = 1.0
-		Fx.gust(mage.muzzle(), mage.facing(), waves))
+		Fx.gust(mage, mage.muzzle(), mage.facing(), waves))
 	mage.dashed.connect(func(d: Vector3) -> void:
 		_ghosts = 3
 		_ghost_in = 0.0

@@ -96,7 +96,7 @@ func _warm_up() -> void:
 		v.set_physics_process(false)
 		v.heat = 0.6
 		Fx.vortex(v)
-		Fx.gust(at, Vector3.RIGHT, [] as Array[Vector3])
+		Fx.gust(hero, at, Vector3.RIGHT, [] as Array[Vector3])
 		Fx.explosion(at, 2.0, 1.0)
 		Fx.fizzle(at, Fx.FIRE, 1.0)
 		Fx.punch_hit(at, Vector3.RIGHT, true)

@@ -56,7 +56,7 @@ func _ready() -> void:
 		v.ended.connect(func() -> void:
 			tick.queue_free()
 			var tw := l.create_tween().set_parallel()
-			for q in [l, fire]: tw.tween_property(q, "volume_db", -50.0, 0.5)))
+			for q in [l, fire]: tw.tween_property(q, "volume_linear", 0.0, 0.5)))
 	mage.shield_raised.connect(func() -> void: _here("shield_up"))
 	mage.shield_dropped.connect(func() -> void: _here("shield_down"))
 	mage.shield_hit.connect(func(h: Hit) -> void: _here("shield_hit", -12.0 if h.kind == Hit.Kind.FLAME or h.kind == Hit.Kind.VORTEX else 0.0))

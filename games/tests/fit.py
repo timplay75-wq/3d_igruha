@@ -22,7 +22,7 @@ def run(args):
     out = subprocess.run(["timeout", "100", "godot", "--headless", "--fixed-fps", "60", "--path", ROOT, "res://tests/sim.tscn", "--", *args],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
     report = re.search(r"^JSON (.*)$", out, re.M)
-    return json.loads(report[1]) if report else None, re.findall(r"SCRIPT ERROR.*\n.*", out)[:1]
+    return json.loads(report[1]) if report else None, re.findall(r"ERROR.*\n.*", out)[:1]
 
 
 def main():
@@ -41,8 +41,9 @@ def main():
                 by[k] = by.get(k, 0) + x
 
         def side(q):
-            cell = lambda name, hit, used: f"{name} {100 * by.get(f'{q} {hit}', 0) / max(1, by.get(f'{q} {used}', 0)):.0f}% ({by.get(f'{q} {used}', 0) / time * 60:.1f}/мин)"
-            return ", ".join([cell("снаряд", "снаряд попал", "снаряд"), cell("фаербол", "фаербол задел", "фаербол"), cell("столб", "столб попал", "столб")])
+            # чего маг не умеет, того и в строке нет
+            use = [("снаряд", "снаряд попал"), ("фаербол", "фаербол задел"), ("столб", "столб попал"), ("лезвие", "лезвие попало"), ("вихрь", "вихрь поймал")]
+            return ", ".join(f"{k} {100 * by.get(f'{q} {hit}', 0) / by[f'{q} {k}']:.0f}% ({by[f'{q} {k}'] / time * 60:.1f}/мин)" for k, hit in use if by.get(f"{q} {k}"))
 
         print(f"{v or 'без поправок'}\n   A победил {sum(j['wa'] for j in got)} из {fights}, бой {time / fights:.0f} с\n   A: {side('A')}\n   B: {side('B')}")
         for _, error in part:

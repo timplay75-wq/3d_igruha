@@ -1,40 +1,22 @@
 class_name MageVisual
-extends Node3D
-## Как маг выглядит: модель, анимации, позы рук, плащ, эффекты на теле.
-## Только слушает мага, на правила боя не влияет.
+extends BodyVisual
+## Как маг выглядит: позы рук, плащ, заклинания в руках, щит. Модель, ходьба и смерть в BodyVisual.
 
-@export var model_scene: PackedScene
 @export var mana_color := Color(0.20, 0.62, 1.0)
 @export var trim_color := Color(0.45, 0.6, 0.9)
 @export var has_cape := false
 
-const SH_MAGE := preload("res://assets/shaders/mage.gdshader")
 const SH_CAPE := preload("res://assets/shaders/cape.gdshader")
 const SH_SHIELD := preload("res://assets/shaders/shield.gdshader")
-const RUN_LEN := 0.8                  ## все беговые анимации приводим к одной длине, чтобы ноги шли в такт
 
 var mage: Mage
-var skel: Skeleton3D
-var body: MeshInstance3D
-var mat: ShaderMaterial
-var pose := CastPose.new()
 var cape: MageCape
-var player: AnimationPlayer
-var tree: AnimationTree
-var tilt := Node3D.new()              ## наклон всего тела: рывок, разгон
 
-var _lean := Vector3.ZERO
-var _flash := 0.0
-var _flash_color := Color.WHITE
-var _dissolve := 0.0
-var _burn := 0.0
 var _hand := 1.0                      ## какой рукой следующий снаряд
 var _thrust := [0.0, 0.0]             ## выброс руки вперёд: левая, правая
 var _throw := 0.0
 var _slam := 0.0
 var _block := 0.0
-var _t := 0.0
-var _tall := 1.0
 var _ghost_in := 0.0
 var _ghosts := 0
 
@@ -59,8 +41,6 @@ var jet: MeshInstance3D
 var jet_mat: ShaderMaterial
 var _jet := 0.0
 var flame_lights: Array[OmniLight3D] = []
-var body_fire: GPUParticles3D
-var body_light: OmniLight3D
 var bubble: MeshInstance3D
 var bubble_mat: ShaderMaterial
 var bubble_light: OmniLight3D
@@ -73,19 +53,7 @@ var _sharp_ping := false                ## сверло раскрутилось
 
 func _ready() -> void:
 	mage = get_parent() as Mage
-	add_child(tilt)
-	var m := model_scene.instantiate()
-	tilt.add_child(m)
-	skel = m.find_children("*", "Skeleton3D", true, false)[0]
-	body = m.find_children("*", "MeshInstance3D", true, false)[0]
-	player = m.find_children("*", "AnimationPlayer", true, false)[0]
-	mat = Fx.mat(SH_MAGE, {mana_color = mana_color, rim_color = trim_color})
-	body.material_override = mat
-	body.extra_cull_margin = 2.0
-	_build_animations()
-	skel.add_child(pose)
-	pose.bind()
-	pose.influence = 1.0
+	super()
 	if has_cape:
 		cape = MageCape.new()
 		add_child(cape)
@@ -93,88 +61,19 @@ func _ready() -> void:
 	_build_fx()
 	_listen()
 
+func _skin_mat() -> ShaderMaterial: return Fx.mat(SH_BODY, {mana_color = mana_color, rim_color = trim_color})
+
 # ================================================================ анимации
-## Пересобирает анимацию с новым временем: warp отвечает, какой момент исходной показать в момент t.
-func _warp(src: Animation, length: float, warp: Callable, loop := false) -> Animation:
-	var out := Animation.new()
-	out.length = length
-	out.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
-	var n := maxi(2, int(ceil(length * 30.0)))
-	for i in src.get_track_count():
-		var type := src.track_get_type(i)
-		if type != Animation.TYPE_ROTATION_3D and type != Animation.TYPE_POSITION_3D: continue
-		var k := out.add_track(type)
-		out.track_set_path(k, src.track_get_path(i))
-		for s in n + 1:
-			var t := length * s / n
-			var from: float = warp.call(t)
-			if type == Animation.TYPE_ROTATION_3D: out.rotation_track_insert_key(k, t, src.rotation_track_interpolate(i, from))
-			else: out.position_track_insert_key(k, t, src.position_track_interpolate(i, from))
-	return out
-
-func _curve_warp(pts: Array) -> Callable:
-	return func(t: float) -> float:
-		for i in range(1, pts.size()):
-			if t <= pts[i].x: return lerpf(pts[i - 1].y, pts[i].y, (t - pts[i - 1].x) / (pts[i].x - pts[i - 1].x))
-		return pts[-1].y
-
-func _build_animations() -> void:
-	var lib := AnimationLibrary.new()
-	for n: String in ["Run", "Run_Back", "Run_Left", "Run_Right"]:
-		var a := player.get_animation(n)
-		lib.add_animation(n, _warp(a, RUN_LEN, func(t: float) -> float: return t / RUN_LEN * a.length, true))
-	var idle := player.get_animation("Idle_Neutral")
-	lib.add_animation("Idle", _warp(idle, 2.4, func(t: float) -> float: return t / 2.4 * idle.length, true))
+func _own_animations(lib: AnimationLibrary) -> void:
 	# удар долетает на 0.10 с, как в правилах; замах почти срезан, иначе кулаки были бы вялыми
 	var jab := _curve_warp([Vector2(0, 0.24), Vector2(0.10, 0.52), Vector2(0.17, 0.56), Vector2(0.42, 0.80)])
 	var big := _curve_warp([Vector2(0, 0.17), Vector2(0.05, 0.24), Vector2(0.11, 0.53), Vector2(0.26, 0.57), Vector2(0.60, 0.83)])
 	lib.add_animation("Jab_R", _warp(player.get_animation("Punch_Right"), 0.42, jab))
 	lib.add_animation("Jab_L", _warp(player.get_animation("Punch_Left"), 0.42, jab))
 	lib.add_animation("Hook", _warp(player.get_animation("Punch_Right"), 0.60, big))
-	lib.add_animation("Hit", _warp(player.get_animation("HitRecieve"), 0.42, _curve_warp([Vector2(0, 0.06), Vector2(0.10, 0.20), Vector2(0.42, 0.54)])))
-	lib.add_animation("Hit2", _warp(player.get_animation("HitRecieve_2"), 0.42, _curve_warp([Vector2(0, 0.06), Vector2(0.10, 0.20), Vector2(0.42, 0.54)])))
-	lib.add_animation("Death", _warp(player.get_animation("Death"), 1.15, func(t: float) -> float: return minf(t, 1.04)))
-	player.add_animation_library("m", lib)
-	var bt := AnimationNodeBlendTree.new()
-	var sp := AnimationNodeBlendSpace2D.new()
-	sp.sync = true
-	sp.auto_triangles = true
-	sp.min_space = Vector2(-1.2, -1.2)
-	sp.max_space = Vector2(1.2, 1.2)
-	for q: Array in [["Idle", Vector2.ZERO], ["Run", Vector2(0, 1)], ["Run_Back", Vector2(0, -1)], ["Run_Left", Vector2(1, 0)], ["Run_Right", Vector2(-1, 0)]]:
-		var an := AnimationNodeAnimation.new()
-		an.animation = "m/" + q[0]
-		sp.add_blend_point(an, q[1], -1, q[0])
-	bt.add_node("move", sp)
-	bt.add_node("speed", AnimationNodeTimeScale.new())
-	bt.connect_node("speed", 0, "move")
-	var prev := "speed"
-	for s: Array in [["hit", "m/Hit", 0.03, 0.16], ["punch", "m/Jab_R", 0.03, 0.12]]:
-		var an := AnimationNodeAnimation.new()
-		an.animation = s[1]
-		bt.add_node(s[0] + "_a", an)
-		var one := AnimationNodeOneShot.new()
-		one.fadein_time = s[2]
-		one.fadeout_time = s[3]
-		one.filter_enabled = true
-		for t in player.get_animation("m/Jab_R").get_track_count():
-			var path := player.get_animation("m/Jab_R").track_get_path(t)
-			var b := String(path.get_concatenated_subnames())
-			if not (b.begins_with("Root") or b.begins_with("Body") or b.begins_with("Hips") or b.contains("Leg") or b.contains("Foot") or b.begins_with("PT")): one.set_filter_path(path, true)
-		bt.add_node(s[0], one)
-		bt.connect_node(s[0], 0, prev)
-		bt.connect_node(s[0], 1, s[0] + "_a")
-		prev = s[0]
-	bt.connect_node("output", 0, prev)
-	tree = AnimationTree.new()
-	tree.tree_root = bt
-	player.get_parent().add_child(tree)
-	tree.anim_player = tree.get_path_to(player)
-	tree.active = true
 
-func _play_shot(shot: String, anim: String) -> void:
-	((tree.tree_root as AnimationNodeBlendTree).get_node(shot + "_a") as AnimationNodeAnimation).animation = "m/" + anim
-	tree.set("parameters/%s/request" % shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+func _shots() -> Array: return super() + [["punch", "m/Jab_R", 0.03, 0.12]]
+func _upper_from() -> String: return "m/Jab_R"
 
 # ================================================================ эффекты на теле
 func _sprite(size: float, m: ShaderMaterial) -> MeshInstance3D:
@@ -255,20 +154,6 @@ func _build_fx() -> void:
 		add_child(f)
 		hand_fire.append(f)
 	_build_flame()
-	# горит сам
-	var bm := _small_fire(0.30, 0.35, 0.85)
-	bm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	bm.emission_box_extents = Vector3(0.24, 0.65, 0.20)
-	body_fire = Fx.particles(26, 0.5, Fx.quad(Vector2.ONE), Fx.fire_mat(1.5, 0.3), bm)
-	body_fire.position.y = 0.95
-	body_fire.emitting = false
-	add_child(body_fire)
-	body_light = OmniLight3D.new()
-	body_light.light_color = Color(1.0, 0.5, 0.2)
-	body_light.light_energy = 0.0
-	body_light.omni_range = 3.5
-	body_light.position.y = 1.2
-	add_child(body_light)
 	# щит
 	bubble_mat = Fx.mat(SH_SHIELD, {color = mana_color, raise = 0.0})
 	bubble = MeshInstance3D.new()
@@ -291,22 +176,6 @@ func _build_fx() -> void:
 	flask.visible = false
 	flask.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(flask)
-
-func _small_fire(r: float, smin: float, smax: float) -> ParticleProcessMaterial:
-	var pm := ParticleProcessMaterial.new()
-	pm.direction = Vector3.UP
-	pm.spread = 25.0
-	pm.initial_velocity_min = 0.4
-	pm.initial_velocity_max = 1.4
-	pm.gravity = Vector3(0, 2.4, 0)
-	pm.scale_min = smin
-	pm.scale_max = smax
-	pm.angle_min = -60.0
-	pm.angle_max = 60.0
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	pm.emission_sphere_radius = r
-	pm.scale_curve = Fx.shared("cv_small", func() -> CurveTexture: return Fx.curve([Vector2(0, 0.6), Vector2(0.2, 1), Vector2(1, 0.3)])) as CurveTexture
-	return pm
 
 func _build_flame() -> void:
 	flame_root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -426,8 +295,6 @@ func _listen() -> void:
 	mage.gusted.connect(func(waves: Array[Vector3]) -> void:
 		_throw = 1.0
 		Fx.gust(mage, mage.muzzle(), mage.facing(), waves))
-	mage.slammed.connect(func(at: Vector3, n: Vector3) -> void: Fx.slam(at, n))
-	mage.stood.connect(func(dir: Vector3) -> void: Fx.stand(mage.global_position, dir))
 	mage.dashed.connect(func(d: Vector3) -> void:
 		_ghosts = 3
 		_ghost_in = 0.0
@@ -437,7 +304,6 @@ func _listen() -> void:
 		var d := (m.global_position - mage.global_position).normalized()
 		Fx.punch_hit(m.chest() + Vector3.UP * 0.2 - d * 0.35, d, i == 2)
 		if i == 2: Fx.hit_stop(0.045))
-	mage.hurt.connect(_on_hurt)
 	mage.cast_broken.connect(func(a: Mage.Act) -> void:
 		if a == Mage.Act.DRINK: return
 		Fx.fizzle(orb.global_position if a == Mage.Act.CHARGE else mage.muzzle(), mana_color if a == Mage.Act.BOLT else (Fx.WIND if a >= Mage.Act.BLADE else Fx.FIRE), 0.3 if a == Mage.Act.DRILL else orb.scale.x))
@@ -457,42 +323,22 @@ func _listen() -> void:
 		Fx.light(mage.chest(), mana_color, 8.0, 7.0, 0.35)
 		Fx.add_shake(0.35)
 		Fx.hit_stop(0.05))
-	mage.slowed.connect(func() -> void:
-		Fx.ring(mage.global_position, 1.5, Color(0.35, 0.65, 1.0), 0.5, 2.6)
-		Fx.sparks(mage.global_position + Vector3.UP * 0.2, Vector3.UP, Color(0.45, 0.7, 1.0), 22, 3.0, 80.0, 1.0, 0.7))
 	mage.backfired.connect(func(power: float) -> void:
 		Fx.explosion(mage.muzzle(), Balance.fireball_blast(power) * 0.6, power * 0.7, true))
 	mage.healed.connect(func(_x: float) -> void:
 		_flash = 0.7; _flash_color = Fx.HEAL
 		Fx.sparks(mage.global_position + Vector3.UP * 0.4, Vector3.UP, Fx.HEAL, 26, 4.5, 40.0, 0.9, 0.9, -1.0)
 		Fx.light(mage.chest(), Fx.HEAL, 2.5, 4.0, 0.5))
-	mage.died.connect(_on_died)
 
 func _on_act(a: Mage.Act) -> void:
 	match a:
 		Mage.Act.CHARGE, Mage.Act.DRILL: _ready_ping = false; _sharp_ping = false
 		Mage.Act.DASH: tree.set("parameters/punch/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 
-func _on_hurt(h: Hit, dealt: float) -> void:
-	if h.kind == Hit.Kind.BURN: return
-	if h.kind == Hit.Kind.FLAME:
-		_flash = maxf(_flash, 0.25); _flash_color = Color(1.0, 0.5, 0.2)
-		return
-	if h.kind == Hit.Kind.VORTEX:
-		_flash = maxf(_flash, 0.3); _flash_color = Color(1.0, 0.5, 0.2) if h.burns else Fx.WIND
-		Fx.sparks(h.pos, Vector3.UP, Fx.FIRE if h.burns else Fx.WIND, 5, 5.0, 80.0, 0.8, 0.3)
-		return
-	if h.fanned: Fx.fire_burst(mage.chest(), 0.75, 14, 4.5, 0.55); Fx.light(mage.chest(), Fx.FIRE, 5.0, 5.0, 0.35)
-	_flash = clampf(0.35 + dealt / 40.0, 0.4, 0.9)
-	_flash_color = Color(1.0, 0.9, 0.8)
-	if mage.act != Mage.Act.PUNCH: _play_shot("hit", "Hit" if randf() < 0.5 else "Hit2")
-	if dealt >= 25.0: Fx.hit_stop(0.06)
+func _shows_hit() -> bool: return mage.act != Mage.Act.PUNCH
 
 func _on_died(h: Hit) -> void:
-	Fx.hit_stop(0.12)
-	Fx.add_shake(0.5)
-	tree.active = false
-	player.play("m/Death", 0.08)
+	super(h)
 	if h.push.length() > 0.5: Fx.sparks(mage.chest(), h.push.normalized(), mana_color, 30, 8.0, 60.0, 1.2, 0.8)
 
 ## Мантия и рост под уровень противника.
@@ -505,15 +351,10 @@ func dress(l: AILevel) -> void:
 	tilt.scale = Vector3.ONE * l.tall
 	_tall = l.tall
 
-## Вернуть мага в исходный вид перед новым боем.
 func reset() -> void:
-	player.stop()
-	tree.active = true
-	for s: String in ["punch", "hit"]: tree.set("parameters/%s/request" % s, AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
-	_flash = 0.0; _dissolve = 0.0; _burn = 0.0; _shatter = -1.0; _bubble_raise = 0.0; _hits.clear(); _lean = Vector3.ZERO
+	super()
+	_shatter = -1.0; _bubble_raise = 0.0; _hits.clear()
 	_thrust = [0.0, 0.0]; _throw = 0.0; _slam = 0.0; _block = 0.0; _ghosts = 0
-	rotation.y = mage.yaw
-	reset_physics_interpolation()
 	if cape: cape.snap.call_deferred()
 
 func _add_ripple(h: Hit) -> void:
@@ -521,46 +362,22 @@ func _add_ripple(h: Hit) -> void:
 	_hits.push_front({dir = d.normalized(), age = 0.0})
 	if _hits.size() > 4: _hits.pop_back()
 
-## Показать разом всё, что обычно спрятано: видеокарта готовит шейдеры заранее, а не посреди боя.
 func warm(on: bool) -> void:
+	super(on)
 	for n: Node3D in [orb, orb_glow, bubble, jet, flask, drill[0], drill[1]]: n.visible = on
-	for p: GPUParticles3D in [orb_pull, orb_fire, drill_pull, flame, flame_sparks, body_fire, hand_fire[0], hand_fire[1]]: p.emitting = on
+	for p: GPUParticles3D in [orb_pull, orb_fire, drill_pull, flame, flame_sparks, hand_fire[0], hand_fire[1]]: p.emitting = on
 	bubble_mat.set_shader_parameter("raise", 1.0)
-	set_process(not on)
 
 # ================================================================ каждый кадр
-func _physics_process(_dt: float) -> void:
-	rotation.y = mage.yaw
-
 func _process(dt: float) -> void:
-	_t += dt
-	_locomotion(dt)
+	super(dt)
 	_arms(dt)
-	_skin(dt)
 	_cast_fx(dt)
 	_shield_fx(dt)
 	_dash_fx(dt)
 
-static func _ease(k: float, dt: float) -> float: return 1.0 - exp(-k * dt)
-
-func _locomotion(dt: float) -> void:
-	var v := mage.velocity if mage.act != Mage.Act.DEAD else Vector3.ZERO
-	var local := v.rotated(Vector3.UP, -mage.yaw)
-	var w := Vector2(local.x, local.z) / Balance.SPEED
-	if mage.act == Mage.Act.DASH: w = w.limit_length(0.9)
-	w = w.limit_length(1.0)
-	var was: Vector2 = tree.get("parameters/move/blend_position")
-	tree.set("parameters/move/blend_position", was.lerp(w, _ease(16.0, dt)))
-	tree.set("parameters/speed/scale", 1.0 if w.length() < 0.05 else lerpf(1.15, 1.55, w.length()) * clampf(Balance.SPEED / 5.4, 0.7, 1.1))
-	# наклон тела: чуть вперёд при беге, сильно в рывке
-	var want := Vector3.ZERO
-	if mage.act == Mage.Act.DASH: want = v.normalized() * 0.42
-	elif mage.alive(): want = v / Balance.SPEED * 0.07
-	_lean = _lean.lerp(want, _ease(26.0 if mage.act == Mage.Act.DASH else 11.0, dt))
-	var ll := _lean.rotated(Vector3.UP, -mage.yaw)
-	var ang := ll.length()
-	tilt.basis = (Basis(Vector3(ll.z, 0, -ll.x).normalized(), ang) if ang > 0.002 else Basis()).scaled(Vector3.ONE * _tall)
-	tilt.position.y = -0.10 * smoothstep(0.1, 0.4, ang)
+func _darting() -> bool: return mage.act == Mage.Act.DASH
+func _leaning(v: Vector3) -> Vector3: return v.normalized() * 0.42 if _darting() else super(v)
 
 ## Куда поставить руки. Для каждого действия своя поза, между ними плавный переход.
 func _arms(dt: float) -> void:
@@ -712,24 +529,14 @@ func _arms(dt: float) -> void:
 	pose.nod = lerpf(pose.nod, nod, e2)
 
 func _skin(dt: float) -> void:
-	_flash = maxf(0.0, _flash - dt * 6.0)
-	_burn = move_toward(_burn, 1.0 if mage.burn_left > 0.0 else 0.0, dt * 5.0)
-	if mage.act == Mage.Act.DEAD: _dissolve = clampf((mage_dead_for() - 1.5) / 1.6, 0.0, 1.0)
-	mat.set_shader_parameter("flash", Color(_flash_color, _flash * 0.8))
-	mat.set_shader_parameter("burn", _burn)
+	super(dt)
 	var e := clampf(mage.mana / Balance.MANA, 0.0, 1.0) if mage.alive() else 0.0
 	mat.set_shader_parameter("energy", e)
-	mat.set_shader_parameter("dissolve", _dissolve)
-	body.visible = _dissolve < 0.99
-	body_fire.emitting = mage.burn_left > 0.0
-	body_light.light_energy = _burn * (1.3 + 0.3 * sin(_t * 23.0) + 0.2 * sin(_t * 37.0))
 	if cape:
 		cape.mat.set_shader_parameter("energy", e)
 		cape.mat.set_shader_parameter("flash", Color(_flash_color, _flash * 0.5))
 		cape.transparency = _dissolve
 		cape.visible = _dissolve < 0.95
-
-func mage_dead_for() -> float: return mage.act_time if mage.act == Mage.Act.DEAD else 0.0
 
 func _cast_fx(dt: float) -> void:
 	var hl := tilt.transform * pose.left.hand

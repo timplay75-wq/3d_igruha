@@ -24,6 +24,7 @@ var careless := 0.0               ## как часто бросает фаерб
 var fire_care := 1.0              ## насколько обходит горящую землю
 var combo := 0.0                  ## как часто связывает скиллы: столбом выгоняет под фаербол
 var vortexes := 1                 ## сколько своих вихрей держит разом
+var mates := 0.0                  ## как часто смотрит, не заденет ли своих рыцарей
 var habit := 0.0                  ## насколько верен своим привычкам: такого можно заучить
 var nimble := false               ## мечется: рывком вперёд, порыв, разрез и назад
 var swift := 1.0                  ## ходит быстрее или медленнее
@@ -49,7 +50,7 @@ static func get_level(i: int, of := School.FIRE) -> AILevel:
 			l.reaction = 0.33; l.aim_error = 5.0; l.aim_speed = 9.5; l.lead = 0.65
 			l.dodge_bolt = 0.52; l.dodge_big = 0.65; l.shield_skill = 0.65; l.punish = 0.50
 			l.aggression = 0.58; l.gap = 0.70; l.cover = 0.40; l.feint = 0.04; l.potions = 2
-			l.careless = 0.25; l.fire_care = 0.85; l.combo = 0.20; l.miss_mark = 0.38; l.habit = 0.4
+			l.careless = 0.25; l.mates = 0.6; l.fire_care = 0.85; l.combo = 0.20; l.miss_mark = 0.38; l.habit = 0.4
 		3:
 			l.title = "Архимаг пламени"
 			# маг огня в кастах почти стоит, поэтому голова у него нужна острее, а шустрому магу ветра хватает и попроще
@@ -57,7 +58,7 @@ static func get_level(i: int, of := School.FIRE) -> AILevel:
 			l.reaction = lerpf(0.30, 0.21, e); l.aim_error = lerpf(4.4, 2.6, e); l.aim_speed = 13.0; l.lead = lerpf(0.78, 0.95, e)
 			l.dodge_bolt = lerpf(0.60, 0.78, e); l.dodge_big = lerpf(0.68, 0.92, e); l.shield_skill = lerpf(0.72, 0.85, e); l.punish = lerpf(0.62, 0.88, e)
 			l.aggression = lerpf(0.66, 0.72, e) + (0.08 if of == School.FIRE else 0.0); l.gap = lerpf(0.55, 0.28, e); l.cover = 0.60; l.feint = 0.12; l.potions = 3
-			l.careless = 0.0; l.fire_care = 1.0; l.combo = lerpf(0.40, 0.65, e); l.miss_mark = lerpf(0.28, 0.10, e); l.habit = 0.8
+			l.careless = 0.0; l.mates = 1.0; l.fire_care = 1.0; l.combo = lerpf(0.40, 0.65, e); l.miss_mark = lerpf(0.28, 0.10, e); l.habit = 0.8
 			l.robe = Vector3(0.20, 0.27, 0.30); l.trim = Vector3(1.25, 1.7, 1.6); l.tall = 1.06
 	l.school = of
 	# повадки стихий: маг ветра наскакивает и отскакивает, маг огня медленный и берёт точностью

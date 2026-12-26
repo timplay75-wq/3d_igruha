@@ -56,17 +56,21 @@ func _ready() -> void:
 	for m: Mage in [h, f]: m.hurt.connect(func(x: Hit, d: float) -> void: if m == f: hits[x.kind] = hits.get(x.kind, 0.0) + d
 	else: own += d)
 	await fresh(5.0); await cast("blade"); await wait(0.5)
-	check("лезвие с 5 м: урон %.0f" % got(Hit.Kind.BLADE), got(Hit.Kind.BLADE) == Balance.BLADE_DAMAGE)
+	check("разрез с 5 м: урон %.0f" % got(Hit.Kind.BLADE), got(Hit.Kind.BLADE) == Balance.BLADE_DAMAGE)
 	await fresh(9.0); await cast("blade"); await wait(0.6)
-	check("лезвие с 9 м не долетает", got(Hit.Kind.BLADE) == 0.0)
+	check("разрез с 9 м не долетает", got(Hit.Kind.BLADE) == 0.0)
 	await fresh(6.0); fire_at(1.0); await cast("blade"); await wait(0.5)
-	check("лезвие сквозь огонь: урон %.1f, враг горит" % got(Hit.Kind.BLADE), is_equal_approx(got(Hit.Kind.BLADE), Balance.BLADE_DAMAGE * Balance.BLADE_LIT) and got(Hit.Kind.BURN) > 0.0)
+	check("разрез сквозь огонь: урон %.1f, враг горит" % got(Hit.Kind.BLADE), is_equal_approx(got(Hit.Kind.BLADE), Balance.BLADE_DAMAGE * Balance.BLADE_LIT) and got(Hit.Kind.BURN) > 0.0)
 	Rules.pick("wind_fire", 1); await fresh(6.0); fire_at(1.0); await cast("blade"); await wait(0.5)
-	check("правило выключено: лезвие не загорается", got(Hit.Kind.BLADE) == Balance.BLADE_DAMAGE); Rules.use("new")
+	check("правило выключено: разрез не загорается", got(Hit.Kind.BLADE) == Balance.BLADE_DAMAGE); Rules.use("new")
 	await fresh(5.0); f.burn_left = 2.0; await cast("blade"); await wait(0.4)
-	check("лезвие по горящему раздувает огонь: %.0f" % got(Hit.Kind.BLADE), got(Hit.Kind.BLADE) == Balance.BLADE_DAMAGE + Balance.FAN_DAMAGE)
+	check("разрез по горящему раздувает огонь: %.0f" % got(Hit.Kind.BLADE), got(Hit.Kind.BLADE) == Balance.BLADE_DAMAGE + Balance.FAN_DAMAGE)
 	await fresh(3.0); var z0 := f.global_position.z; await cast("gust"); await wait(0.8)
 	check("порыв отбросил на %.1f м" % (z0 - f.global_position.z), z0 - f.global_position.z > 1.2)
+	await fresh(5.0); z0 = h.global_position.z; h.shove(Vector3.ZERO); await cast("gust"); await wait(0.8)
+	check("порыв сдул и меня на %.1f м" % (h.global_position.z - z0), h.global_position.z - z0 > 0.7 and h.global_position.z - z0 < 1.6)
+	await fresh(12.0); var n0 := duel.score.used.blade as float; act = "blade"; await wait(3.0); act = ""
+	check("разрезов за 3 с: %.0f" % (duel.score.used.blade - n0), duel.score.used.blade - n0 == 4.0)
 	# отбросило в камень
 	var c0: Vector3 = duel.arena.covers[0]; var out := Vector3(c0.x, 0, c0.z).normalized()
 	for q: Array in [["колонну", Vector3(c0.x, 0, c0.z) - out * (c0.y + 1.2)], ["стену", Vector3(0.0, 0.0, -12.0)]]:
@@ -79,6 +83,26 @@ func _ready() -> void:
 	check("посреди арены никто не ушибся", got(Hit.Kind.SLAM) == 0.0)
 	Rules.pick("slam", 1); await fresh(3.0); f.global_position = Vector3(0, 0, -12.0); h.global_position = Vector3(0, 0, -10.2); await cast("gust"); await wait(0.5)
 	check("правило выключено: о стену не больно", got(Hit.Kind.SLAM) == 0.0); Rules.use("new")
+	# вихрь и порыв сбивают с пути
+	var angles := []
+	for i in 8:
+		await fresh(12.0); f.global_position = Vector3(9, 0, 9); var w0 := Vortex.spawn(h, Vector3(0, 0, -1)); w0.vel = Vector3.ZERO; w0.global_position = h.global_position + Vector3(0.3, 0, -3.5)
+		var cut := Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); var was := cut.vel; var now := [was]; cut.turned.connect(func() -> void: now[0] = cut.vel); await wait(0.4)
+		angles.append(int(rad_to_deg(was.angle_to(now[0]))))
+	check("вихрь отклонил разрез на %s градусов" % [angles], angles.min() > 15 and angles.max() < 160 and angles.max() - angles.min() > 25)
+	await fresh(6.0); f.yaw = 0.0; h.yaw = PI; var cut2 := Projectile.spawn(f, Projectile.Kind.BLADE, 0.0); await wait(0.02); h._blow(); await wait(0.3)
+	check("порыв отклонил чужой разрез, меня не задело: %.0f" % own, own == 0.0)
+	await fresh(6.0); var w1 := Vortex.spawn(f, Vector3(0, 0, 1)); w1.global_position = h.global_position + Vector3(0, 0, -3); var had := w1.life; h.yaw = PI; h._blow(); await wait(0.2)
+	check("порыв продлил вихрь: %.1f с вместо %.1f, хозяин прежний" % [w1.life, had - 0.2], absf(w1.life - had - 1.3) < 0.1 and w1.source == f)
+	# и притягивает всё, что летит мимо
+	for k: Projectile.Kind in [Projectile.Kind.BOLT, Projectile.Kind.FIREBALL]:
+		var line := ""; var caught := []
+		for side: float in [1.5, 2.0, 2.5, 3.0, 3.4]:
+			await fresh(12.0); f.global_position = Vector3(-9, 0, -9); h.global_position = Vector3(0, 0, 7); h.yaw = PI
+			var w2 := Vortex.spawn(f, Vector3(0, 0, 1)); w2.vel = Vector3.ZERO; w2.global_position = Vector3(side, 0, 0)
+			var shot := Projectile.spawn(h, k, 0.5); var in_it := [false]; shot.burst.connect(func(_a: Vector3, _n: Vector3, _m: Mage) -> void: in_it[0] = shot.eaten); await wait(1.0)
+			line += "%.1f м %s, " % [side, "да" if in_it[0] else "нет"]; caught.append(in_it[0])
+		check("%s мимо вихря затянуло: %s" % ["снаряд" if k == Projectile.Kind.BOLT else "фаербол", line], caught[0] and caught[1] and not caught[4])
 	# вихрь тянет
 	for q: Array in [[4.0, 0.0], [4.0, 1.0]]:
 		await fresh(12.0); var pit := Vortex.spawn(h, Vector3(0, 0, 1)); pit.global_position = f.global_position + Vector3(0, 0, q[0]); pit.vel = Vector3.ZERO
@@ -110,7 +134,7 @@ func _ready() -> void:
 	check("слабый фаербол только поджёг вихрь: жар %.2f, урона %.0f" % [v.heat, got(Hit.Kind.FIREBALL)], not v.over and v.heat > 0.4 and got(Hit.Kind.FIREBALL) == 0.0)
 	v = await storm(12.0, 5.0, 1.0); z0 = f.global_position.z; var boomed := [0.0]; v.boomed.connect(func(_a: Vector3, r: float) -> void: boomed[0] = r)
 	while v.fuse < 0.0 and not v.over: await get_tree().physics_frame
-	await wait(0.45); var pulled := f.global_position.z - z0; await wait(0.2)
+	await wait(0.33); var pulled := f.global_position.z - z0; await wait(0.3)
 	check("полный взорвал: радиус %.1f м, врага с 5 м втянуло на %.1f м, урон %.0f, себе %.0f" % [boomed[0], pulled, got(Hit.Kind.FIREBALL), own], v.over and boomed[0] == 6.0 and pulled > 0.4 and got(Hit.Kind.FIREBALL) > 30.0 and own == 0.0)
 	v = await storm(12.0, 1.0, 1.0); f.shield = true; await wait(1.2)
 	check("взрыв вихря ломает щит, врагу в середине %.0f" % got(Hit.Kind.FIREBALL), not f.shield and v.over)
@@ -120,12 +144,12 @@ func _ready() -> void:
 	check("правило «поджигает»: полный не взрывает", not v.over and got(Hit.Kind.FIREBALL) == 0.0); Rules.use("new")
 	# ветер и чужое в воздухе
 	await fresh(8.0); f.yaw = 0.0; Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.8)
-	check("лезвие и снаряд погасили друг друга", got(Hit.Kind.BLADE) == 0.0 and own == 0.0)
+	check("разрез и снаряд погасили друг друга", got(Hit.Kind.BLADE) == 0.0 and own == 0.0)
 	await fresh(8.0); f.yaw = 0.0; var ball2 := Projectile.spawn(f, Projectile.Kind.FIREBALL, 0.7); var where := [Vector3.ZERO]
 	ball2.burst.connect(func(p: Vector3, _n: Vector3, _m: Mage) -> void: where[0] = p); await wait(0.15); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.7)
-	check("лезвие взорвало чужой фаербол в %.1f м от меня, в %.1f от него" % [where[0].distance_to(h.chest()), where[0].distance_to(f.chest())], where[0].distance_to(h.chest()) > 2.0 and where[0].distance_to(f.chest()) > 1.0)
+	check("разрез взорвал чужой фаербол в %.1f м от меня, в %.1f от него" % [where[0].distance_to(h.chest()), where[0].distance_to(f.chest())], where[0].distance_to(h.chest()) > 2.0 and where[0].distance_to(f.chest()) > 1.0)
 	Rules.pick("clash", 1); await fresh(8.0); f.yaw = 0.0; Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.8)
-	check("правило выключено: снаряд пролетел сквозь лезвие", own > 0.0); Rules.use("new")
+	check("правило выключено: снаряд пролетел сквозь разрез", own > 0.0); Rules.use("new")
 	await fresh(9.0); f.global_position = Vector3(9, 0, 9); var w := Vortex.spawn(h, Vector3(0, 0, 1)); w.life = 30.0
 	var far := 0.0
 	for i in 1200: await get_tree().physics_frame; far = maxf(far, w.global_position.length())

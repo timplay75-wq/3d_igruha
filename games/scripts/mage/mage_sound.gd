@@ -44,7 +44,7 @@ func _ready() -> void:
 	mage.blade_fired.connect(func(p: Projectile) -> void:
 		_here("blade", 0.0, 1.0 if mage.is_player else 0.9)
 		p.caught_fire.connect(func() -> void: Sfx.play("flame_start", p.global_position, -2.0, 1.4))
-		p.burst.connect(func(at: Vector3, _n: Vector3, t: Mage) -> void: if t: Sfx.play("blade_hit", at)))
+		p.sliced.connect(func(m: Mage) -> void: Sfx.play("blade_hit", m.chest())))
 	mage.gusted.connect(func(waves: Array[Vector3]) -> void:
 		_here("gust")
 		for w in waves: Sfx.play("pillar_burst", w, -4.0, 1.25))

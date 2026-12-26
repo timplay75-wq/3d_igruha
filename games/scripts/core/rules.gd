@@ -4,6 +4,7 @@ class_name Rules
 ## Меняются сразу и для героя, и для мага, кроме возврата рывка: он у каждого свой.
 
 const WIND := "Ветер"                  ## появился в 0.4.0, поэтому первый вариант здесь просто предлагаемый
+const FOES := "Маги"
 
 ## id, раздел, название, варианты [подпись, числа], какой предлагаю
 const TABLE: Array[Array] = [
@@ -83,6 +84,13 @@ const TABLE: Array[Array] = [
 		["2,4 с", {DASH_RECHARGE_FOE = 2.4}],
 		["3,5 с", {DASH_RECHARGE_FOE = 3.5}],
 		["5 с", {DASH_RECHARGE_FOE = 5.0}]], 1],
+	["foe_edge", FOES, "Архимаг", [
+		["мягче", {FOE_EDGE = 0.0}],
+		["сложный", {FOE_EDGE = 0.5}],
+		["очень сложный", {FOE_EDGE = 1.0}]], 1],
+	["foe_gait", FOES, "Повадки", [
+		["одинаковые", {FOE_GAIT = false}],
+		["у стихий разные", {FOE_GAIT = true}]], 1],
 	["wind_fire", WIND, "Ветер и огонь", [
 		["раздувают друг друга", {WIND_FEEDS_FIRE = true}],
 		["сами по себе", {WIND_FEEDS_FIRE = false}]], 0],
@@ -102,8 +110,15 @@ const TABLE: Array[Array] = [
 		["несильно", {VORTEX_PULL = 14.0, VORTEX_REACH = 4.5}],
 		["сильнее", {VORTEX_PULL = 24.0, VORTEX_REACH = 5.5}],
 		["только вплотную", {VORTEX_PULL = 13.0, VORTEX_REACH = 2.3}]], 0],
+	["vx_bend", WIND, "Вихрь и снаряды", [
+		["притягивает", {VORTEX_BEND = 2.2}],
+		["не трогает", {VORTEX_BEND = 0.0}]], 0],
+	["recoil", WIND, "Порыв толкает и тебя", [
+		["чуть-чуть", {GUST_RECOIL = 8.5}],
+		["сильнее", {GUST_RECOIL = 14.0}],
+		["нет", {GUST_RECOIL = 0.0}]], 0],
 	["slam", WIND, "Отбросило в камень", [
-		["урон, оглушён", {GUST_PUSH = 26.0, SLAM_AT = 6.0}],
+		["урон, оглушён", {GUST_PUSH = 32.0, SLAM_AT = 6.0}],
 		["ничего", {GUST_PUSH = 17.0, SLAM_AT = 999.0}]], 0],
 	["clash", WIND, "Ветер встретил огонь", [
 		["взрыв", {WIND_CLASH = true}],
@@ -120,7 +135,7 @@ const TABLE: Array[Array] = [
 		["6 с", {VORTEX_LIFE = 6.0}],
 		["9 с", {VORTEX_LIFE = 9.0}],
 		["4 с", {VORTEX_LIFE = 4.0}]], 0],
-	["blade_far", WIND, "Лезвие долетает", [
+	["blade_far", WIND, "Разрез достаёт", [
 		["на 7 м", {BLADE_RANGE = 7.0}],
 		["на 9 м", {BLADE_RANGE = 9.0}],
 		["на 5 м", {BLADE_RANGE = 5.0}]], 0],
@@ -185,7 +200,7 @@ static func text() -> String:
 	for r in TABLE:
 		if r[GROUP] != last: last = r[GROUP]; out += "\n%s\n" % last
 		var i: int = chosen[r[ID]]
-		out += "  %s: %s%s\n" % [r[TITLE], r[VARIANTS][i][0], " (как было)" if i == 0 and r[GROUP] != WIND else ""]
+		out += "  %s: %s%s\n" % [r[TITLE], r[VARIANTS][i][0], " (как было)" if i == 0 and not r[GROUP] in [WIND, FOES] else ""]
 	return out.strip_edges()
 
 ## Коротко: номера вариантов по порядку строк, 1 это как было.

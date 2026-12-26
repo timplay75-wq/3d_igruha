@@ -16,6 +16,8 @@ const CHEST := 1.15               ## высота, на которой летя�
 const DASH_CHARGES := 2
 static var DASH_RECHARGE := 2.4        ## секунд на возврат одного заряда у героя
 static var DASH_RECHARGE_FOE := 2.4    ## и у мага-противника
+static var FOE_GAIT := true            ## маг ветра ходит быстрее и чаще рвётся вперёд, маг огня медленнее
+static var FOE_EDGE := 0.5             ## насколько остёр архимаг: 0 как в 0.3.0, 1 как в 0.2.0
 static var DASH_TIME := 0.20
 static var DASH_DISTANCE := 4.0
 
@@ -100,14 +102,16 @@ static var FIRE_STOPS_BOLTS := false   ## мана-снаряд не проле�
 const PILLAR_MOVE := 0.40
 const PILLAR_RECOVER := 0.18
 
-# ---------- ветряное лезвие ----------
-const BLADE_COST := 15.0
+# ---------- разрез ----------
+const BLADE_COST := 15.0           ## дороже мана-снаряда и вдвое реже его, зато широкий, мгновенный и насквозь
 const BLADE_DAMAGE := 11.0
-static var BLADE_SPEED := 30.0
+static var BLADE_SPEED := 46.0
 static var BLADE_RANGE := 7.0     ## дальше рассеивается
-const BLADE_WIDTH := 0.60         ## половина ширины: увернуться труднее, чем от снаряда
-const BLADE_WINDUP := 0.15
-const BLADE_TIME := 0.55          ## темп
+const BLADE_BIRTH := 0.5          ## половина ширины у руки
+const BLADE_WIDTH := 1.5          ## и когда дуга раскрылась
+const BLADE_OPEN := 2.5           ## раскрывается на стольких метрах
+const BLADE_WINDUP := 0.16
+const BLADE_TIME := 0.80          ## темп
 const BLADE_LIT := 1.5            ## пролетело сквозь огонь: урон во столько раз больше, и поджигает
 
 # ---------- порыв ветра ----------
@@ -117,10 +121,13 @@ const GUST_WINDUP := 0.12
 const GUST_TIME := 0.42
 const GUST_RANGE := 5.0
 const GUST_ANGLE := 40.0          ## градусов в каждую сторону
-static var GUST_PUSH := 26.0      ## толчок, м/с: вплотную отбрасывает почти на четыре метра, издалека на два
+static var GUST_PUSH := 32.0      ## толчок, м/с: вплотную отбрасывает на четыре с половиной метра, издалека на два с половиной
+static var GUST_RECOIL := 8.5     ## и самого мага назад: чуть больше метра, вдвое меньше рывка
 const GUST_STAGGER := 0.22
 static var GUST_TURNS := true     ## снаряды и фаерболы летят обратно, уже как свои
-const GUST_BALL_SPEED := 1.2      ## и чуть быстрее
+const GUST_BALL_SPEED := 1.3      ## и быстрее, чем прилетели
+const GUST_LASTS := 0.18          ## столько после толчка он ещё ловит то, что летит навстречу
+const GUST_FEEDS_VORTEX := 1.5    ## секунд жизни вихрю, который он толкнул
 
 # ---------- вихрь ----------
 const VORTEX_COST := 30.0
@@ -135,6 +142,8 @@ const VORTEX_DPS_HOT := 26.0      ## полностью огненный
 static var VORTEX_PULL := 14.0    ## м/с за секунду, тянет к середине: идущего замедляет, стоящего несёт до 2 м/с
 static var VORTEX_TURN := 45.0    ## градусов в секунду, на столько поворачивает к ближайшему врагу хозяина
 static var VORTEX_REACH := 4.5    ## с скольких метров начинает тянуть, на краю вдвое слабее
+static var VORTEX_BEND := 2.2     ## тянет и всё, что летит рядом: загибает путь по дуге такого радиуса, метров; 0 = не трогает
+const VORTEX_CATCH := 3.5         ## с скольких метров
 const VORTEX_SPIN_UP := 0.8       ## раскручивается столько секунд, поэтому хозяина за собой не тащит
 static var VORTEX_EATS_BOLTS := true
 static var BOLT_EATS_VORTEX := 1.0 ## и каждый укорачивает ему жизнь на столько секунд
@@ -156,8 +165,8 @@ static var VORTEX_BOOM_AT := 0.97 ## с такого заряда фаербол
 static var VORTEX_BOOM_SIZE := 2.0 ## во сколько раз шире обычного полного взрыва
 const VORTEX_BOOM_DAMAGE := 80.0  ## в самой середине, к краю меньше; щит ломает
 const VORTEX_BOOM_EDGE := 0.35
-const VORTEX_FUSE := 0.5          ## перед взрывом втягивает всё вокруг: видно, что сейчас рванёт
-const VORTEX_FUSE_PULL := 22.0
+const VORTEX_FUSE := 0.35          ## перед взрывом втягивает всё вокруг: видно, что сейчас рванёт
+const VORTEX_FUSE_PULL := 30.0
 static var WIND_CLASH := true     ## ветер не пролетает сквозь чужое: с огнём взрывается, снаряд гасит
 const CLASH_SIZE := 1.5           ## во сколько раз шире взрыв фаербола, встретившего лезвие
 const FAN_DAMAGE := 6.0           ## лезвие или порыв по горящему: огонь вспыхивает заново

@@ -42,6 +42,8 @@ var mana := Balance.MANA
 var potions := Balance.POTIONS
 var potions_max := Balance.POTIONS
 var dash_charges := float(Balance.DASH_CHARGES)
+var swift := 1.0                      ## во сколько раз быстрее ходит
+var dash_back := 1.0                  ## и во сколько раз быстрее возвращается рывок
 var shield := false
 var burn_left := 0.0
 var slow_left := 0.0
@@ -63,6 +65,7 @@ var _dash_dir := Vector3.ZERO
 var _stagger := 0.0
 var _bolt_ready := 0.0                ## и снаряд, и лезвие: быстрые броски идут в одном темпе
 var _gusted := false
+var _blown: Array[Node] = []          ## что этот порыв уже подхватил
 var _hands_free_at := 0.0
 var _punch_chain := 0.0
 var _punch_done := false
@@ -164,7 +167,7 @@ func _upkeep(dt: float) -> void:
 	mana = Balance.MANA if endless_mana else minf(Balance.MANA, mana + Balance.MANA_REGEN * dt)
 	if endless_hp and clock - _hurt_at > 1.5: hp = minf(Balance.HP, hp + 80.0 * dt)
 	slow_left = maxf(0.0, slow_left - dt)
-	dash_charges = minf(Balance.DASH_CHARGES, dash_charges + dt / (Balance.DASH_RECHARGE if is_player else Balance.DASH_RECHARGE_FOE))
+	dash_charges = minf(Balance.DASH_CHARGES, dash_charges + dt * dash_back / (Balance.DASH_RECHARGE if is_player else Balance.DASH_RECHARGE_FOE))
 	_punch_chain = maxf(0.0, _punch_chain - dt)
 	if shield:
 		mana -= Balance.SHIELD_DRAIN * dt
@@ -256,6 +259,7 @@ func _run_act(dt: float) -> void:
 				blade_fired.emit(p)
 		Act.GUST:
 			if not _gusted and act_time >= Balance.GUST_WINDUP: _gusted = true; _buf.gust = 0.0; _blow()
+			elif _gusted and act_time < Balance.GUST_WINDUP + Balance.GUST_LASTS: _sweep_air()
 			if act_time >= Balance.GUST_TIME: _set_act(Act.NONE)
 		Act.VORTEX:
 			if act_time >= Balance.VORTEX_CAST:
@@ -368,12 +372,8 @@ func _blow() -> void:
 				var side := (off - facing() * along).length()
 				if along < -Balance.PILLAR_RADIUS or along > Balance.PILLAR_RADIUS + Balance.FAN_WAVE_LENGTH or side > Balance.PILLAR_RADIUS + m.hit_radius(): continue
 				if not Combat.wall_between(self, z.global_position + Vector3.UP, m.chest()): hot[m] = true
-	if Balance.GUST_TURNS:
-		for q in get_tree().get_nodes_in_group("projectiles"):
-			var p := q as Projectile
-			if p.kind != Projectile.Kind.BLADE and p.source != self and _in_cone(p.global_position, p.radius + 0.3, Balance.GUST_RANGE, Balance.GUST_ANGLE): p.turn_back(self, facing())
-	for v in Combat.vortexes(self):
-		if _in_cone(v.global_position, v.radius(), Balance.GUST_RANGE, Balance.GUST_ANGLE): v.vel = facing() * maxf(v.vel.length(), Balance.VORTEX_SPEED * 2.0)
+	_blown.clear()
+	_sweep_air()
 	for m in Combat.mages(self):
 		if m == self or not m.alive(): continue
 		var near := _in_cone(m.global_position, m.hit_radius(), Balance.GUST_RANGE, Balance.GUST_ANGLE)
@@ -386,7 +386,24 @@ func _blow() -> void:
 			h.push = to.normalized() * Balance.GUST_PUSH * lerpf(1.0, 0.55, clampf(to.length() / Balance.GUST_RANGE, 0.0, 1.0))
 			h.stagger = Balance.GUST_STAGGER
 		m.take_hit(h)
+	# ветер толкает и того, кто его пустил
+	shove(-facing() * Balance.GUST_RECOIL)
 	gusted.emit(waves)
+
+## Порыв и всё, что летит: снаряд и фаербол возвращает, разрез сбивает с пути, вихрь толкает, и тот живёт дольше.
+func _sweep_air() -> void:
+	if Balance.GUST_TURNS:
+		for q in get_tree().get_nodes_in_group("projectiles"):
+			var p := q as Projectile
+			if p.source == self or _blown.has(p) or not _in_cone(p.global_position, p.radius + 0.3, Balance.GUST_RANGE, Balance.GUST_ANGLE): continue
+			_blown.append(p)
+			if p.kind == Projectile.Kind.BLADE: p.veer(randf_range(0.9, 1.6) * (1.0 if p.vel.signed_angle_to(facing(), Vector3.UP) > 0.0 else -1.0))
+			else: p.turn_back(self, facing())
+	for v in Combat.vortexes(self):
+		if _blown.has(v) or not _in_cone(v.global_position, v.radius(), Balance.GUST_RANGE, Balance.GUST_ANGLE): continue
+		_blown.append(v)
+		v.vel = facing() * maxf(v.vel.length(), Balance.VORTEX_SPEED * 2.0)
+		v.life += Balance.GUST_FEEDS_VORTEX
 
 ## Толчок без урона.
 func shove(v: Vector3) -> void:
@@ -535,7 +552,7 @@ func move_mult() -> float:
 	return k * (Balance.SHIELD_MOVE if shield else 1.0)
 
 func _slide(dt: float) -> void:
-	var want := Vector3(intent.move.x, 0, intent.move.y).limit_length(1.0) * Balance.SPEED * move_mult()
+	var want := Vector3(intent.move.x, 0, intent.move.y).limit_length(1.0) * Balance.SPEED * swift * move_mult()
 	_walk = _walk.move_toward(want, Balance.ACCEL * dt)
 	if act == Act.DASH:
 		var t := clampf(act_time / Balance.DASH_TIME, 0.0, 1.0)

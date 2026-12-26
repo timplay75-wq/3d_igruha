@@ -73,7 +73,7 @@ func _ready() -> void:
 		m.blade_fired.connect(func(p: Projectile) -> void:
 			_count("лезвие", m)
 			p.caught_fire.connect(func() -> void: _count("лезвие загорелось", m))
-			p.burst.connect(func(_at: Vector3, _n: Vector3, x: Mage) -> void: if x: _count("лезвие попало", m)))
+			p.sliced.connect(func(_x: Mage) -> void: _count("лезвие попало", m)))
 		m.vortex_placed.connect(func(v: Vortex) -> void:
 			_count("вихрь", m)
 			var got := {}

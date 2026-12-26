@@ -24,6 +24,10 @@ var careless := 0.0               ## как часто бросает фаерб
 var fire_care := 1.0              ## насколько обходит горящую землю
 var combo := 0.0                  ## как часто связывает скиллы: столбом выгоняет под фаербол
 var vortexes := 1                 ## сколько своих вихрей держит разом
+var habit := 0.0                  ## насколько верен своим привычкам: такого можно заучить
+var nimble := false               ## мечется: рывком вперёд, порыв, разрез и назад
+var swift := 1.0                  ## ходит быстрее или медленнее
+var dash_back := 1.0              ## рывок возвращается быстрее
 var potions := 2
 # вид: цвет мантии, каймы и рост
 var robe := Vector3.ONE
@@ -45,15 +49,21 @@ static func get_level(i: int, of := School.FIRE) -> AILevel:
 			l.reaction = 0.33; l.aim_error = 5.0; l.aim_speed = 9.5; l.lead = 0.65
 			l.dodge_bolt = 0.52; l.dodge_big = 0.65; l.shield_skill = 0.65; l.punish = 0.50
 			l.aggression = 0.58; l.gap = 0.70; l.cover = 0.40; l.feint = 0.04; l.potions = 2
-			l.careless = 0.25; l.fire_care = 0.85; l.combo = 0.20; l.miss_mark = 0.38
+			l.careless = 0.25; l.fire_care = 0.85; l.combo = 0.20; l.miss_mark = 0.38; l.habit = 0.4
 		3:
 			l.title = "Архимаг пламени"
-			l.reaction = 0.30; l.aim_error = 4.4; l.aim_speed = 13.0; l.lead = 0.78
-			l.dodge_bolt = 0.60; l.dodge_big = 0.68; l.shield_skill = 0.72; l.punish = 0.62
-			l.aggression = 0.66; l.gap = 0.55; l.cover = 0.60; l.feint = 0.12; l.potions = 3
-			l.careless = 0.0; l.fire_care = 1.0; l.combo = 0.40; l.miss_mark = 0.28
+			# в кастах маг огня стоит, поэтому голова у него нужна острее
+			var e := Balance.FOE_EDGE + (0.5 if of == School.FIRE else 0.0)
+			l.reaction = lerpf(0.30, 0.21, e); l.aim_error = lerpf(4.4, 2.6, e); l.aim_speed = 13.0; l.lead = lerpf(0.78, 0.95, e)
+			l.dodge_bolt = lerpf(0.60, 0.78, e); l.dodge_big = lerpf(0.68, 0.92, e); l.shield_skill = lerpf(0.72, 0.85, e); l.punish = lerpf(0.62, 0.88, e)
+			l.aggression = lerpf(0.66, 0.72, e); l.gap = lerpf(0.55, 0.28, e); l.cover = 0.60; l.feint = 0.12; l.potions = 3
+			l.careless = 0.0; l.fire_care = 1.0; l.combo = lerpf(0.40, 0.65, e); l.miss_mark = lerpf(0.28, 0.10, e); l.habit = 0.8
 			l.robe = Vector3(0.20, 0.27, 0.30); l.trim = Vector3(1.25, 1.7, 1.6); l.tall = 1.06
 	l.school = of
+	if Balance.FOE_GAIT and of != School.BOTH:
+		l.nimble = of == School.WIND
+		l.swift = 1.12 if l.nimble else 0.92
+		l.dash_back = 1.5 if l.nimble else 1.0
 	if of != School.FIRE:
 		var wind := of == School.WIND
 		l.title = [["Ученик ветра", "Боевой маг ветра", "Архимаг бури"], ["Ученик двух стихий", "Маг огня и ветра", "Архимаг огненной бури"]][0 if wind else 1][clampi(i, 1, 3) - 1]

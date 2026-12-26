@@ -22,6 +22,8 @@ const SH_PILLAR := preload("res://assets/shaders/pillar.gdshader")
 const SH_DUST := preload("res://assets/shaders/dust.gdshader")
 const SH_WIND := preload("res://assets/shaders/wind.gdshader")
 const SH_BLADE := preload("res://assets/shaders/blade.gdshader")
+const SH_CUT := preload("res://assets/shaders/cut.gdshader")
+const SH_SPARK_STILL := preload("res://assets/shaders/gash.gdshader")
 const SH_GHOST := preload("res://assets/shaders/ghost.gdshader")
 
 var world: Node3D                     ## куда складывать эффекты; ставит сцена дуэли
@@ -544,34 +546,65 @@ func _crescent() -> ArrayMesh:
 		for q: int in [b, b + 2, b + 1, b + 1, b + 2, b + 3]: st.add_index(q)
 	return st.commit()
 
+## Дуга разреза: тонкая и длинная, остриём вперёд (-Z), от края до края две единицы.
+func _sickle() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 28
+	for i in n + 1:
+		var u := 2.0 * i / n - 1.0
+		for k in 2:
+			st.set_uv(Vector2(float(i) / n, k))
+			st.add_vertex(Vector3(u, 0, u * u * 0.42 + (0.03 + 0.30 * (1.0 - u * u)) * k))
+	for i in n:
+		var b := i * 2
+		for q: int in [b, b + 2, b + 1, b + 1, b + 2, b + 3]: st.add_index(q)
+	return st.commit()
+
+## Разрез. Весь полёт занимает миг, поэтому глаз видит не дугу, а рассечённый воздух за ней: он гаснет чуть позже.
 func blade(p: Projectile) -> void:
-	var air := wind_of(p.source)
+	var color := [wind_of(p.source)]
 	var root := Node3D.new()
 	root.basis = Basis.looking_at(p.vel.normalized())
 	p.add_child(root)
 	var paint: Array[ShaderMaterial] = []
-	# два серпа с разным наклоном: сверху видно форму, а сбоку он не превращается в линию
-	for q: Array in [[0.28, 1.0, 2.6], [-0.5, 0.8, 1.2]]:
+	# вторая дуга чуть наклонена: сбоку разрез не превращается в линию
+	for q: Array in [[0.0, 7.0], [0.22, 3.0]]:
 		var m := MeshInstance3D.new()
-		m.mesh = shared("crescent", _crescent)
+		m.mesh = shared("sickle", _sickle)
 		m.rotation.z = q[0]
-		m.scale = Vector3.ONE * q[1]
-		var mt := mat(SH_BLADE, {color = air, energy = q[2]})
+		var mt := mat(SH_BLADE, {color = color[0], energy = q[1]})
 		m.material_override = mt
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(m)
 		paint.append(mt)
 	var l := OmniLight3D.new()
-	l.light_color = air
-	l.light_energy = 1.3
-	l.omni_range = 3.4
+	l.light_color = color[0]
+	l.light_energy = 2.4
+	l.omni_range = 4.5
 	root.add_child(l)
+	var trail: Array[MeshInstance3D] = [_cut(p, color[0])]
+	var live := func(_dt: float) -> void:
+		root.scale = Vector3(p.radius, 1.0, p.radius)
+		var mt := trail[0].material_override as ShaderMaterial
+		mt.set_shader_parameter("far", maxf(0.05, trail[0].global_position.distance_to(p.global_position)))
+		mt.set_shader_parameter("wide_b", p.radius)
+	var tick := Ticker.new()
+	tick.each = live
+	p.add_child(tick)
+	live.call(0.0)
+	# ветер сбил с пути: старый след остаётся где был, новый начинается отсюда
+	p.turned.connect(func() -> void:
+		_heal(trail[0])
+		trail[0] = _cut(p, color[0])
+		sparks(p.global_position, p.vel.normalized(), color[0], 14, 9.0, 50.0, 1.1, 0.3))
 	p.caught_fire.connect(func() -> void:
+		color[0] = FIRE
 		for mt in paint: mt.set_shader_parameter("color", FIRE)
-		paint[0].set_shader_parameter("energy", 4.0)
+		(trail[0].material_override as ShaderMaterial).set_shader_parameter("color", FIRE)
 		l.light_color = FIRE
-		l.light_energy = 3.0
-		fire_burst(p.global_position, 0.4, 8, 3.0, 0.4)
+		l.light_energy = 4.0
+		fire_burst(p.global_position, 0.6, 12, 3.0, 0.4)
 		var pm := ParticleProcessMaterial.new()
 		pm.direction = Vector3.UP
 		pm.spread = 40.0
@@ -579,19 +612,57 @@ func blade(p: Projectile) -> void:
 		pm.scale_min = 0.35
 		pm.scale_max = 0.7
 		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-		pm.emission_box_extents = Vector3(0.7, 0.05, 0.15)
-		var f := particles(40, 0.28, quad(Vector2.ONE), fire_mat(1.6, 0.1), pm)
+		pm.emission_box_extents = Vector3(0.9, 0.05, 0.12)
+		var f := particles(90, 0.3, quad(Vector2.ONE), fire_mat(1.6, 0.1), pm)
 		f.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 9, 24))
 		root.add_child(f))
-	p.burst.connect(func(at: Vector3, normal: Vector3, target: Mage) -> void:
-		var c := FIRE if p.lit else air
-		if target:
-			glow(at, c, 1.7, 0.16, 2.6)
-			sparks(at, p.vel.normalized(), c, 18, 9.0, 40.0, 1.1, 0.35)
-			if p.lit: fire_burst(at, 0.5, 9, 3.0, 0.45)
-		else:
-			sparks(at, p.vel.normalized(), c, 9, 5.0, 70.0, 0.8, 0.4, 2.0)
-			dust(at, normal, 4, 1.5, 0.8, 0.45))
+	p.sliced.connect(func(m: Mage) -> void:
+		_gash(m.chest(), color[0])
+		sparks(m.chest(), p.vel.normalized(), color[0], 22, 12.0, 35.0, 1.3, 0.35)
+		if p.lit: fire_burst(m.chest(), 0.5, 9, 3.0, 0.45)
+		add_shake(0.14))
+	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Mage) -> void:
+		live.call(0.0)
+		_heal(trail[0])
+		# дуга не пропадает разом, а истончается
+		p.remove_child(root)
+		_add(root, at)
+		var tw := root.create_tween().set_parallel()
+		for mt in paint: tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 1.0, 0.0, 0.13)
+		tw.tween_property(l, "light_energy", 0.0, 0.13)
+		tw.chain().tween_callback(root.queue_free)
+		if normal != Vector3.UP: dust(at, normal, 8, 2.5, 0.9, 0.5))
+
+func _cut(p: Projectile, c: Color) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = shared("cut", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2.ONE; q.subdivide_width = 12; q.subdivide_depth = 6; return q)
+	m.material_override = mat(SH_CUT, {color = c, wide_a = p.radius, wide_b = p.radius, far = 0.05})
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.extra_cull_margin = 9.0
+	m.basis = Basis.looking_at(p.vel.normalized())
+	_add(m, p.global_position)
+	return m
+
+## Рассечённый воздух смыкается.
+func _heal(m: MeshInstance3D) -> void:
+	var tw := m.create_tween()
+	tw.tween_method(func(k: float) -> void: (m.material_override as ShaderMaterial).set_shader_parameter("fade", k), 1.0, 0.0, 0.2)
+	tw.tween_callback(m.queue_free)
+
+## След на том, кого рассекло: тонкая яркая черта наискосок, на миг.
+func _gash(at: Vector3, c: Color) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = quad(Vector2(0.16, 2.6))
+	m.material_override = mat(SH_SPARK_STILL, {color = c.lerp(Color.WHITE, 0.55), energy = 7.0})
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_add(m, at)
+	var cam := get_viewport().get_camera_3d()
+	if cam: m.global_basis = cam.global_basis * Basis(Vector3.BACK, (1.0 if randf() < 0.5 else -1.0) * randf_range(0.8, 1.2))
+	m.scale = Vector3(1.0, 0.3, 1.0)
+	var tw := m.create_tween()
+	tw.tween_property(m, "scale", Vector3(0.9, 1.0, 1.0), 0.05)
+	tw.tween_property(m, "scale", Vector3(0.02, 1.15, 1.0), 0.16).set_ease(Tween.EASE_IN)
+	tw.tween_callback(m.queue_free)
 
 func vortex(v: Vortex) -> void:
 	var air := wind_of(v.source)
@@ -617,7 +688,7 @@ func vortex(v: Vortex) -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(m)
 		skins.append(mt)
-	# граница на земле: внутри неё режет
+	# граница на земле: внутри неё режет. Цвет у неё хозяйский, даже когда вихрь горит: огонь врага его не отбирает
 	var rim := MeshInstance3D.new()
 	rim.mesh = shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
 	rim.position.y = 0.05
@@ -694,7 +765,6 @@ func vortex(v: Vortex) -> void:
 			mt.set_shader_parameter("fade", end)
 			mt.set_shader_parameter("heat", v.heat)
 			mt.set_shader_parameter("energy", 1.0 + 0.8 * tight)
-		rm.set_shader_parameter("color", air.lerp(FIRE, minf(1.0, v.heat * 1.6)))
 		fire.emitting = v.heat > 0.12
 		fire.amount_ratio = clampf(v.heat * 1.2, 0.05, 1.0)
 		l.light_color = air.lerp(FIRE, minf(1.0, v.heat * 1.6))

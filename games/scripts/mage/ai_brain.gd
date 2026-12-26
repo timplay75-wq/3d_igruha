@@ -56,6 +56,8 @@ var plan := Plan.NONE
 var plan_time := 0.0
 var _shots := 0
 var _want_charge := 1.0
+var _lunged := false              ## в этом плане уже рвался вперёд
+var _opening := false             ## первый ход боя у опытного мага всегда один и тот же
 var _flame_for := 1.0
 var _feinting := false
 var _careless := false            ## этот фаербол бросает не глядя
@@ -114,6 +116,8 @@ func fight(target: Mage, level: AILevel) -> void:
 	foe = target
 	lvl = level
 	mage.potions_max = level.potions
+	mage.swift = level.swift
+	mage.dash_back = level.dash_back
 	knows.assign(SCHOOL_KNOWS[level.school])
 	if not foe.hurt.is_connected(_on_foe_hurt):
 		foe.hurt.connect(_on_foe_hurt)
@@ -124,8 +128,9 @@ func restart() -> void:
 	_aim = foe.global_position; _last_pos = foe.global_position; _pending_dash = Vector3.ZERO; _press_shield = false; _shield_need = 0.0
 	_ball_at = Vector3.INF; _cut_off = false; _escape_at = INF; _feed = null; _bomb = null; _vortex = null
 	_strafe = 1.0 if _rng.randf() < 0.5 else -1.0
+	_opening = lvl.habit > 0.6
 	for s in _log: _snap(s)
-	for p: int in [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE, Plan.BLADE, Plan.GUST, Plan.VORTEX]: _style[p] = _rng.randf_range(0.72, 1.35)
+	for p: int in [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE, Plan.BLADE, Plan.GUST, Plan.VORTEX]: _style[p] = lerpf(_rng.randf_range(0.72, 1.35), 1.0, lvl.habit)
 	_guard = clampf(lvl.shield_skill * _rng.randf_range(0.6, 1.7), 0.0, 0.95)
 
 func _on_hurt(h: Hit, _d: float) -> void:
@@ -250,7 +255,7 @@ func _tick_mood(dt: float) -> void:
 		if mage.hp < 35.0: _mood *= 0.6
 	_strafe_for -= dt
 	if _strafe_for <= 0.0:
-		_strafe_for = _rng.randf_range(0.6, 2.2)
+		_strafe_for = _rng.randf_range(0.35, 1.1) if lvl.nimble else _rng.randf_range(0.6, 2.2)
 		if _rng.randf() < 0.65: _strafe = -_strafe
 		if _rng.randf() < 0.12: _strafe *= 0.2
 		else: _strafe = signf(_strafe)
@@ -270,6 +275,10 @@ func _price(p: Plan) -> float:
 
 func _choose() -> void:
 	if drill == Drill.DODGE: _begin(Plan.RECOVER); return
+	if _opening:
+		_opening = false
+		var first := Plan.VORTEX if knows.has(Plan.VORTEX) else Plan.FIREBALL
+		if knows.has(first): _begin(first); return
 	var d := _foe_dist()
 	var m := mage.mana
 	var los := _seen.los
@@ -301,7 +310,8 @@ func _choose() -> void:
 		var burning := 0.25 if foe.burn_left > 0.6 and Balance.WIND_FEEDS_FIRE else 0.0
 		u[Plan.BLADE] = (0.52 if d < Balance.BLADE_RANGE - 0.6 else (0.2 if d < Balance.BLADE_RANGE + 2.0 else 0.0)) + 0.18 * push + busy * 0.6 * lvl.punish + foe_dry * 0.15 - foe_shield * 0.25 + burning * lvl.punish
 		# порыв: разорвать дистанцию, сбить каст, а главное вбросить врага в огонь или в вихрь
-		u[Plan.GUST] = (0.42 if d < Balance.GUST_RANGE - 0.8 else 0.0) * (1.0 + busy * 1.6 * lvl.punish + (0.7 if d < 2.4 else 0.0) + burnt) + (0.45 * lvl.punish if d < Balance.GUST_RANGE - 0.5 and _blows_into_harm() else 0.0)
+		var near := Balance.GUST_RANGE - 0.8 + (Balance.DASH_DISTANCE if lvl.nimble and mage.dash_charges >= 1.0 else 0.0)
+		u[Plan.GUST] = ((0.6 if lvl.nimble else 0.42) if d < near else 0.0) * (1.0 + busy * 1.6 * lvl.punish + (0.7 if d < 2.4 else 0.0) + burnt) + (0.45 * lvl.punish if d < Balance.GUST_RANGE - 0.5 and _blows_into_harm() else 0.0)
 	var mine := _own_vortexes()
 	if fresh and mine.size() < lvl.vortexes:
 		u[Plan.VORTEX] = (0.46 if d > 2.2 and d < 11.0 and los else 0.06) + foe_slow * 0.2 * lvl.punish + 0.1 * push + foe_shield * 0.15 + (0.12 if knows.has(Plan.FLAME) and m > 78.0 else 0.0)
@@ -317,7 +327,7 @@ func _choose() -> void:
 	var best := -9.0
 	var pick := Plan.RECOVER
 	for k: int in u:
-		var s: float = u[k] * _rng.randf_range(0.7, 1.35)
+		var s: float = u[k] * lerpf(_rng.randf_range(0.7, 1.35), 1.0, lvl.habit * 0.7)
 		# мало маны: большой скилл можно подождать, но чем дольше ждать, тем менее он привлекателен
 		var wait := maxf(0.0, _price(k as Plan) - m) / Balance.MANA_REGEN
 		s *= 1.0 - 0.11 * wait
@@ -347,11 +357,12 @@ func _begin(p: Plan) -> void:
 	_feed = null
 	_bomb = null
 	_vortex = null
+	_lunged = false
 	plan_time = 0.0
 	_lead = clampf(lvl.lead + _rng.randf_range(-0.35, 0.2), 0.0, 1.1)
 	match p:
 		Plan.BOLTS: _shots = _rng.randi_range(1, 3) + int(_mood * 2.0) + (1 if _foe_busy() else 0)
-		Plan.BLADE: _shots = _rng.randi_range(1, 2) + int(_mood * 1.5)
+		Plan.BLADE: _shots = 1 + int(_mood * 1.6)
 		Plan.FIREBALL:
 			var most := clampf((mage.mana - 12.0) / 42.0, 0.3, 1.0)
 			_want_charge = most if (_seen.shield or _now < _boost_until + 0.5) else minf(most, _rng.randf_range(0.55, 1.15))
@@ -385,6 +396,23 @@ func _after_pillar() -> void:
 		_want_charge = minf(_rng.randf_range(0.35, 0.6), (mage.mana - 8.0) / 42.0)
 		_feinting = false
 	else: _end_plan(0.08)
+
+## Связка: порыв сбил и отбросил, и сразу разрез.
+func _after_gust() -> void:
+	if knows.has(Plan.BLADE) and mage.mana > Balance.BLADE_COST and _rng.randf() < lvl.combo + (0.4 if lvl.nimble else 0.1):
+		_begin(Plan.BLADE)
+		_shots = 1 + (1 if _mood > 0.5 else 0)
+	else: _end_plan(0.15)
+	_boost_until = maxf(_boost_until, _now + 0.5)
+
+## Шустрый маг не идёт к врагу, а прыгает: раз за план, если до удара не хватает одного рывка.
+func _lunge(d: float, reach: float) -> bool:
+	if not lvl.nimble or _lunged or not _seen.los or d < reach or d > reach + Balance.DASH_DISTANCE or mage.dash_charges < 1.0 or mage.act != Mage.Act.NONE: return false
+	_lunged = true
+	var there := _flat(_last_pos - mage.global_position).normalized()
+	if _lands_in_fire(there): return false
+	_pending_dash = there
+	return true
 
 ## Связка: в свой вихрь вливает огнемёт, пока тот рядом.
 func _after_vortex() -> void:
@@ -446,13 +474,18 @@ func _do_plan(it: Intent) -> void:
 					it.fireball = _own_share(_boom_at(mage.facing(), c, Vector3.INF), c) > 0.0
 			if not it.fireball and mage.act_time >= Balance.FIREBALL_MIN: _end_plan()
 		Plan.BLADE:
-			if _shots <= 0 or mage.mana < Balance.BLADE_COST or plan_time > 2.8 or _lost > 0.35: _end_plan()
+			if _shots <= 0 or mage.mana < Balance.BLADE_COST or plan_time > 2.8 or _lost > 0.35:
+				# шустрый порезал и тут же отскочил
+				if lvl.nimble and _shots <= 0 and d < 5.0 and mage.dash_charges >= 1.0 and _rng.randf() < 0.7: _pending_dash = _away()
+				_end_plan()
+			elif _lunge(d, Balance.BLADE_RANGE - 0.6): pass
 			elif d < 1.9 and knows.has(Plan.MELEE) and _chance(4.0): _begin(Plan.MELEE)
 			else: it.blade = los and d < Balance.BLADE_RANGE + 0.3 and _aim_ok(10.0) and Combat.free_distance(mage, mage.chest(), mage.facing(), d) > d - 0.7
 		Plan.GUST:
-			if mage.act != Mage.Act.GUST and (plan_time > 0.9 or d > Balance.GUST_RANGE): _end_plan(0.1)
+			if _lunge(d, Balance.GUST_RANGE - 1.2): pass
+			elif mage.act != Mage.Act.GUST and mage.act != Mage.Act.DASH and (plan_time > 0.9 or d > Balance.GUST_RANGE): _end_plan(0.1)
 			elif mage.act == Mage.Act.GUST:
-				if mage.act_time > 0.2: _end_plan(0.15); _boost_until = maxf(_boost_until, _now + 0.5)
+				if mage.act_time > 0.2: _after_gust()
 			else: it.gust = _aim_ok(16.0)
 		Plan.VORTEX:
 			if mage.act == Mage.Act.VORTEX: pass
@@ -538,7 +571,7 @@ func _steer() -> Vector3:
 	var fwd := to / d
 	var tan := Vector3(-fwd.z, 0, fwd.x) * _strafe
 	var want := _want_dist()
-	var speed := Balance.SPEED * maxf(mage.move_mult(), 0.2)
+	var speed := Balance.SPEED * mage.swift * maxf(mage.move_mult(), 0.2)
 	var hide: bool = (plan == Plan.DRINK or plan == Plan.RECOVER and mage.hp < 45.0) or (_seen.act == Mage.Act.CHARGE and _seen.charge > 0.35 and lvl.cover > 0.3 and plan != Plan.MELEE)
 	var hide_at := _cover_spot() if hide and _rng.randf() < 0.3 + lvl.cover else Vector3.INF
 	var w_strafe := 0.9
@@ -683,7 +716,7 @@ func _dodge(it: Intent) -> void:
 		_escape_at = INF
 		if _foe_dist() < 2.8 and mage.dash_charges >= 1.0: _go_dash(it, _away()); return
 	if knows.has(Plan.GUST) and _gust_back(it): return
-	var speed := Balance.SPEED * maxf(mage.move_mult(), 0.2)
+	var speed := Balance.SPEED * mage.swift * maxf(mage.move_mult(), 0.2)
 	for id: int in _threats:
 		var t: Threat = _threats[id]
 		if is_instance_valid(t.node) and t.node is Vortex and _now >= t.armed_at and t.react and t.tries < 2 and mage.dash_charges >= 1.0:

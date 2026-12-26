@@ -373,7 +373,7 @@ func _kit() -> void:
 	v.add_child(_gap(4))
 	var ids: Array = Kit.SKILLS.keys()
 	for s in Kit.KEYS.size():
-		var row := _choice("Клавиша " + Settings.hint(Kit.KEYS[s]), ids.map(func(id: String) -> String: return {blade = "Лезвие"}.get(id, Kit.SKILLS[id][Kit.TITLE])), ids.find(Kit.slots[s]), func(i: int) -> void:
+		var row := _choice("Клавиша " + Settings.hint(Kit.KEYS[s]), ids.map(func(id: String) -> String: return Kit.SKILLS[id][Kit.TITLE]), ids.find(Kit.slots[s]), func(i: int) -> void:
 			Kit.put(s, ids[i])
 			done.call(), -1, 200)
 		# цвет стихии вместо обычного: сразу видно, из чего собран набор

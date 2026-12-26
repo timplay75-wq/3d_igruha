@@ -34,7 +34,7 @@ def save(name, x, level, ogg=False):
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', *enc, os.path.join(OUT, name + ('.ogg' if ogg else '.wav'))], input=x.astype(np.float32).tobytes(), check=True)
 
 for i, k in enumerate((0.92, 1.0, 1.09)):
-    save(f'blade_{i + 1}', mix(sweep(0.30, 5200 * k, 1300 * k) * bell(0.30, 0.16), 0.5 * sweep(0.24, 900 * k, 300 * k) * bell(0.24, 0.2)), -17)
+    save(f'blade_{i + 1}', mix(sweep(0.15, 9000 * k, 2400 * k, 0.6, 0.2) * bell(0.15, 0.08, 1.4), 0.45 * sweep(0.30, 3400 * k, 700 * k) * bell(0.30, 0.10), 0.35 * sweep(0.20, 700 * k, 220 * k) * bell(0.20, 0.12)), -14)
 for i, k in enumerate((0.95, 1.07)):
     save(f'blade_hit_{i + 1}', mix(band(noise(0.22, 0.1), 1500 * k, 9000) * np.exp(-np.arange(int(0.22 * SR)) / SR / 0.03), 0.9 * band(noise(0.22, 0.7), 90, 420 * k) * np.exp(-np.arange(int(0.22 * SR)) / SR / 0.05)), -14)
 for i, k in enumerate((0.94, 1.06)):

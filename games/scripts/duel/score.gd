@@ -2,7 +2,7 @@ class_name Score
 extends RefCounted
 ## Считает, сколько раз маг применил каждый скилл и сколько раз попал. Для тренировки и итогов боя.
 
-const ROWS: Array[Array] = [["bolt", "Снаряд"], ["fireball", "Фаербол"], ["pillar", "Столб огня"], ["flame", "Огнемёт"], ["blade", "Лезвие"], ["vortex", "Вихрь"], ["gust", "Порыв"], ["punch", "Кулаки"]]
+const ROWS: Array[Array] = [["bolt", "Снаряд"], ["fireball", "Фаербол"], ["pillar", "Столб огня"], ["flame", "Огнемёт"], ["blade", "Разрез"], ["vortex", "Вихрь"], ["gust", "Порыв"], ["punch", "Кулаки"]]
 
 var used := {}
 var hit := {}
@@ -18,7 +18,7 @@ func _init(me: Mage, foe: Mage) -> void:
 		p.burst.connect(func(_at: Vector3, _n: Vector3, m: Mage) -> void: if m == foe: hit.bolt += 1.0))
 	me.blade_fired.connect(func(p: Projectile) -> void:
 		used.blade += 1.0
-		p.burst.connect(func(_at: Vector3, _n: Vector3, m: Mage) -> void: if m == foe: hit.blade += 1.0))
+		p.sliced.connect(func(m: Mage) -> void: if m == foe: hit.blade += 1.0))
 	# вихрь считаем пойманным врагом один раз, сколько бы он его ни резал
 	me.vortex_placed.connect(func(v: Vortex) -> void:
 		used.vortex += 1.0

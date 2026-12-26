@@ -22,12 +22,16 @@ signal dashed(dir: Vector3)
 signal healed(amount: float)
 signal died(hit: Hit)
 signal no_mana(skill: Skill)
+signal slowed                        ## три снаряда подряд, ноги вязнут
+signal backfired(power: float)       ## сбитый заряд взорвался в руках
 
 @export var is_player := false
 
 var brain: Brain
 var control := false                  ## false: стоит и ждёт (до начала боя, на паузе между боями)
 var intent := Intent.new()
+var endless_hp := false               ## тренировка: не умирает и быстро лечится сам
+var endless_mana := false
 
 var hp := Balance.HP
 var mana := Balance.MANA
@@ -36,6 +40,7 @@ var potions_max := Balance.POTIONS
 var dash_charges := float(Balance.DASH_CHARGES)
 var shield := false
 var burn_left := 0.0
+var slow_left := 0.0
 
 var act := Act.NONE
 var act_time := 0.0
@@ -60,6 +65,9 @@ var _flame_tick := 0.0
 var _burn_tick := 0.0
 var _burn_src: Mage
 var _no_mana_at := -9.0
+var _bolts_in := 0                    ## сколько снарядов подряд поймал
+var _bolts_until := 0.0
+var _hurt_at := -9.0
 var _held := {bolt = false, fireball = false, flame = false, pillar = false, punch = false}
 var _buf := {bolt = 0.0, fireball = 0.0, flame = 0.0, pillar = 0.0, punch = 0.0, dash = 0.0, shield = 0.0, potion = 0.0}
 
@@ -77,7 +85,7 @@ func set_brain(b: Brain) -> void:
 
 func reset(at: Vector3, look: Vector3) -> void:
 	hp = Balance.HP; mana = Balance.MANA; potions = potions_max
-	dash_charges = Balance.DASH_CHARGES; burn_left = 0.0; charge = 0.0
+	dash_charges = Balance.DASH_CHARGES; burn_left = 0.0; charge = 0.0; slow_left = 0.0; _bolts_in = 0
 	_walk = Vector3.ZERO; _push = Vector3.ZERO; velocity = Vector3.ZERO; _bolt_ready = 0.0; _hands_free_at = 0.0; _punch_chain = 0.0
 	for k: String in _buf: _buf[k] = 0.0
 	if shield: _drop_shield()
@@ -144,7 +152,9 @@ func _turn(dt: float) -> void:
 		yaw = rotate_toward(yaw, want, 22.0 * dt)
 
 func _upkeep(dt: float) -> void:
-	mana = minf(Balance.MANA, mana + Balance.MANA_REGEN * dt)
+	mana = Balance.MANA if endless_mana else minf(Balance.MANA, mana + Balance.MANA_REGEN * dt)
+	if endless_hp and clock - _hurt_at > 1.5: hp = minf(Balance.HP, hp + 80.0 * dt)
+	slow_left = maxf(0.0, slow_left - dt)
 	dash_charges = minf(Balance.DASH_CHARGES, dash_charges + dt / Balance.DASH_RECHARGE)
 	_punch_chain = maxf(0.0, _punch_chain - dt)
 	if shield:
@@ -351,7 +361,7 @@ func take_hit(h: Hit) -> void:
 	var dmg := h.amount
 	if shield and h.kind != Hit.Kind.BURN:
 		var cost := dmg * Balance.SHIELD_PER_DAMAGE
-		var heavy := dmg >= Balance.SHIELD_BREAK_AT
+		var heavy := h.heavy or dmg >= Balance.SHIELD_BREAK_AT
 		if not heavy and cost < mana:
 			mana -= cost
 			_push += h.push * 0.35
@@ -369,9 +379,12 @@ func take_hit(h: Hit) -> void:
 		h.breaks_cast = true
 		shield_broken.emit(h)
 	hp -= dmg
+	_hurt_at = clock
+	if endless_hp: hp = maxf(hp, 1.0)
 	if h.burns: burn_left = Balance.BURN_TIME; _burn_src = h.source
 	_push += h.push
 	hurt.emit(h, dmg)
+	if h.kind == Hit.Kind.BOLT and Balance.BOLT_SLOWS: _count_bolt()
 	if hp <= 0.0:
 		hp = 0.0
 		burn_left = 0.0
@@ -381,12 +394,32 @@ func take_hit(h: Hit) -> void:
 		return
 	if h.breaks_cast and is_casting():
 		var was := act
+		var power := charge
 		_stagger = maxf(h.stagger, 0.16)
 		_set_act(Act.STAGGER)
 		cast_broken.emit(was)
+		if was == Act.CHARGE and Balance.FIREBALL_BACKFIRE and power > 0.2: _backfire(power)
 	elif h.stagger > 0.0:
 		_stagger = h.stagger
 		_set_act(Act.STAGGER)
+
+func _count_bolt() -> void:
+	if clock > _bolts_until: _bolts_in = 0
+	_bolts_until = clock + Balance.SLOW_WINDOW
+	_bolts_in += 1
+	if _bolts_in < 3: return
+	_bolts_in = 0
+	slow_left = Balance.SLOW_TIME
+	slowed.emit()
+
+func _backfire(power: float) -> void:
+	backfired.emit(power)
+	var h := Hit.make(Hit.Kind.FIREBALL, Balance.fireball_damage(power) * Balance.FIREBALL_BACKFIRE_DAMAGE, self, muzzle())
+	h.push = -facing() * 5.0
+	h.stagger = 0.4
+	h.burns = true
+	h.heavy = true
+	take_hit(h)
 
 # ------------------------------------------------------------ ходьба
 func move_mult() -> float:
@@ -400,6 +433,7 @@ func move_mult() -> float:
 		Act.DRINK: k = 0.40
 		Act.STAGGER, Act.DEAD: k = 0.0
 	if clock < _bolt_ready: k = minf(k, Balance.BOLT_MOVE)
+	if slow_left > 0.0: k *= Balance.SLOW_MOVE
 	return k * (Balance.SHIELD_MOVE if shield else 1.0)
 
 func _slide(dt: float) -> void:

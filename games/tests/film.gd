@@ -29,7 +29,7 @@ func _ready() -> void:
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
-	if what != "hud" and what != "fight" and what != "menu" and what != "death" and what != "lose" and what != "behind": (duel.get_node("Interface") as CanvasLayer).visible = false
+	if what != "hud" and what != "fight" and what != "menu" and what != "death" and what != "lose" and what != "behind" and what != "train": (duel.get_node("Interface") as CanvasLayer).visible = false
 	duel.camera.zoom = zoom
 	if tm >= 0: (duel.get_node("WorldEnvironment") as WorldEnvironment).environment.tonemap_mode = tm
 	if what == "menu":
@@ -37,10 +37,11 @@ func _ready() -> void:
 		t = 0.0
 		return
 	duel.menu.close()
-	duel.start(lv)
+	if what == "train": duel.pick = maxi(lv, 1); duel.train()
+	else: duel.start(lv)
 	duel.time = 9.0
 	var b := Script_.new(); b.f = _act; duel.hero.set_brain(b)
-	if what != "fight" and what != "hud":
+	if what != "fight" and what != "hud" and what != "train":
 		var e := Script_.new(); e.f = _foe; duel.foe.set_brain(e)
 	else:
 		var a := AIBrain.new(); duel.hero.set_brain(a); a.covers = duel.arena.covers; a.fight(duel.foe, AILevel.get_level(3)); a.restart()
@@ -70,7 +71,7 @@ func _foe(it: Intent) -> void:
 func _physics_process(dt: float) -> void:
 	if duel.state == Duel.State.FIGHT and t < 0.0:
 		t = 0.0
-		if what != "fight" and what != "hud": duel.foe.global_position = duel.hero.global_position + Vector3(1.2, 0, -near); duel.foe.reset_physics_interpolation()
+		if what != "fight" and what != "hud" and what != "train": duel.foe.global_position = duel.hero.global_position + Vector3(1.2, 0, -near); duel.foe.reset_physics_interpolation()
 		if what == "punch": duel.foe.global_position = duel.hero.global_position + Vector3(0.5, 0, -1.3); duel.foe.reset_physics_interpolation()
 		if what == "flame_wall": duel.hero.global_position = Vector3(duel.arena.covers[0].x, 0, duel.arena.covers[0].z) * 0.45; duel.hero.reset_physics_interpolation()
 		if what == "drink": duel.hero.hp = 40.0

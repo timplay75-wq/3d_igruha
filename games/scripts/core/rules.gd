@@ -1,0 +1,139 @@
+class_name Rules
+## Правила боя, которые можно менять прямо в игре. Строка: один переключатель. Вариант: набор чисел для Balance.
+## Первый вариант в каждой строке всегда такой, как было в версии 0.1.2.
+## Меняются сразу и для героя, и для мага.
+
+## id, раздел, название, варианты [подпись, числа], какой предлагаю
+const TABLE: Array[Array] = [
+	["fb_charge", "Фаербол", "Полный заряд", [
+		["1,5 с", {FIREBALL_CHARGE = 1.5}],
+		["1,1 с", {FIREBALL_CHARGE = 1.1}],
+		["0,8 с", {FIREBALL_CHARGE = 0.8}]], 1],
+	["fb_fly", "Фаербол", "Летит", [
+		["медленно", {FIREBALL_SPEED_MIN = 14.0, FIREBALL_SPEED_MAX = 11.5}],
+		["быстрее", {FIREBALL_SPEED_MIN = 17.0, FIREBALL_SPEED_MAX = 15.0}],
+		["быстро", {FIREBALL_SPEED_MIN = 20.0, FIREBALL_SPEED_MAX = 19.0}]], 1],
+	["fb_near", "Фаербол", "Взрыв рядом с врагом", [
+		["нет", {FIREBALL_NEAR = 0.0}],
+		["вплотную", {FIREBALL_NEAR = 0.4}],
+		["издалека", {FIREBALL_NEAR = 0.9}]], 2],
+	["fb_backfire", "Фаербол", "Сбили заряд", [
+		["пропал", {FIREBALL_BACKFIRE = false}],
+		["взорвался в руках", {FIREBALL_BACKFIRE = true}]], 0],
+	["pl_speed", "Столб огня", "Взрыв после нажатия", [
+		["1 с", {PILLAR_CAST = 0.42, PILLAR_DELAY = 0.62}],
+		["0,7 с", {PILLAR_CAST = 0.25, PILLAR_DELAY = 0.45}],
+		["0,5 с", {PILLAR_CAST = 0.18, PILLAR_DELAY = 0.32}]], 1],
+	["pl_size", "Столб огня", "Ширина", [
+		["3,5 м", {PILLAR_RADIUS = 1.75}],
+		["4,6 м", {PILLAR_RADIUS = 2.3}]], 1],
+	["pl_burn", "Столб огня", "Земля горит, стенка", [
+		["1,7 с", {PILLAR_BURN_TIME = 1.7}],
+		["3 с", {PILLAR_BURN_TIME = 3.0}],
+		["5 с", {PILLAR_BURN_TIME = 5.0}]], 1],
+	["pl_cost", "Столб огня", "Цена", [
+		["28 маны", {PILLAR_COST = 28.0}],
+		["22", {PILLAR_COST = 22.0}],
+		["16", {PILLAR_COST = 16.0}]], 1],
+	["pl_shield", "Столб огня", "Мана-щит от него", [
+		["держит", {PILLAR_BREAKS_SHIELD = false}],
+		["ломается", {PILLAR_BREAKS_SHIELD = true}]], 1],
+	["bolt_speed", "Мана-снаряд", "Летит", [
+		["18 м/с", {BOLT_SPEED = 18.0}],
+		["22 м/с", {BOLT_SPEED = 22.0}],
+		["26 м/с", {BOLT_SPEED = 26.0}]], 1],
+	["bolt_turn", "Мана-снаряд", "Доворачивает к врагу", [
+		["нет", {BOLT_TURN = 0.0}],
+		["слегка", {BOLT_TURN = 25.0}],
+		["сильно", {BOLT_TURN = 60.0}]], 1],
+	["bolt_slow", "Мана-снаряд", "Три подряд", [
+		["просто урон", {BOLT_SLOWS = false}],
+		["замедляют", {BOLT_SLOWS = true}]], 0],
+	["flame_dps", "Огнемёт", "Урон в секунду", [
+		["19", {FLAME_DPS = 19.0}],
+		["15", {FLAME_DPS = 15.0}],
+		["12", {FLAME_DPS = 12.0}]], 1],
+	["flame_range", "Огнемёт", "Дальность", [
+		["6,4 м", {FLAME_RANGE = 6.4}],
+		["5,2 м", {FLAME_RANGE = 5.2}],
+		["4,2 м", {FLAME_RANGE = 4.2}]], 0],
+	["fists", "Кулаки", "Урон трёх ударов", [
+		["4 + 4 + 8", {PUNCH_DAMAGE = [4.0, 4.0, 8.0]}],
+		["2 + 2 + 4", {PUNCH_DAMAGE = [2.0, 2.0, 4.0]}],
+		["1 + 1 + 1", {PUNCH_DAMAGE = [1.0, 1.0, 1.0]}]], 1],
+	["walk", "Движение", "Ходьба", [
+		["5,4 м/с", {SPEED = 5.4}],
+		["4,6 м/с", {SPEED = 4.6}],
+		["3,9 м/с", {SPEED = 3.9}]], 1],
+	["dash", "Движение", "Длина рывка", [
+		["4 м", {DASH_DISTANCE = 4.0, DASH_TIME = 0.20}],
+		["3 м", {DASH_DISTANCE = 3.0, DASH_TIME = 0.17}],
+		["2,2 м", {DASH_DISTANCE = 2.2, DASH_TIME = 0.14}]], 2],
+	["dash_back", "Движение", "Рывок возвращается", [
+		["2,4 с", {DASH_RECHARGE = 2.4}],
+		["3,5 с", {DASH_RECHARGE = 3.5}],
+		["5 с", {DASH_RECHARGE = 5.0}]], 1],
+]
+
+enum { ID, GROUP, TITLE, VARIANTS, ADVICE }
+
+static var chosen := {}               ## id строки: номер варианта
+static var mine := {}                 ## последний набор, собранный руками
+
+static func _static_init() -> void:
+	use("new")
+
+static func groups() -> Array[String]:
+	var out: Array[String] = []
+	for r in TABLE: if not out.has(r[GROUP]): out.append(r[GROUP])
+	return out
+
+static func pick(id: String, i: int) -> void:
+	chosen[id] = i
+	mine = chosen.duplicate()
+	apply()
+
+## Готовый набор: "old" как было, "new" что предлагаю, "mine" собранный руками.
+static func use(kind: String) -> void:
+	for r in TABLE:
+		match kind:
+			"old": chosen[r[ID]] = 0
+			"new": chosen[r[ID]] = r[ADVICE]
+	if kind == "mine": load_set(mine)
+	else: apply()
+
+## Набор из файла настроек. Незнакомые строки пропускаем, новых в файле может не быть: для них берём предлагаемое.
+static func load_set(from: Dictionary) -> void:
+	for r in TABLE: chosen[r[ID]] = clampi(int(from.get(r[ID], r[ADVICE])), 0, (r[VARIANTS] as Array).size() - 1)
+	apply()
+
+## Каким набором сейчас играем.
+static func current() -> String:
+	if TABLE.all(func(r: Array) -> bool: return chosen[r[ID]] == 0): return "old"
+	if TABLE.all(func(r: Array) -> bool: return chosen[r[ID]] == r[ADVICE]): return "new"
+	return "mine"
+
+static func apply() -> void:
+	var b: GDScript = load("res://scripts/core/balance.gd")
+	for r in TABLE:
+		var numbers: Dictionary = r[VARIANTS][chosen[r[ID]]][1]
+		for k: String in numbers:
+			var v: Variant = numbers[k]
+			if v is Array: v = Array(v as Array, TYPE_FLOAT, "", null)
+			b.set(k, v)
+
+## Набор словами: для файла рядом с игрой.
+static func text() -> String:
+	var out := ""
+	var last := ""
+	for r in TABLE:
+		if r[GROUP] != last: last = r[GROUP]; out += "\n%s\n" % last
+		var i: int = chosen[r[ID]]
+		out += "  %s: %s%s\n" % [r[TITLE], r[VARIANTS][i][0], " (как было)" if i == 0 else ""]
+	return out.strip_edges()
+
+## Коротко: номера вариантов по порядку строк, 1 это как было.
+static func code() -> String:
+	var out := ""
+	for r in TABLE: out += str(chosen[r[ID]] + 1)
+	return out

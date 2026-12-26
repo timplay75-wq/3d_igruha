@@ -48,6 +48,8 @@ func _ready() -> void:
 	mage.dashed.connect(func(_d: Vector3) -> void: _here("dash"))
 	mage.healed.connect(func(_x: float) -> void: _here("heal"))
 	mage.cast_broken.connect(func(_a: int) -> void: _here("fizzle"))
+	mage.slowed.connect(func() -> void: _here("shield_down", 2.0, 0.6))
+	mage.backfired.connect(func(power: float) -> void: _here("boom_small", 0.0, lerpf(1.1, 0.85, power)))
 	mage.hurt.connect(func(h: Hit, dealt: float) -> void:
 		if h.kind != Hit.Kind.BURN and h.kind != Hit.Kind.FLAME: _here("hurt", clampf(dealt / 8.0 - 4.0, -4.0, 3.0)))
 	mage.died.connect(func(_h: Hit) -> void: _here("death"))

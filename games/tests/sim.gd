@@ -1,10 +1,16 @@
 extends Node3D
 ## Бои мага против мага без картинки, чтобы проверять баланс и ловить ошибки.
 ## godot --headless --fixed-fps 60 --path . res://tests/sim.tscn -- n=20 a=2 b=2 seed=1
-var n := 10; var la := 2; var lb := 2; var seed_ := 1; var limit := 300.0
+var n := 10; var la := 2; var lb := 2; var seed_ := 1; var limit := 300.0; var ka := "BFLPMS"; var kb := "BFLPMS"
 var a: Mage; var b: Mage; var t := 0.0; var round_ := 0
 var res := []
 var dealt := {}; var acts := {}; var broken := 0; var dashes := 0; var shield_breaks := 0; var fired := {bolt = 0, fireball = 0, pillar = 0}; var landed := {}; var potions := 0; var self_hit := 0.0; var charges := []; var raises := 0; var blocked := 0; var plans := {}; var dist_sum := 0.0; var dist_n := 0; var shield_t := 0.0; var man := 0.0
+# точность и глупости: выстрелов, попаданий, в стену, в стену у себя под носом, сам себя задел; заходы в горящую землю
+var shots := {}; var by := {}; var zone := {in_own = 0, in_foe = 0, time = 0.0, dmg = 0.0, burst = 0}; var _was := {}
+func _count(k: String, who: Mage) -> void:
+	shots[k] = shots.get(k, 0.0) + 1.0
+	k = ("A " if who == a else "B ") + k
+	by[k] = by.get(k, 0.0) + 1.0
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args():
 		var kv := s.split("=")
@@ -13,6 +19,10 @@ func _ready() -> void:
 			"a": la = int(kv[1])
 			"b": lb = int(kv[1])
 			"seed": seed_ = int(kv[1])
+			"ka": ka = kv[1]   # что умеет A: B снаряд, F фаербол, L огнемёт, P столб, M кулаки, S щит
+			"kb": kb = kv[1]
+			"rules": Rules.use(kv[1])   # old, new
+			_: if Rules.chosen.has(kv[0]): Rules.pick(kv[0], int(kv[1]))   # отдельная строка меню: dash=2
 	Engine.physics_ticks_per_second = 60
 	seed(seed_)
 	var arena: Node3D = (load("res://assets/models/arena.glb") as PackedScene).instantiate()
@@ -34,16 +44,49 @@ func _ready() -> void:
 		m.shield_raised.connect(func() -> void: raises += 1)
 		m.shield_hit.connect(func(_h: Hit) -> void: blocked += 1)
 		m.healed.connect(func(_x: float) -> void: potions += 1)
+		m.bolt_fired.connect(func(p: Projectile) -> void:
+			_count("снаряд", m)
+			p.burst.connect(func(_at: Vector3, _n: Vector3, x: Mage) -> void: if x: _count("снаряд попал", m)))
+		m.fireball_thrown.connect(func(p: Projectile) -> void:
+			_count("фаербол", m)
+			var from := m.global_position
+			p.burst.connect(func(at: Vector3, _n: Vector3, x: Mage) -> void:
+				var other := b if m == a else a
+				if x: _count("фаербол прямо", m)
+				elif Vector2(at.x - other.global_position.x, at.z - other.global_position.z).length() < Balance.fireball_blast(p.charge) + 0.4: _count("фаербол взорвался рядом", m)
+				elif p.life > 0.0:
+					_count("фаербол в стену", m)
+					if Vector2(at.x - from.x, at.z - from.z).length() < 4.0: _count("фаербол в стену рядом", m)))
+		m.pillar_placed.connect(func(_p: FirePillar) -> void: _count("столб", m))
+		m.hurt.connect(func(h: Hit, d: float) -> void:
+			if h.kind == Hit.Kind.FIREBALL: _count("фаербол по себе" if h.source == m else "фаербол задел", h.source)
+			if h.kind == Hit.Kind.PILLAR: _count("столб по себе" if h.source == m else "столб попал", h.source)
+			if h.ground: zone.dmg += d)
+		m.shield_hit.connect(func(h: Hit) -> void:
+			if h.kind == Hit.Kind.FIREBALL and h.source != m: _count("фаербол задел", h.source)
+			if h.kind == Hit.Kind.PILLAR and h.source != m: _count("столб попал", h.source))
 	var ba := AIBrain.new(); a.set_brain(ba); var bb := AIBrain.new(); b.set_brain(bb)
 	var cov: Array[Vector3] = Arena.covers_of(arena)
 	ba.covers = cov; bb.covers = cov
 	ba.fight(b, AILevel.get_level(la)); bb.fight(a, AILevel.get_level(lb))
+	_teach(ba, ka); _teach(bb, kb)
 	await get_tree().physics_frame
 	_start()
+func _teach(x: AIBrain, k: String) -> void:
+	var all := {B = AIBrain.Plan.BOLTS, F = AIBrain.Plan.FIREBALL, L = AIBrain.Plan.FLAME, P = AIBrain.Plan.PILLAR, M = AIBrain.Plan.MELEE}
+	x.knows.clear()
+	for c: String in all: if k.contains(c): x.knows.append(all[c])
+	x.knows_shield = k.contains("S")
 func _mage() -> Mage:
 	var m := Mage.new(); var c := CollisionShape3D.new(); var s := CapsuleShape3D.new(); s.radius = Balance.BODY_RADIUS; s.height = 1.8; c.shape = s; c.position.y = 0.92; m.add_child(c); add_child(m); return m
+func _in_fire(m: Mage) -> FirePillar:
+	for p in get_tree().get_nodes_in_group("pillars"):
+		var z := p as FirePillar
+		if z.burning() and Vector2(m.global_position.x - z.global_position.x, m.global_position.z - z.global_position.z).length() <= Balance.PILLAR_RADIUS + Balance.BODY_RADIUS * 0.5: return z
+	return null
 func _start() -> void:
 	t = 0.0
+	_was.clear()
 	for p in get_tree().get_nodes_in_group("projectiles") + get_tree().get_nodes_in_group("pillars"): p.queue_free()
 	a.reset(Vector3(0, 0, 6.2), Vector3(0, 0, -6)); b.reset(Vector3(0, 0, -6.2), Vector3(0, 0, 6))
 	a.control = true; b.control = true
@@ -55,6 +98,12 @@ func _physics_process(dt: float) -> void:
 		var k: String = AIBrain.Plan.keys()[(m.brain as AIBrain).plan]
 		plans[k] = plans.get(k, 0.0) + dt
 		if m.shield: shield_t += dt
+		var z := _in_fire(m)
+		if z:
+			zone.time += dt
+			# в огне с самого взрыва не считаем: туда маг не заходил сам
+			if _was.get(m) == null and z.age > Balance.PILLAR_DELAY + 0.1: zone["in_own" if z.source == m else "in_foe"] += 1
+		_was[m] = z
 		man += m.mana * dt
 	dist_sum += a.global_position.distance_to(b.global_position) * dt
 	if a.alive() and b.alive() and t < limit: return
@@ -72,10 +121,11 @@ func _report() -> void:
 		ts.append(r[2])
 	ts.sort()
 	var sum := 0.0; for x: float in ts: sum += x
-	print("бои %d | уровень %d против %d | победы %d:%d ничьи %d | время среднее %.0f с, от %.0f до %.0f, медиана %.0f" % [n, la, lb, wa, wb, dr, sum / n, ts[0], ts[-1], ts[ts.size() / 2]])
+	print("бои %d | уровень %d [%s] против %d [%s] | победы %d:%d ничьи %d | время среднее %.0f с, от %.0f до %.0f, медиана %.0f" % [n, la, ka, lb, kb, wa, wb, dr, sum / n, ts[0], ts[-1], ts[ts.size() / 2]])
 	var tot := 0.0; for k: String in dealt: tot += dealt[k]
 	var line := ""
 	for k: String in dealt: line += "%s %.0f%% (%d) | " % [k, 100.0 * dealt[k] / tot, landed[k]]
+	print("правила ", Rules.current(), " ", Rules.code())
 	print("урон: ", line, "по себе %.0f%%" % (100.0 * self_hit / tot))
 	print("выпущено на бой: снаряды %.1f фаерболы %.1f столбы %.1f | действия: %s" % [fired.bolt / float(n), fired.fireball / float(n), fired.pillar / float(n), acts])
 	var cs := 0.0; for c: float in charges: cs += c
@@ -84,4 +134,9 @@ func _report() -> void:
 	var pl := ""
 	for k: String in plans: pl += "%s %.0f%% " % [k, 50.0 * plans[k] / tt]
 	print("планы: ", pl, "| щит поднят %.1f раз, %.0f%% времени, принял %.1f | дистанция %.1f | средняя мана %.0f" % [raises / float(n), 50.0 * shield_t / tt, blocked / float(n), dist_sum / tt, man / tt / 2.0])
+	var g := func(k: String) -> float: return shots.get(k, 0.0)
+	var pc := func(k: String, of: String) -> String: return "%.0f%%" % (100.0 * g.call(k) / maxf(1.0, g.call(of)))
+	print("точность: снаряд %s | фаербол прямо %s, задел %s, в стену %s, в стену рядом %s, по себе %s | столб попал %s, по себе %s" % [pc.call("снаряд попал", "снаряд"), pc.call("фаербол прямо", "фаербол"), pc.call("фаербол задел", "фаербол"), pc.call("фаербол в стену", "фаербол"), pc.call("фаербол в стену рядом", "фаербол"), pc.call("фаербол по себе", "фаербол"), pc.call("столб попал", "столб"), pc.call("столб по себе", "столб")])
+	print("огонь на земле: зашёл в чужой %.1f, в свой %.1f раз за бой, стоял %.1f с, урон %.0f" % [zone.in_foe / float(n), zone.in_own / float(n), zone.time / float(n), zone.dmg / float(n)])
+	print("JSON ", JSON.stringify({n = n, wa = wa, wb = wb, dr = dr, time = sum, times = ts, shots = shots, by = by, zone = zone, dealt = dealt, landed = landed, self_hit = self_hit, shield = shield_t, dash = dashes, potions = potions, broken = broken, charge = cs}))
 	get_tree().quit()

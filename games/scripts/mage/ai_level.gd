@@ -15,6 +15,9 @@ var aggression := 0.55
 var gap := 0.55                   ## пауза между решениями
 var feint := 0.0                  ## ложный замах фаербола
 var cover := 0.4                  ## любит прятаться за колонны
+var careless := 0.0               ## как часто бросает фаербол, не глядя, что впереди: колонна или он сам
+var fire_care := 1.0              ## насколько обходит горящую землю
+var combo := 0.0                  ## как часто связывает скиллы: столбом выгоняет под фаербол
 var potions := 2
 # вид: цвет мантии, каймы и рост
 var robe := Vector3.ONE
@@ -27,18 +30,21 @@ static func get_level(i: int) -> AILevel:
 		1:
 			l.title = "Ученик огня"
 			l.reaction = 0.40; l.aim_error = 7.0; l.aim_speed = 6.5; l.lead = 0.45
-			l.dodge_bolt = 0.38; l.dodge_big = 0.70; l.shield_skill = 0.35; l.punish = 0.30
+			l.dodge_bolt = 0.38; l.dodge_big = 0.55; l.shield_skill = 0.35; l.punish = 0.30
 			l.aggression = 0.40; l.gap = 0.95; l.cover = 0.15; l.potions = 1
+			l.careless = 0.80; l.fire_care = 0.35; l.combo = 0.05
 			l.robe = Vector3(0.75, 1.9, 1.3); l.trim = Vector3(0.75, 0.9, 0.8); l.tall = 0.96
 		2:
 			l.title = "Боевой маг"
 			l.reaction = 0.29; l.aim_error = 4.2; l.aim_speed = 9.5; l.lead = 0.75
-			l.dodge_bolt = 0.66; l.dodge_big = 0.88; l.shield_skill = 0.65; l.punish = 0.60
+			l.dodge_bolt = 0.62; l.dodge_big = 0.78; l.shield_skill = 0.65; l.punish = 0.60
 			l.aggression = 0.58; l.gap = 0.55; l.cover = 0.40; l.feint = 0.04; l.potions = 2
+			l.careless = 0.25; l.fire_care = 0.85; l.combo = 0.35
 		3:
 			l.title = "Архимаг пламени"
 			l.reaction = 0.21; l.aim_error = 2.6; l.aim_speed = 13.0; l.lead = 0.95
-			l.dodge_bolt = 0.82; l.dodge_big = 0.96; l.shield_skill = 0.85; l.punish = 0.88
+			l.dodge_bolt = 0.78; l.dodge_big = 0.92; l.shield_skill = 0.85; l.punish = 0.88
 			l.aggression = 0.72; l.gap = 0.28; l.cover = 0.60; l.feint = 0.12; l.potions = 3
+			l.careless = 0.0; l.fire_care = 1.0; l.combo = 0.65
 			l.robe = Vector3(0.20, 0.27, 0.30); l.trim = Vector3(1.25, 1.7, 1.6); l.tall = 1.06
 	return l

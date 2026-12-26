@@ -1,6 +1,6 @@
 class_name Menu
 extends Control
-## Заставка, пауза, управление, настройки. Страницы собираются кодом.
+## Заставка, пауза, правила боя с тренировкой, управление, настройки. Страницы собираются кодом.
 
 signal closed
 
@@ -9,6 +9,7 @@ var _shade := ColorRect.new()
 var _page := ""
 var _root: Control                    ## текущая страница
 var _wait := {}                       ## какую клавишу сейчас назначаем: action, slot, button
+var _straight := false                ## правила открыты прямо из боя: закрываются тоже сразу в бой
 
 func setup(d: Duel) -> void:
 	duel = d
@@ -37,17 +38,19 @@ func setup(d: Duel) -> void:
 func is_open() -> bool: return visible
 
 func open(page: String) -> void:
+	if page == "rules" and _page != "rules": _straight = not visible
 	visible = true
 	_wait = {}
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_page = page
 	# список клавиш читают внимательно, под ним фон темнее, чем на заставке
 	_shade.modulate.a = 1.0
-	_shade.color = Color(0.02, 0.03, 0.05, 0.0 if page == "title" else 0.55)
+	_shade.color = Color(0.02, 0.03, 0.05, {title = 0.0, rules = 0.72}.get(page, 0.55))
 	if _root: _root.queue_free()
 	_root = MarginContainer.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for m: Array in [["left", 130], ["right", 90], ["top", 90], ["bottom", 60]]: _root.add_theme_constant_override("margin_" + m[0], m[1])
+	var edge := {left = 90, right = 90, top = 36, bottom = 36} if page == "rules" else {left = 130, right = 90, top = 90, bottom = 60}
+	for m: String in edge: _root.add_theme_constant_override("margin_" + m, edge[m])
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 	match page:
@@ -55,10 +58,12 @@ func open(page: String) -> void:
 		"pause": _pause()
 		"keys": _keys()
 		"options": _options()
+		"rules": _rules()
 
 func close() -> void:
 	visible = false
 	_wait = {}
+	_page = ""
 	if _root: _root.queue_free(); _root = null
 	closed.emit()
 
@@ -91,6 +96,43 @@ func _gap(h: float) -> Control:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return c
 
+## Строка с вариантами, все видны сразу. mark: какой вариант предлагаю, он подчёркнут.
+func _choice(title: String, names: Array, now: int, on: Callable, mark := -1, wide := 286) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := Look.label(title, 23, null, Look.PALE)
+	l.custom_minimum_size.x = wide
+	h.add_child(l)
+	for i in names.size():
+		var b := Button.new()
+		b.text = names[i]
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.size_flags_stretch_ratio = 1.0
+		b.custom_minimum_size = Vector2(60, 40)
+		b.clip_text = true
+		b.add_theme_font_size_override("font_size", 21)
+		var on_now := i == now
+		var c := Look.MANA if i == 0 else Look.FIRE
+		var box := Look.box(Color(c, 0.30) if on_now else Color(0.10, 0.13, 0.19, 0.85), c if on_now else Look.LINE, 2 if on_now else 1, 5, 4)
+		if i == mark and not on_now: box.border_width_bottom = 3; box.border_color = Color(Look.FIRE, 0.6)
+		b.add_theme_stylebox_override("normal", box)
+		b.add_theme_stylebox_override("hover", box if on_now else Look.box(Color(0.15, 0.22, 0.33, 0.95), Look.PALE, 1, 5, 4))
+		b.add_theme_stylebox_override("pressed", box)
+		b.add_theme_color_override("font_color", Color.WHITE if on_now else Look.DIM)
+		b.pressed.connect(func() -> void:
+			Sfx.ui("click")
+			on.call(i)
+			open(_page))
+		h.add_child(b)
+	return h
+
+func _head(text: String) -> Label:
+	var l := Look.label(text, 25, Look.BOLD, Look.FIRE)
+	l.add_theme_constant_override("line_spacing", 0)
+	return l
+
 func _key_list() -> Control:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Look.box(Look.PANEL, Look.LINE, 1, 8, 26))
@@ -113,6 +155,7 @@ func _key_list() -> Control:
 		[Settings.hint("pillar"), "Столб огня", "бьёт из земли под прицелом"],
 		[Settings.hint("shield"), "Мана-щит", "включить и выключить, удары съедают ману"],
 		[Settings.hint("potion"), "Зелье", "пьётся секунду, могут сбить"],
+		[Settings.hint("rules"), "Правила", "меняются прямо во время боя"],
 	]
 	for r: Array in rows:
 		var k := Look.label(r[0], 24, Look.BOLD, Look.PALE)
@@ -157,6 +200,8 @@ func _title() -> void:
 	v.add_child(Look.label("Прототип боя: мана и огонь", 28, null, Look.DIM))
 	v.add_child(_gap(28))
 	v.add_child(_button("В бой", func() -> void: close(); duel.start(), true))
+	v.add_child(_button("Тренировка", func() -> void: close(); duel.train()))
+	v.add_child(_button("Правила боя", func() -> void: open("rules")))
 	v.add_child(_button("Управление", func() -> void: open("keys")))
 	v.add_child(_button("Звук и экран", func() -> void: open("options")))
 	v.add_child(_button("Выйти", func() -> void: get_tree().quit()))
@@ -183,12 +228,14 @@ func _pause() -> void:
 	v.add_child(Look.label("Пауза", 88, Look.TITLE))
 	v.add_child(_gap(20))
 	v.add_child(_button("Продолжить", close, true))
-	v.add_child(_button("Начать бой заново", func() -> void: close(); duel.start()))
+	v.add_child(_button("В бой" if duel.training else "Начать бой заново", func() -> void: close(); duel.start()))
+	if not duel.training: v.add_child(_button("Тренировка", func() -> void: close(); duel.train()))
+	v.add_child(_button("Правила и противник" if duel.training else "Правила боя", func() -> void: open("rules")))
 	v.add_child(_button("Управление", func() -> void: open("keys")))
 	v.add_child(_button("Звук и экран", func() -> void: open("options")))
 	v.add_child(_button("Выйти из игры", func() -> void: get_tree().quit()))
 	v.add_child(_gap(10))
-	v.add_child(Look.label("Противник (со следующего боя)", 24, null, Look.DIM))
+	v.add_child(Look.label("Противник" if duel.training else "Противник (со следующего боя)", 24, null, Look.DIM))
 	v.add_child(_foe_picker())
 	var s := Control.new()
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -241,6 +288,67 @@ func _keys() -> void:
 	h.add_child(_button("Назад", back))
 	h.add_child(_button("Вернуть как было", func() -> void: Settings.reset_keys(); open("keys")))
 	v.add_child(h)
+
+## Все переключатели правил на одном экране. Нажал, и вариант уже действует.
+func _rules() -> void:
+	var v := _column(1740, 8)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	_root.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	v.add_child(top)
+	var name_ := Look.label("Правила боя", 60, Look.TITLE)
+	name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(name_)
+	var kinds := ["old", "new", "mine"]
+	var sets := _choice("", ["Как было", "Новые", "Мои"], kinds.find(Rules.current()), func(i: int) -> void:
+		Rules.use(kinds[i])
+		Settings.save_rules(), -1, 0)
+	sets.custom_minimum_size = Vector2(560, 46)
+	sets.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(sets)
+	v.add_child(Look.label("Действуют сразу и на тебя, и на мага. Самый левый вариант: как было раньше. Подчёркнут тот, что предлагаю я. Твоя смесь сохраняется в «Мои».", 22, null, Look.DIM))
+	v.add_child(_gap(2))
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 60)
+	v.add_child(cols)
+	var sides: Array[VBoxContainer] = [_column(840, 6), _column(840, 6)]
+	for c in sides:
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cols.add_child(c)
+	var last := ""
+	for r in Rules.TABLE:
+		var side := sides[0 if r[Rules.GROUP] in ["Фаербол", "Столб огня"] else 1]
+		if r[Rules.GROUP] != last:
+			last = r[Rules.GROUP]
+			side.add_child(_head(last))
+		var id: String = r[Rules.ID]
+		side.add_child(_choice(r[Rules.TITLE], (r[Rules.VARIANTS] as Array).map(func(q: Array) -> String: return q[0]), Rules.chosen[id], func(i: int) -> void:
+			Rules.pick(id, i)
+			Settings.save_rules(), r[Rules.ADVICE]))
+	v.add_child(_gap(6))
+	v.add_child(_head("На тренировке"))
+	var low := HBoxContainer.new()
+	low.add_theme_constant_override("separation", 60)
+	v.add_child(low)
+	var a := _column(840, 6)
+	var b := _column(840, 6)
+	for c: VBoxContainer in [a, b]: c.size_flags_horizontal = Control.SIZE_EXPAND_FILL; low.add_child(c)
+	a.add_child(_choice("Маг", ["стоит", "под щитом", "уворачивается", "дерётся"], duel.drill, func(i: int) -> void: duel.drill = i as AIBrain.Drill, -1, 130))
+	a.add_child(_choice("Сила", ["ученик", "боевой маг", "архимаг"], duel.pick - 1, func(i: int) -> void: duel.pick = i + 1, -1, 130))
+	b.add_child(_choice("Здоровье", ["кончается", "не кончается"], int(duel.endless_hp), func(i: int) -> void: duel.endless_hp = i == 1))
+	b.add_child(_choice("Мана", ["кончается", "не кончается"], int(duel.endless_mana), func(i: int) -> void: duel.endless_mana = i == 1))
+	v.add_child(_gap(6))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	var fighting := duel.state != Duel.State.TITLE
+	if fighting: row.add_child(_button("Продолжить", close, true))
+	if not (fighting and duel.training): row.add_child(_button("Тренировка", func() -> void: close(); duel.train(), not fighting))
+	if not fighting or duel.training: row.add_child(_button("В бой", func() -> void: close(); duel.start()))
+	if fighting and duel.training: row.add_child(_button("Сбросить счёт", func() -> void: duel.reset_score()))
+	if not _straight: row.add_child(_button("Назад", back))
+	for q in row.get_children(): (q as Button).custom_minimum_size = Vector2(300, 54)
 
 func _options() -> void:
 	var v := _column(760, 16)
@@ -298,3 +406,11 @@ func _input(e: InputEvent) -> void:
 		match _page:
 			"pause": close()
 			"keys", "options": Settings.save(); back()
+			"rules": _leave_rules()
+	elif _page == "rules" and e.is_action_pressed("rules"):
+		get_viewport().set_input_as_handled()
+		_leave_rules()
+
+func _leave_rules() -> void:
+	if _straight: close()
+	else: back()

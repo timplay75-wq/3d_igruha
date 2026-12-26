@@ -1,24 +1,25 @@
 class_name Balance
 ## Все числа боя в одном месте.
 ## Герой и маг-противник играют по одним и тем же числам: поменял здесь, поменялось у обоих.
+## const не меняются никогда. static var меняет меню правил во время игры (scripts/core/rules.gd), здесь их прежние значения.
 
 # ---------- тело ----------
 const HP := 100.0
 const MANA := 100.0
 const MANA_REGEN := 12.5          ## в секунду: полный запас за 8 секунд
-const SPEED := 5.4                ## метров в секунду
+static var SPEED := 5.4                ## метров в секунду
 const ACCEL := 60.0
 const BODY_RADIUS := 0.40
 const CHEST := 1.15               ## высота, на которой летят снаряды
 
 # ---------- рывок ----------
 const DASH_CHARGES := 2
-const DASH_RECHARGE := 2.4        ## секунд на возврат одного заряда
-const DASH_TIME := 0.20
-const DASH_DISTANCE := 4.0
+static var DASH_RECHARGE := 2.4        ## секунд на возврат одного заряда
+static var DASH_TIME := 0.20
+static var DASH_DISTANCE := 4.0
 
 # ---------- кулаки ----------
-const PUNCH_DAMAGE: Array[float] = [4.0, 4.0, 8.0]
+static var PUNCH_DAMAGE: Array[float] = [4.0, 4.0, 8.0]
 const PUNCH_HIT_AT := 0.10        ## когда кулак долетает
 const PUNCH_TIME := 0.27          ## длительность одного удара
 const PUNCH_LAST_TIME := 0.46     ## третий удар длиннее
@@ -38,27 +39,36 @@ const POTION_HEAL_AT := 0.80
 # ---------- мана-снаряд ----------
 const BOLT_COST := 9.0
 const BOLT_DAMAGE := 9.0
-const BOLT_SPEED := 18.0
+static var BOLT_SPEED := 18.0
 const BOLT_RADIUS := 0.20
 const BOLT_WINDUP := 0.09
 const BOLT_TIME := 0.40           ## темп стрельбы
 const BOLT_LIFE := 1.5
+static var BOLT_TURN := 0.0            ## градусов в секунду, на столько снаряд доворачивает к врагу
+const BOLT_TURN_CONE := 28.0      ## видит врага только в этом угле перед собой, пролетел мимо и забыл
+static var BOLT_SLOWS := false    ## три попадания подряд замедляют
+const SLOW_WINDOW := 2.5          ## «подряд» значит не реже, чем раз в столько секунд
+const SLOW_TIME := 1.6
+const SLOW_MOVE := 0.55           ## во сколько раз медленнее идёт
 const BOLT_MOVE := 0.80           ## множитель скорости ходьбы во время каста
 
 # ---------- фаербол ----------
-const FIREBALL_CHARGE := 1.5      ## секунд до полного заряда
+static var FIREBALL_CHARGE := 1.5      ## секунд до полного заряда
 const FIREBALL_MIN := 0.30        ## быстрее этого не бросить
 const FIREBALL_COST_START := 10.0
 const FIREBALL_COST_FULL := 50.0  ## всего за полный заряд (вместе со стартом)
 const FIREBALL_HOLD := 15.0       ## мана в секунду, пока держишь готовый
 const FIREBALL_DAMAGE_MIN := 16.0
 const FIREBALL_DAMAGE_MAX := 70.0
-const FIREBALL_SPEED_MIN := 14.0
-const FIREBALL_SPEED_MAX := 11.5
+static var FIREBALL_SPEED_MIN := 14.0
+static var FIREBALL_SPEED_MAX := 11.5
 const FIREBALL_RADIUS_MIN := 0.22
 const FIREBALL_RADIUS_MAX := 0.52
 const FIREBALL_BLAST_MIN := 1.1
 const FIREBALL_BLAST_MAX := 3.0
+static var FIREBALL_NEAR := 0.0        ## пролетает от врага ближе этой доли радиуса взрыва и взрывается сам
+static var FIREBALL_BACKFIRE := false ## сбитый заряд взрывается в руках у хозяина
+const FIREBALL_BACKFIRE_DAMAGE := 0.5 ## доля урона, которую он получает
 const FIREBALL_SPLASH := 0.60     ## доля урона в центре взрыва, если не прямое попадание
 const FIREBALL_SPLASH_EDGE := 0.25
 const FIREBALL_MOVE := 0.48
@@ -67,23 +77,24 @@ const FIREBALL_RECOVER := 0.26    ## после броска руки занят
 # ---------- огнемёт ----------
 const FLAME_COST := 34.0          ## в секунду
 const FLAME_START := 6.0
-const FLAME_DPS := 19.0
+static var FLAME_DPS := 19.0
 const FLAME_TICK := 0.10
-const FLAME_RANGE := 6.4
+static var FLAME_RANGE := 6.4
 const FLAME_ANGLE := 15.0         ## градусов в каждую сторону
 const FLAME_WINDUP := 0.16
 const FLAME_MOVE := 0.50
 const FLAME_TURN := 170.0         ## градусов в секунду, быстрее струю не развернуть
 
 # ---------- столб огня ----------
-const PILLAR_COST := 28.0
-const PILLAR_CAST := 0.42
-const PILLAR_DELAY := 0.62        ## от метки на земле до взрыва
+static var PILLAR_COST := 28.0
+static var PILLAR_CAST := 0.42
+static var PILLAR_DELAY := 0.62        ## от метки на земле до взрыва
 const PILLAR_RANGE := 13.0
-const PILLAR_RADIUS := 1.75
+static var PILLAR_RADIUS := 1.75
 const PILLAR_DAMAGE := 28.0
-const PILLAR_BURN_TIME := 1.7     ## сколько потом горит земля
+static var PILLAR_BURN_TIME := 1.7     ## сколько потом горит земля
 const PILLAR_BURN_DPS := 14.0
+static var PILLAR_BREAKS_SHIELD := false ## бьёт из земли, и щит от него ломается
 const PILLAR_MOVE := 0.40
 const PILLAR_RECOVER := 0.18
 

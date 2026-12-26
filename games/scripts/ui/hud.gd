@@ -1,6 +1,6 @@
 class_name Hud
 extends Control
-## Экран боя: здоровье, мана, пять скиллов, зелья, рывки; полоски над врагом; прицел; надписи.
+## Экран боя: здоровье, мана, пять скиллов, зелья, рывки; полоски над врагом; прицел; надписи; счёт попаданий.
 ## Всё рисуется кодом в _draw, картинки только у значков.
 
 const SKILLS := [["bolt", Mage.Skill.BOLT], ["fireball", Mage.Skill.FIREBALL], ["flame", Mage.Skill.FLAME], ["pillar", Mage.Skill.PILLAR], ["shield", Mage.Skill.SHIELD]]
@@ -31,6 +31,7 @@ var _small := ""
 var _say_t := 0.0
 var _say_len := 0.0
 var _t := 0.0
+var _score_box: StyleBoxFlat
 
 func setup(d: Duel) -> void:
 	duel = d
@@ -112,6 +113,7 @@ func _draw() -> void:
 	if duel.state == Duel.State.TITLE: return
 	_draw_foe()
 	_draw_message()
+	if duel.training or duel.state == Duel.State.WON or duel.state == Duel.State.LOST: _draw_score()
 	if duel.state == Duel.State.FIGHT and not get_tree().paused: _draw_cursor()
 
 func _text(font: Font, at: Vector2, s: String, size: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, outline := 5) -> void:
@@ -149,6 +151,7 @@ func _draw_console() -> void:
 	_bar(Rect2(x0 - 40, hp_y, BAR_W + 80, 20), hero.hp / Balance.HP, hc, _hp_old[hero] / Balance.HP)
 	_bar(Rect2(x0 - 40 + shake.x, mana_y, BAR_W + 80, 15), mk, Look.MANA.lerp(Color(1, 0.35, 0.3), _no_mana * 0.8))
 	_text(Look.BOLD, Vector2(x0 - 40, hp_y + 17), "%d" % ceili(hero.hp), 20, Look.PALE, HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 4)
+	if hero.slow_left > 0.0: _text(Look.BOLD, Vector2(x0 - 40, hp_y - 14), "Ноги вязнут", 24, Color(0.55, 0.8, 1.0), HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 5)
 	for i in 5: _draw_slot(i, Vector2(x0 + i * (SLOT + GAP), slots_y))
 	_draw_potion(Vector2(x0 - 40 - SLOT - 18, slots_y))
 	_draw_dash(Vector2(x0 + BAR_W + 40 + 18, slots_y))
@@ -239,6 +242,28 @@ func _draw_foe() -> void:
 		e.y = minf(e.y, size.y - 215.0)
 		var n := Vector2(-d.y, d.x)
 		draw_colored_polygon(PackedVector2Array([e + d * 24, e - d * 12 + n * 17, e - d * 4, e - d * 12 - n * 17]), Color(Look.MANA_FOE, 0.75 + 0.25 * sin(_t * 6.0)))
+
+## Чем и сколько раз попал. На тренировке видно всегда, после боя вместе с итогом.
+func _draw_score() -> void:
+	var sc := duel.score
+	var at := Vector2(36, 34)
+	var w := 410.0
+	if _score_box == null: _score_box = Look.box(Color(0.04, 0.055, 0.085, 0.72), Color(Look.LINE, 0.35), 1, 8)
+	draw_style_box(_score_box, Rect2(at, Vector2(w, 104 + Score.ROWS.size() * 34 + 36)))
+	at += Vector2(20, 40)
+	_text(Look.TITLE, at, "Тренировка" if duel.training else "Твои попадания", 36, Look.PALE)
+	var what: String = duel.foe_level().title
+	if duel.training: what += [", стоит", ", под щитом", ", уворачивается", ", дерётся"][duel.drill]
+	_text(Look.TEXT, at + Vector2(0, 28), what, 21, Look.DIM)
+	at.y += 66
+	for r in Score.ROWS:
+		var id: String = r[0]
+		var some: bool = sc.used[id] > 0.0
+		_text(Look.BOLD, at, r[1], 23, Look.PALE if some else Color(Look.DIM, 0.6))
+		_text(Look.TEXT, at + Vector2(130, 0), sc.words(id) if some else "нет", 22, Look.PALE if some else Color(Look.DIM, 0.6))
+		if some: _text(Look.BOLD, at, "%d%%" % roundi(sc.part(id) * 100.0), 23, Look.FIRE, HORIZONTAL_ALIGNMENT_RIGHT, w - 40)
+		at.y += 34
+	_text(Look.TEXT, at, "Урон %d, время %d с" % [sc.damage, duel.fight_time], 21, Look.DIM)
 
 func _draw_message() -> void:
 	if _say_t > _say_len or _big == "": return

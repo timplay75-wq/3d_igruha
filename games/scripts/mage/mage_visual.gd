@@ -421,6 +421,11 @@ func _listen() -> void:
 		Fx.light(mage.chest(), mana_color, 8.0, 7.0, 0.35)
 		Fx.add_shake(0.35)
 		Fx.hit_stop(0.05))
+	mage.slowed.connect(func() -> void:
+		Fx.ring(mage.global_position, 1.5, Color(0.35, 0.65, 1.0), 0.5, 2.6)
+		Fx.sparks(mage.global_position + Vector3.UP * 0.2, Vector3.UP, Color(0.45, 0.7, 1.0), 22, 3.0, 80.0, 1.0, 0.7))
+	mage.backfired.connect(func(power: float) -> void:
+		Fx.explosion(mage.muzzle(), Balance.fireball_blast(power) * 0.6, power * 0.7, true))
 	mage.healed.connect(func(_x: float) -> void:
 		_flash = 0.7; _flash_color = Fx.HEAL
 		Fx.sparks(mage.global_position + Vector3.UP * 0.4, Vector3.UP, Fx.HEAL, 26, 4.5, 40.0, 0.9, 0.9, -1.0)
@@ -502,7 +507,7 @@ func _locomotion(dt: float) -> void:
 	w = w.limit_length(1.0)
 	var was: Vector2 = tree.get("parameters/move/blend_position")
 	tree.set("parameters/move/blend_position", was.lerp(w, _ease(16.0, dt)))
-	tree.set("parameters/speed/scale", 1.0 if w.length() < 0.05 else lerpf(1.15, 1.55, w.length()))
+	tree.set("parameters/speed/scale", 1.0 if w.length() < 0.05 else lerpf(1.15, 1.55, w.length()) * clampf(Balance.SPEED / 5.4, 0.7, 1.1))
 	# наклон тела: чуть вперёд при беге, сильно в рывке
 	var want := Vector3.ZERO
 	if mage.act == Mage.Act.DASH: want = v.normalized() * 0.42

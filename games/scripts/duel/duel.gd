@@ -1,6 +1,6 @@
 class_name Duel
 extends Node3D
-## Ведёт поединок: заставка, вступление, бой, победа или смерть, быстрый повтор.
+## Ведёт поединок: заставка, вступление, бой, победа или смерть, быстрый повтор. И тренировку: без победы и смерти.
 
 enum State { TITLE, INTRO, FIGHT, WON, LOST }
 
@@ -26,6 +26,14 @@ var time := 0.0                       ## сколько идёт текущее 
 var fight_time := 0.0
 var tries := 0
 
+var training := false
+var drill := AIBrain.Drill.DODGE      ## что делает маг на тренировке
+var endless_hp := true
+var endless_mana := false
+var score: Score                      ## попадания героя
+var foe_score: Score
+var _rules_were := ""
+
 func _ready() -> void:
 	Fx.world = $Effects
 	level = Settings.level
@@ -40,6 +48,8 @@ func _ready() -> void:
 	camera.target = hero
 	hero.died.connect(func(_h: Hit) -> void: _finish(State.LOST))
 	foe.died.connect(func(_h: Hit) -> void: _finish(State.WON))
+	score = Score.new(hero, foe)
+	foe_score = Score.new(foe, hero)
 	hud.setup(self)
 	menu.setup(self)
 	menu.closed.connect(_resume)
@@ -106,24 +116,32 @@ func _place() -> void:
 		for n in get_tree().get_nodes_in_group(g): n.queue_free()
 	hero.control = false
 	foe.control = false
+	_set_up()
 	hero.reset(HERO_AT, FOE_AT)
-	foe.potions_max = foe_level().potions
 	foe.reset(FOE_AT, HERO_AT)
-	ai().fight(hero, foe_level())
 	ai().restart()
-	for m: Mage in [hero, foe]:
-		if m == foe: m.visual().dress(foe_level())
-		m.visual().reset()
+	for m: Mage in [hero, foe]: m.visual().reset()
 
-## Esc или потеря окна: всё замирает, открывается меню.
-func pause() -> void:
+## Противник и условия. На тренировке их меняют на ходу, поэтому отдельно от расстановки.
+func _set_up() -> void:
+	foe.potions_max = foe_level().potions
+	ai().fight(hero, foe_level())
+	ai().drill = drill if training else AIBrain.Drill.FIGHT
+	for m: Mage in [hero, foe]:
+		m.endless_hp = training and endless_hp
+		m.endless_mana = training and endless_mana
+	foe.visual().dress(foe_level())
+
+## Esc или потеря окна: всё замирает, открывается меню. Отдельная клавиша сразу открывает правила.
+func pause(page := "pause") -> void:
 	if menu.is_open() or state == State.TITLE or not get_window().is_inside_tree(): return
 	get_tree().paused = true
-	menu.open("pause")
+	menu.open(page)
 	Sfx.music(0.3)
 
 func _resume() -> void:
 	get_tree().paused = false
+	if state != State.TITLE: _new_rules()
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
 	Sfx.music(1.0)
 
@@ -131,6 +149,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_echo() or not e.is_pressed(): return
 	if e is InputEventKey and (e as InputEventKey).keycode == KEY_ESCAPE:
 		pause()
+		get_viewport().set_input_as_handled()
+	elif e.is_action("rules") and not (e is InputEventKey and (e as InputEventKey).alt_pressed):
+		pause("rules")
 		get_viewport().set_input_as_handled()
 	elif (state == State.WON or state == State.LOST) and time > (2.2 if state == State.WON else 1.5) and (e is InputEventKey or (e is InputEventMouseButton and (e as InputEventMouseButton).button_index <= 2)):
 		next()
@@ -143,20 +164,68 @@ func _set_state(s: State) -> void:
 ## Начать бой с выбранным противником.
 func start(lv := 0) -> void:
 	if lv > 0: pick = lv
+	if training: _write("тренировка")
 	level = pick
 	Settings.level = level
 	Settings.save()
 	tries += 1
-	fight_time = 0.0
-	camera.cinema = false
-	_place()
+	training = false
+	_begin()
 	_set_state(State.INTRO)
 	Sfx.flat("fight")
 	Sfx.music(1.0)
 	said.emit(foe_level().title, "Противник %d из 3" % level, INTRO + 0.4)
 
+## Тренировка: маги сразу в деле, никто не побеждает, под рукой меню правил.
+func train() -> void:
+	if training: _write("тренировка")
+	level = pick
+	training = true
+	_begin()
+	_go()
+	Sfx.music(0.6)
+	said.emit("Тренировка", "%s открывает правила боя и настройки мага" % Settings.hint("rules"), 4.0)
+
+func _begin() -> void:
+	fight_time = 0.0
+	camera.cinema = false
+	_rules_were = Rules.code()
+	for q: Score in [score, foe_score]: q.clear()
+	_place()
+
+func _go() -> void:
+	hero.control = true
+	foe.control = true
+	_set_state(State.FIGHT)
+
+## Правила поменяли посреди боя: попадания считаем заново, чтобы было видно, что дала правка.
+func _new_rules() -> void:
+	if training:
+		level = pick
+		_set_up()
+	if _rules_were == Rules.code(): return
+	if training: _write("тренировка")
+	_rules_were = Rules.code()
+	fight_time = 0.0
+	for q: Score in [score, foe_score]: q.clear()
+
+func reset_score() -> void:
+	fight_time = 0.0
+	for q: Score in [score, foe_score]: q.clear()
+
+## Строка в файл с итогами. По ним удобно видеть, чем человек попадает, а чем нет.
+func _write(how: String) -> void:
+	if score.empty(): return
+	var at := Time.get_datetime_string_from_system(false, true)
+	Settings.note("Итоги боёв.txt", "%s | %s | %s | %d с | правила %s | ты: %s | маг: %s" % [at, foe_level().title, how, fight_time, _rules_were, score.line(), foe_score.line()], true)
+
 func _finish(s: State) -> void:
 	if state != State.FIGHT: return
+	if training:
+		await get_tree().create_timer(1.4, false).timeout
+		if training and state == State.FIGHT: _place(); _go()
+		return
+	_write("победа" if s == State.WON else "поражение")
 	hero.control = hero.alive()
 	foe.control = false
 	hero.intent.clear()
@@ -189,8 +258,13 @@ func _process(dt: float) -> void:
 	if state == State.FIGHT: Sfx.heart(clampf(1.0 - hero.hp / 30.0, 0.0, 1.0))
 	match state:
 		State.INTRO:
-			if time >= INTRO:
-				hero.control = true
-				foe.control = true
-				_set_state(State.FIGHT)
+			if time >= INTRO: _go()
 		State.FIGHT: fight_time += dt
+
+func _exit_tree() -> void:
+	if training: _write("тренировка")
+
+func _physics_process(dt: float) -> void:
+	if state != State.FIGHT: return
+	score.tick(dt)
+	foe_score.tick(dt)

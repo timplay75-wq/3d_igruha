@@ -412,7 +412,7 @@ func _erupt(p: FirePillar, rune: MeshInstance3D, rm: ShaderMaterial, l: OmniLigh
 	var at := p.global_position
 	for k in 2:
 		var c := MeshInstance3D.new()
-		c.mesh = shared("pillar%d" % k, func() -> CylinderMesh:
+		c.mesh = shared("pillar%d_%.2f" % [k, r], func() -> CylinderMesh:
 			var q := CylinderMesh.new()
 			q.top_radius = r * (0.70 if k == 0 else 0.42)
 			q.bottom_radius = r * (0.92 if k == 0 else 0.6)

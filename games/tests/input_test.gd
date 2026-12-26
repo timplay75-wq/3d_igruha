@@ -5,7 +5,7 @@ var duel: Duel; var ok := 0; var bad := 0; var got := {}; var dealt := 0.0; var 
 func _process(_dt: float) -> void: if keep: duel.foe.hp = 100.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	Settings.reset_keys(false); Settings.level = 1
+	Settings.reset_keys(false); Settings.level = 1; Rules.use("new")
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
@@ -25,6 +25,13 @@ func point(p: Vector2) -> void:
 func wait(s: float) -> void: await get_tree().create_timer(s, true).timeout
 func tap(k: int, s := 0.05) -> void:
 	key(k, true); await wait(s); key(k, false); await wait(0.02)
+## Нажать кнопку в меню по надписи. Первая подходящая сверху вниз.
+func press(text: String) -> void:
+	for b in duel.menu._root.find_children("*", "Button", true, false):
+		if (b as Button).text == text and not b.is_queued_for_deletion():
+			(b as Button).pressed.emit()
+			return
+	check("в меню есть кнопка «%s»" % text, false)
 func _run() -> void:
 	var h := duel.hero
 	h.act_started.connect(func(a: int) -> void: got[Mage.Act.keys()[a]] = got.get(Mage.Act.keys()[a], 0) + 1)
@@ -69,7 +76,7 @@ func _run() -> void:
 	h.hp = 40.0; await tap(KEY_Q); await wait(1.3)
 	check("Q: зелье лечит (стало %.0f, осталось %d)" % [h.hp, h.potions], h.hp > 80.0 and h.potions == 2)
 	p0 = h.global_position; key(KEY_A, true); await tap(KEY_SPACE); await wait(0.25); key(KEY_A, false)
-	check("Пробел: рывок в сторону движения (%.1f м)" % p0.distance_to(h.global_position), p0.x - h.global_position.x > 3.4)
+	check("Пробел: рывок в сторону движения (%.1f м)" % p0.distance_to(h.global_position), p0.x - h.global_position.x > Balance.DASH_DISTANCE * 0.9)
 	got.clear(); mouse(2, true); await wait(0.05); mouse(2, false); await wait(0.3)
 	check("ПКМ: тоже рывок", got.get("DASH", 0) == 1)
 	got.clear(); mouse(1, true); await wait(1.0); mouse(1, false); await wait(0.4)
@@ -99,5 +106,38 @@ func _run() -> void:
 	check("герой умер", duel.state == Duel.State.LOST)
 	await wait(1.7); await tap(KEY_G); await wait(0.2)
 	check("после смерти тот же противник, здоровье %.0f и зелья %d" % [h.hp, h.potions], duel.state == Duel.State.INTRO and duel.level == 2 and h.hp == 100.0 and h.potions == 3)
+	# правила и тренировка
+	await wait(1.6)
+	await tap(KEY_TAB)
+	check("Tab в бою открывает правила, бой стоит", duel.menu.visible and duel.menu._page == "rules" and get_tree().paused)
+	press("1,5 с"); press("5 с")
+	check("нажал варианты: заряд %.1f с, земля горит %.1f с, набор «%s»" % [Balance.FIREBALL_CHARGE, Balance.PILLAR_BURN_TIME, Rules.current()], Balance.FIREBALL_CHARGE == 1.5 and Balance.PILLAR_BURN_TIME == 5.0 and Rules.current() == "mine")
+	press("Как было")
+	check("«Как было»: рывок %.1f м, снаряд %.0f м/с, кулаки %s" % [Balance.DASH_DISTANCE, Balance.BOLT_SPEED, Balance.PUNCH_DAMAGE], Balance.DASH_DISTANCE == 4.0 and Balance.BOLT_SPEED == 18.0 and Balance.PUNCH_DAMAGE[2] == 8.0 and Rules.current() == "old")
+	press("Мои")
+	check("«Мои» помнят смесь", Balance.FIREBALL_CHARGE == 1.5 and Balance.PILLAR_BURN_TIME == 5.0 and Rules.current() == "mine")
+	Rules.use("old"); Rules.mine = {}; Settings._load_rules()
+	check("после перезапуска правила те же", Rules.current() == "mine" and Balance.PILLAR_BURN_TIME == 5.0 and Rules.mine.size() == Rules.TABLE.size())
+	press("Новые")
+	await tap(KEY_TAB)
+	check("Tab ещё раз: бой идёт дальше", not duel.menu.visible and not get_tree().paused and Rules.current() == "new")
+	duel.train(); await wait(0.3)
+	check("тренировка началась сразу", duel.training and duel.state == Duel.State.FIGHT and h.control)
+	await tap(KEY_TAB); press("стоит"); press("архимаг"); await tap(KEY_TAB); await wait(0.1)
+	check("маг на тренировке: стоит, %s" % duel.foe_level().title, duel.ai().drill == AIBrain.Drill.STAND and duel.level == 3)
+	h.global_position = duel.foe.global_position + Vector3(0, 0, 5); h.yaw = PI
+	point(cam.unproject_position(duel.foe.chest())); await wait(0.5); point(cam.unproject_position(duel.foe.chest())); await wait(0.2)
+	duel.reset_score(); h.mana = 100.0; await tap(KEY_E); await wait(0.7)
+	check("счёт: снаряд %s, урон %.0f" % [duel.score.words("bolt"), duel.score.damage], duel.score.words("bolt") == "1 из 1" and duel.score.damage >= 9.0)
+	duel.foe.take_hit(Hit.make(Hit.Kind.BOLT, 500.0, h, duel.foe.chest())); await wait(0.1)
+	check("бессмертный маг на тренировке жив (%.0f)" % duel.foe.hp, duel.foe.alive() and duel.state == Duel.State.FIGHT)
+	await wait(3.0)
+	check("и сам лечится (%.0f)" % duel.foe.hp, duel.foe.hp > 95.0)
+	await tap(KEY_TAB); press("под щитом"); await tap(KEY_TAB); await wait(0.5)
+	check("маг под щитом", duel.foe.shield)
+	h.mana = 100.0; point(cam.unproject_position(duel.foe.global_position)); await wait(0.1); await tap(KEY_Z); await wait(0.9)
+	check("столб ломает щит (набор «новые»)", not duel.foe.shield and duel.score.hit.pillar == 1.0)
+	await tap(KEY_TAB); press("В бой"); await wait(0.3)
+	check("из тренировки в бой: правила обычные", not duel.training and duel.state == Duel.State.INTRO and not duel.foe.endless_hp)
 	print("итог: да %d, нет %d" % [ok, bad])
 	get_tree().quit(1 if bad else 0)

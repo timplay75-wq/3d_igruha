@@ -19,6 +19,8 @@ static func spawn(src: Mage, at: Vector3) -> FirePillar:
 	return p
 
 func time_to_burst() -> float: return Balance.PILLAR_DELAY - age
+## Сколько ещё гореть земле.
+func time_left() -> float: return Balance.PILLAR_DELAY + Balance.PILLAR_BURN_TIME - age
 func burning() -> bool: return fired and age < Balance.PILLAR_DELAY + Balance.PILLAR_BURN_TIME
 
 func _physics_process(dt: float) -> void:
@@ -34,6 +36,7 @@ func _physics_process(dt: float) -> void:
 				h.push = out.normalized() * 5.0
 				h.stagger = 0.35
 				h.burns = true
+				h.heavy = Balance.PILLAR_BREAKS_SHIELD
 				m.take_hit(h)
 		return
 	if not burning():
@@ -47,6 +50,7 @@ func _physics_process(dt: float) -> void:
 			var h := Hit.make(Hit.Kind.FLAME, Balance.PILLAR_BURN_DPS * 0.25, source, m.chest())
 			h.breaks_cast = false
 			h.burns = true
+			h.ground = true
 			m.take_hit(h)
 
 func _inside() -> Array[Mage]:

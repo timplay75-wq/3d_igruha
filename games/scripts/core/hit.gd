@@ -12,6 +12,8 @@ var push := Vector3.ZERO          ## толчок, м/с
 var stagger := 0.0                ## на сколько секунд теряется управление
 var breaks_cast := true
 var burns := false                ## поджигает
+var heavy := false                ## ломает щит при любой силе
+var ground := false               ## жжёт горящая земля, а не струя
 
 static func make(k: Kind, dmg: float, src: Mage, p: Vector3) -> Hit:
 	var h := Hit.new()

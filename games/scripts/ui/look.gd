@@ -2,8 +2,8 @@ class_name Look
 ## Общий вид интерфейса: шрифты, цвета, заготовки панелей.
 
 const TITLE := preload("res://assets/fonts/Forum-Regular.ttf")
-const BOLD := preload("res://assets/fonts/AlegreyaSans-Bold.ttf")
-const TEXT := preload("res://assets/fonts/AlegreyaSans-Medium.ttf")
+static var BOLD: Font = _even(preload("res://assets/fonts/AlegreyaSans-Bold.ttf"))
+static var TEXT: Font = _even(preload("res://assets/fonts/AlegreyaSans-Medium.ttf"))
 
 const INK := Color(0.055, 0.07, 0.10)
 const PANEL := Color(0.06, 0.08, 0.12, 0.80)
@@ -16,6 +16,14 @@ const MANA := Color(0.25, 0.66, 1.0)
 const MANA_FOE := Color(0.70, 0.42, 1.0)
 const FIRE := Color(1.0, 0.55, 0.20)
 const HEAL := Color(0.55, 0.90, 0.42)
+
+## Цифры одного роста: по умолчанию в этом шрифте они старинные, и 1 похожа на букву.
+static func _even(f: Font) -> Font:
+	var v := FontVariation.new()
+	v.base_font = f
+	v.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("lnum"): 1, TextServerManager.get_primary_interface().name_to_tag("tnum"): 1}
+	v.spacing_space = 3                                                # пробел в нём слишком узкий
+	return v
 
 static func box(bg: Color, border := Color.TRANSPARENT, width := 0, radius := 6, pad := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()

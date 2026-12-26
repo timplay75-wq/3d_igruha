@@ -1,10 +1,11 @@
 extends Node
-## Автозагрузка Settings. Клавиши, громкость, экран. Хранится в user://settings.cfg.
+## Автозагрузка Settings. Клавиши, громкость, экран, выбранные правила боя. Хранится в user://.
 ## Клавиши запоминаем по месту на клавиатуре (physical), поэтому русская раскладка не мешает.
 
 signal changed
 
 const PATH := "user://settings.cfg"
+const RULES_PATH := "user://rules.cfg"
 
 ## имя действия: [название, клавиша 1, клавиша 2]. Мышь: "m1" левая, "m2" правая, "m3" колесо, "m4"/"m5" боковые.
 const ACTIONS := {
@@ -20,6 +21,7 @@ const ACTIONS := {
 	pillar = ["Столб огня", KEY_Z, null],
 	shield = ["Мана-щит", KEY_X, KEY_C],
 	potion = ["Зелье", KEY_Q, null],
+	rules = ["Правила боя", KEY_TAB, null],
 }
 
 var volume := {master = 0.8, sfx = 0.9, music = 0.35}
@@ -35,6 +37,7 @@ func _ready() -> void:
 		if not InputMap.has_action(a): InputMap.add_action(a, 0.3)
 	reset_keys(false)
 	_load()
+	_load_rules()
 	apply()
 
 # ------------------------------------------------------------ клавиши
@@ -127,7 +130,8 @@ func _load() -> void:
 	var c := ConfigFile.new()
 	if c.load(PATH) != OK: return
 	for a: String in ACTIONS:
-		var v: Variant = c.get_value("keys", a, null)
+		if not c.has_section_key("keys", a): continue                # действие появилось в новой версии
+		var v: Variant = c.get_value("keys", a)
 		if v is Array and (v as Array).size() == 2: set_codes(a, v)
 	for b: String in volume: volume[b] = clampf(float(c.get_value("sound", b, volume[b])), 0.0, 1.0)
 	shake = clampf(float(c.get_value("game", "shake", shake)), 0.0, 1.0)
@@ -135,3 +139,33 @@ func _load() -> void:
 	level = clampi(int(c.get_value("game", "level", level)), 1, 3)
 	best = clampi(int(c.get_value("game", "best", best)), 0, 3)
 	seen_intro = bool(c.get_value("game", "seen_intro", seen_intro))
+
+# ------------------------------------------------------------ правила боя
+## Отдельный файл: прежняя версия игры, сохраняя свои настройки, о правилах не знает и стёрла бы их.
+func _load_rules() -> void:
+	var c := ConfigFile.new()
+	if c.load(RULES_PATH) != OK: return
+	for kind: String in ["mine", "now"]:
+		if not c.has_section(kind): continue
+		var got := {}
+		for id in c.get_section_keys(kind): got[id] = c.get_value(kind, id)
+		if kind == "mine": Rules.mine = got
+		else: Rules.load_set(got)
+
+func save_rules() -> void:
+	var c := ConfigFile.new()
+	for id: String in Rules.chosen: c.set_value("now", id, Rules.chosen[id])
+	for id: String in Rules.mine: c.set_value("mine", id, Rules.mine[id])
+	c.save(RULES_PATH)
+	note("Мои правила.txt", "Набор: %s\nКод: %s\n\n%s" % [{old = "как было", new = "новые", mine = "свой"}[Rules.current()], Rules.code(), Rules.text()])
+
+# ------------------------------------------------------------ файлы рядом с игрой
+## Набор правил и итоги боёв лежат обычным текстом в папке игры, чтобы по ним можно было настраивать баланс.
+func note(file: String, text: String, add := false) -> void:
+	if not OS.has_feature("template"): return
+	var path := OS.get_executable_path().get_base_dir().get_base_dir().path_join(file)
+	var f := FileAccess.open(path, FileAccess.READ_WRITE if add and FileAccess.file_exists(path) else FileAccess.WRITE)
+	if f == null: return
+	if f.get_length() == 0: f.store_buffer([0xEF, 0xBB, 0xBF])       # метка UTF-8: Блокнот покажет русские буквы
+	f.seek_end()
+	f.store_string(text.replace("\n", "\r\n") + "\r\n")

@@ -1,6 +1,7 @@
 class_name Projectile
 extends Node3D
-## Мана-снаряд или фаербол. Летит прямо, проверяет путь отрезком, поэтому не проскакивает сквозь врага.
+## Мана-снаряд или фаербол. Проверяет путь отрезком, поэтому не проскакивает сквозь врага.
+## Снаряд слегка доворачивает к врагу перед собой. Фаербол летит прямо, но рядом с врагом взрывается сам.
 
 enum Kind { BOLT, FIREBALL }
 
@@ -36,6 +37,7 @@ static func spawn(src: Mage, k: Kind, c: float) -> Projectile:
 
 func _physics_process(dt: float) -> void:
 	if dead: return
+	if kind == Kind.BOLT: _bend(dt)
 	var from := global_position
 	var step := vel * dt
 	var best := 2.0
@@ -49,6 +51,11 @@ func _physics_process(dt: float) -> void:
 		if m == source or not m.alive(): continue
 		var t := _sweep(from, step, m.global_position, radius + m.hit_radius())
 		if t < best: best = t; target = m; normal = (from + step * t - m.chest()).normalized()
+	if kind == Kind.FIREBALL and target == null:
+		for m in Combat.mages(self):
+			if m == source or not m.alive(): continue
+			var t := _passes(from, step, m)
+			if t < best: best = t; normal = (from + step * t - m.chest()).normalized()
 	life -= dt
 	if best <= 1.0:
 		global_position = from + step * best
@@ -57,6 +64,33 @@ func _physics_process(dt: float) -> void:
 		_burst(Vector3.UP, null)
 	else:
 		global_position = from + step
+
+## Доворот снаряда. Рывок, щит и колонна всё ещё спасают, а шаг в сторону уже не всегда.
+func _bend(dt: float) -> void:
+	var near := deg_to_rad(Balance.BOLT_TURN_CONE)
+	var turn := 0.0
+	for m in Combat.mages(self):
+		if m == source or not m.alive(): continue
+		var to := m.global_position - global_position
+		to.y = 0
+		var a := vel.angle_to(to)
+		if a >= near or Combat.wall_between(self, global_position, m.chest()): continue
+		near = a
+		turn = vel.signed_angle_to(to, Vector3.UP)
+	var most := deg_to_rad(Balance.BOLT_TURN) * dt
+	turn = clampf(turn, -most, most)
+	vel = vel.rotated(Vector3.UP, turn)
+	rotate_y(turn)
+
+## Фаербол поравнялся с врагом и дальше только удаляется: если до него близко, взрываемся здесь.
+func _passes(from: Vector3, step: Vector3, m: Mage) -> float:
+	var o := Vector2(m.global_position.x - from.x, m.global_position.z - from.z)
+	var d := Vector2(step.x, step.z)
+	var t := o.dot(d) / d.length_squared()
+	if t <= 0.0 or t > 1.0: return 2.0
+	var gap := (o - d * t).length() - m.hit_radius()
+	if gap > Balance.fireball_blast(charge) * Balance.FIREBALL_NEAR: return 2.0
+	return 2.0 if Combat.wall_between(self, from, m.chest()) else t
 
 ## Когда отрезок входит в круг (в долях шага). 2.0 = не входит.
 static func _sweep(from: Vector3, step: Vector3, c: Vector3, r: float) -> float:

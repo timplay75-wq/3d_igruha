@@ -1,0 +1,749 @@
+class_name MageVisual
+extends Node3D
+## Как маг выглядит: модель, анимации, позы рук, плащ, эффекты на теле.
+## Только слушает мага, на правила боя не влияет.
+
+@export var model_scene: PackedScene
+@export var mana_color := Color(0.20, 0.62, 1.0)
+@export var trim_color := Color(0.45, 0.6, 0.9)
+@export var has_cape := false
+
+const SH_MAGE := preload("res://assets/shaders/mage.gdshader")
+const SH_CAPE := preload("res://assets/shaders/cape.gdshader")
+const SH_SHIELD := preload("res://assets/shaders/shield.gdshader")
+const RUN_LEN := 0.8                  ## все беговые анимации приводим к одной длине, чтобы ноги шли в такт
+
+var mage: Mage
+var skel: Skeleton3D
+var body: MeshInstance3D
+var mat: ShaderMaterial
+var pose := CastPose.new()
+var cape: MageCape
+var player: AnimationPlayer
+var tree: AnimationTree
+var tilt := Node3D.new()              ## наклон всего тела: рывок, разгон
+
+var _lean := Vector3.ZERO
+var _flash := 0.0
+var _flash_color := Color.WHITE
+var _dissolve := 0.0
+var _burn := 0.0
+var _hand := 1.0                      ## какой рукой следующий снаряд
+var _thrust := [0.0, 0.0]             ## выброс руки вперёд: левая, правая
+var _throw := 0.0
+var _slam := 0.0
+var _block := 0.0
+var _t := 0.0
+var _tall := 1.0
+var _ghost_in := 0.0
+var _ghosts := 0
+
+# эффекты на теле
+var orb: MeshInstance3D
+var orb_mat: ShaderMaterial
+var orb_glow: MeshInstance3D
+var orb_glow_mat: ShaderMaterial
+var orb_light: OmniLight3D
+var orb_pull: GPUParticles3D
+var orb_fire: GPUParticles3D
+var hand_glow: Array[MeshInstance3D] = []
+var hand_glow_mat: Array[ShaderMaterial] = []
+var hand_fire: Array[GPUParticles3D] = []
+var flame_root := Node3D.new()
+var flame: GPUParticles3D
+var flame_sparks: GPUParticles3D
+var jet: MeshInstance3D
+var jet_mat: ShaderMaterial
+var _jet := 0.0
+var flame_lights: Array[OmniLight3D] = []
+var body_fire: GPUParticles3D
+var body_light: OmniLight3D
+var bubble: MeshInstance3D
+var bubble_mat: ShaderMaterial
+var bubble_light: OmniLight3D
+var flask: Node3D
+var _bubble_raise := 0.0
+var _shatter := -1.0
+var _hits: Array[Dictionary] = []
+var _ready_ping := false
+
+func _ready() -> void:
+	mage = get_parent() as Mage
+	add_child(tilt)
+	var m := model_scene.instantiate()
+	tilt.add_child(m)
+	skel = m.find_children("*", "Skeleton3D", true, false)[0]
+	body = m.find_children("*", "MeshInstance3D", true, false)[0]
+	player = m.find_children("*", "AnimationPlayer", true, false)[0]
+	mat = Fx.mat(SH_MAGE, {mana_color = mana_color, rim_color = trim_color})
+	body.material_override = mat
+	body.extra_cull_margin = 2.0
+	_build_animations()
+	skel.add_child(pose)
+	pose.bind()
+	pose.influence = 1.0
+	if has_cape:
+		cape = MageCape.new()
+		add_child(cape)
+		cape.setup(skel, self, SH_CAPE)
+	_build_fx()
+	_listen()
+
+# ================================================================ анимации
+## Пересобирает анимацию с новым временем: warp отвечает, какой момент исходной показать в момент t.
+func _warp(src: Animation, length: float, warp: Callable, loop := false) -> Animation:
+	var out := Animation.new()
+	out.length = length
+	out.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+	var n := maxi(2, int(ceil(length * 30.0)))
+	for i in src.get_track_count():
+		var type := src.track_get_type(i)
+		if type != Animation.TYPE_ROTATION_3D and type != Animation.TYPE_POSITION_3D: continue
+		var k := out.add_track(type)
+		out.track_set_path(k, src.track_get_path(i))
+		for s in n + 1:
+			var t := length * s / n
+			var from: float = warp.call(t)
+			if type == Animation.TYPE_ROTATION_3D: out.rotation_track_insert_key(k, t, src.rotation_track_interpolate(i, from))
+			else: out.position_track_insert_key(k, t, src.position_track_interpolate(i, from))
+	return out
+
+func _curve_warp(pts: Array) -> Callable:
+	return func(t: float) -> float:
+		for i in range(1, pts.size()):
+			if t <= pts[i].x: return lerpf(pts[i - 1].y, pts[i].y, (t - pts[i - 1].x) / (pts[i].x - pts[i - 1].x))
+		return pts[-1].y
+
+func _build_animations() -> void:
+	var lib := AnimationLibrary.new()
+	for n: String in ["Run", "Run_Back", "Run_Left", "Run_Right"]:
+		var a := player.get_animation(n)
+		lib.add_animation(n, _warp(a, RUN_LEN, func(t: float) -> float: return t / RUN_LEN * a.length, true))
+	var idle := player.get_animation("Idle_Neutral")
+	lib.add_animation("Idle", _warp(idle, 2.4, func(t: float) -> float: return t / 2.4 * idle.length, true))
+	# удар долетает на 0.10 с, как в правилах; замах почти срезан, иначе кулаки были бы вялыми
+	var jab := _curve_warp([Vector2(0, 0.24), Vector2(0.10, 0.52), Vector2(0.17, 0.56), Vector2(0.42, 0.80)])
+	var big := _curve_warp([Vector2(0, 0.17), Vector2(0.05, 0.24), Vector2(0.11, 0.53), Vector2(0.26, 0.57), Vector2(0.60, 0.83)])
+	lib.add_animation("Jab_R", _warp(player.get_animation("Punch_Right"), 0.42, jab))
+	lib.add_animation("Jab_L", _warp(player.get_animation("Punch_Left"), 0.42, jab))
+	lib.add_animation("Hook", _warp(player.get_animation("Punch_Right"), 0.60, big))
+	lib.add_animation("Hit", _warp(player.get_animation("HitRecieve"), 0.42, _curve_warp([Vector2(0, 0.06), Vector2(0.10, 0.20), Vector2(0.42, 0.54)])))
+	lib.add_animation("Hit2", _warp(player.get_animation("HitRecieve_2"), 0.42, _curve_warp([Vector2(0, 0.06), Vector2(0.10, 0.20), Vector2(0.42, 0.54)])))
+	lib.add_animation("Death", _warp(player.get_animation("Death"), 1.15, func(t: float) -> float: return minf(t, 1.04)))
+	player.add_animation_library("m", lib)
+	var bt := AnimationNodeBlendTree.new()
+	var sp := AnimationNodeBlendSpace2D.new()
+	sp.sync = true
+	sp.auto_triangles = true
+	sp.min_space = Vector2(-1.2, -1.2)
+	sp.max_space = Vector2(1.2, 1.2)
+	for q: Array in [["Idle", Vector2.ZERO], ["Run", Vector2(0, 1)], ["Run_Back", Vector2(0, -1)], ["Run_Left", Vector2(1, 0)], ["Run_Right", Vector2(-1, 0)]]:
+		var an := AnimationNodeAnimation.new()
+		an.animation = "m/" + q[0]
+		sp.add_blend_point(an, q[1], -1, q[0])
+	bt.add_node("move", sp)
+	bt.add_node("speed", AnimationNodeTimeScale.new())
+	bt.connect_node("speed", 0, "move")
+	var prev := "speed"
+	for s: Array in [["hit", "m/Hit", 0.03, 0.16], ["punch", "m/Jab_R", 0.03, 0.12]]:
+		var an := AnimationNodeAnimation.new()
+		an.animation = s[1]
+		bt.add_node(s[0] + "_a", an)
+		var one := AnimationNodeOneShot.new()
+		one.fadein_time = s[2]
+		one.fadeout_time = s[3]
+		one.filter_enabled = true
+		for t in player.get_animation("m/Jab_R").get_track_count():
+			var path := player.get_animation("m/Jab_R").track_get_path(t)
+			var b := String(path.get_concatenated_subnames())
+			if not (b.begins_with("Root") or b.begins_with("Body") or b.begins_with("Hips") or b.contains("Leg") or b.contains("Foot") or b.begins_with("PT")): one.set_filter_path(path, true)
+		bt.add_node(s[0], one)
+		bt.connect_node(s[0], 0, prev)
+		bt.connect_node(s[0], 1, s[0] + "_a")
+		prev = s[0]
+	bt.connect_node("output", 0, prev)
+	tree = AnimationTree.new()
+	tree.tree_root = bt
+	player.get_parent().add_child(tree)
+	tree.anim_player = tree.get_path_to(player)
+	tree.active = true
+
+func _play_shot(shot: String, anim: String) -> void:
+	((tree.tree_root as AnimationNodeBlendTree).get_node(shot + "_a") as AnimationNodeAnimation).animation = "m/" + anim
+	tree.set("parameters/%s/request" % shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+# ================================================================ эффекты на теле
+func _sprite(size: float, m: ShaderMaterial) -> MeshInstance3D:
+	var g := MeshInstance3D.new()
+	g.mesh = Fx.quad(Vector2.ONE)
+	g.material_override = m
+	g.scale = Vector3.ONE * size
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return g
+
+func _build_fx() -> void:
+	# шар в руках
+	orb_mat = Fx.mat(Fx.SH_ORB, {power = 0.0})
+	orb = MeshInstance3D.new()
+	orb.mesh = Fx.orb_mesh()
+	orb.material_override = orb_mat
+	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	orb.visible = false
+	orb.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(orb)
+	orb_glow_mat = Fx.mat(Fx.SH_GLOW, {color = Fx.FIRE, energy = 1.0})
+	orb_glow = _sprite(1.0, orb_glow_mat)
+	orb_glow.visible = false
+	orb_glow.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(orb_glow)
+	orb_light = OmniLight3D.new()
+	orb_light.light_color = Color(1.0, 0.52, 0.2)
+	orb_light.light_energy = 0.0
+	orb_light.omni_range = 5.0
+	orb_light.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(orb_light)
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE_SURFACE
+	pm.emission_sphere_radius = 1.05
+	pm.radial_velocity_min = -3.4
+	pm.radial_velocity_max = -2.2
+	pm.gravity = Vector3.ZERO
+	pm.particle_flag_align_y = true
+	pm.scale_min = 0.35
+	pm.scale_max = 0.85
+	pm.scale_curve = Fx.curve([Vector2(0, 0), Vector2(0.4, 1), Vector2(1, 0.3)])
+	orb_pull = Fx.particles(40, 0.36, Fx.quad(Vector2(0.05, 0.34)), Fx.spark_mat(Fx.FIRE), pm)
+	orb_pull.local_coords = true
+	orb_pull.emitting = false
+	orb_pull.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(orb_pull)
+	orb_fire = Fx.particles(26, 0.42, Fx.quad(Vector2.ONE), Fx.fire_mat(1.5, 0.12), _small_fire(0.12, 0.28, 0.7))
+	orb_fire.emitting = false
+	orb_fire.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(orb_fire)
+	# ладони
+	for i in 2:
+		var gm := Fx.mat(Fx.SH_GLOW, {color = mana_color, energy = 0.0})
+		var g := _sprite(0.55, gm)
+		g.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(g)
+		hand_glow.append(g)
+		hand_glow_mat.append(gm)
+		var f := Fx.particles(16, 0.32, Fx.quad(Vector2.ONE), Fx.fire_mat(1.6, 0.1), _small_fire(0.05, 0.20, 0.42))
+		f.emitting = false
+		f.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(f)
+		hand_fire.append(f)
+	_build_flame()
+	# горит сам
+	var bm := _small_fire(0.30, 0.35, 0.85)
+	bm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	bm.emission_box_extents = Vector3(0.24, 0.65, 0.20)
+	body_fire = Fx.particles(26, 0.5, Fx.quad(Vector2.ONE), Fx.fire_mat(1.5, 0.3), bm)
+	body_fire.position.y = 0.95
+	body_fire.emitting = false
+	add_child(body_fire)
+	body_light = OmniLight3D.new()
+	body_light.light_color = Color(1.0, 0.5, 0.2)
+	body_light.light_energy = 0.0
+	body_light.omni_range = 3.5
+	body_light.position.y = 1.2
+	add_child(body_light)
+	# щит
+	bubble_mat = Fx.mat(SH_SHIELD, {color = mana_color, raise = 0.0})
+	bubble = MeshInstance3D.new()
+	bubble.mesh = HexDome.get_mesh()
+	bubble.material_override = bubble_mat
+	bubble.scale = Vector3(1.05, 1.22, 1.05)
+	bubble.position.y = 0.92
+	bubble.visible = false
+	bubble.top_level = false
+	bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(bubble)
+	bubble_light = OmniLight3D.new()
+	bubble_light.light_color = mana_color
+	bubble_light.light_energy = 0.0
+	bubble_light.omni_range = 4.0
+	bubble_light.position.y = 1.0
+	add_child(bubble_light)
+	# фляга
+	flask = _build_flask()
+	flask.visible = false
+	flask.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(flask)
+
+func _small_fire(r: float, smin: float, smax: float) -> ParticleProcessMaterial:
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.UP
+	pm.spread = 25.0
+	pm.initial_velocity_min = 0.4
+	pm.initial_velocity_max = 1.4
+	pm.gravity = Vector3(0, 2.4, 0)
+	pm.scale_min = smin
+	pm.scale_max = smax
+	pm.angle_min = -60.0
+	pm.angle_max = 60.0
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = r
+	pm.scale_curve = Fx.shared("cv_small", func() -> CurveTexture: return Fx.curve([Vector2(0, 0.6), Vector2(0.2, 1), Vector2(1, 0.3)])) as CurveTexture
+	return pm
+
+func _build_flame() -> void:
+	flame_root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(flame_root)
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0, 0, 1)
+	pm.spread = 10.5
+	pm.initial_velocity_min = 16.0
+	pm.initial_velocity_max = 21.0
+	pm.damping_min = 25.0
+	pm.damping_max = 30.0
+	pm.gravity = Vector3(0, 2.2, 0)
+	pm.scale_min = 1.05
+	pm.scale_max = 1.75
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.scale_curve = Fx.curve([Vector2(0, 0.16), Vector2(0.45, 0.72), Vector2(1, 1.0)])
+	pm.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+	pm.collision_friction = 0.5
+	pm.collision_bounce = 0.05
+	flame = Fx.particles(150, 0.52, Fx.quad(Vector2.ONE), Fx.fire_mat(1.25, 0.18), pm)
+	flame.emitting = false
+	flame.fixed_fps = 60
+	flame.collision_base_size = 0.25
+	flame.visibility_aabb = AABB(Vector3(-10, -4, -10), Vector3(20, 9, 20))
+	flame_root.add_child(flame)
+	var sm := pm.duplicate() as ParticleProcessMaterial
+	sm.spread = 15.0
+	sm.initial_velocity_max = 25.0
+	sm.scale_min = 0.5
+	sm.scale_max = 1.1
+	sm.angle_min = 0.0
+	sm.angle_max = 0.0
+	sm.scale_curve = null
+	sm.particle_flag_align_y = true
+	flame_sparks = Fx.particles(36, 0.55, Fx.quad(Vector2(0.05, 0.34)), Fx.spark_mat(Fx.FIRE), sm)
+	flame_sparks.emitting = false
+	flame_sparks.collision_base_size = 0.05
+	flame_sparks.visibility_aabb = flame.visibility_aabb
+	flame_root.add_child(flame_sparks)
+	# сплошное ядро струи у ладоней, дальше его сменяют клубы
+	jet = MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.62
+	cone.bottom_radius = 0.07
+	cone.height = 1.0
+	cone.radial_segments = 20
+	cone.rings = 10
+	cone.cap_top = false
+	cone.cap_bottom = false
+	jet.mesh = cone
+	jet_mat = Fx.mat(Fx.SH_PILLAR, {life = 0.0, energy = 2.0, twist = 0.6})
+	jet.material_override = jet_mat
+	jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	jet.visible = false
+	flame_root.add_child(jet)
+	for i in 2:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.48, 0.16)
+		l.light_energy = 0.0
+		l.omni_range = [5.0, 6.5][i]
+		l.shadow_enabled = i == 1
+		flame_root.add_child(l)
+		flame_lights.append(l)
+
+func _build_flask() -> Node3D:
+	var n := Node3D.new()
+	var glass := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.075
+	s.height = 0.15
+	s.radial_segments = 8
+	s.rings = 4
+	glass.mesh = s
+	glass.material_override = Fx._bright(Color(0.35, 1.0, 0.35), 1.7)
+	n.add_child(glass)
+	var neck := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.026
+	c.bottom_radius = 0.026
+	c.height = 0.10
+	c.radial_segments = 6
+	neck.mesh = c
+	neck.position.y = 0.10
+	neck.material_override = Fx._bright(Color(0.5, 0.42, 0.3), 0.5)
+	n.add_child(neck)
+	return n
+
+# ================================================================ события боя
+func _listen() -> void:
+	mage.act_started.connect(_on_act)
+	mage.bolt_fired.connect(func(p: Projectile) -> void:
+		var i := 0 if _hand > 0.0 else 1
+		_thrust[i] = 1.0
+		_hand = -_hand
+		Fx.bolt(p, mana_color)
+		Fx.glow(p.global_position, mana_color, 0.9, 0.1, 3.0))
+	mage.fireball_thrown.connect(func(p: Projectile) -> void:
+		_throw = 1.0
+		Fx.fireball(p)
+		Fx.glow(p.global_position, Fx.FIRE, 1.2 + 1.5 * p.charge, 0.15, 2.5)
+		Fx.add_shake(0.14 * p.charge))
+	mage.pillar_placed.connect(func(p: FirePillar) -> void:
+		_slam = 1.0
+		Fx.pillar(p))
+	mage.dashed.connect(func(d: Vector3) -> void:
+		_ghosts = 3
+		_ghost_in = 0.0
+		Fx.dust(mage.global_position + Vector3.UP * 0.15, -d, 10, 4.0, 1.0, 0.55))
+	mage.punch_swung.connect(func(i: int) -> void: _play_shot("punch", ["Jab_R", "Jab_L", "Hook"][i]))
+	mage.punch_landed.connect(func(m: Mage, i: int) -> void:
+		var d := (m.global_position - mage.global_position).normalized()
+		Fx.punch_hit(m.chest() + Vector3.UP * 0.2 - d * 0.35, d, i == 2)
+		if i == 2: Fx.hit_stop(0.045))
+	mage.hurt.connect(_on_hurt)
+	mage.cast_broken.connect(func(a: Mage.Act) -> void:
+		if a == Mage.Act.DRINK: return
+		Fx.fizzle(orb.global_position if a == Mage.Act.CHARGE else mage.muzzle(), mana_color if a == Mage.Act.BOLT else Fx.FIRE, orb.scale.x))
+	mage.shield_raised.connect(func() -> void: _shatter = -1.0; _hits.clear(); _bubble_raise = 0.0; _block = 1.0)
+	mage.shield_hit.connect(func(h: Hit) -> void:
+		_add_ripple(h)
+		_block = 1.0
+		if h.kind != Hit.Kind.FLAME:
+			Fx.sparks(h.pos, (h.pos - mage.chest()).normalized(), mana_color, 12, 6.0, 70.0)
+			Fx.glow(h.pos, mana_color, 1.1, 0.14, 2.6))
+	mage.shield_broken.connect(func(h: Hit) -> void:
+		_add_ripple(h)
+		_shatter = 0.0
+		Fx.sparks(mage.chest(), Vector3.UP, mana_color, 46, 10.0, 180.0, 1.4, 0.7, 6.0)
+		Fx.glow(mage.chest(), mana_color, 4.0, 0.22, 2.2)
+		Fx.ring(mage.global_position, 2.6, mana_color, 0.35, 3.0)
+		Fx.light(mage.chest(), mana_color, 8.0, 7.0, 0.35)
+		Fx.add_shake(0.35)
+		Fx.hit_stop(0.05))
+	mage.healed.connect(func(_x: float) -> void:
+		_flash = 0.7; _flash_color = Fx.HEAL
+		Fx.sparks(mage.global_position + Vector3.UP * 0.4, Vector3.UP, Fx.HEAL, 26, 4.5, 40.0, 0.9, 0.9, -1.0)
+		Fx.light(mage.chest(), Fx.HEAL, 2.5, 4.0, 0.5))
+	mage.died.connect(_on_died)
+
+func _on_act(a: Mage.Act) -> void:
+	match a:
+		Mage.Act.CHARGE: _ready_ping = false
+		Mage.Act.DASH: tree.set("parameters/punch/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+func _on_hurt(h: Hit, dealt: float) -> void:
+	if h.kind == Hit.Kind.BURN: return
+	if h.kind == Hit.Kind.FLAME:
+		_flash = maxf(_flash, 0.25); _flash_color = Color(1.0, 0.5, 0.2)
+		return
+	_flash = clampf(0.35 + dealt / 40.0, 0.4, 0.9)
+	_flash_color = Color(1.0, 0.9, 0.8)
+	if mage.act != Mage.Act.PUNCH: _play_shot("hit", "Hit" if randf() < 0.5 else "Hit2")
+	if dealt >= 25.0: Fx.hit_stop(0.06)
+
+func _on_died(h: Hit) -> void:
+	Fx.hit_stop(0.12)
+	Fx.add_shake(0.5)
+	tree.active = false
+	player.play("m/Death", 0.08)
+	if h.push.length() > 0.5: Fx.sparks(mage.chest(), h.push.normalized(), mana_color, 30, 8.0, 60.0, 1.2, 0.8)
+
+## Мантия и рост под уровень противника.
+func dress(l: AILevel) -> void:
+	mat.set_shader_parameter("tint", l.robe)
+	mat.set_shader_parameter("trim_tint", l.trim)
+	tilt.scale = Vector3.ONE * l.tall
+	_tall = l.tall
+
+## Вернуть мага в исходный вид перед новым боем.
+func reset() -> void:
+	player.stop()
+	tree.active = true
+	for s: String in ["punch", "hit"]: tree.set("parameters/%s/request" % s, AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+	_flash = 0.0; _dissolve = 0.0; _burn = 0.0; _shatter = -1.0; _bubble_raise = 0.0; _hits.clear(); _lean = Vector3.ZERO
+	_thrust = [0.0, 0.0]; _throw = 0.0; _slam = 0.0; _block = 0.0; _ghosts = 0
+	rotation.y = mage.yaw
+	reset_physics_interpolation()
+	if cape: cape.snap.call_deferred()
+
+func _add_ripple(h: Hit) -> void:
+	var d := bubble.global_transform.basis.inverse() * (h.pos - bubble.global_position)
+	_hits.push_front({dir = d.normalized(), age = 0.0})
+	if _hits.size() > 4: _hits.pop_back()
+
+## Показать разом всё, что обычно спрятано: видеокарта готовит шейдеры заранее, а не посреди боя.
+func warm(on: bool) -> void:
+	for n: Node3D in [orb, orb_glow, bubble, jet, flask]: n.visible = on
+	for p: GPUParticles3D in [orb_pull, orb_fire, flame, flame_sparks, body_fire, hand_fire[0], hand_fire[1]]: p.emitting = on
+	bubble_mat.set_shader_parameter("raise", 1.0)
+	set_process(not on)
+
+# ================================================================ каждый кадр
+func _physics_process(_dt: float) -> void:
+	rotation.y = mage.yaw
+
+func _process(dt: float) -> void:
+	_t += dt
+	_locomotion(dt)
+	_arms(dt)
+	_skin(dt)
+	_cast_fx(dt)
+	_shield_fx(dt)
+	_dash_fx(dt)
+
+static func _ease(k: float, dt: float) -> float: return 1.0 - exp(-k * dt)
+
+func _locomotion(dt: float) -> void:
+	var v := mage.velocity if mage.act != Mage.Act.DEAD else Vector3.ZERO
+	var local := v.rotated(Vector3.UP, -mage.yaw)
+	var w := Vector2(local.x, local.z) / Balance.SPEED
+	if mage.act == Mage.Act.DASH: w = w.limit_length(0.9)
+	w = w.limit_length(1.0)
+	var was: Vector2 = tree.get("parameters/move/blend_position")
+	tree.set("parameters/move/blend_position", was.lerp(w, _ease(16.0, dt)))
+	tree.set("parameters/speed/scale", 1.0 if w.length() < 0.05 else lerpf(1.15, 1.55, w.length()))
+	# наклон тела: чуть вперёд при беге, сильно в рывке
+	var want := Vector3.ZERO
+	if mage.act == Mage.Act.DASH: want = v.normalized() * 0.42
+	elif mage.alive(): want = v / Balance.SPEED * 0.07
+	_lean = _lean.lerp(want, _ease(26.0 if mage.act == Mage.Act.DASH else 11.0, dt))
+	var ll := _lean.rotated(Vector3.UP, -mage.yaw)
+	var ang := ll.length()
+	tilt.basis = (Basis(Vector3(ll.z, 0, -ll.x).normalized(), ang) if ang > 0.002 else Basis()).scaled(Vector3.ONE * _tall)
+	tilt.position.y = -0.10 * smoothstep(0.1, 0.4, ang)
+
+## Куда поставить руки. Для каждого действия своя поза, между ними плавный переход.
+func _arms(dt: float) -> void:
+	for i in 2: _thrust[i] = maxf(0.0, _thrust[i] - dt * 5.0)
+	_throw = maxf(0.0, _throw - dt * 3.2)
+	_slam = maxf(0.0, _slam - dt * 2.6)
+	_block = maxf(0.0, _block - dt * 2.4)
+	var twist := 0.0
+	var bend := 0.0
+	var nod := 0.0
+	var k := 14.0
+	var act := mage.act
+	var c := mage.charge
+	var shiver := Vector3(sin(_t * 61.0), sin(_t * 53.0 + 1.0), sin(_t * 47.0 + 2.0))
+	for a: CastPose.Arm in [pose.left, pose.right]:
+		var s := a.side
+		var i := 0 if s > 0.0 else 1
+		var breathe := sin(_t * 2.0 + s) * 0.012
+		# готов к бою: руки приподняты, ладони вперёд
+		var pos := Vector3(s * 0.27, 1.08 + breathe, 0.30)
+		var dir := Vector3(-s * 0.15, 0.55, 0.85)
+		var palm := Vector3(-s * 0.55, -0.35, 0.5)
+		var pole := Vector3(s * 0.75, -0.8, -0.45)
+		var weight := 0.85 - 0.45 * clampf(mage.velocity.length() / Balance.SPEED, 0.0, 1.0)
+		var curl := 0.35
+		if mage.shield:
+			if s > 0.0:
+				pos = Vector3(0.20, 1.34, 0.40 + 0.10 * _block)
+				dir = Vector3(0.0, 1.0, 0.12); palm = Vector3(0, 0, 1)
+				weight = 1.0; curl = 0.05
+			bend += 0.03
+		match act:
+			Mage.Act.BOLT:
+				var mine := (i == 0) == (_hand > 0.0)
+				if mine:
+					pos = Vector3(s * 0.30, 1.22, 0.06); dir = Vector3(0, 0.7, 0.7); palm = Vector3(0, -0.3, 1); weight = 1.0; curl = 0.2
+					twist = -s * 0.30
+				k = 42.0
+			Mage.Act.CHARGE:
+				var r := lerpf(0.10, 0.36, c)
+				pos = Vector3(s * (r + 0.06), 1.22 + 0.16 * c, 0.40 + 0.10 * c) + shiver * 0.012 * c * c
+				dir = Vector3(-s * 0.1, 0.5, 0.75); palm = Vector3(-s, 0.05, 0.1); pole = Vector3(s * 1.0, -0.45, -0.3)
+				weight = 1.0; curl = 0.18
+				bend = -0.16 * c; nod = 0.12 * c
+				k = 16.0
+			Mage.Act.FLAME:
+				pos = Vector3(s * 0.11, 1.17, 0.47) + shiver * 0.010
+				dir = Vector3(-s * 0.05, 0.75, 0.55); palm = Vector3(-s * 0.15, -0.15, 1); pole = Vector3(s, -0.7, -0.2)
+				weight = 1.0; curl = 0.10
+				bend = 0.14; nod = -0.05
+				k = 22.0
+			Mage.Act.PILLAR:
+				var f := clampf(mage.act_time / Balance.PILLAR_CAST, 0.0, 1.0)
+				if mage.act_time < Balance.PILLAR_CAST:
+					# черпает огонь снизу
+					pos = Vector3(s * lerpf(0.36, 0.26, f), lerpf(0.88, 0.98, f), lerpf(0.22, 0.36, f)) + shiver * 0.008 * f
+					dir = Vector3(0, 0.05, 1); palm = Vector3(-s * 0.2, 1, 0); weight = 1.0; curl = 0.35
+					bend = 0.22 * f; nod = -0.1
+					k = 18.0
+			Mage.Act.DRINK:
+				if s < 0.0:
+					var up := smoothstep(0.0, 0.32, mage.act_time) * (1.0 - smoothstep(0.88, 1.1, mage.act_time))
+					pos = Vector3(-0.22, 1.05, 0.30).lerp(Vector3(-0.05, 1.56, 0.24), up)
+					dir = Vector3(0.7, 0.35, 0.3); palm = Vector3(0.3, -0.2, -1); weight = 1.0; curl = 0.85
+					nod = -0.42 * up; bend = -0.08 * up
+				k = 16.0
+			Mage.Act.DASH:
+				pos = Vector3(s * 0.34, 0.98, -0.16); dir = Vector3(s * 0.2, -0.7, -0.6); palm = Vector3(0, 0, -1); weight = 0.9; curl = 0.4
+				k = 24.0
+			Mage.Act.PUNCH, Mage.Act.STAGGER: weight = 0.0; k = 40.0
+			Mage.Act.DEAD: weight = 0.0; k = 20.0
+		# выброс руки после снаряда
+		if _thrust[i] > 0.0 and act != Mage.Act.PUNCH and act != Mage.Act.DEAD and act != Mage.Act.STAGGER:
+			var f := smoothstep(0.0, 0.55, _thrust[i])
+			pos = pos.lerp(Vector3(s * 0.07, 1.27, 0.56), f); dir = Vector3(0, 0.75, 0.6); palm = Vector3(0, -0.1, 1); weight = maxf(weight, f); curl = 0.0
+			twist += s * 0.34 * f * -1.0 * -1.0
+			k = 50.0
+		# бросок фаербола: обе руки вперёд, корпус следом
+		if _throw > 0.0 and (act == Mage.Act.NONE or act == Mage.Act.BOLT):
+			var f := smoothstep(0.0, 0.6, _throw)
+			pos = pos.lerp(Vector3(s * 0.15, 1.18, 0.55), f); dir = Vector3(-s * 0.1, 0.6, 0.8); palm = Vector3(0, -0.2, 1); weight = maxf(weight, f); curl = 0.0
+			bend = 0.26 * f
+			k = 46.0
+		# столб: руки рывком вверх, огонь следом
+		if _slam > 0.0 and (act == Mage.Act.PILLAR or act == Mage.Act.NONE):
+			var f := smoothstep(0.0, 0.5, _slam)
+			pos = pos.lerp(Vector3(s * 0.30, 1.86, 0.22), f); dir = Vector3(s * 0.1, 1, 0.1); palm = Vector3(-s * 0.3, 0, 1); pole = Vector3(s, -0.3, 0.2); weight = maxf(weight, f); curl = 0.1
+			bend = -0.16 * f; nod = -0.16 * f
+			k = 34.0
+		if not mage.control and act == Mage.Act.NONE: weight *= 0.35
+		var e := _ease(k, dt)
+		a.pos = a.pos.lerp(pos, e)
+		a.dir = a.dir.lerp(dir, e)
+		a.palm = a.palm.lerp(palm, e)
+		a.pole = a.pole.lerp(pole, e)
+		a.weight = lerpf(a.weight, weight, _ease(maxf(k, 18.0), dt))
+		a.curl = lerpf(a.curl, curl, e)
+	var e2 := _ease(20.0, dt)
+	pose.twist = lerpf(pose.twist, twist, e2)
+	pose.bend = lerpf(pose.bend, bend, e2)
+	pose.nod = lerpf(pose.nod, nod, e2)
+
+func _skin(dt: float) -> void:
+	_flash = maxf(0.0, _flash - dt * 6.0)
+	_burn = move_toward(_burn, 1.0 if mage.burn_left > 0.0 else 0.0, dt * 5.0)
+	if mage.act == Mage.Act.DEAD: _dissolve = clampf((mage_dead_for() - 1.5) / 1.6, 0.0, 1.0)
+	mat.set_shader_parameter("flash", Color(_flash_color, _flash * 0.8))
+	mat.set_shader_parameter("burn", _burn)
+	var e := clampf(mage.mana / Balance.MANA, 0.0, 1.0) if mage.alive() else 0.0
+	mat.set_shader_parameter("energy", e)
+	mat.set_shader_parameter("dissolve", _dissolve)
+	body.visible = _dissolve < 0.99
+	body_fire.emitting = mage.burn_left > 0.0
+	body_light.light_energy = _burn * (1.3 + 0.3 * sin(_t * 23.0) + 0.2 * sin(_t * 37.0))
+	if cape:
+		cape.mat.set_shader_parameter("energy", e)
+		cape.mat.set_shader_parameter("flash", Color(_flash_color, _flash * 0.5))
+		cape.transparency = _dissolve
+		cape.visible = _dissolve < 0.95
+
+func mage_dead_for() -> float: return mage.act_time if mage.act == Mage.Act.DEAD else 0.0
+
+func _cast_fx(dt: float) -> void:
+	var hl := tilt.transform * pose.left.hand
+	var hr := tilt.transform * pose.right.hand
+	hand_glow[0].position = hl + Vector3(0, 0.06, 0.06)
+	hand_glow[1].position = hr + Vector3(0, 0.06, 0.06)
+	hand_fire[0].position = hand_glow[0].position
+	hand_fire[1].position = hand_glow[1].position
+	var act := mage.act
+	var charging := act == Mage.Act.CHARGE
+	var pil := act == Mage.Act.PILLAR and mage.act_time < Balance.PILLAR_CAST
+	for i in 2:
+		var want := 0.0
+		var col := mana_color
+		if charging: want = 0.0
+		elif act == Mage.Act.FLAME: want = 1.6; col = Fx.FIRE
+		elif pil: want = 0.6 + 1.6 * mage.act_time / Balance.PILLAR_CAST; col = Fx.FIRE
+		elif act == Mage.Act.BOLT and (i == 0) == (_hand > 0.0): want = 3.0
+		elif _thrust[i] > 0.0: want = 2.4 * _thrust[i]
+		elif mage.alive() and mage.control: want = 0.25 * mage.mana / Balance.MANA
+		var was: float = hand_glow_mat[i].get_shader_parameter("energy")
+		hand_glow_mat[i].set_shader_parameter("energy", lerpf(was, want, _ease(26.0, dt)))
+		hand_glow_mat[i].set_shader_parameter("color", col)
+		hand_fire[i].emitting = pil or act == Mage.Act.FLAME
+	# шар фаербола между ладонями
+	orb.visible = charging and mage.act_time > 0.03
+	orb_glow.visible = orb.visible
+	orb_pull.emitting = charging and mage.charge < 0.999 and mage.act_time > 0.06
+	orb_fire.emitting = charging and mage.charge > 0.12
+	if charging:
+		var c := mage.charge
+		var full := c >= 0.999
+		var r := lerpf(0.09, Balance.fireball_radius(1.0) * 0.82, pow(c, 0.8)) * (1.0 + (0.06 * sin(_t * 34.0) if full else 0.02 * sin(_t * 21.0)))
+		var mid := (hl + hr) * 0.5
+		var at := Vector3(mid.x * 0.5, mid.y + 0.08, mid.z + 0.10 + r * 0.75)
+		orb.position = at
+		orb.scale = Vector3.ONE * r
+		orb_mat.set_shader_parameter("power", c)
+		orb_glow.position = at
+		orb_glow.scale = Vector3.ONE * r * (7.5 if full else 6.0)
+		orb_glow_mat.set_shader_parameter("energy", lerpf(0.5, 1.5, c) * (1.0 + (0.25 * sin(_t * 34.0) if full else 0.0)))
+		orb_pull.position = at
+		orb_fire.position = at
+		orb_light.position = at + Vector3.UP * 0.2
+		orb_light.light_energy = lerpf(0.8, 5.5, c) * (0.9 + 0.1 * sin(_t * 29.0))
+		orb_light.omni_range = lerpf(3.0, 7.5, c)
+		if full and not _ready_ping:
+			_ready_ping = true
+			var gp := orb.global_position
+			Fx.glow(gp, Color(1.0, 0.8, 0.45), 2.8, 0.22, 3.0)
+			Fx.ring(mage.global_position, 1.8, Fx.FIRE, 0.35, 2.4)
+	else: orb_light.light_energy = lerpf(orb_light.light_energy, 0.0, _ease(18.0, dt))
+	# струя огнемёта
+	flame.emitting = mage.flaming
+	flame_sparks.emitting = mage.flaming
+	_jet = move_toward(_jet, 1.0 if mage.flaming else 0.0, dt * 9.0)
+	jet.visible = _jet > 0.01
+	if jet.visible:
+		var long := minf(4.2, maxf(0.5, mage.flame_reach)) * _jet
+		jet.basis = Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3(0.6 + 0.4 * _jet, long, 0.6 + 0.4 * _jet))
+		jet.position = Vector3(0, 0, long * 0.5)
+		jet_mat.set_shader_parameter("life", 0.12 + 0.3 * (1.0 - _jet))
+	flame_root.position = Vector3(0, (hl.y + hr.y) * 0.5 + 0.03, maxf(hl.z, hr.z) + 0.12)
+	for i in 2:
+		var l := flame_lights[i]
+		var reach := maxf(0.6, mage.flame_reach - 0.8)
+		l.position = Vector3(0, 0.25, minf([1.2, 4.0][i], reach))
+		var want: float = ([3.0, 5.5][i] if mage.flaming else 0.0) * (0.85 + 0.15 * sin(_t * 31.0 + i) + 0.1 * sin(_t * 47.0))
+		l.light_energy = lerpf(l.light_energy, want, _ease(16.0, dt))
+	# фляга
+	flask.visible = act == Mage.Act.DRINK and mage.act_time > 0.08
+	if flask.visible:
+		flask.position = hr + Vector3(0.05, 0.07, 0.03)
+		flask.rotation = Vector3(-1.1 * smoothstep(0.2, 0.45, mage.act_time), 0, 0.3)
+
+func _shield_fx(dt: float) -> void:
+	_bubble_raise = move_toward(_bubble_raise, 1.0 if mage.shield else 0.0, dt * (5.5 if mage.shield else 8.0))
+	if _shatter >= 0.0:
+		_shatter += dt * 2.4
+		if _shatter >= 1.0: _shatter = -1.0; _bubble_raise = 0.0
+	bubble.visible = _shatter >= 0.0 or _bubble_raise > 0.01
+	bubble_light.light_energy = lerpf(bubble_light.light_energy, (0.9 + _block * 1.6) if mage.shield else 0.0, _ease(14.0, dt))
+	if not bubble.visible: return
+	bubble.global_rotation = Vector3.ZERO
+	bubble_mat.set_shader_parameter("raise", 1.0 if _shatter >= 0.0 else _bubble_raise)
+	bubble_mat.set_shader_parameter("shatter", maxf(0.0, _shatter))
+	bubble_mat.set_shader_parameter("strength", clampf(mage.mana / Balance.MANA, 0.0, 1.0))
+	var dirs := PackedVector3Array()
+	var ages := PackedFloat32Array()
+	for i in 4:
+		if i < _hits.size():
+			_hits[i].age += dt
+			dirs.append(_hits[i].dir); ages.append(_hits[i].age)
+		else: dirs.append(Vector3.UP); ages.append(9.0)
+	bubble_mat.set_shader_parameter("hit_dir", dirs)
+	bubble_mat.set_shader_parameter("hit_age", ages)
+
+func _dash_fx(dt: float) -> void:
+	if _ghosts <= 0 or DisplayServer.get_name() == "headless": return
+	_ghost_in -= dt
+	if _ghost_in > 0.0: return
+	_ghost_in = 0.055
+	_ghosts -= 1
+	var g := MeshInstance3D.new()
+	g.mesh = body.bake_mesh_from_current_skeleton_pose()
+	var gm := Fx.mat(Fx.SH_GHOST, {color = mana_color, a = 0.8})
+	g.material_override = gm
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	Fx.world.add_child(g)
+	g.global_transform = body.get_global_transform_interpolated()
+	var tw := g.create_tween()
+	tw.tween_method(func(v: float) -> void: gm.set_shader_parameter("a", v), 0.8, 0.0, 0.26)
+	tw.tween_callback(g.queue_free)

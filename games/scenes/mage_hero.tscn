@@ -1,0 +1,28 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/mage/mage.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/mage/mage_visual.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/mage/mage_sound.gd" id="4"]
+[ext_resource type="PackedScene" path="res://assets/models/mage_hero.glb" id="3"]
+
+[sub_resource type="CapsuleShape3D" id="Body"]
+radius = 0.4
+height = 1.8
+
+[node name="MageHero" type="CharacterBody3D"]
+script = ExtResource("1")
+is_player = true
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.92, 0)
+shape = SubResource("Body")
+
+[node name="Visual" type="Node3D" parent="."]
+script = ExtResource("2")
+model_scene = ExtResource("3")
+mana_color = Color(0.2, 0.62, 1, 1)
+trim_color = Color(0.45, 0.6, 0.9, 1)
+has_cape = true
+
+[node name="Sound" type="Node3D" parent="."]
+script = ExtResource("4")

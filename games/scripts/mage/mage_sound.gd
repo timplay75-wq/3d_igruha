@@ -1,0 +1,76 @@
+class_name MageSound
+extends Node3D
+## Звуки мага. Слушает те же сигналы, что и картинка.
+
+var mage: Mage
+var _charge: AudioStreamPlayer3D
+var _flame: AudioStreamPlayer3D
+var _was_flaming := false
+var _full := false
+var _walked := 0.0
+var _last := Vector3.ZERO
+
+func _ready() -> void:
+	mage = get_parent() as Mage
+	position.y = 1.0
+	_charge = Sfx.loop("charge_loop", self)
+	_flame = Sfx.loop("flame_loop", self)
+	mage.act_started.connect(func(a: Mage.Act) -> void:
+		if a == Mage.Act.PILLAR: _here("pillar_cast")
+		elif a == Mage.Act.DRINK: _here("drink")
+		elif a == Mage.Act.CHARGE: _full = false)
+	mage.bolt_fired.connect(func(p: Projectile) -> void:
+		_here("bolt", 0.0, 1.0 if mage.is_player else 0.86)
+		p.burst.connect(func(at: Vector3, _n: Vector3, t: Mage) -> void: Sfx.play("bolt_hit" if t else "bolt_wall", at)))
+	mage.fireball_thrown.connect(func(p: Projectile) -> void:
+		var c := p.charge
+		_here("throw", lerpf(-5.0, 1.0, c), lerpf(1.2, 0.92, c))
+		var l := Sfx.loop("fly_loop", p, lerpf(-6.0, 3.0, c))
+		l.pitch_scale = lerpf(1.3, 0.85, c)
+		p.burst.connect(func(at: Vector3, _n: Vector3, _t: Mage) -> void:
+			if c > 0.45: Sfx.play("boom_big", at, lerpf(-3.0, 1.0, c), lerpf(1.18, 0.95, c))
+			else: Sfx.play("boom_small", at, 0.0, lerpf(1.15, 0.95, c / 0.45))))
+	mage.pillar_placed.connect(func(p: FirePillar) -> void:
+		Sfx.play("pillar_warn", p.global_position, 0.0, 1.0, 0.0)
+		p.erupted.connect(func() -> void:
+			Sfx.play("pillar_burst", p.global_position)
+			var l := Sfx.loop("ground_fire_loop", p, 0.0)
+			var tw := l.create_tween()
+			tw.tween_interval(Balance.PILLAR_BURN_TIME - 0.3)
+			tw.tween_property(l, "volume_db", -50.0, 0.9)
+			tw.tween_callback(l.queue_free)))
+	mage.shield_raised.connect(func() -> void: _here("shield_up"))
+	mage.shield_dropped.connect(func() -> void: _here("shield_down"))
+	mage.shield_hit.connect(func(h: Hit) -> void: _here("shield_hit", -12.0 if h.kind == Hit.Kind.FLAME else 0.0))
+	mage.shield_broken.connect(func(_h: Hit) -> void: _here("shield_break"))
+	mage.punch_swung.connect(func(i: int) -> void: _here("swing_strong" if i == 2 else "swing"))
+	mage.punch_landed.connect(func(m: Mage, i: int) -> void: Sfx.play("punch_strong" if i == 2 else "punch", m.chest()))
+	mage.dashed.connect(func(_d: Vector3) -> void: _here("dash"))
+	mage.healed.connect(func(_x: float) -> void: _here("heal"))
+	mage.cast_broken.connect(func(_a: int) -> void: _here("fizzle"))
+	mage.hurt.connect(func(h: Hit, dealt: float) -> void:
+		if h.kind != Hit.Kind.BURN and h.kind != Hit.Kind.FLAME: _here("hurt", clampf(dealt / 8.0 - 4.0, -4.0, 3.0)))
+	mage.died.connect(func(_h: Hit) -> void: _here("death"))
+	mage.no_mana.connect(func(_s: int) -> void: if mage.is_player: Sfx.flat("no_mana"))
+
+func _here(n: String, vol := 0.0, pitch := 1.0) -> void: Sfx.play(n, mage.chest(), vol, pitch)
+
+func _process(dt: float) -> void:
+	var c := mage.act == Mage.Act.CHARGE
+	_charge.volume_linear = move_toward(_charge.volume_linear, lerpf(0.35, 1.25, mage.charge) if c else 0.0, dt * (5.0 if c else 9.0))
+	if c: _charge.pitch_scale = lerpf(0.72, 1.45, mage.charge)
+	if c and mage.charge >= 0.999 and not _full:
+		_full = true
+		_here("charge_ready")
+	_flame.volume_linear = move_toward(_flame.volume_linear, 1.0 if mage.flaming else 0.0, dt * (12.0 if mage.flaming else 7.0))
+	if mage.flaming != _was_flaming:
+		_was_flaming = mage.flaming
+		_here("flame_start" if mage.flaming else "flame_end")
+	# шаги: каждые 1.35 метра
+	var at := mage.global_position
+	if mage.act == Mage.Act.DASH or not mage.alive(): _walked = 0.6
+	else: _walked += minf(at.distance_to(_last), 0.5)
+	_last = at
+	if _walked > 1.35:
+		_walked = 0.0
+		_here("step", 0.0 if mage.is_player else -3.0)

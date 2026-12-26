@@ -1,0 +1,181 @@
+class_name Duel
+extends Node3D
+## Ведёт поединок: заставка, вступление, бой, победа или смерть, быстрый повтор.
+
+enum State { TITLE, INTRO, FIGHT, WON, LOST }
+
+signal state_changed(s: State)
+signal said(big: String, small: String, time: float)
+
+const HERO_AT := Vector3(0, 0, 6.2)
+const FOE_AT := Vector3(0, 0, -5.6)
+const INTRO := 1.5
+
+@onready var hero: Mage = $Hero
+@onready var foe: Mage = $Enemy
+@onready var camera: CameraRig = $Camera
+@onready var arena: Arena = $Arena
+@onready var ears: AudioListener3D = $Ears
+@onready var hud: Hud = $Interface/Hud
+@onready var menu: Menu = $Interface/Menu
+
+var state := State.TITLE
+var level := 1
+var time := 0.0                       ## сколько идёт текущее состояние
+var fight_time := 0.0
+var tries := 0
+
+func _ready() -> void:
+	Fx.world = $Effects
+	level = Settings.level
+	var pb := PlayerBrain.new()
+	pb.camera = camera
+	hero.set_brain(pb)
+	var ab := AIBrain.new()
+	foe.set_brain(ab)
+	ab.covers = arena.covers
+	camera.target = hero
+	hero.died.connect(func(_h: Hit) -> void: _finish(State.LOST))
+	foe.died.connect(func(_h: Hit) -> void: _finish(State.WON))
+	hud.setup(self)
+	menu.setup(self)
+	menu.closed.connect(_resume)
+	get_window().focus_exited.connect(func() -> void: if state == State.FIGHT or state == State.INTRO: pause())
+	_place()
+	# на заставке маги стоят ближе друг к другу, камера облетает двор
+	hero.reset(Vector3(0.3, 0, 2.2), Vector3(0, 0, -5))
+	foe.reset(Vector3(0.1, 0, -2.3), Vector3(0, 0, 5))
+	camera.cinema = true
+	_warm_up()
+
+## Первый показ каждого эффекта заставляет видеокарту собрать шейдер, это рывок на долю секунды.
+## Поэтому показываем всё сразу под чёрным экраном, до заставки.
+func _warm_up() -> void:
+	if DisplayServer.get_name() != "headless":
+		var black := ColorRect.new()
+		black.color = Color(0.015, 0.02, 0.03)
+		black.set_anchors_preset(Control.PRESET_FULL_RECT)
+		$Interface.add_child(black)
+		var at := Vector3(0, 1, 0)
+		for m: Mage in [hero, foe]: m.visual().warm(true)
+		for k: Projectile.Kind in [Projectile.Kind.BOLT, Projectile.Kind.FIREBALL]:
+			var p := Projectile.spawn(hero, k, 1.0)
+			p.set_physics_process(false)
+			if k == Projectile.Kind.BOLT: Fx.bolt(p, Fx.MANA_HERO)
+			else: Fx.fireball(p)
+		var z := FirePillar.spawn(hero, Vector3(1, 0, 0))
+		z.set_physics_process(false)
+		Fx.pillar(z)
+		z.erupted.emit()
+		Fx.explosion(at, 2.0, 1.0)
+		Fx.fizzle(at, Fx.FIRE, 1.0)
+		Fx.punch_hit(at, Vector3.RIGHT, true)
+		for c: Color in [Fx.MANA_HERO, Fx.MANA_FOE, Fx.HEAL]: Fx.sparks(at, Vector3.UP, c)
+		for i in 12: await get_tree().process_frame
+		for m: Mage in [hero, foe]: m.visual().warm(false)
+		for g: String in ["projectiles", "pillars"]:
+			for n in get_tree().get_nodes_in_group(g): n.queue_free()
+		Fx.clear()
+		var tw := black.create_tween()
+		tw.tween_property(black, "color:a", 0.0, 0.8)
+		tw.tween_callback(black.queue_free)
+	menu.open("title")
+	Sfx.music(0.5)
+
+func ai() -> AIBrain: return foe.brain as AIBrain
+func foe_level() -> AILevel: return AILevel.get_level(level)
+
+func _place() -> void:
+	said.emit("", "", 0.0)
+	Engine.time_scale = 1.0
+	Fx.clear()
+	for g: String in ["projectiles", "pillars"]:
+		for n in get_tree().get_nodes_in_group(g): n.queue_free()
+	hero.control = false
+	foe.control = false
+	hero.reset(HERO_AT, FOE_AT)
+	foe.potions_max = foe_level().potions
+	foe.reset(FOE_AT, HERO_AT)
+	ai().fight(hero, foe_level())
+	ai().restart()
+	for m: Mage in [hero, foe]:
+		if m == foe: m.visual().dress(foe_level())
+		m.visual().reset()
+
+## Esc или потеря окна: всё замирает, открывается меню.
+func pause() -> void:
+	if menu.is_open() or state == State.TITLE or not get_window().is_inside_tree(): return
+	get_tree().paused = true
+	menu.open("pause")
+	Sfx.music(0.3)
+
+func _resume() -> void:
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
+	Sfx.music(1.0)
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e.is_echo() or not e.is_pressed(): return
+	if e is InputEventKey and (e as InputEventKey).keycode == KEY_ESCAPE:
+		pause()
+		get_viewport().set_input_as_handled()
+	elif (state == State.WON or state == State.LOST) and time > 1.2 and (e is InputEventKey or (e is InputEventMouseButton and (e as InputEventMouseButton).button_index <= 2)):
+		next()
+
+func _set_state(s: State) -> void:
+	state = s
+	time = 0.0
+	state_changed.emit(s)
+
+## Начать бой с выбранным противником.
+func start(lv := 0) -> void:
+	if lv > 0: level = lv
+	Settings.level = level
+	Settings.save()
+	tries += 1
+	fight_time = 0.0
+	camera.cinema = false
+	_place()
+	_set_state(State.INTRO)
+	Sfx.flat("fight")
+	Sfx.music(1.0)
+	said.emit(foe_level().title, "Противник %d из 3" % level, INTRO + 0.4)
+
+func _finish(s: State) -> void:
+	if state != State.FIGHT: return
+	hero.control = hero.alive()
+	foe.control = false
+	hero.intent.clear()
+	if s == State.WON:
+		Settings.best = maxi(Settings.best, level)
+		Settings.save()
+	_set_state(s)
+	Sfx.music(0.25)
+	Sfx.heart(0.0)
+	await get_tree().create_timer(0.9, false).timeout
+	if state != s: return
+	if s == State.WON:
+		Sfx.flat("win")
+		var more := "Дальше: %s" % AILevel.get_level(level + 1).title if level < 3 else "Ты победил всех троих"
+		said.emit("Победа", "%s. Нажми любую клавишу" % more, 999.0)
+	else:
+		Sfx.flat("lose")
+		said.emit("Ты погиб", "Нажми любую клавишу, чтобы попробовать ещё раз", 999.0)
+
+func next() -> void:
+	match state:
+		State.WON: start(mini(level + 1, 3))
+		State.LOST: start()
+		_: start()
+
+func _process(dt: float) -> void:
+	time += dt
+	ears.global_position = hero.global_position + Vector3.UP * 1.5
+	if state == State.FIGHT: Sfx.heart(clampf(1.0 - hero.hp / 30.0, 0.0, 1.0))
+	match state:
+		State.INTRO:
+			if time >= INTRO:
+				hero.control = true
+				foe.control = true
+				_set_state(State.FIGHT)
+		State.FIGHT: fight_time += dt

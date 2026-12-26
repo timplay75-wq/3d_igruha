@@ -1,0 +1,19 @@
+class_name Hit
+extends RefCounted
+## Одно попадание.
+
+enum Kind { BOLT, FIREBALL, PILLAR, FLAME, BURN, PUNCH }
+
+var kind := Kind.BOLT
+var amount := 0.0
+var source: Mage
+var pos := Vector3.ZERO
+var push := Vector3.ZERO          ## толчок, м/с
+var stagger := 0.0                ## на сколько секунд теряется управление
+var breaks_cast := true
+var burns := false                ## поджигает
+
+static func make(k: Kind, dmg: float, src: Mage, p: Vector3) -> Hit:
+	var h := Hit.new()
+	h.kind = k; h.amount = dmg; h.source = src; h.pos = p
+	return h

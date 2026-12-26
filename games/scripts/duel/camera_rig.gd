@@ -1,0 +1,35 @@
+class_name CameraRig
+extends Camera3D
+## Камера под наклоном, намертво привязана к игроку: ни запаздывания, ни сдвига к курсору.
+
+@export var offset := Vector3(0, 12.2, 9.55)
+@export var look_height := 0.9
+
+var target: Node3D
+var zoom := 1.0                       ## колесо мыши
+var cinema := false                   ## заставка: медленный облёт двора
+var _t := 0.0
+
+func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	process_priority = 100
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+func _process(dt: float) -> void:
+	if target == null: return
+	_t += dt
+	if cinema:
+		var a := 0.28 + sin(_t * 0.09) * 0.10
+		look_at_from_position(Vector3(sin(a) * 8.6, 2.9 + sin(_t * 0.13) * 0.35, cos(a) * 8.6), Vector3(0.55, 1.35, 0))
+		return
+	var at := target.get_global_transform_interpolated().origin
+	at.y = look_height
+	var k: float = Fx.shake * Fx.shake * Settings.shake
+	var sh := Vector3(sin(_t * 71.0) + sin(_t * 43.0), sin(_t * 59.0 + 1.0), sin(_t * 67.0 + 2.0) + sin(_t * 37.0)) * 0.13 * k
+	look_at_from_position(at + offset * zoom, at)
+	position += sh
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP: zoom = maxf(0.7, zoom - 0.05)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: zoom = minf(1.3, zoom + 0.05)

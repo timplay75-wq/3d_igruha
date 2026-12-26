@@ -1,0 +1,242 @@
+class_name Hud
+extends Control
+## Экран боя: здоровье, мана, пять скиллов, зелья, рывки; полоски над врагом; прицел; надписи.
+## Всё рисуется кодом в _draw, картинки только у значков.
+
+const SKILLS := [["bolt", Mage.Skill.BOLT], ["fireball", Mage.Skill.FIREBALL], ["flame", Mage.Skill.FLAME], ["pillar", Mage.Skill.PILLAR], ["shield", Mage.Skill.SHIELD]]
+const SLOT := 72.0
+const GAP := 10.0
+const BAR_W := 5 * SLOT + 4 * GAP
+
+var duel: Duel
+var hero: Mage
+var foe: Mage
+var icons := {}
+var vignette := ColorRect.new()
+
+var _hp_old := {}                     ## медленный хвост полоски: видно, сколько только что сняли
+var _hp_wait := {}
+var _hurt := 0.0
+var _no_mana := 0.0
+var _no_mana_skill := -1
+var _press := {}                      ## вспышка на скилле в момент применения
+var _dash_flash := 0.0
+var _heal := 0.0
+var _foe_shake := 0.0
+var _hit_mark := 0.0
+var _big := ""
+var _small := ""
+var _say_t := 0.0
+var _say_len := 0.0
+var _t := 0.0
+
+func setup(d: Duel) -> void:
+	duel = d
+	hero = d.hero
+	foe = d.foe
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for n: String in ["bolt", "fireball", "flame", "pillar", "shield", "potion", "dash"]: icons[n] = load("res://assets/icons/%s.svg" % n)
+	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vignette.show_behind_parent = true
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://assets/shaders/screen.gdshader")
+	vignette.material = m
+	add_child(vignette)
+	for q: Mage in [hero, foe]:
+		_hp_old[q] = q.hp
+		_hp_wait[q] = 0.0
+	hero.hurt.connect(func(h: Hit, dealt: float) -> void:
+		if h.kind == Hit.Kind.BURN: return
+		_hurt = clampf(_hurt + 0.25 + dealt / 45.0, 0.0, 1.0)
+		_hp_wait[hero] = 0.45)
+	foe.hurt.connect(func(h: Hit, dealt: float) -> void:
+		if h.kind == Hit.Kind.BURN: return
+		_hp_wait[foe] = 0.45
+		if h.source == hero: _hit_mark = 1.0; _foe_shake = minf(1.0, dealt / 25.0))
+	hero.no_mana.connect(func(s: Mage.Skill) -> void: _no_mana = 1.0; _no_mana_skill = s)
+	hero.act_started.connect(func(a: Mage.Act) -> void:
+		var s: int = {Mage.Act.BOLT: 0, Mage.Act.CHARGE: 1, Mage.Act.FLAME: 2, Mage.Act.PILLAR: 3}.get(a, -1)
+		if s >= 0: _press[s] = 1.0)
+	hero.shield_raised.connect(func() -> void: _press[4] = 1.0)
+	hero.dashed.connect(func(_d: Vector3) -> void: _dash_flash = 1.0)
+	hero.healed.connect(func(_x: float) -> void: _heal = 1.0)
+	duel.said.connect(say)
+
+func say(big: String, small: String, time: float) -> void:
+	_big = big; _small = small; _say_t = 0.0; _say_len = time
+
+func _process(dt: float) -> void:
+	_t += dt
+	_say_t += dt
+	for q: Mage in [hero, foe]:
+		if q.hp > _hp_old[q]: _hp_old[q] = q.hp
+		_hp_wait[q] = maxf(0.0, _hp_wait[q] - dt)
+		if _hp_wait[q] <= 0.0: _hp_old[q] = move_toward(_hp_old[q], q.hp, dt * 55.0)
+	_hurt = maxf(0.0, _hurt - dt * 1.8)
+	_no_mana = maxf(0.0, _no_mana - dt * 2.6)
+	_dash_flash = maxf(0.0, _dash_flash - dt * 4.0)
+	_heal = maxf(0.0, _heal - dt * 1.5)
+	_foe_shake = maxf(0.0, _foe_shake - dt * 5.0)
+	_hit_mark = maxf(0.0, _hit_mark - dt * 6.0)
+	for k: int in _press: _press[k] = maxf(0.0, _press[k] - dt * 4.0)
+	var m := vignette.material as ShaderMaterial
+	m.set_shader_parameter("hurt", _hurt)
+	m.set_shader_parameter("low", clampf(1.0 - hero.hp / 30.0, 0.0, 1.0) if hero.alive() else 0.7)
+	queue_redraw()
+
+# ================================================================ рисование
+func _draw() -> void:
+	if duel.state == Duel.State.TITLE: return
+	_draw_foe()
+	_draw_console()
+	_draw_message()
+	if duel.state == Duel.State.FIGHT and not get_tree().paused: _draw_cursor()
+
+func _text(font: Font, at: Vector2, s: String, size: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, outline := 5) -> void:
+	if outline > 0: draw_string_outline(font, at, s, align, width, size, outline, Color(0.02, 0.03, 0.05, 0.85 * c.a))
+	draw_string(font, at, s, align, width, size, c)
+
+## Полоска со скошенными краями.
+func _bar(r: Rect2, k: float, c: Color, old := -1.0, back := Color(0.03, 0.04, 0.06, 0.82)) -> void:
+	var s := r.size.y * 0.45
+	_slab(r.grow(2.0), s + 1.0, Color(0.01, 0.015, 0.02, 0.75))
+	_slab(r, s, back)
+	if old > k: _slab(Rect2(r.position, Vector2(maxf(r.size.x * old, s * 2.0), r.size.y)), s, Look.HP_OLD)
+	if k > 0.004:
+		var w := maxf(r.size.x * k, s * 2.0)
+		_slab(Rect2(r.position, Vector2(w, r.size.y)), s, c)
+		_slab(Rect2(r.position + Vector2(s * 0.4, 1.0), Vector2(w - s * 0.8, r.size.y * 0.36)), s * 0.4, Color(1, 1, 1, 0.22))
+
+func _slab(r: Rect2, s: float, c: Color) -> void:
+	var a := r.position
+	var b := r.end
+	s = minf(s, r.size.x * 0.5)
+	draw_colored_polygon(PackedVector2Array([Vector2(a.x + s, a.y), Vector2(b.x - s, a.y), Vector2(b.x, (a.y + b.y) * 0.5), Vector2(b.x - s, b.y), Vector2(a.x + s, b.y), Vector2(a.x, (a.y + b.y) * 0.5)]), c)
+
+func _draw_console() -> void:
+	var cx := size.x * 0.5
+	var base := size.y - 40.0
+	var x0 := cx - BAR_W * 0.5
+	var slots_y := base - SLOT
+	var mana_y := slots_y - 34.0
+	var hp_y := mana_y - 28.0
+	var mk := hero.mana / Balance.MANA
+	var shake := Vector2(sin(_t * 70.0) * 5.0 * _no_mana, 0)
+	var hc := Look.HP.lerp(Look.HEAL, _heal * 0.8)
+	_bar(Rect2(x0 - 40, hp_y, BAR_W + 80, 20), hero.hp / Balance.HP, hc, _hp_old[hero] / Balance.HP)
+	_bar(Rect2(x0 - 40 + shake.x, mana_y, BAR_W + 80, 15), mk, Look.MANA.lerp(Color(1, 0.35, 0.3), _no_mana * 0.8))
+	_text(Look.BOLD, Vector2(x0 - 40, hp_y + 17), "%d" % ceili(hero.hp), 20, Look.PALE, HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 4)
+	for i in 5: _draw_slot(i, Vector2(x0 + i * (SLOT + GAP), slots_y))
+	_draw_potion(Vector2(x0 - 40 - SLOT - 18, slots_y))
+	_draw_dash(Vector2(x0 + BAR_W + 40 + 18, slots_y))
+
+func _keycap(at: Vector2, w: float, s: String) -> void:
+	var tw := Look.BOLD.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 14.0
+	var r := Rect2(at.x + w * 0.5 - tw * 0.5, at.y, tw, 23)
+	draw_style_box(_cap_box(), r)
+	draw_string(Look.BOLD, Vector2(r.position.x, r.position.y + 18), s, HORIZONTAL_ALIGNMENT_CENTER, tw, 19, Look.PALE)
+
+var _cap: StyleBoxFlat
+func _cap_box() -> StyleBoxFlat:
+	if _cap == null:
+		_cap = Look.box(Color(0.13, 0.17, 0.24, 0.98), Color(0.45, 0.56, 0.70, 0.9), 1, 4)
+	return _cap
+
+var _slot_box: StyleBoxFlat
+func _draw_slot(i: int, at: Vector2) -> void:
+	var key: String = SKILLS[i][0]
+	var skill: Mage.Skill = SKILLS[i][1]
+	var need := hero.skill_cost(skill)
+	var have := clampf(hero.mana / need, 0.0, 1.0)
+	var c: Color = Look.MANA if i == 0 or i == 4 else Look.FIRE
+	var on: bool = (i == 1 and hero.act == Mage.Act.CHARGE) or (i == 2 and hero.act == Mage.Act.FLAME) or (i == 3 and hero.act == Mage.Act.PILLAR) or (i == 4 and hero.shield) or (i == 0 and hero.act == Mage.Act.BOLT)
+	var p: float = _press.get(i, 0.0)
+	var r := Rect2(at, Vector2(SLOT, SLOT)).grow(3.0 * p)
+	if _slot_box == null: _slot_box = Look.box(Color(0.06, 0.08, 0.12, 0.88), Look.LINE, 2, 8)
+	_slot_box.border_color = c if on else (Color(1, 0.35, 0.3) if _no_mana > 0.0 and _no_mana_skill == skill else Look.LINE)
+	_slot_box.set_border_width_all(3 if on else 2)
+	draw_style_box(_slot_box, r)
+	if on: draw_rect(r.grow(-3), Color(c, 0.16 + 0.05 * sin(_t * 9.0)))
+	var tint := Color.WHITE if have >= 1.0 else Color(0.38, 0.42, 0.5, 0.75)
+	draw_texture_rect(icons[key], r.grow(-13), false, tint)
+	# пока маны не хватает, снизу подрастает полоска: видно, сколько ждать
+	if have < 1.0: draw_rect(Rect2(r.position.x + 5, r.end.y - 8, (r.size.x - 10) * have, 3), Color(Look.MANA, 0.9))
+	var cost: String = ["%d" % Balance.BOLT_COST, "%d+" % Balance.FIREBALL_COST_START, "%d/с" % Balance.FLAME_COST, "%d" % Balance.PILLAR_COST, "%d" % Balance.SHIELD_RAISE][i]
+	_text(Look.BOLD, r.position + Vector2(0, 18), cost, 17, Color(0.68, 0.86, 1.0) if have >= 1.0 else Color(1.0, 0.55, 0.5), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 6, 4)
+	if p > 0.0: draw_rect(r.grow(-2), Color(1, 1, 1, 0.35 * p))
+	_keycap(Vector2(at.x, at.y + SLOT - 8), SLOT, Settings.hint(key))
+
+func _draw_potion(at: Vector2) -> void:
+	var have := hero.potions > 0
+	if _slot_box == null: return
+	_slot_box.border_color = Look.HEAL if hero.act == Mage.Act.DRINK else Look.LINE
+	_slot_box.set_border_width_all(2)
+	draw_style_box(_slot_box, Rect2(at, Vector2(SLOT, SLOT)))
+	draw_texture_rect(icons.potion, Rect2(at, Vector2(SLOT, SLOT)).grow(-12), false, Color.WHITE if have else Color(0.35, 0.38, 0.45, 0.7))
+	_text(Look.BOLD, at + Vector2(0, 22), "×%d" % hero.potions, 23, Look.PALE if have else Look.DIM, HORIZONTAL_ALIGNMENT_RIGHT, SLOT - 6, 4)
+	if hero.act == Mage.Act.DRINK:
+		var k := clampf(hero.act_time / Balance.POTION_HEAL_AT, 0.0, 1.0)
+		draw_rect(Rect2(at.x + 5, at.y + SLOT - 8, (SLOT - 10) * k, 4), Look.HEAL)
+	_keycap(Vector2(at.x, at.y + SLOT - 8), SLOT, Settings.hint("potion"))
+
+func _draw_dash(at: Vector2) -> void:
+	for i in Balance.DASH_CHARGES:
+		var r := Rect2(at + Vector2(i * 40.0, 14), Vector2(44, 44))
+		var k := clampf(hero.dash_charges - i, 0.0, 1.0)
+		draw_texture_rect(icons.dash, r, false, Color(0.32, 0.38, 0.47, 0.6))
+		if k >= 1.0: draw_texture_rect(icons.dash, r, false, Color(0.75, 0.92, 1.0).lerp(Color.WHITE, _dash_flash))
+		elif k > 0.0: draw_texture_rect_region(icons.dash, Rect2(r.position, Vector2(r.size.x * k, r.size.y)), Rect2(0, 0, 128 * k, 128), Color(0.55, 0.72, 0.88, 0.85))
+	_keycap(Vector2(at.x, at.y + SLOT - 8), 84, Settings.hint("dash"))
+
+func _draw_foe() -> void:
+	if not foe.alive(): return
+	var cam := duel.camera
+	var at := foe.get_global_transform_interpolated().origin
+	var head := at + Vector3.UP * 2.0
+	var p := cam.unproject_position(head)
+	var inside := Rect2(Vector2(50, 40), size - Vector2(100, 200)).has_point(p)
+	if inside:
+		var w := 150.0
+		p += Vector2(sin(_t * 80.0) * 5.0 * _foe_shake, -14)
+		var r := Rect2(p - Vector2(w * 0.5, 22), Vector2(w, 13))
+		_bar(r, foe.hp / Balance.HP, Look.HP, _hp_old[foe] / Balance.HP)
+		_bar(Rect2(r.position + Vector2(6, 17), Vector2(w - 12, 9)), foe.mana / Balance.MANA, Look.MANA_FOE)
+		for i in foe.potions_max: draw_circle(Vector2(p.x + (i - (foe.potions_max - 1) * 0.5) * 13.0, r.position.y - 9), 4.0, Look.HEAL if i < foe.potions else Color(0.2, 0.24, 0.3, 0.8))
+	else:
+		# враг за краем экрана: стрелка у границы
+		var mid := size * 0.5
+		var hero_p := cam.unproject_position(hero.get_global_transform_interpolated().origin + Vector3.UP)
+		var foe_p := cam.unproject_position(at + Vector3.UP)
+		var d := (foe_p - hero_p).normalized()
+		var half := size * 0.5 - Vector2(90, 90)
+		var k := minf(half.x / maxf(absf(d.x), 0.001), half.y / maxf(absf(d.y), 0.001))
+		var e := mid + d * k
+		e.y = minf(e.y, size.y - 215.0)
+		var n := Vector2(-d.y, d.x)
+		draw_colored_polygon(PackedVector2Array([e + d * 24, e - d * 12 + n * 17, e - d * 4, e - d * 12 - n * 17]), Color(Look.MANA_FOE, 0.75 + 0.25 * sin(_t * 6.0)))
+
+func _draw_message() -> void:
+	if _say_t > _say_len or _big == "": return
+	var a := minf(clampf(_say_t / 0.25, 0.0, 1.0), clampf((_say_len - _say_t) / 0.4, 0.0, 1.0))
+	var y := size.y * 0.24
+	var grow := 1.0 + 0.04 * (1.0 - a)
+	_text(Look.TITLE, Vector2(0, y), _big, int(92 * grow), Color(Look.PALE, a), HORIZONTAL_ALIGNMENT_CENTER, size.x, 12)
+	if _small != "": _text(Look.TEXT, Vector2(0, y + 48), _small, 32, Color(Look.DIM, a), HORIZONTAL_ALIGNMENT_CENTER, size.x, 7)
+
+func _draw_cursor() -> void:
+	var m := get_local_mouse_position()
+	var c := Color(0.92, 0.97, 1.0, 0.95)
+	var r := 13.0
+	draw_arc(m, r, 0, TAU, 28, Color(0, 0, 0, 0.55), 5.0, true)
+	draw_arc(m, r, 0, TAU, 28, c, 2.0, true)
+	draw_circle(m, 2.6, c)
+	if hero.act == Mage.Act.CHARGE:
+		var full := hero.charge >= 0.999
+		draw_arc(m, r + 8, -PI * 0.5, -PI * 0.5 + TAU, 36, Color(0, 0, 0, 0.45), 7.0, true)
+		draw_arc(m, r + 8, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.02, hero.charge), 36, Color(1, 0.9, 0.6) if full else Look.FIRE, 5.0 + (1.5 * sin(_t * 30.0) if full else 0.0), true)
+	if _hit_mark > 0.0:
+		for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			var u := d.normalized()
+			draw_line(m + u * (r + 3), m + u * (r + 12), Color(1, 1, 1, _hit_mark), 3.0, true)

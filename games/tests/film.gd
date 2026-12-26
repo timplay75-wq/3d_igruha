@@ -1,0 +1,93 @@
+extends Node
+## Снимает игру по сценарию в картинки. Нужен только разработчику.
+## godot --path . res://tests/film.tscn -- window do=fireball at=0.5,1.2 out=/tmp/shots
+var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2
+class Script_ extends Brain:
+	var f: Callable
+	func think(it: Intent, _dt: float) -> void: f.call(it)
+func _ready() -> void:
+	for s in OS.get_cmdline_user_args():
+		var kv := s.split("=")
+		match kv[0]:
+			"do": what = kv[1]
+			"at": for x in kv[1].split(","): at.append(float(x))
+			"out": out = kv[1]
+			"zoom": zoom = float(kv[1])
+			"cam": cam = kv[1]
+			"tm": tm = int(kv[1])
+			"tag": tag = kv[1]
+			"near": near = float(kv[1])
+			"page": page = kv[1]
+			"lv": lv = int(kv[1])
+	seed(7)
+	# на сборочной машине нет видеокарты: сглаживание и тени попроще
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	RenderingServer.directional_shadow_atlas_set_size(1024, true)
+	get_viewport().positional_shadow_atlas_size = 1024
+	DirAccess.make_dir_recursive_absolute(out)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
+	add_child(duel)
+	while not duel.menu.visible: await get_tree().process_frame
+	if what != "hud" and what != "fight" and what != "menu": (duel.get_node("Interface") as CanvasLayer).visible = false
+	duel.camera.zoom = zoom
+	if tm >= 0: (duel.get_node("WorldEnvironment") as WorldEnvironment).environment.tonemap_mode = tm
+	if what == "menu":
+		duel.menu.open(page)
+		t = 0.0
+		return
+	duel.menu.close()
+	duel.start(lv)
+	duel.time = 9.0
+	var b := Script_.new(); b.f = _act; duel.hero.set_brain(b)
+	if what != "fight" and what != "hud":
+		var e := Script_.new(); e.f = _foe; duel.foe.set_brain(e)
+	else:
+		var a := AIBrain.new(); duel.hero.set_brain(a); a.covers = duel.arena.covers; a.fight(duel.foe, AILevel.get_level(3)); a.restart()
+func _act(it: Intent) -> void:
+	var c := duel.hero
+	var foe := duel.foe.chest()
+	it.aim = foe; it.ground = Vector3(foe.x, 0, foe.z)
+	match what:
+		"bolt": it.bolt = true; it.move = Vector2(sin(t * 2.0), 0)
+		"fireball": it.fireball = t < 2.0
+		"fireball_side": it.aim = c.chest() + Vector3(5, 0, 1); it.fireball = t < 2.0
+		"flame": it.flame = t < 1.6 and t > 0.1; it.aim = c.chest() + Vector3(5, 0, -3).rotated(Vector3.UP, t * 0.5)
+		"flame_wall": it.flame = t > 0.1; it.aim = Vector3(duel.arena.covers[0].x, 0, duel.arena.covers[0].z) if duel.arena.covers.size() > 0 else foe; it.aim.y = 1.15
+		"pillar": it.pillar = t < 0.2
+		"shield", "break": if t > 0.1 and not c.shield and t < 0.5: it.shield = true
+		"punch": it.punch = t > 0.05; it.move = Vector2(0, -1) if t < 0.0 else Vector2.ZERO
+		"dash": it.dash = t > 0.1 and t < 0.12 or t > 0.5 and t < 0.52; it.move = Vector2(1, 0) if t < 0.45 else Vector2(-1, -1).normalized()
+		"drink": it.potion = t > 0.05 and t < 0.1
+		"run": it.move = Vector2(1, 0) if t < 0.6 else (Vector2(0, -1) if t < 1.2 else (Vector2(-1, 0) if t < 1.8 else Vector2(0, 1)))
+func _foe(it: Intent) -> void:
+	it.aim = duel.hero.chest(); it.ground = duel.hero.global_position
+	match what:
+		"shield": it.bolt = t > 0.3
+		"break": it.fireball = t < 1.7
+func _physics_process(dt: float) -> void:
+	if duel.state == Duel.State.FIGHT and t < 0.0:
+		t = 0.0
+		if what != "fight" and what != "hud": duel.foe.global_position = duel.hero.global_position + Vector3(1.2, 0, -near); duel.foe.reset_physics_interpolation()
+		if what == "punch": duel.foe.global_position = duel.hero.global_position + Vector3(0.5, 0, -1.3); duel.foe.reset_physics_interpolation()
+		if what == "flame_wall": duel.hero.global_position = Vector3(duel.arena.covers[0].x, 0, duel.arena.covers[0].z) * 0.45; duel.hero.reset_physics_interpolation()
+		if what == "drink": duel.hero.hp = 40.0
+		if what == "death": duel.foe.take_hit(Hit.make(Hit.Kind.FIREBALL, 500.0, duel.hero, duel.foe.chest()))
+	elif t >= 0.0: t += dt
+func _process(_dt: float) -> void:
+	if shot < at.size() and t >= at[shot]:
+		var i := shot
+		shot += 1
+		if cam != "": _close()
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s%s%s_%02d.png" % [out, what, cam, tag, i])
+		if i == at.size() - 1: print("кадров/с ", Engine.get_frames_per_second(), " узлов ", get_tree().get_node_count()); get_tree().quit()
+	elif cam != "": _close()
+## Камера рядом с героем, чтобы рассмотреть позу.
+func _close() -> void:
+	duel.camera.set_process(false)
+	var m := duel.foe if cam.begins_with("foe") else duel.hero
+	var p := m.global_position + Vector3.UP * 1.1
+	var f := m.facing()
+	var side := f.cross(Vector3.UP)
+	duel.camera.look_at_from_position(p + (f * 2.6 + side * 2.0 + Vector3.UP * 0.9 if not cam.ends_with("back") else -f * 2.8 + side * 1.8 + Vector3.UP * 1.3), p)

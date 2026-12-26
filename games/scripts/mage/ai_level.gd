@@ -1,0 +1,44 @@
+class_name AILevel
+extends RefCounted
+## Насколько маг хорош. Здоровье, мана и урон у всех одинаковые, отличается голова: реакция, точность, тактика.
+
+var title := ""
+var reaction := 0.30              ## секунд от события до того, как маг его «увидел»
+var aim_error := 4.0              ## градусов
+var aim_speed := 10.0             ## как быстро доводит прицел
+var lead := 0.8                   ## насколько верно берёт упреждение
+var dodge_bolt := 0.6             ## вероятность, что вообще среагирует
+var dodge_big := 0.88
+var shield_skill := 0.5
+var punish := 0.6                 ## как охотно наказывает за каст, зелье, пустую ману
+var aggression := 0.55
+var gap := 0.55                   ## пауза между решениями
+var feint := 0.0                  ## ложный замах фаербола
+var cover := 0.4                  ## любит прятаться за колонны
+var potions := 2
+# вид: цвет мантии, каймы и рост
+var robe := Vector3.ONE
+var trim := Vector3.ONE
+var tall := 1.0
+
+static func get_level(i: int) -> AILevel:
+	var l := AILevel.new()
+	match clampi(i, 1, 3):
+		1:
+			l.title = "Ученик огня"
+			l.reaction = 0.40; l.aim_error = 7.0; l.aim_speed = 6.5; l.lead = 0.45
+			l.dodge_bolt = 0.38; l.dodge_big = 0.70; l.shield_skill = 0.25; l.punish = 0.30
+			l.aggression = 0.40; l.gap = 0.95; l.cover = 0.15; l.potions = 1
+			l.robe = Vector3(0.75, 1.9, 1.3); l.trim = Vector3(0.75, 0.9, 0.8); l.tall = 0.96
+		2:
+			l.title = "Боевой маг"
+			l.reaction = 0.29; l.aim_error = 4.2; l.aim_speed = 9.5; l.lead = 0.75
+			l.dodge_bolt = 0.66; l.dodge_big = 0.88; l.shield_skill = 0.50; l.punish = 0.60
+			l.aggression = 0.58; l.gap = 0.55; l.cover = 0.40; l.feint = 0.04; l.potions = 2
+		3:
+			l.title = "Архимаг пламени"
+			l.reaction = 0.21; l.aim_error = 2.6; l.aim_speed = 13.0; l.lead = 0.95
+			l.dodge_bolt = 0.82; l.dodge_big = 0.96; l.shield_skill = 0.72; l.punish = 0.88
+			l.aggression = 0.72; l.gap = 0.28; l.cover = 0.60; l.feint = 0.12; l.potions = 3
+			l.robe = Vector3(0.16, 0.42, 0.75); l.trim = Vector3(1.25, 1.7, 1.6); l.tall = 1.06
+	return l

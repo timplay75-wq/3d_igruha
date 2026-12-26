@@ -1,0 +1,137 @@
+extends Node
+## Автозагрузка Settings. Клавиши, громкость, экран. Хранится в user://settings.cfg.
+## Клавиши запоминаем по месту на клавиатуре (physical), поэтому русская раскладка не мешает.
+
+signal changed
+
+const PATH := "user://settings.cfg"
+
+## имя действия: [название, клавиша 1, клавиша 2]. Мышь: "m1" левая, "m2" правая, "m3" колесо, "m4"/"m5" боковые.
+const ACTIONS := {
+	up = ["Идти вверх", KEY_W, KEY_UP],
+	down = ["Идти вниз", KEY_S, KEY_DOWN],
+	left = ["Идти влево", KEY_A, KEY_LEFT],
+	right = ["Идти вправо", KEY_D, KEY_RIGHT],
+	punch = ["Кулаки", "m1", null],
+	dash = ["Рывок", KEY_SPACE, "m2"],
+	bolt = ["Мана-снаряд", KEY_E, null],
+	fireball = ["Фаербол", KEY_R, null],
+	flame = ["Огнемёт", KEY_F, null],
+	pillar = ["Столб огня", KEY_Z, null],
+	shield = ["Мана-щит", KEY_X, KEY_C],
+	potion = ["Зелье", KEY_Q, null],
+}
+
+var volume := {master = 0.8, sfx = 0.9, music = 0.35}
+var shake := 0.5
+var fullscreen := true
+var level := 1                        ## с какого противника начинать
+var best := 0                         ## кого уже победил
+var seen_intro := false
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for a: String in ACTIONS:
+		if not InputMap.has_action(a): InputMap.add_action(a, 0.3)
+	reset_keys(false)
+	_load()
+	apply()
+
+# ------------------------------------------------------------ клавиши
+static func event_of(v: Variant) -> InputEvent:
+	if v == null: return null
+	if v is String:
+		var m := InputEventMouseButton.new()
+		m.button_index = {m1 = MOUSE_BUTTON_LEFT, m2 = MOUSE_BUTTON_RIGHT, m3 = MOUSE_BUTTON_MIDDLE, m4 = MOUSE_BUTTON_XBUTTON1, m5 = MOUSE_BUTTON_XBUTTON2}[v]
+		return m
+	var k := InputEventKey.new()
+	k.physical_keycode = v
+	return k
+
+static func code_of(e: InputEvent) -> Variant:
+	if e is InputEventMouseButton:
+		var b := (e as InputEventMouseButton).button_index
+		return {MOUSE_BUTTON_LEFT: "m1", MOUSE_BUTTON_RIGHT: "m2", MOUSE_BUTTON_MIDDLE: "m3", MOUSE_BUTTON_XBUTTON1: "m4", MOUSE_BUTTON_XBUTTON2: "m5"}.get(b)
+	if e is InputEventKey:
+		var k := e as InputEventKey
+		return k.physical_keycode if k.physical_keycode != 0 else k.keycode
+	return null
+
+func codes(action: String) -> Array:
+	var out := [null, null]
+	var i := 0
+	for e in InputMap.action_get_events(action):
+		if i < 2: out[i] = code_of(e)
+		i += 1
+	return out
+
+func set_codes(action: String, c: Array) -> void:
+	InputMap.action_erase_events(action)
+	for v: Variant in c:
+		var e := event_of(v)
+		if e: InputMap.action_add_event(action, e)
+
+## Назначить клавишу. Если она была занята другим действием, там она освобождается.
+func bind_key(action: String, slot: int, v: Variant) -> void:
+	for a: String in ACTIONS:
+		var c := codes(a)
+		var touched := false
+		for i in 2:
+			if c[i] != null and typeof(c[i]) == typeof(v) and c[i] == v: c[i] = null; touched = true
+		if touched: set_codes(a, c)
+	var mine := codes(action)
+	mine[slot] = v
+	set_codes(action, mine)
+	save()
+	changed.emit()
+
+func reset_keys(store := true) -> void:
+	for a: String in ACTIONS: set_codes(a, [ACTIONS[a][1], ACTIONS[a][2]])
+	if store: save(); changed.emit()
+
+static func key_name(v: Variant) -> String:
+	if v == null: return ""
+	if v is String: return {m1 = "ЛКМ", m2 = "ПКМ", m3 = "СКМ", m4 = "Мышь 4", m5 = "Мышь 5"}[v]
+	var names := {KEY_SPACE: "Пробел", KEY_SHIFT: "Shift", KEY_CTRL: "Ctrl", KEY_ALT: "Alt", KEY_TAB: "Tab", KEY_CAPSLOCK: "Caps", KEY_ENTER: "Enter", KEY_BACKSPACE: "Backspace", KEY_UP: "↑", KEY_DOWN: "↓", KEY_LEFT: "←", KEY_RIGHT: "→"}
+	return names.get(v, OS.get_keycode_string(v))
+
+## Первая назначенная клавиша: для подписи в бою.
+func hint(action: String) -> String:
+	for v: Variant in codes(action):
+		if v != null: return key_name(v)
+	return "нет"
+
+# ------------------------------------------------------------ сохранить, загрузить, применить
+func apply() -> void:
+	for b: String in volume:
+		var i := AudioServer.get_bus_index({master = "Master", sfx = "Sfx", music = "Music"}[b])
+		if i >= 0:
+			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(0.0001, volume[b])))
+			AudioServer.set_bus_mute(i, volume[b] < 0.01)
+	if DisplayServer.get_name() != "headless" and not OS.has_feature("editor") and not OS.get_cmdline_user_args().has("window"):
+		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_MAXIMIZED
+		if DisplayServer.window_get_mode() != want: DisplayServer.window_set_mode(want)
+
+func save() -> void:
+	var c := ConfigFile.new()
+	for a: String in ACTIONS: c.set_value("keys", a, codes(a))
+	for b: String in volume: c.set_value("sound", b, volume[b])
+	c.set_value("game", "shake", shake)
+	c.set_value("game", "fullscreen", fullscreen)
+	c.set_value("game", "level", level)
+	c.set_value("game", "best", best)
+	c.set_value("game", "seen_intro", seen_intro)
+	c.save(PATH)
+
+func _load() -> void:
+	var c := ConfigFile.new()
+	if c.load(PATH) != OK: return
+	for a: String in ACTIONS:
+		var v: Variant = c.get_value("keys", a, null)
+		if v is Array and (v as Array).size() == 2: set_codes(a, v)
+	for b: String in volume: volume[b] = clampf(float(c.get_value("sound", b, volume[b])), 0.0, 1.0)
+	shake = clampf(float(c.get_value("game", "shake", shake)), 0.0, 1.0)
+	fullscreen = bool(c.get_value("game", "fullscreen", fullscreen))
+	level = clampi(int(c.get_value("game", "level", level)), 1, 3)
+	best = clampi(int(c.get_value("game", "best", best)), 0, 3)
+	seen_intro = bool(c.get_value("game", "seen_intro", seen_intro))

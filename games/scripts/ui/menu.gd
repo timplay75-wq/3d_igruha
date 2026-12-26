@@ -1,0 +1,293 @@
+class_name Menu
+extends Control
+## Заставка, пауза, управление, настройки. Страницы собираются кодом.
+
+signal closed
+
+var duel: Duel
+var _shade := ColorRect.new()
+var _page := ""
+var _root: Control                    ## текущая страница
+var _wait := {}                       ## какую клавишу сейчас назначаем: action, slot, button
+
+func setup(d: Duel) -> void:
+	duel = d
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	theme = Look.theme()
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	g.colors = PackedColorArray([Color(0.02, 0.03, 0.05, 0.90), Color(0.02, 0.03, 0.05, 0.38), Color(0.02, 0.03, 0.05, 0.22)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade.color = Color(0, 0, 0, 0)
+	_shade.add_child(tr)
+	add_child(_shade)
+	visible = false
+
+func is_open() -> bool: return visible
+
+func open(page: String) -> void:
+	visible = true
+	_wait = {}
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_page = page
+	# список клавиш читают внимательно, под ним фон темнее, чем на заставке
+	_shade.modulate.a = 1.0
+	_shade.color = Color(0.02, 0.03, 0.05, 0.0 if page == "title" else 0.55)
+	if _root: _root.queue_free()
+	_root = MarginContainer.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for m: Array in [["left", 130], ["right", 90], ["top", 90], ["bottom", 60]]: _root.add_theme_constant_override("margin_" + m[0], m[1])
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	match page:
+		"title": _title()
+		"pause": _pause()
+		"keys": _keys()
+		"options": _options()
+
+func close() -> void:
+	visible = false
+	_wait = {}
+	if _root: _root.queue_free(); _root = null
+	closed.emit()
+
+func back() -> void:
+	open("title" if duel.state == Duel.State.TITLE else "pause")
+
+# ================================================================ кирпичики
+func _column(width := 460, gap := 14) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.custom_minimum_size.x = width
+	v.add_theme_constant_override("separation", gap)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return v
+
+func _button(text: String, on: Callable, first := false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(420, 58)
+	b.pressed.connect(func() -> void:
+		Sfx.ui("click")
+		on.call())
+	b.mouse_entered.connect(func() -> void: Sfx.ui("hover"))
+	if first: b.ready.connect(b.grab_focus)
+	return b
+
+func _gap(h: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size.y = h
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+func _key_list() -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Look.box(Look.PANEL, Look.LINE, 1, 8, 26))
+	p.size_flags_horizontal = Control.SIZE_SHRINK_END
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 22)
+	g.add_theme_constant_override("v_separation", 13)
+	p.add_child(g)
+	var walk := " ".join([Settings.hint("up"), Settings.hint("left"), Settings.hint("down"), Settings.hint("right")])
+	var rows := [
+		[walk, "Идти", "целишься мышью"],
+		[Settings.hint("punch"), "Кулаки", "три быстрых удара, сбивают заклинание"],
+		[Settings.hint("dash"), "Рывок", "два подряд, маны не стоит"],
+		[Settings.hint("bolt"), "Мана-снаряд", "держи, и стреляет подряд"],
+		[Settings.hint("fireball"), "Фаербол", "держи, чтобы зарядить, отпусти, чтобы бросить"],
+		[Settings.hint("flame"), "Огнемёт", "держи, вблизи сжигает быстро"],
+		[Settings.hint("pillar"), "Столб огня", "бьёт из земли под прицелом"],
+		[Settings.hint("shield"), "Мана-щит", "включить и выключить, удары съедают ману"],
+		[Settings.hint("potion"), "Зелье", "пьётся секунду, могут сбить"],
+	]
+	for r: Array in rows:
+		var k := Look.label(r[0], 24, Look.BOLD, Look.PALE)
+		k.add_theme_stylebox_override("normal", Look.box(Color(0.13, 0.17, 0.24), Color(0.45, 0.56, 0.70, 0.8), 1, 5, 6))
+		k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		k.custom_minimum_size.x = 86
+		g.add_child(k)
+		g.add_child(Look.label(r[1], 26, Look.BOLD))
+		g.add_child(Look.label(r[2], 23, null, Look.DIM))
+	return p
+
+func _foe_picker() -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var name_ := Look.label("", 26, Look.BOLD)
+	name_.custom_minimum_size.x = 292
+	name_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var show := func() -> void: name_.text = AILevel.get_level(duel.level).title
+	for s: int in [-1, 1]:
+		var b := _button("‹" if s < 0 else "›", func() -> void:
+			duel.level = wrapi(duel.level - 1 + s, 0, 3) + 1
+			show.call())
+		b.custom_minimum_size = Vector2(56, 52)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if s < 0: h.add_child(b); h.add_child(name_)
+		else: h.add_child(b)
+	show.call()
+	return h
+
+# ================================================================ страницы
+func _title() -> void:
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(h)
+	var v := _column()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	v.add_child(Look.label("Дуэль магов", 104, Look.TITLE))
+	v.add_child(Look.label("Прототип боя: мана и огонь", 28, null, Look.DIM))
+	v.add_child(_gap(28))
+	v.add_child(_button("В бой", func() -> void: close(); duel.start(), true))
+	v.add_child(_button("Управление", func() -> void: open("keys")))
+	v.add_child(_button("Звук и экран", func() -> void: open("options")))
+	v.add_child(_button("Выйти", func() -> void: get_tree().quit()))
+	v.add_child(_gap(10))
+	v.add_child(Look.label("Противник", 24, null, Look.DIM))
+	v.add_child(_foe_picker())
+	var s := Control.new()
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(s)
+	h.add_child(_key_list())
+
+func _pause() -> void:
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(h)
+	var v := _column()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	v.add_child(Look.label("Пауза", 88, Look.TITLE))
+	v.add_child(_gap(20))
+	v.add_child(_button("Продолжить", close, true))
+	v.add_child(_button("Начать бой заново", func() -> void: close(); duel.start()))
+	v.add_child(_button("Управление", func() -> void: open("keys")))
+	v.add_child(_button("Звук и экран", func() -> void: open("options")))
+	v.add_child(_button("Выйти из игры", func() -> void: get_tree().quit()))
+	v.add_child(_gap(10))
+	v.add_child(Look.label("Противник (со следующего боя)", 24, null, Look.DIM))
+	v.add_child(_foe_picker())
+	var s := Control.new()
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(s)
+	h.add_child(_key_list())
+
+func _keys() -> void:
+	var v := _column(900, 10)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	_root.add_child(v)
+	v.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(Look.label("Управление", 72, Look.TITLE))
+	v.add_child(Look.label("Нажми на клавишу в списке, потом на новую. Правая кнопка мыши по клавише убирает её.", 24, null, Look.DIM))
+	v.add_child(_gap(6))
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 14)
+	g.add_theme_constant_override("v_separation", 7)
+	v.add_child(g)
+	for a: String in Settings.ACTIONS:
+		var l := Look.label(Settings.ACTIONS[a][0], 26, Look.BOLD)
+		l.custom_minimum_size.x = 300
+		g.add_child(l)
+		var c := Settings.codes(a)
+		for i in 2:
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(230, 44)
+			b.add_theme_font_size_override("font_size", 24)
+			for st: String in ["normal", "hover", "pressed", "focus"]:
+				var sb := theme.get_stylebox(st, "Button").duplicate() as StyleBoxFlat
+				sb.set_content_margin_all(5)
+				b.add_theme_stylebox_override(st, sb)
+			b.text = Settings.key_name(c[i]) if c[i] != null else "·"
+			b.focus_mode = Control.FOCUS_NONE
+			b.gui_input.connect(func(e: InputEvent) -> void:
+				if e is InputEventMouseButton and e.pressed and _wait.is_empty():
+					if e.button_index == MOUSE_BUTTON_LEFT:
+						_wait = {action = a, slot = i}
+						b.text = "нажми клавишу"
+						Sfx.ui("click")
+						get_viewport().set_input_as_handled()
+					elif e.button_index == MOUSE_BUTTON_RIGHT:
+						Settings.bind_key(a, i, null)
+						open.call_deferred("keys"))
+			g.add_child(b)
+	v.add_child(_gap(6))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	h.add_child(_button("Назад", back))
+	h.add_child(_button("Вернуть как было", func() -> void: Settings.reset_keys(); open("keys")))
+	v.add_child(h)
+
+func _options() -> void:
+	var v := _column(760, 16)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_root.add_child(v)
+	v.add_child(Look.label("Звук и экран", 72, Look.TITLE))
+	v.add_child(_gap(10))
+	for q: Array in [["master", "Общая громкость"], ["sfx", "Звуки боя"], ["music", "Музыка"]]:
+		v.add_child(_slider(q[1], Settings.volume[q[0]], func(x: float) -> void: Settings.volume[q[0]] = x; Settings.apply()))
+	v.add_child(_slider("Тряска камеры", Settings.shake, func(x: float) -> void: Settings.shake = x))
+	var b := _button("", func() -> void: pass)
+	var show := func() -> void: b.text = "Экран: %s" % ("на весь экран" if Settings.fullscreen else "в окне")
+	b.pressed.connect(func() -> void: Settings.fullscreen = not Settings.fullscreen; Settings.apply(); show.call())
+	show.call()
+	v.add_child(b)
+	v.add_child(_gap(10))
+	v.add_child(_button("Назад", func() -> void: Settings.save(); back()))
+
+func _slider(text: String, value: float, on: Callable) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	var l := Look.label(text, 27, Look.BOLD)
+	l.custom_minimum_size.x = 260
+	h.add_child(l)
+	var s := HSlider.new()
+	s.min_value = 0.0
+	s.max_value = 1.0
+	s.step = 0.05
+	s.value = value
+	s.custom_minimum_size = Vector2(330, 34)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(s)
+	var n := Look.label("%d%%" % roundi(value * 100), 25, null, Look.DIM)
+	n.custom_minimum_size.x = 70
+	h.add_child(n)
+	s.value_changed.connect(func(x: float) -> void: n.text = "%d%%" % roundi(x * 100); on.call(x))
+	s.drag_ended.connect(func(_c: bool) -> void: Settings.save(); Sfx.ui("click"))
+	return h
+
+# ================================================================ ввод
+func _input(e: InputEvent) -> void:
+	if not visible: return
+	if not _wait.is_empty():
+		if not (e is InputEventKey or e is InputEventMouseButton) or not e.is_pressed() or e.is_echo(): return
+		get_viewport().set_input_as_handled()
+		if not (e is InputEventKey and (e as InputEventKey).keycode == KEY_ESCAPE):
+			var c: Variant = Settings.code_of(e)
+			if c != null: Settings.bind_key(_wait.action, _wait.slot, c)
+		_wait = {}
+		open.call_deferred("keys")
+		return
+	if e is InputEventKey and e.pressed and not e.echo and (e as InputEventKey).keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		match _page:
+			"pause": close()
+			"keys", "options": Settings.save(); back()

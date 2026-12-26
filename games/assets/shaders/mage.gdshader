@@ -1,0 +1,38 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+// Маг: цвет лежит в вершинах, альфа вершины = светящаяся кайма.
+uniform vec3 mana_color : source_color = vec3(0.2, 0.65, 1.0);
+uniform float energy = 1.0;                       // сколько маны осталось: кайма тускнеет вместе с ней
+uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);   // вспышка от удара
+uniform float burn = 0.0;                         // горит
+uniform vec3 rim_color : source_color = vec3(0.45, 0.6, 0.9);
+uniform float rim = 0.38;
+uniform float lift = 1.45;                         // маг чуть светлее мира, чтобы читался на плитах
+uniform float dissolve = 0.0;                     // смерть: рассыпается искрами
+uniform vec3 dissolve_color : source_color = vec3(1.0, 0.45, 0.1);
+uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform vec3 tint = vec3(1.0);                       // перекраска одежды для разных противников
+uniform vec3 trim_tint = vec3(1.0);                  // и светящейся каймы
+varying vec3 local;
+void vertex() { local = VERTEX; }
+void fragment() {
+	vec3 n = normalize(FRONT_FACING ? NORMAL : -NORMAL);
+	vec3 c = pow(COLOR.rgb, vec3(2.2));
+	float e = 1.0 - COLOR.a;
+	c *= mix(tint, trim_tint, step(0.5, e));
+	float noise = texture(noise_tex, local.xy * 1.3 + local.zx * 0.7).r;
+	if (dissolve > 0.0) {
+		float edge = noise - dissolve * 1.15 + 0.05;
+		if (edge < 0.0) discard;
+		EMISSION += dissolve_color * smoothstep(0.10, 0.0, edge) * 9.0;
+	}
+	float fres = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
+	ALBEDO = mix(min(c * lift, vec3(0.95)) * (1.0 - e), vec3(0.02), burn * 0.35 * noise);
+	ROUGHNESS = 0.86;
+	SPECULAR = 0.22;
+	NORMAL = n;
+	EMISSION += c * e * mix(0.15, 2.1, energy);
+	EMISSION += rim_color * fres * rim * (1.0 - e);
+	EMISSION += vec3(1.0, 0.32, 0.05) * burn * (smoothstep(0.45, 0.8, texture(noise_tex, local.xy * 0.9 - vec2(0.0, TIME * 0.6)).r) * 1.6 + fres * 0.7);
+	EMISSION += flash.rgb * flash.a;
+}

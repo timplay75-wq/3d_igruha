@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64"><defs>
+<linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6f7ff"/><stop offset="0.45" stop-color="#7ccbff"/><stop offset="1" stop-color="#2b86e0"/></linearGradient>
+<linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a1e"/><stop offset="0.55" stop-color="#ffb13d"/><stop offset="1" stop-color="#fff0b8"/></linearGradient>
+<linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8330f"/><stop offset="1" stop-color="#ff7a1e"/></linearGradient>
+<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8ff9a"/><stop offset="1" stop-color="#4fb53e"/></linearGradient>
+</defs><g transform="rotate(-45 32 32)"><path fill="url(#m)" d="M62 32 L42 22 L26 32 L42 42 Z"/><path fill="#ffffff" fill-opacity="0.75" d="M62 32 L42 22 L38 32 Z"/><path fill="#7ccbff" d="M22 30.2 H-2 V33.8 H22 Z"/><path fill="#4aa4f0" d="M28 20 H10 V22.8 H31 Z M28 44 H10 V41.2 H31 Z"/></g></svg>

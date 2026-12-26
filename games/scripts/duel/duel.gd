@@ -22,6 +22,7 @@ const INTRO := 1.5
 var state := State.TITLE
 var level := 1                        ## с кем дерёмся сейчас
 var pick := 1                         ## кого выбрали в меню на следующий бой
+var school := AILevel.School.FIRE       ## его стихия в этом бою; выбранная в меню лежит в Settings
 var time := 0.0                       ## сколько идёт текущее состояние
 var fight_time := 0.0
 var tries := 0
@@ -37,6 +38,7 @@ var _rules_were := ""
 func _ready() -> void:
 	Fx.world = $Effects
 	level = Settings.level
+	school = Settings.school
 	pick = level
 	var pb := PlayerBrain.new()
 	pb.camera = camera
@@ -80,22 +82,28 @@ func _warm_up() -> void:
 		get_viewport().disable_3d = false
 		var at := Vector3(0, 1, 0)
 		for m: Mage in [hero, foe]: m.visual().warm(true)
-		for k: Projectile.Kind in [Projectile.Kind.BOLT, Projectile.Kind.FIREBALL]:
+		for k: Projectile.Kind in [Projectile.Kind.BOLT, Projectile.Kind.FIREBALL, Projectile.Kind.BLADE]:
 			var p := Projectile.spawn(hero, k, 1.0)
 			p.set_physics_process(false)
 			if k == Projectile.Kind.BOLT: Fx.bolt(p, Fx.MANA_HERO)
+			elif k == Projectile.Kind.BLADE: Fx.blade(p); p.caught_fire.emit()
 			else: Fx.fireball(p)
 		var z := FirePillar.spawn(hero, Vector3(1, 0, 0))
 		z.set_physics_process(false)
 		Fx.pillar(z)
 		z.erupted.emit()
+		var v := Vortex.spawn(hero, Vector3.RIGHT)
+		v.set_physics_process(false)
+		v.heat = 0.6
+		Fx.vortex(v)
+		Fx.gust(at, Vector3.RIGHT, [] as Array[Vector3])
 		Fx.explosion(at, 2.0, 1.0)
 		Fx.fizzle(at, Fx.FIRE, 1.0)
 		Fx.punch_hit(at, Vector3.RIGHT, true)
 		for c: Color in [Fx.MANA_HERO, Fx.MANA_FOE, Fx.HEAL]: Fx.sparks(at, Vector3.UP, c)
 		for i in 12: await get_tree().process_frame
 		for m: Mage in [hero, foe]: m.visual().warm(false)
-		for g: String in ["projectiles", "pillars"]:
+		for g: String in ["projectiles", "pillars", "vortexes"]:
 			for n in get_tree().get_nodes_in_group(g): n.queue_free()
 		Fx.clear()
 		note.hide()
@@ -106,13 +114,13 @@ func _warm_up() -> void:
 	Sfx.music(0.5)
 
 func ai() -> AIBrain: return foe.brain as AIBrain
-func foe_level() -> AILevel: return AILevel.get_level(level)
+func foe_level() -> AILevel: return AILevel.get_level(level, school)
 
 func _place() -> void:
 	said.emit("", "", 0.0)
 	Engine.time_scale = 1.0
 	Fx.clear()
-	for g: String in ["projectiles", "pillars"]:
+	for g: String in ["projectiles", "pillars", "vortexes"]:
 		for n in get_tree().get_nodes_in_group(g): n.queue_free()
 	hero.control = false
 	foe.control = false
@@ -166,6 +174,7 @@ func start(lv := 0) -> void:
 	if lv > 0: pick = lv
 	if training: _write("тренировка")
 	level = pick
+	school = Settings.school
 	Settings.level = level
 	Settings.save()
 	tries += 1
@@ -180,6 +189,7 @@ func start(lv := 0) -> void:
 func train() -> void:
 	if training: _write("тренировка")
 	level = pick
+	school = Settings.school
 	training = true
 	_begin()
 	_go()
@@ -202,6 +212,7 @@ func _go() -> void:
 func _new_rules() -> void:
 	if training:
 		level = pick
+		school = Settings.school
 		_set_up()
 	if _rules_were == Rules.code(): return
 	if training: _write("тренировка")
@@ -217,7 +228,7 @@ func reset_score() -> void:
 func _write(how: String) -> void:
 	if score.empty(): return
 	var at := Time.get_datetime_string_from_system(false, true)
-	Settings.note("Итоги боёв.txt", "%s | %s | %s | %d с | правила %s | ты: %s | маг: %s | осталось: ты %d и зелий %d, маг %d и зелий %d" % [at, foe_level().title, how, fight_time, _rules_were, score.line(), foe_score.line(), hero.hp, hero.potions, foe.hp, foe.potions], true)
+	Settings.note("Итоги боёв.txt", "%s | %s | %s | %d с | правила %s | набор: %s | ты: %s | маг: %s | осталось: ты %d и зелий %d, маг %d и зелий %d" % [at, foe_level().title, how, fight_time, _rules_were, ", ".join(Kit.slots.map(func(id: String) -> String: return (Kit.SKILLS[id][Kit.TITLE] as String).to_lower())), score.line(), foe_score.line(), hero.hp, hero.potions, foe.hp, foe.potions], true)
 
 func _finish(s: State) -> void:
 	if state != State.FIGHT: return
@@ -239,7 +250,7 @@ func _finish(s: State) -> void:
 	if state != s: return
 	if s == State.WON:
 		Sfx.flat("win")
-		var more := "Дальше: %s" % AILevel.get_level(_after(s)).title if level < 3 or pick != level else "Ты победил всех троих"
+		var more := "Дальше: %s" % AILevel.get_level(_after(s), Settings.school).title if level < 3 or pick != level else "Ты победил всех троих"
 		said.emit("Победа", "%s. Нажми любую клавишу" % more, 999.0)
 	else:
 		Sfx.flat("lose")

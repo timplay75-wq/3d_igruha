@@ -5,6 +5,7 @@ extends Node
 const MANA_HERO := Color(0.20, 0.62, 1.0)
 const MANA_FOE := Color(0.66, 0.30, 1.0)
 const FIRE := Color(1.0, 0.42, 0.10)
+const WIND := Color(0.56, 1.0, 0.82)
 const HEAL := Color(0.55, 1.0, 0.45)
 
 const NOISE := preload("res://assets/textures/noise.png")
@@ -19,6 +20,8 @@ const SH_RING := preload("res://assets/shaders/ring.gdshader")
 const SH_RUNE := preload("res://assets/shaders/rune.gdshader")
 const SH_PILLAR := preload("res://assets/shaders/pillar.gdshader")
 const SH_DUST := preload("res://assets/shaders/dust.gdshader")
+const SH_WIND := preload("res://assets/shaders/wind.gdshader")
+const SH_BLADE := preload("res://assets/shaders/blade.gdshader")
 const SH_GHOST := preload("res://assets/shaders/ghost.gdshader")
 
 var world: Node3D                     ## куда складывать эффекты; ставит сцена дуэли
@@ -499,3 +502,197 @@ func fizzle(at: Vector3, c: Color, k: float) -> void:
 	sparks(at, Vector3.UP, c, int(12 + 26 * k), 5.5, 95.0, 1.0, 0.6, 5.0)
 	dust(at, Vector3.UP, 7, 1.6, 0.9, 0.7, true)
 	glow(at, c, 1.2 + k, 0.16, 2.0)
+
+# ------------------------------------------------------------ ветер
+## Серп в плоскости земли, остриём вперёд (-Z).
+func _crescent() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 18
+	for i in n + 1:
+		var u := float(i) / n
+		var a := lerpf(-1.25, 1.25, u)
+		var thick := 0.10 + 0.55 * cos(a) * cos(a)
+		for k in 2:
+			st.set_uv(Vector2(u, k))
+			st.add_vertex(Vector3(sin(a) * 0.95, 0, -cos(a) * 0.62 + 0.25 + thick * k))
+	for i in n:
+		var b := i * 2
+		for q: int in [b, b + 2, b + 1, b + 1, b + 2, b + 3]: st.add_index(q)
+	return st.commit()
+
+func blade(p: Projectile) -> void:
+	var root := Node3D.new()
+	root.basis = Basis.looking_at(p.vel.normalized())
+	p.add_child(root)
+	var paint: Array[ShaderMaterial] = []
+	# два серпа с разным наклоном: сверху видно форму, а сбоку он не превращается в линию
+	for q: Array in [[0.28, 1.0, 2.6], [-0.5, 0.8, 1.2]]:
+		var m := MeshInstance3D.new()
+		m.mesh = shared("crescent", _crescent)
+		m.rotation.z = q[0]
+		m.scale = Vector3.ONE * q[1]
+		var mt := mat(SH_BLADE, {color = WIND, energy = q[2]})
+		m.material_override = mt
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(m)
+		paint.append(mt)
+	var l := OmniLight3D.new()
+	l.light_color = WIND
+	l.light_energy = 1.3
+	l.omni_range = 3.4
+	root.add_child(l)
+	p.caught_fire.connect(func() -> void:
+		for mt in paint: mt.set_shader_parameter("color", FIRE)
+		paint[0].set_shader_parameter("energy", 4.0)
+		l.light_color = FIRE
+		l.light_energy = 3.0
+		fire_burst(p.global_position, 0.4, 8, 3.0, 0.4)
+		var pm := ParticleProcessMaterial.new()
+		pm.direction = Vector3.UP
+		pm.spread = 40.0
+		pm.initial_velocity_max = 1.2
+		pm.scale_min = 0.35
+		pm.scale_max = 0.7
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.emission_box_extents = Vector3(0.7, 0.05, 0.15)
+		var f := particles(40, 0.28, quad(Vector2.ONE), fire_mat(1.6, 0.1), pm)
+		f.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 9, 24))
+		root.add_child(f))
+	p.burst.connect(func(at: Vector3, normal: Vector3, target: Mage) -> void:
+		var c := FIRE if p.lit else WIND
+		if target:
+			glow(at, c, 1.7, 0.16, 2.6)
+			sparks(at, p.vel.normalized(), c, 18, 9.0, 40.0, 1.1, 0.35)
+			if p.lit: fire_burst(at, 0.5, 9, 3.0, 0.45)
+		else:
+			sparks(at, p.vel.normalized(), c, 9, 5.0, 70.0, 0.8, 0.4, 2.0)
+			dust(at, normal, 4, 1.5, 0.8, 0.45))
+
+func vortex(v: Vortex) -> void:
+	var skins: Array[ShaderMaterial] = []
+	var body := Node3D.new()
+	v.add_child(body)
+	# три воронки одна в другой крутятся с разной скоростью
+	for q: Array in [[1.0, 3.7, 1.0], [0.68, 3.3, 1.5], [0.40, 2.7, -1.2]]:
+		var m := MeshInstance3D.new()
+		m.mesh = shared("funnel%.2f" % q[0], func() -> CylinderMesh:
+			var c := CylinderMesh.new()
+			c.bottom_radius = 0.42 * q[0]
+			c.top_radius = 1.12 * q[0]
+			c.height = q[1]
+			c.radial_segments = 28
+			c.rings = 12
+			c.cap_top = false
+			c.cap_bottom = false
+			return c)
+		m.position.y = q[1] * 0.5 + 0.05
+		var mt := mat(SH_WIND, {color = WIND, spin = q[2], grow = 0.0, energy = 1.0})
+		m.material_override = mt
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(m)
+		skins.append(mt)
+	# граница на земле: внутри неё режет
+	var rim := MeshInstance3D.new()
+	rim.mesh = shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
+	rim.position.y = 0.05
+	var rm := mat(SH_RING, {color = WIND, energy = 1.8, t = 0.6})
+	rim.material_override = rm
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	v.add_child(rim)
+	var spin := func(n: int, life: float, mesh: Mesh, m: Material, lo: float, hi: float, high: float) -> GPUParticles3D:
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+		pm.emission_ring_axis = Vector3.UP
+		pm.emission_ring_radius = 1.0
+		pm.emission_ring_inner_radius = 0.6
+		pm.emission_ring_height = 0.2
+		pm.direction = Vector3.UP
+		pm.spread = 12.0
+		pm.initial_velocity_min = high * 0.4
+		pm.initial_velocity_max = high
+		pm.gravity = Vector3.ZERO
+		pm.orbit_velocity_min = 0.7
+		pm.orbit_velocity_max = 1.2
+		pm.scale_min = lo
+		pm.scale_max = hi
+		pm.angle_min = -180.0
+		pm.angle_max = 180.0
+		pm.particle_flag_align_y = mesh == quad(Vector2(0.05, 0.34))
+		var p := particles(n, life, mesh, m, pm)
+		p.local_coords = true
+		p.position.y = 0.15
+		body.add_child(p)
+		return p
+	var dirt: GPUParticles3D = spin.call(22, 0.9, quad(Vector2.ONE), shared("dust", func() -> ShaderMaterial: return mat(SH_DUST, {color = Color(0.36, 0.35, 0.34), opacity = 0.30})), 0.6, 1.2, 1.4)
+	var lines: GPUParticles3D = spin.call(34, 0.7, quad(Vector2(0.05, 0.34)), spark_mat(WIND, 2.2), 0.7, 1.5, 4.0)
+	var fire: GPUParticles3D = spin.call(64, 0.6, quad(Vector2.ONE), fire_mat(1.2, 0.15), 0.28, 0.62, 5.0)
+	fire.emitting = false
+	var l := OmniLight3D.new()
+	l.light_color = WIND
+	l.light_energy = 1.2
+	l.omni_range = 5.0
+	l.position.y = 1.4
+	v.add_child(l)
+	# всё меняется вместе с жаром вихря, поэтому обновляем каждый кадр
+	var live := func(dt: float) -> void:
+		var grow := smoothstep(0.0, 0.35, v.age)
+		var end := smoothstep(0.0, 0.5, v.time_left())
+		var r := v.radius() / 1.12
+		body.scale = Vector3(r, 1.0 + 0.25 * v.heat, r)
+		rim.scale = Vector3.ONE * v.radius() / 0.83
+		for mt in skins:
+			mt.set_shader_parameter("grow", grow)
+			mt.set_shader_parameter("fade", end)
+			mt.set_shader_parameter("heat", v.heat)
+		rm.set_shader_parameter("color", WIND.lerp(FIRE, minf(1.0, v.heat * 1.6)))
+		fire.emitting = v.heat > 0.12
+		fire.amount_ratio = clampf(v.heat * 1.2, 0.05, 1.0)
+		l.light_color = WIND.lerp(FIRE, minf(1.0, v.heat * 1.6))
+		l.light_energy = lerpf(1.2, 6.5, v.heat) * grow * end * (0.9 + 0.1 * sin(v.age * 31.0) * v.heat)
+		l.omni_range = lerpf(5.0, 9.0, v.heat)
+	var tick := Ticker.new()
+	tick.each = live
+	v.add_child(tick)
+	live.call(0.0)
+	v.ended.connect(func() -> void:
+		tick.queue_free()
+		for p in [dirt, lines, fire]: p.emitting = false
+		rim.visible = false
+		var tw := v.create_tween().set_parallel()
+		for mt in skins: tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 0.6, 0.0, 0.35)
+		tw.tween_property(body, "scale", Vector3(body.scale.x * 1.5, 0.7, body.scale.z * 1.5), 0.35)
+		tw.tween_property(l, "light_energy", 0.0, 0.35)
+		dust(v.global_position + Vector3.UP * 0.3, Vector3.UP, 10, 3.0, 1.2, 0.8))
+
+## Вызывает функцию каждый кадр, пока жив.
+class Ticker extends Node:
+	var each: Callable
+	func _process(dt: float) -> void: each.call(dt)
+
+## Порыв: веер полос от рук, а с горящей земли волна огня.
+func gust(at: Vector3, dir: Vector3, waves: Array[Vector3]) -> void:
+	for i in 3:
+		var m := MeshInstance3D.new()
+		m.mesh = shared("crescent", _crescent)
+		var mt := mat(SH_BLADE, {color = WIND, energy = 1.5 - 0.3 * i})
+		m.material_override = mt
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.basis = Basis.looking_at(dir) * Basis(Vector3.BACK, [0.25, -0.35, 0.05][i])
+		_add(m, at)
+		var time := 0.26 + 0.07 * i
+		var tw := m.create_tween().set_parallel()
+		tw.tween_property(m, "position", at + dir * (Balance.GUST_RANGE - 0.7 - 0.9 * i), time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_method(func(k: float) -> void: m.scale = Vector3.ONE * k, 0.7, 3.4 - 0.5 * i, time).set_ease(Tween.EASE_OUT)
+		tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 1.0, 0.0, time).set_ease(Tween.EASE_IN)
+		tw.chain().tween_callback(m.queue_free)
+	sparks(at, dir, WIND, 34, 17.0, Balance.GUST_ANGLE * 0.8, 1.5, 0.38, 0.0)
+	dust(Vector3(at.x, 0.25, at.z) + dir, dir, 12, 9.0, 1.3, 0.6)
+	add_shake(0.12)
+	for w in waves:
+		for i in 4:
+			var far := Balance.PILLAR_RADIUS * 0.4 + (Balance.PILLAR_RADIUS * 0.6 + Balance.FAN_WAVE_LENGTH) * i / 3.0
+			get_tree().create_timer(0.05 * i, false).timeout.connect(func() -> void:
+				if world: fire_burst(w + dir * far + Vector3.UP * 0.5, 1.5, 14, 6.0, 0.55, 2.5))
+		light(w + dir * 2.0 + Vector3.UP, FIRE, 9.0, 8.0, 0.5)
+		add_shake(0.3)

@@ -1,7 +1,7 @@
 extends Node
 ## Снимает игру по сценарию в картинки. Нужен только разработчику.
 ## godot --path . res://tests/film.tscn -- window do=fireball at=0.5,1.2 out=/tmp/shots
-var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var fast := false
+var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var school := 0; var fast := false
 class Script_ extends Brain:
 	var f: Callable
 	func think(it: Intent, _dt: float) -> void: f.call(it)
@@ -19,6 +19,8 @@ func _ready() -> void:
 			"near": near = float(kv[1])
 			"page": page = kv[1]
 			"lv": lv = int(kv[1])
+			"school": school = int(kv[1])
+			"kit": Kit.slots.assign(Kit.READY[int(kv[1])][1])
 	seed(7)
 	# на сборочной машине нет видеокарты: сглаживание и тени попроще
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
@@ -38,13 +40,13 @@ func _ready() -> void:
 		return
 	duel.menu.close()
 	if what == "train": duel.pick = maxi(lv, 1); duel.train()
-	else: duel.start(lv)
+	else: Settings.school = school as AILevel.School; duel.start(lv)
 	duel.time = 9.0
 	var b := Script_.new(); b.f = _act; duel.hero.set_brain(b)
 	if what != "fight" and what != "hud" and what != "train":
 		var e := Script_.new(); e.f = _foe; duel.foe.set_brain(e)
 	else:
-		var a := AIBrain.new(); duel.hero.set_brain(a); a.covers = duel.arena.covers; a.fight(duel.foe, AILevel.get_level(3)); a.restart()
+		var a := AIBrain.new(); duel.hero.set_brain(a); a.covers = duel.arena.covers; a.fight(duel.foe, AILevel.get_level(3, AILevel.School.BOTH)); a.restart()
 func _act(it: Intent) -> void:
 	var c := duel.hero
 	var foe := duel.foe.chest()
@@ -56,6 +58,13 @@ func _act(it: Intent) -> void:
 		"flame": it.flame = t < 1.6 and t > 0.1; it.aim = c.chest() + Vector3(5, 0, -3).rotated(Vector3.UP, t * 0.5)
 		"flame_wall": it.flame = t > 0.1; it.aim = Vector3(duel.arena.covers[0].x, 0, duel.arena.covers[0].z) if duel.arena.covers.size() > 0 else foe; it.aim.y = 1.15
 		"pillar": it.pillar = t < 0.2
+		"blade": it.blade = true; it.move = Vector2(sin(t * 2.0), 0)
+		"gust": it.gust = t > 0.4 and t < 0.5
+		"vortex": it.vortex = t < 0.2
+		"firestorm": it.vortex = t < 0.2; it.flame = t > 0.6 and t < 2.0; if t > 0.5: for v in Combat.vortexes(c): it.aim = v.global_position + Vector3.UP
+		"boom": it.vortex = t < 0.2; it.fireball = t > 0.6 and t < 1.6
+		"wave": it.pillar = t < 0.2; it.gust = t > 2.2 and t < 2.3
+		"litblade": it.pillar = t < 0.2; it.blade = t > 1.8
 		"shield", "break": if t > 0.1 and not c.shield and t < 0.5: it.shield = true
 		"punch": it.punch = t > 0.05; it.move = Vector2(0, -1) if t < 0.0 else Vector2.ZERO
 		"south": it.move = Vector2(0.15, 1) if t < 2.2 else Vector2.ZERO
@@ -81,7 +90,7 @@ func _physics_process(dt: float) -> void:
 	elif t >= 0.0: t += dt
 func _process(_dt: float) -> void:
 	# до нужного момента время идёт быстрее: на машине без видеокарты каждый кадр дорогой
-	var early := duel != null and shot < at.size() and t >= 0.0 and t < at[shot] - 1.2
+	var early := duel != null and shot < at.size() and t >= 0.0 and t < at[shot] - 0.5
 	if early: Engine.time_scale = 6.0; Engine.max_physics_steps_per_frame = 100
 	elif fast: Engine.time_scale = 1.0
 	fast = early

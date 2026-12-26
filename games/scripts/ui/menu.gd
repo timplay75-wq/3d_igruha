@@ -45,11 +45,11 @@ func open(page: String) -> void:
 	_page = page
 	# список клавиш читают внимательно, под ним фон темнее, чем на заставке
 	_shade.modulate.a = 1.0
-	_shade.color = Color(0.02, 0.03, 0.05, {title = 0.0, rules = 0.72}.get(page, 0.55))
+	_shade.color = Color(0.02, 0.03, 0.05, {title = 0.0, rules = 0.72, kit = 0.72}.get(page, 0.55))
 	if _root: _root.queue_free()
 	_root = MarginContainer.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var edge := {left = 90, right = 90, top = 36, bottom = 36} if page == "rules" else {left = 130, right = 90, top = 90, bottom = 60}
+	var edge := {left = 90, right = 90, top = 36, bottom = 36} if page in ["rules", "kit"] else {left = 130, right = 90, top = 90, bottom = 60}
 	for m: String in edge: _root.add_theme_constant_override("margin_" + m, edge[m])
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
@@ -59,6 +59,7 @@ func open(page: String) -> void:
 		"keys": _keys()
 		"options": _options()
 		"rules": _rules()
+		"kit": _kit()
 
 func close() -> void:
 	visible = false
@@ -149,15 +150,13 @@ func _key_list() -> Control:
 		[walk, "Идти", "целишься мышью"],
 		[Settings.hint("punch"), "Кулаки", "три быстрых удара, сбивают заклинание"],
 		[Settings.hint("dash"), "Рывок", "два подряд, маны не стоит"],
-		[Settings.hint("bolt"), "Мана-снаряд", "держи, и стреляет подряд"],
-		[Settings.hint("fireball"), "Фаербол", "держи, чтобы зарядить, отпусти, чтобы бросить"],
-		[Settings.hint("flame"), "Огнемёт", "держи, вблизи сжигает быстро"],
-		[Settings.hint("pillar"), "Столб огня", "бьёт из земли под прицелом"],
-		[Settings.hint("shield"), "Мана-щит", "включить и выключить, удары съедают ману"],
 		[Settings.hint("potion"), "Зелье", "пьётся секунду, могут сбить"],
 		["Колесо", "Камера", "ближе и дальше"],
 		[Settings.hint("rules"), "Правила", "меняются прямо во время боя"],
 	]
+	for i in Kit.slots.size():
+		var s: Array = Kit.SKILLS[Kit.slots[i]]
+		rows.insert(3 + i, [Settings.hint(Kit.KEYS[i]), s[Kit.TITLE], s[Kit.NOTE]])
 	for r: Array in rows:
 		var k := Look.label(r[0], 24, Look.BOLD, Look.PALE)
 		k.add_theme_stylebox_override("normal", Look.box(Color(0.13, 0.17, 0.24), Color(0.45, 0.56, 0.70, 0.8), 1, 5, 6))
@@ -175,7 +174,7 @@ func _foe_picker() -> Control:
 	name_.custom_minimum_size.x = 292
 	name_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var show := func() -> void:
-		var l := AILevel.get_level(duel.pick)
+		var l := AILevel.get_level(duel.pick, Settings.school)
 		name_.text = l.title
 		if duel.state == Duel.State.TITLE: duel.foe.visual().dress(l)
 	for s: int in [-1, 1]:
@@ -198,10 +197,11 @@ func _title() -> void:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
 	v.add_child(Look.label("Дуэль магов", 104, Look.TITLE))
-	v.add_child(Look.label("Прототип боя: мана и огонь", 28, null, Look.DIM))
+	v.add_child(Look.label("Прототип боя: мана, огонь и ветер", 28, null, Look.DIM))
 	v.add_child(_gap(28))
 	v.add_child(_button("В бой", func() -> void: close(); duel.start(), true))
 	v.add_child(_button("Тренировка", func() -> void: close(); duel.train()))
+	v.add_child(_button("Скиллы и стихии", func() -> void: open("kit")))
 	v.add_child(_button("Правила боя", func() -> void: open("rules")))
 	v.add_child(_button("Управление", func() -> void: open("keys")))
 	v.add_child(_button("Звук и экран", func() -> void: open("options")))
@@ -231,6 +231,7 @@ func _pause() -> void:
 	v.add_child(_button("Продолжить", close, true))
 	v.add_child(_button("В бой" if duel.training else "Начать бой заново", func() -> void: close(); duel.start()))
 	if not duel.training: v.add_child(_button("Тренировка", func() -> void: close(); duel.train()))
+	v.add_child(_button("Скиллы и стихии", func() -> void: open("kit")))
 	v.add_child(_button("Правила и противник" if duel.training else "Правила боя", func() -> void: open("rules")))
 	v.add_child(_button("Управление", func() -> void: open("keys")))
 	v.add_child(_button("Звук и экран", func() -> void: open("options")))
@@ -259,8 +260,9 @@ func _keys() -> void:
 	v.add_child(g)
 	for a: String in Settings.ACTIONS:
 		var l := Look.label(Settings.ACTIONS[a][0], 26, Look.BOLD)
-		l.custom_minimum_size.x = 300
+		l.custom_minimum_size.x = 380
 		g.add_child(l)
+		if a in Kit.KEYS: l.text += ": " + (Kit.SKILLS[Kit.slots[Kit.KEYS.find(a)]][Kit.TITLE] as String).to_lower()
 		var c := Settings.codes(a)
 		for i in 2:
 			var b := Button.new()
@@ -319,14 +321,12 @@ func _rules() -> void:
 		cols.add_child(c)
 	var last := ""
 	for r in Rules.TABLE:
+		if r[Rules.GROUP] == Rules.WIND: continue                      # эти на странице «Скиллы и стихии»
 		var side := sides[0 if r[Rules.GROUP] in ["Фаербол", "Столб огня"] else 1]
 		if r[Rules.GROUP] != last:
 			last = r[Rules.GROUP]
 			side.add_child(_head(last))
-		var id: String = r[Rules.ID]
-		side.add_child(_choice(r[Rules.TITLE], (r[Rules.VARIANTS] as Array).map(func(q: Array) -> String: return q[0]), Rules.chosen[id], func(i: int) -> void:
-			Rules.pick(id, i)
-			Settings.save_rules(), r[Rules.ADVICE]))
+		side.add_child(_rule(r))
 	v.add_child(_gap(6))
 	v.add_child(_head("На тренировке"))
 	var low := HBoxContainer.new()
@@ -349,6 +349,71 @@ func _rules() -> void:
 	if not fighting or duel.training: row.add_child(_button("В бой", func() -> void: close(); duel.start()))
 	if fighting and duel.training: row.add_child(_button("Сбросить счёт", func() -> void: duel.reset_score()))
 	if not _straight: row.add_child(_button("Назад", back))
+	for q in row.get_children(): (q as Button).custom_minimum_size = Vector2(300, 54)
+
+func _rule(r: Array) -> Control:
+	var id: String = r[Rules.ID]
+	return _choice(r[Rules.TITLE], (r[Rules.VARIANTS] as Array).map(func(q: Array) -> String: return q[0]), Rules.chosen[id], func(i: int) -> void:
+		Rules.pick(id, i)
+		Settings.save_rules(), r[Rules.ADVICE])
+
+## Что стоит на пяти клавишах, какой стихии враг и правила ветра.
+func _kit() -> void:
+	var v := _column(1740, 8)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	_root.add_child(v)
+	v.add_child(Look.label("Скиллы и стихии", 60, Look.TITLE))
+	v.add_child(Look.label("Мест пять, скиллов восемь. Нажми на скилл в строке клавиши, и он встанет на неё. Если он уже стоял на другой, они поменяются.", 22, null, Look.DIM))
+	v.add_child(_gap(4))
+	var names: Array = Kit.READY.map(func(q: Array) -> String: return q[0])
+	var done := func() -> void: Settings.save()
+	v.add_child(_choice("Готовый набор", names, Kit.ready_one(), func(i: int) -> void:
+		Kit.slots.assign(Kit.READY[i][1])
+		done.call(), -1, 200))
+	v.add_child(_gap(4))
+	var ids: Array = Kit.SKILLS.keys()
+	for s in Kit.KEYS.size():
+		var row := _choice("Клавиша " + Settings.hint(Kit.KEYS[s]), ids.map(func(id: String) -> String: return {blade = "Лезвие"}.get(id, Kit.SKILLS[id][Kit.TITLE])), ids.find(Kit.slots[s]), func(i: int) -> void:
+			Kit.put(s, ids[i])
+			done.call(), -1, 200)
+		# цвет стихии вместо обычного: сразу видно, из чего собран набор
+		for i in ids.size():
+			var b := row.get_child(i + 1) as Button
+			var c := Kit.color(ids[i])
+			var here: bool = Kit.slots[s] == ids[i]
+			b.tooltip_text = Kit.SKILLS[ids[i]][Kit.NOTE]
+			b.icon = load("res://assets/icons/%s.svg" % ids[i])
+			b.expand_icon = true
+			b.add_theme_constant_override("icon_max_width", 26)
+			b.add_theme_stylebox_override("normal", Look.box(Color(c, 0.30) if here else Color(0.10, 0.13, 0.19, 0.85), c if here else Look.LINE, 2 if here else 1, 5, 4))
+			b.add_theme_color_override("font_color", Color.WHITE if here else (Look.DIM if Kit.slots.has(ids[i]) else Color(c, 0.75)))
+		v.add_child(row)
+	v.add_child(_gap(8))
+	v.add_child(_head("Противник"))
+	v.add_child(_choice("Стихия", AILevel.SCHOOLS, Settings.school, func(i: int) -> void:
+		Settings.school = i as AILevel.School
+		if duel.state == Duel.State.TITLE: duel.foe.visual().dress(AILevel.get_level(duel.pick, Settings.school))
+		done.call(), -1, 200))
+	v.add_child(_choice("Сила", ["ученик", "боевой маг", "архимаг"], duel.pick - 1, func(i: int) -> void: duel.pick = i + 1, -1, 200))
+	if duel.state != Duel.State.TITLE and not duel.training: v.add_child(Look.label("Противник сменится со следующего боя.", 22, null, Look.DIM))
+	v.add_child(_gap(8))
+	v.add_child(_head("Правила ветра"))
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 60)
+	v.add_child(cols)
+	var sides: Array[VBoxContainer] = [_column(840, 6), _column(840, 6)]
+	for c in sides: c.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cols.add_child(c)
+	var wind := Rules.TABLE.filter(func(r: Array) -> bool: return r[Rules.GROUP] == Rules.WIND)
+	for i in wind.size(): sides[0 if i < 4 else 1].add_child(_rule(wind[i]))
+	v.add_child(_gap(10))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	var fighting := duel.state != Duel.State.TITLE
+	if fighting: row.add_child(_button("Продолжить", close, true))
+	if not (fighting and duel.training): row.add_child(_button("Тренировка", func() -> void: close(); duel.train(), not fighting))
+	row.add_child(_button("В бой", func() -> void: close(); duel.start()))
+	row.add_child(_button("Назад", back))
 	for q in row.get_children(): (q as Button).custom_minimum_size = Vector2(300, 54)
 
 func _options() -> void:
@@ -406,7 +471,7 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		match _page:
 			"pause": close()
-			"keys", "options": Settings.save(); back()
+			"keys", "options", "kit": Settings.save(); back()
 			"rules": _leave_rules()
 	elif _page == "rules" and e.is_action_pressed("rules"):
 		get_viewport().set_input_as_handled()

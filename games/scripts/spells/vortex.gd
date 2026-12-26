@@ -1,0 +1,86 @@
+class_name Vortex
+extends Node3D
+## Вихрь: идёт вперёд, слегка заворачивая за врагом, тянет к себе и режет, от стен отскакивает.
+## Огонь его раздувает: чем больше огня влито, тем он шире и больнее, но тем быстрее кончается.
+
+signal ended
+signal cut(m: Mage)
+
+var source: Mage
+var vel := Vector3.ZERO
+var heat := 0.0                       ## 0 просто ветер, 1 полностью огненный
+var life := 0.0                       ## сколько ещё жить, если не подливать огня
+var age := 0.0
+var over := false
+var _tick := 0.3
+
+static func spawn(src: Mage, dir: Vector3) -> Vortex:
+	var v := Vortex.new()
+	v.source = src
+	v.vel = dir * Balance.VORTEX_SPEED
+	v.life = Balance.VORTEX_LIFE
+	var out := Balance.VORTEX_RADIUS + 0.9
+	v.position = Combat.clamp_to_arena(src.global_position + dir * maxf(0.3, Combat.free_distance(src, src.chest(), dir, out + 0.5) - 0.5))
+	src.get_parent().add_child(v)
+	v.add_to_group("vortexes")
+	v.reset_physics_interpolation()
+	return v
+
+func radius() -> float: return lerpf(Balance.VORTEX_RADIUS, Balance.VORTEX_RADIUS_HOT, heat)
+func damage() -> float: return lerpf(Balance.VORTEX_DPS, Balance.VORTEX_DPS_HOT, heat)
+## Сколько секунд осталось на самом деле, с учётом огня.
+func time_left() -> float: return life / (1.0 + Balance.VORTEX_HUNGER * heat)
+
+func feed(k: float) -> void:
+	if Balance.WIND_FEEDS_FIRE and not over: heat = minf(1.0, heat + k)
+
+## Кончился: сам или весь ушёл во взрыв.
+func spend() -> void:
+	if over: return
+	over = true
+	remove_from_group("vortexes")
+	ended.emit()
+	get_tree().create_timer(1.2, false).timeout.connect(queue_free)
+
+func _physics_process(dt: float) -> void:
+	if over: return
+	age += dt
+	life -= dt * (1.0 + Balance.VORTEX_HUNGER * heat)
+	if life <= 0.0: spend(); return
+	_go(dt)
+	for p in get_tree().get_nodes_in_group("pillars"):
+		var z := p as FirePillar
+		if z.burning() and _flat(z.global_position).length() < Balance.PILLAR_RADIUS + radius() * 0.5: feed(Balance.VORTEX_HEAT_GROUND * dt)
+	var r := radius()
+	_tick -= dt
+	var bite := _tick <= 0.0
+	if bite: _tick += 0.25
+	for m in Combat.mages(self):
+		if not m.alive(): continue
+		var to := _flat(m.global_position)
+		var d := to.length()
+		if d > r * Balance.VORTEX_REACH or Combat.wall_between(self, global_position + Vector3.UP, m.chest()): continue
+		if d > 0.15: m.shove(-to / d * Balance.VORTEX_PULL * (0.35 if m.shield else 1.0) * dt)
+		if not bite or d > r + Balance.BODY_RADIUS * 0.5: continue
+		var h := Hit.make(Hit.Kind.VORTEX, damage() * 0.25, source, m.chest() + (-to / maxf(d, 0.01)) * m.hit_radius())
+		h.breaks_cast = false
+		h.burns = heat > 0.3
+		m.take_hit(h)
+		cut.emit(m)
+
+func _go(dt: float) -> void:
+	var near: Mage = null
+	for m in Combat.mages(self):
+		if m != source and m.alive() and (near == null or _flat(m.global_position).length() < _flat(near.global_position).length()): near = m
+	if near and _flat(near.global_position).length() > 0.4:
+		var most := deg_to_rad(Balance.VORTEX_TURN) * dt
+		vel = vel.rotated(Vector3.UP, clampf(vel.signed_angle_to(_flat(near.global_position), Vector3.UP), -most, most))
+	var dir := vel.normalized()
+	var hit := Combat.ray(self, global_position + Vector3.UP, global_position + Vector3.UP + dir * 0.9)
+	var n := Vector3.ZERO
+	if not hit.is_empty(): n = Vector3(hit.normal.x, 0, hit.normal.z).normalized()
+	elif global_position.length() > Combat.ARENA_RADIUS - 0.6 and dir.dot(global_position) > 0.0: n = -Vector3(global_position.x, 0, global_position.z).normalized()
+	if n != Vector3.ZERO and dir.dot(n) < 0.0: vel = vel.bounce(n)
+	global_position += vel * dt
+
+func _flat(p: Vector3) -> Vector3: return Vector3(p.x - global_position.x, 0, p.z - global_position.z)

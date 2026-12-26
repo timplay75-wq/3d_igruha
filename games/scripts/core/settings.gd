@@ -7,6 +7,7 @@ signal changed
 const PATH := "user://settings.cfg"
 const RULES_PATH := "user://rules.cfg"
 
+## Пять мест под скиллы названы по скиллам, которые стояли там сначала; что стоит сейчас, знает Kit.
 ## имя действия: [название, клавиша 1, клавиша 2]. Мышь: "m1" левая, "m2" правая, "m3" колесо, "m4"/"m5" боковые.
 const ACTIONS := {
 	up = ["Идти вверх", KEY_W, KEY_UP],
@@ -15,11 +16,11 @@ const ACTIONS := {
 	right = ["Идти вправо", KEY_D, KEY_RIGHT],
 	punch = ["Кулаки", "m1", null],
 	dash = ["Рывок", KEY_SPACE, "m2"],
-	bolt = ["Мана-снаряд", KEY_E, null],
-	fireball = ["Фаербол", KEY_R, null],
-	flame = ["Огнемёт", KEY_F, null],
-	pillar = ["Столб огня", KEY_Z, null],
-	shield = ["Мана-щит", KEY_X, KEY_C],
+	bolt = ["Скилл 1", KEY_E, null],
+	fireball = ["Скилл 2", KEY_R, null],
+	flame = ["Скилл 3", KEY_F, null],
+	pillar = ["Скилл 4", KEY_Z, null],
+	shield = ["Скилл 5", KEY_X, KEY_C],
 	potion = ["Зелье", KEY_Q, null],
 	rules = ["Правила боя", KEY_TAB, null],
 }
@@ -28,6 +29,7 @@ var volume := {master = 0.8, sfx = 0.9, music = 0.35}
 var shake := 0.5
 var fullscreen := true
 var level := 1                        ## с какого противника начинать
+var school := AILevel.School.FIRE       ## и какой он стихии
 var best := 0                         ## кого уже победил
 var seen_intro := false
 
@@ -123,6 +125,8 @@ func save() -> void:
 	c.set_value("game", "fullscreen", fullscreen)
 	c.set_value("game", "level", level)
 	c.set_value("game", "best", best)
+	c.set_value("game", "school", school)
+	c.set_value("game", "kit", Kit.slots)
 	c.set_value("game", "seen_intro", seen_intro)
 	c.save(PATH)
 
@@ -138,6 +142,8 @@ func _load() -> void:
 	fullscreen = bool(c.get_value("game", "fullscreen", fullscreen))
 	level = clampi(int(c.get_value("game", "level", level)), 1, 3)
 	best = clampi(int(c.get_value("game", "best", best)), 0, 3)
+	school = clampi(int(c.get_value("game", "school", school)), 0, 2) as AILevel.School
+	Kit.load_from(c.get_value("game", "kit", []))
 	seen_intro = bool(c.get_value("game", "seen_intro", seen_intro))
 
 # ------------------------------------------------------------ правила боя

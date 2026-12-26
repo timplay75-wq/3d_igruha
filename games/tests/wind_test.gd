@@ -1,0 +1,90 @@
+extends Node
+## Правила ветра и выбор скиллов, без картинки.
+## godot --headless --fixed-fps 120 --path . res://tests/wind_test.tscn
+var duel: Duel; var h: Mage; var f: Mage; var ok := 0; var bad := 0; var hits := {}; var own := 0.0; var act := ""
+class Hands extends Brain:
+	var it_: Callable
+	func think(it: Intent, _dt: float) -> void: it_.call(it)
+func check(what: String, yes: bool) -> void:
+	if yes: ok += 1
+	else: bad += 1
+	print(("  да   " if yes else "  НЕТ  "), what)
+func wait(s: float) -> void: for i in int(s * 120.0): await get_tree().physics_frame
+func key(k: int, down: bool) -> void:
+	var e := InputEventKey.new(); e.physical_keycode = k as Key; e.keycode = k as Key; e.pressed = down; Input.parse_input_event(e)
+func got(k: Hit.Kind) -> float: return hits.get(k, 0.0)
+## Чистая сцена: герой смотрит на врага, между ними dist метров.
+func fresh(dist: float) -> void:
+	for g: String in ["projectiles", "pillars", "vortexes"]: for n in get_tree().get_nodes_in_group(g): n.remove_from_group(g); n.queue_free()
+	f.reset(Vector3(0, 0, -2), Vector3(0, 0, 9)); h.reset(Vector3(0, 0, -2 + dist), f.position)
+	h.control = true; f.control = true; act = ""
+	await get_tree().physics_frame
+	hits.clear(); own = 0.0
+func cast(k: String, s := 0.06) -> void: act = k; await wait(s); act = ""
+func fire_at(z: float) -> FirePillar:
+	var p := FirePillar.spawn(h, Vector3(0, 0, z)); p.age = Balance.PILLAR_DELAY; return p
+func _ready() -> void:
+	Rules.use("new"); Kit.slots.assign(Kit.BOTH); Settings.reset_keys(false)
+	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
+	while not duel.menu.visible: await get_tree().process_frame
+	h = duel.hero; f = duel.foe
+	duel.menu.close(); duel.start(1); await wait(1.7)
+	# клавиши ведут к тому, что стоит в наборе
+	var acts := []; h.act_started.connect(func(a: int) -> void: acts.append(Mage.Act.keys()[a]))
+	f.set_brain(Brain.new())
+	for q: Array in [[KEY_E, "BLADE"], [KEY_Z, "VORTEX"]]:
+		acts.clear(); h.mana = 100.0; key(q[0], true); await wait(0.05); key(q[0], false); await wait(0.7)
+		check("набор «%s»: клавиша даёт %s" % [Kit.title(), acts], acts == [q[1]])
+	Kit.put(4, "gust"); Kit.put(0, "shield"); h.mana = 100.0; key(KEY_E, true); await wait(0.05); key(KEY_E, false); await wait(0.1)
+	check("щит переехал на E и ставится", h.shield)
+	Kit.put(0, "vortex")
+	check("скиллы поменялись местами: %s" % [Kit.slots], Kit.slots[0] == "vortex" and Kit.slots[3] == "shield")
+	Settings.save(); Kit.slots.assign(Kit.FIRE); Settings._load()
+	check("набор помнится после перезапуска", Kit.slots[0] == "vortex")
+	Kit.slots.assign(Kit.BOTH); Settings.save()
+	# дальше руки героя водит сценарий
+	var b := Hands.new(); b.it_ = func(it: Intent) -> void:
+		it.aim = f.chest(); it.ground = f.global_position
+		if act != "": it.set(act, true)
+	h.set_brain(b)
+	for m: Mage in [h, f]: m.hurt.connect(func(x: Hit, d: float) -> void: if m == f: hits[x.kind] = hits.get(x.kind, 0.0) + d
+	else: own += d)
+	await fresh(5.0); await cast("blade"); await wait(0.5)
+	check("лезвие с 5 м: урон %.0f" % got(Hit.Kind.BLADE), got(Hit.Kind.BLADE) == Balance.BLADE_DAMAGE)
+	await fresh(9.0); await cast("blade"); await wait(0.6)
+	check("лезвие с 9 м не долетает", got(Hit.Kind.BLADE) == 0.0)
+	await fresh(6.0); fire_at(1.0); await cast("blade"); await wait(0.5)
+	check("лезвие сквозь огонь: урон %.1f, враг горит" % got(Hit.Kind.BLADE), is_equal_approx(got(Hit.Kind.BLADE), Balance.BLADE_DAMAGE * Balance.BLADE_LIT) and got(Hit.Kind.BURN) > 0.0)
+	Rules.pick("wind_fire", 1); await fresh(6.0); fire_at(1.0); await cast("blade"); await wait(0.5)
+	check("правило выключено: лезвие не загорается", got(Hit.Kind.BLADE) == Balance.BLADE_DAMAGE); Rules.use("new")
+	await fresh(5.0); f.burn_left = 2.0; await cast("blade"); await wait(0.4)
+	check("лезвие по горящему раздувает огонь: %.0f" % got(Hit.Kind.BLADE), got(Hit.Kind.BLADE) == Balance.BLADE_DAMAGE + Balance.FAN_DAMAGE)
+	await fresh(3.0); var z0 := f.global_position.z; await cast("gust"); await wait(0.8)
+	check("порыв отбросил на %.1f м" % (z0 - f.global_position.z), z0 - f.global_position.z > 1.2)
+	await fresh(8.0); f.yaw = 0.0
+	var ball := Projectile.spawn(f, Projectile.Kind.FIREBALL, 0.6)
+	while ball.global_position.distance_to(h.global_position) > 4.6: await get_tree().physics_frame
+	await cast("gust"); await wait(1.0)
+	check("порыв вернул фаербол: врагу %.0f, себе %.0f" % [got(Hit.Kind.FIREBALL), own], got(Hit.Kind.FIREBALL) > 10.0 and own == 0.0)
+	await fresh(6.5); fire_at(0.6); await cast("gust"); await wait(0.5)
+	check("порыв погнал волну огня с земли: %.0f" % got(Hit.Kind.GUST), got(Hit.Kind.GUST) >= Balance.FAN_WAVE)
+	# вихрь
+	await fresh(5.0); await cast("vortex"); await wait(2.6)
+	var cold := got(Hit.Kind.VORTEX); var v: Vortex = Combat.vortexes(self)[0]
+	check("вихрь дошёл и режет: %.0f, огня в нём нет" % cold, cold > 3.0 and v.heat == 0.0)
+	await wait(5.0)
+	check("вихрь кончился сам", Combat.vortexes(self).is_empty())
+	await fresh(5.0); await cast("vortex"); await wait(0.5); v = Combat.vortexes(self)[0]; var left := v.time_left(); act = "flame"; await wait(1.0); act = ""
+	check("огнемёт влился: жар %.2f, жить %.1f с вместо %.1f" % [v.heat, v.time_left(), left - 1.0], v.heat > 0.6 and v.time_left() < (left - 1.0) * 0.6)
+	await wait(0.8); check("огненный вихрь жжёт сильнее: %.0f" % got(Hit.Kind.VORTEX), got(Hit.Kind.VORTEX) > 8.0)
+	await fresh(7.0); await cast("vortex"); await wait(0.4); v = Combat.vortexes(self)[0]; await cast("bolt"); await wait(0.6)
+	check("мана-снаряд пропал в вихре", got(Hit.Kind.BOLT) == 0.0)
+	await fresh(9.0); await cast("vortex"); await wait(0.5); v = Combat.vortexes(self)[0]; await cast("fireball", 0.4); await wait(0.7)
+	check("фаербол в вихрь: вихрь ушёл во взрыв", v.over)
+	await fresh(9.0); f.global_position = Vector3(9, 0, 9); var w := Vortex.spawn(h, Vector3(0, 0, 1)); w.life = 30.0
+	var far := 0.0
+	for i in 1200: await get_tree().physics_frame; far = maxf(far, w.global_position.length())
+	check("вихрь не уходит за стены: дальше всего %.1f м" % far, far < Combat.ARENA_RADIUS + 0.2)
+	await fresh(4.0); f.brain.queue_free(); duel.training = false
+	print("итог: да %d, нет %d" % [ok, bad])
+	get_tree().quit(1 if bad else 0)

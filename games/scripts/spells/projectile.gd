@@ -1,12 +1,15 @@
 class_name Projectile
 extends Node3D
-## Мана-снаряд или фаербол. Проверяет путь отрезком, поэтому не проскакивает сквозь врага.
+## Мана-снаряд, фаербол или ветряное лезвие. Проверяет путь отрезком, поэтому не проскакивает сквозь врага.
 ## Снаряд слегка доворачивает к врагу перед собой, а над горящей землёй сгорает.
-## Фаербол летит прямо, но рядом с врагом взрывается сам.
+## Фаербол летит прямо, но рядом с врагом взрывается сам, а в вихре взрывается сильнее.
+## Лезвие летит недалеко, а пролетев сквозь огонь, загорается. Порыв ветра разворачивает снаряд и фаербол.
 
-enum Kind { BOLT, FIREBALL }
+enum Kind { BOLT, FIREBALL, BLADE }
 
 signal burst(at: Vector3, normal: Vector3, target: Mage)
+signal caught_fire                     ## лезвие загорелось
+signal turned                          ## порыв развернул
 
 var kind := Kind.BOLT
 var charge := 0.0
@@ -17,6 +20,10 @@ var source: Mage
 var born := 0.0
 var dead := false
 var burnt := false                     ## сгорел над горящей землёй
+var eaten := false                     ## пропал в вихре
+var lit := false                       ## лезвие горит
+var boom := 1.0                        ## во сколько раз шире взрыв: вихрь раздул
+var _met: Array[Vortex] = []           ## какие вихри уже поджёг
 var _fire := 0.0                       ## сколько метров снаряд уже пролетел над ней
 
 static func spawn(src: Mage, k: Kind, c: float) -> Projectile:
@@ -26,6 +33,10 @@ static func spawn(src: Mage, k: Kind, c: float) -> Projectile:
 		p.vel = src.facing() * Balance.BOLT_SPEED
 		p.radius = Balance.BOLT_RADIUS
 		p.life = Balance.BOLT_LIFE
+	elif k == Kind.BLADE:
+		p.vel = src.facing() * Balance.BLADE_SPEED
+		p.radius = Balance.BLADE_WIDTH
+		p.life = Balance.BLADE_RANGE / Balance.BLADE_SPEED
 	else:
 		p.vel = src.facing() * Balance.fireball_speed(c)
 		p.radius = Balance.fireball_radius(c)
@@ -46,9 +57,11 @@ func _physics_process(dt: float) -> void:
 	var best := 2.0
 	var target: Mage = null
 	var normal := -vel.normalized()
-	var w := Combat.ray(self, from, from + step + vel.normalized() * radius * 0.6)
+	# широкое лезвие встречает стену серединой, а не краем
+	var nose := 0.15 if kind == Kind.BLADE else radius * 0.6
+	var w := Combat.ray(self, from, from + step + vel.normalized() * nose)
 	if not w.is_empty():
-		best = clampf((from.distance_to(w.position) - radius * 0.6) / step.length(), 0.0, 1.0)
+		best = clampf((from.distance_to(w.position) - nose) / step.length(), 0.0, 1.0)
 		normal = w.normal
 	for m in Combat.mages(self):
 		if m == source or not m.alive(): continue
@@ -63,6 +76,19 @@ func _physics_process(dt: float) -> void:
 	if kind == Kind.BOLT and Balance.FIRE_STOPS_BOLTS and best > 1.0:
 		_fire += Combat.fire_on_way(self, from, from + step)
 		if _fire > Balance.PILLAR_RADIUS: best = 1.0; normal = Vector3.UP; burnt = true
+	var v := Combat.vortex_on_way(self, from, from + step) if best > 1.0 and kind != Kind.BLADE else null
+	if v:
+		if kind == Kind.BOLT:
+			if Balance.VORTEX_EATS_BOLTS: best = 0.5; normal = Vector3.UP; eaten = true
+		elif Balance.WIND_FEEDS_FIRE and not _met.has(v):
+			_met.append(v)
+			if Balance.VORTEX_BOOM:
+				boom = Balance.VORTEX_BOOM_SIZE
+				best = 0.5
+				normal = Vector3.UP
+				v.spend()
+			else: v.feed(lerpf(0.35, 1.0, charge))
+	if kind == Kind.BLADE and not lit and Balance.WIND_FEEDS_FIRE and _through_fire(from, from + step): lit = true; caught_fire.emit()
 	if best <= 1.0:
 		global_position = from + step * best
 		_burst(normal, target)
@@ -70,6 +96,19 @@ func _physics_process(dt: float) -> void:
 		_burst(Vector3.UP, null)
 	else:
 		global_position = from + step
+
+func _through_fire(a: Vector3, b: Vector3) -> bool:
+	if Combat.fire_on_way(self, a, b) > 0.0: return true
+	var v := Combat.vortex_on_way(self, a, b)
+	return v != null and v.heat > 0.3
+
+## Порыв ветра: летит туда, куда дует, и теперь принадлежит тому, кто дунул.
+func turn_back(who: Mage, dir: Vector3) -> void:
+	vel = dir * vel.length() * (Balance.GUST_BALL_SPEED if kind == Kind.FIREBALL else 1.0)
+	source = who
+	life = maxf(life, 1.2)
+	rotation = Vector3.ZERO
+	turned.emit()
 
 ## Доворот снаряда. Рывок, щит и колонна всё ещё спасают, а шаг в сторону уже не всегда.
 func _bend(dt: float) -> void:
@@ -121,6 +160,13 @@ func _burst(normal: Vector3, target: Mage) -> void:
 			var h := Hit.make(Hit.Kind.BOLT, Balance.BOLT_DAMAGE, source, global_position)
 			h.push = vel.normalized() * 1.6
 			target.take_hit(h)
+	elif kind == Kind.BLADE:
+		if target:
+			var h := Hit.make(Hit.Kind.BLADE, Balance.BLADE_DAMAGE * (Balance.BLADE_LIT if lit else 1.0), source, global_position)
+			h.push = vel.normalized() * 3.0
+			h.burns = lit
+			target.take_hit(h)
 	else:
-		Combat.explode(self, global_position, Balance.fireball_blast(charge), Balance.fireball_damage(charge), Hit.Kind.FIREBALL, source, target, lerpf(4.0, 10.0, charge), lerpf(0.18, 0.5, charge))
+		var more := Balance.VORTEX_BOOM_DAMAGE if boom > 1.0 else 1.0
+		Combat.explode(self, global_position, Balance.fireball_blast(charge) * boom, Balance.fireball_damage(charge) * more, Hit.Kind.FIREBALL, source, target, lerpf(4.0, 10.0, charge), lerpf(0.18, 0.5, charge))
 	queue_free()

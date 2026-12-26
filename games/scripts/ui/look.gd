@@ -15,6 +15,7 @@ const HP_OLD := Color(0.98, 0.78, 0.62)
 const MANA := Color(0.25, 0.66, 1.0)
 const MANA_FOE := Color(0.70, 0.42, 1.0)
 const FIRE := Color(1.0, 0.55, 0.20)
+const WIND := Color(0.50, 0.92, 0.76)
 const HEAL := Color(0.55, 0.90, 0.42)
 
 ## Цифры одного роста: по умолчанию в этом шрифте они старинные, и 1 похожа на букву.

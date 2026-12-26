@@ -2,7 +2,7 @@ class_name Hit
 extends RefCounted
 ## Одно попадание.
 
-enum Kind { BOLT, FIREBALL, PILLAR, FLAME, BURN, PUNCH }
+enum Kind { BOLT, FIREBALL, PILLAR, FLAME, BURN, PUNCH, BLADE, GUST, VORTEX }
 
 var kind := Kind.BOLT
 var amount := 0.0
@@ -14,6 +14,8 @@ var breaks_cast := true
 var burns := false                ## поджигает
 var heavy := false                ## ломает щит при любой силе
 var ground := false               ## жжёт горящая земля, а не струя
+
+var fanned := false               ## ветер раздул огонь на горящем
 
 static func make(k: Kind, dmg: float, src: Mage, p: Vector3) -> Hit:
 	var h := Hit.new()

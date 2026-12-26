@@ -100,6 +100,56 @@ static var FIRE_STOPS_BOLTS := false   ## мана-снаряд не проле�
 const PILLAR_MOVE := 0.40
 const PILLAR_RECOVER := 0.18
 
+# ---------- ветряное лезвие ----------
+const BLADE_COST := 15.0
+const BLADE_DAMAGE := 11.0
+static var BLADE_SPEED := 30.0
+static var BLADE_RANGE := 7.0     ## дальше рассеивается
+const BLADE_WIDTH := 0.60         ## половина ширины: увернуться труднее, чем от снаряда
+const BLADE_WINDUP := 0.15
+const BLADE_TIME := 0.55          ## темп
+const BLADE_LIT := 1.5            ## пролетело сквозь огонь: урон во столько раз больше, и поджигает
+
+# ---------- порыв ветра ----------
+const GUST_COST := 18.0
+const GUST_DAMAGE := 5.0
+const GUST_WINDUP := 0.12
+const GUST_TIME := 0.42
+const GUST_RANGE := 5.0
+const GUST_ANGLE := 40.0          ## градусов в каждую сторону
+const GUST_PUSH := 17.0           ## толчок, м/с: отбрасывает метра на два
+const GUST_STAGGER := 0.22
+static var GUST_TURNS := true     ## снаряды и фаерболы летят обратно, уже как свои
+const GUST_BALL_SPEED := 1.2      ## и чуть быстрее
+
+# ---------- вихрь ----------
+const VORTEX_COST := 30.0
+const VORTEX_CAST := 0.40
+const VORTEX_RECOVER := 0.15
+const VORTEX_RADIUS := 1.35
+const VORTEX_RADIUS_HOT := 1.95   ## раздутый огнём
+static var VORTEX_SPEED := 3.2
+static var VORTEX_LIFE := 6.0
+const VORTEX_DPS := 9.0
+const VORTEX_DPS_HOT := 26.0      ## полностью огненный
+const VORTEX_PULL := 13.0         ## м/с за секунду, тянет к середине; пешком уйти можно
+static var VORTEX_TURN := 45.0    ## градусов в секунду, на столько поворачивает к ближайшему врагу хозяина
+const VORTEX_REACH := 1.7         ## тянет с такого числа радиусов
+static var VORTEX_EATS_BOLTS := true
+
+# ---------- ветер и огонь ----------
+static var WIND_FEEDS_FIRE := true ## огонь поджигает ветер, ветер раздувает огонь
+const VORTEX_HEAT := 0.85         ## за секунду огнемёта; 1 = полностью огненный
+const VORTEX_HEAT_GROUND := 0.55  ## за секунду над горящей землёй
+const VORTEX_HUNGER := 2.2        ## огонь съедает вихрь: полностью огненный живёт в 1 + столько раз меньше
+static var VORTEX_BOOM := true    ## фаербол в вихре взрывается сильнее, и вихрь на этом кончается
+const VORTEX_BOOM_SIZE := 1.4
+const VORTEX_BOOM_DAMAGE := 1.25
+const FAN_DAMAGE := 6.0           ## лезвие или порыв по горящему: огонь вспыхивает заново
+const FAN_WAVE := 14.0            ## порыв над горящей землёй гонит волну огня
+const FAN_WAVE_LENGTH := 3.5      ## на столько дальше края огня
+const FAN_EATS := 2.0             ## и земля догорает на столько секунд раньше
+
 # ---------- горение ----------
 const BURN_DPS := 2.0
 const BURN_TIME := 2.5

@@ -17,6 +17,7 @@ func _ready() -> void:
 	_flame = Sfx.loop("flame_loop", self)
 	mage.act_started.connect(func(a: Mage.Act) -> void:
 		if a == Mage.Act.PILLAR: _here("pillar_cast")
+		elif a == Mage.Act.VORTEX: _here("vortex_cast")
 		elif a == Mage.Act.DRINK: _here("drink")
 		elif a == Mage.Act.CHARGE: _full = false)
 	mage.bolt_fired.connect(func(p: Projectile) -> void:
@@ -39,9 +40,26 @@ func _ready() -> void:
 			tw.tween_interval(Balance.PILLAR_BURN_TIME - 0.3)
 			tw.tween_property(l, "volume_db", -50.0, 0.9)
 			tw.tween_callback(l.queue_free)))
+	mage.blade_fired.connect(func(p: Projectile) -> void:
+		_here("blade", 0.0, 1.0 if mage.is_player else 0.9)
+		p.caught_fire.connect(func() -> void: Sfx.play("flame_start", p.global_position, -2.0, 1.4))
+		p.burst.connect(func(at: Vector3, _n: Vector3, t: Mage) -> void: if t: Sfx.play("blade_hit", at)))
+	mage.gusted.connect(func(waves: Array[Vector3]) -> void:
+		_here("gust")
+		for w in waves: Sfx.play("pillar_burst", w, -4.0, 1.25))
+	mage.vortex_placed.connect(func(v: Vortex) -> void:
+		var l := Sfx.loop("vortex_loop", v, -4.0)
+		var fire := Sfx.loop("flame_loop", v)
+		var tick := Fx.Ticker.new()
+		tick.each = func(_dt: float) -> void: fire.volume_linear = v.heat * 0.7; l.pitch_scale = 1.0 + 0.25 * v.heat
+		v.add_child(tick)
+		v.ended.connect(func() -> void:
+			tick.queue_free()
+			var tw := l.create_tween().set_parallel()
+			for q in [l, fire]: tw.tween_property(q, "volume_db", -50.0, 0.5)))
 	mage.shield_raised.connect(func() -> void: _here("shield_up"))
 	mage.shield_dropped.connect(func() -> void: _here("shield_down"))
-	mage.shield_hit.connect(func(h: Hit) -> void: _here("shield_hit", -12.0 if h.kind == Hit.Kind.FLAME else 0.0))
+	mage.shield_hit.connect(func(h: Hit) -> void: _here("shield_hit", -12.0 if h.kind == Hit.Kind.FLAME or h.kind == Hit.Kind.VORTEX else 0.0))
 	mage.shield_broken.connect(func(_h: Hit) -> void: _here("shield_break"))
 	mage.punch_swung.connect(func(i: int) -> void: _here("swing_strong" if i == 2 else "swing"))
 	mage.punch_landed.connect(func(m: Mage, i: int) -> void: Sfx.play("punch_strong" if i == 2 else "punch", m.chest()))
@@ -51,7 +69,7 @@ func _ready() -> void:
 	mage.slowed.connect(func() -> void: _here("shield_down", 2.0, 0.6))
 	mage.backfired.connect(func(power: float) -> void: _here("boom_small", 0.0, lerpf(1.1, 0.85, power)))
 	mage.hurt.connect(func(h: Hit, dealt: float) -> void:
-		if h.kind != Hit.Kind.BURN and h.kind != Hit.Kind.FLAME: _here("hurt", clampf(dealt / 8.0 - 4.0, -4.0, 3.0)))
+		if h.kind != Hit.Kind.BURN and h.kind != Hit.Kind.FLAME and h.kind != Hit.Kind.VORTEX: _here("hurt", clampf(dealt / 8.0 - 4.0, -4.0, 3.0)))
 	mage.died.connect(func(_h: Hit) -> void: _here("death"))
 	mage.no_mana.connect(func(_s: int) -> void: if mage.is_player: Sfx.flat("no_mana"))
 

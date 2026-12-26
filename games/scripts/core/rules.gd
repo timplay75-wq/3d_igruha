@@ -3,6 +3,8 @@ class_name Rules
 ## Первый вариант в каждой строке всегда такой, как было в версии 0.1.2.
 ## Меняются сразу и для героя, и для мага, кроме возврата рывка: он у каждого свой.
 
+const WIND := "Ветер"                  ## появился в 0.4.0, поэтому первый вариант здесь просто предлагаемый
+
 ## id, раздел, название, варианты [подпись, числа], какой предлагаю
 const TABLE: Array[Array] = [
 	["fb_charge", "Фаербол", "Полный заряд", [
@@ -81,6 +83,34 @@ const TABLE: Array[Array] = [
 		["2,4 с", {DASH_RECHARGE_FOE = 2.4}],
 		["3,5 с", {DASH_RECHARGE_FOE = 3.5}],
 		["5 с", {DASH_RECHARGE_FOE = 5.0}]], 1],
+	["wind_fire", WIND, "Ветер и огонь", [
+		["раздувают друг друга", {WIND_FEEDS_FIRE = true}],
+		["сами по себе", {WIND_FEEDS_FIRE = false}]], 0],
+	["vx_boom", WIND, "Фаербол в вихрь", [
+		["большой взрыв", {VORTEX_BOOM = true}],
+		["просто поджигает", {VORTEX_BOOM = false}]], 0],
+	["vx_bolts", WIND, "Мана-снаряд в вихрь", [
+		["пропадает", {VORTEX_EATS_BOLTS = true}],
+		["пролетает", {VORTEX_EATS_BOLTS = false}]], 0],
+	["vx_speed", WIND, "Вихрь идёт", [
+		["3,2 м/с", {VORTEX_SPEED = 3.2}],
+		["4,2 м/с", {VORTEX_SPEED = 4.2}],
+		["2 м/с", {VORTEX_SPEED = 2.0}]], 0],
+	["vx_turn", WIND, "Вихрь за врагом", [
+		["слегка", {VORTEX_TURN = 45.0}],
+		["нет, прямо", {VORTEX_TURN = 0.0}],
+		["цепко", {VORTEX_TURN = 110.0}]], 0],
+	["vx_life", WIND, "Вихрь живёт", [
+		["6 с", {VORTEX_LIFE = 6.0}],
+		["9 с", {VORTEX_LIFE = 9.0}],
+		["4 с", {VORTEX_LIFE = 4.0}]], 0],
+	["blade_far", WIND, "Лезвие долетает", [
+		["на 7 м", {BLADE_RANGE = 7.0}],
+		["на 9 м", {BLADE_RANGE = 9.0}],
+		["на 5 м", {BLADE_RANGE = 5.0}]], 0],
+	["gust_turn", WIND, "Порыв и снаряды", [
+		["летят обратно", {GUST_TURNS = true}],
+		["не трогает", {GUST_TURNS = false}]], 0],
 ]
 
 enum { ID, GROUP, TITLE, VARIANTS, ADVICE }
@@ -139,7 +169,7 @@ static func text() -> String:
 	for r in TABLE:
 		if r[GROUP] != last: last = r[GROUP]; out += "\n%s\n" % last
 		var i: int = chosen[r[ID]]
-		out += "  %s: %s%s\n" % [r[TITLE], r[VARIANTS][i][0], " (как было)" if i == 0 else ""]
+		out += "  %s: %s%s\n" % [r[TITLE], r[VARIANTS][i][0], " (как было)" if i == 0 and r[GROUP] != WIND else ""]
 	return out.strip_edges()
 
 ## Коротко: номера вариантов по порядку строк, 1 это как было.

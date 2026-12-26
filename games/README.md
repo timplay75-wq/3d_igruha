@@ -72,7 +72,9 @@ godot --headless --path . --export-release "Windows" build/DuelMagov.exe
 
 ```
 godot --headless --path . res://tests/input_test.tscn
+godot --headless --fixed-fps 120 --path . res://tests/wind_test.tscn
 tests/run_sims.sh 2 2 6 rules=new
+tests/run_sims.sh 2 2 6 sa=2 sb=1
 ```
 
 Чужие материалы и лицензии: `CREDITS.md`.

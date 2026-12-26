@@ -3,7 +3,7 @@ extends Control
 ## Экран боя: здоровье, мана, пять скиллов, зелья, рывки; полоски над врагом; прицел; надписи; счёт попаданий.
 ## Всё рисуется кодом в _draw, картинки только у значков.
 
-const SKILLS := [["bolt", Mage.Skill.BOLT], ["fireball", Mage.Skill.FIREBALL], ["flame", Mage.Skill.FLAME], ["pillar", Mage.Skill.PILLAR], ["shield", Mage.Skill.SHIELD]]
+const ACTS := {Mage.Act.BOLT: "bolt", Mage.Act.CHARGE: "fireball", Mage.Act.FLAME: "flame", Mage.Act.PILLAR: "pillar", Mage.Act.BLADE: "blade", Mage.Act.VORTEX: "vortex", Mage.Act.GUST: "gust"}
 const SLOT := 72.0
 const GAP := 10.0
 const BAR_W := 5 * SLOT + 4 * GAP
@@ -21,7 +21,7 @@ var _hp_wait := {}
 var _hurt := 0.0
 var _no_mana := 0.0
 var _no_mana_skill := -1
-var _press := {}                      ## вспышка на скилле в момент применения
+var _press := {}                      ## id скилла: вспышка на нём в момент применения
 var _dash_flash := 0.0
 var _heal := 0.0
 var _foe_shake := 0.0
@@ -39,7 +39,7 @@ func setup(d: Duel) -> void:
 	foe = d.foe
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for n: String in ["bolt", "fireball", "flame", "pillar", "shield", "potion", "dash"]: icons[n] = load("res://assets/icons/%s.svg" % n)
+	for n: String in Kit.SKILLS.keys() + ["potion", "dash"]: icons[n] = load("res://assets/icons/%s.svg" % n)
 	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vignette.show_behind_parent = true
@@ -69,9 +69,8 @@ func setup(d: Duel) -> void:
 		if h.source == hero: _hit_mark = 1.0; _foe_shake = minf(1.0, dealt / 25.0))
 	hero.no_mana.connect(func(s: Mage.Skill) -> void: _no_mana = 1.0; _no_mana_skill = s)
 	hero.act_started.connect(func(a: Mage.Act) -> void:
-		var s: int = {Mage.Act.BOLT: 0, Mage.Act.CHARGE: 1, Mage.Act.FLAME: 2, Mage.Act.PILLAR: 3}.get(a, -1)
-		if s >= 0: _press[s] = 1.0)
-	hero.shield_raised.connect(func() -> void: _press[4] = 1.0)
+		if ACTS.has(a): _press[ACTS[a]] = 1.0)
+	hero.shield_raised.connect(func() -> void: _press.shield = 1.0)
 	hero.dashed.connect(func(_d: Vector3) -> void: _dash_flash = 1.0)
 	hero.healed.connect(func(_x: float) -> void: _heal = 1.0)
 	duel.said.connect(say)
@@ -92,7 +91,7 @@ func _process(dt: float) -> void:
 	_heal = maxf(0.0, _heal - dt * 1.5)
 	_foe_shake = maxf(0.0, _foe_shake - dt * 5.0)
 	_hit_mark = maxf(0.0, _hit_mark - dt * 6.0)
-	for k: int in _press: _press[k] = maxf(0.0, _press[k] - dt * 4.0)
+	for k: String in _press: _press[k] = maxf(0.0, _press[k] - dt * 4.0)
 	var m := vignette.material as ShaderMaterial
 	m.set_shader_parameter("hurt", _hurt)
 	m.set_shader_parameter("low", clampf(1.0 - hero.hp / 30.0, 0.0, 1.0) if hero.alive() else 0.7)
@@ -170,13 +169,13 @@ func _cap_box() -> StyleBoxFlat:
 
 var _slot_box: StyleBoxFlat
 func _draw_slot(i: int, at: Vector2) -> void:
-	var key: String = SKILLS[i][0]
-	var skill: Mage.Skill = SKILLS[i][1]
+	var key: String = Kit.slots[i]
+	var skill: Mage.Skill = Kit.SKILLS[key][Kit.SKILL]
 	var need := hero.skill_cost(skill)
 	var have := clampf(hero.mana / need, 0.0, 1.0)
-	var c: Color = Look.MANA if i == 0 or i == 4 else Look.FIRE
-	var on: bool = (i == 1 and hero.act == Mage.Act.CHARGE) or (i == 2 and hero.act == Mage.Act.FLAME) or (i == 3 and hero.act == Mage.Act.PILLAR) or (i == 4 and hero.shield) or (i == 0 and hero.act == Mage.Act.BOLT)
-	var p: float = _press.get(i, 0.0)
+	var c := Kit.color(key)
+	var on: bool = hero.shield if key == "shield" else ACTS.get(hero.act, "") == key
+	var p: float = _press.get(key, 0.0)
 	var r := Rect2(at, Vector2(SLOT, SLOT)).grow(3.0 * p)
 	if _slot_box == null: _slot_box = Look.box(Color(0.06, 0.08, 0.12, 0.88), Look.LINE, 2, 8)
 	_slot_box.border_color = c if on else (Color(1, 0.35, 0.3) if _no_mana > 0.0 and _no_mana_skill == skill else Look.LINE)
@@ -187,10 +186,10 @@ func _draw_slot(i: int, at: Vector2) -> void:
 	layer.draw_texture_rect(icons[key], r.grow(-13), false, tint)
 	# пока маны не хватает, снизу подрастает полоска: видно, сколько ждать
 	if have < 1.0: layer.draw_rect(Rect2(r.position.x + 5, r.end.y - 8, (r.size.x - 10) * have, 3), Color(Look.MANA, 0.9))
-	var cost: String = ["%d" % Balance.BOLT_COST, "%d+" % Balance.FIREBALL_COST_START, "%d/с" % Balance.FLAME_COST, "%d" % Balance.PILLAR_COST, "%d" % Balance.SHIELD_RAISE][i]
+	var cost := "%d/с" % Balance.FLAME_COST if key == "flame" else "%d%s" % [need, "+" if key == "fireball" else ""]
 	_text(Look.BOLD, r.position + Vector2(0, 18), cost, 17, Color(0.68, 0.86, 1.0) if have >= 1.0 else Color(1.0, 0.55, 0.5), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 6, 4)
 	if p > 0.0: layer.draw_rect(r.grow(-2), Color(1, 1, 1, 0.35 * p))
-	_keycap(Vector2(at.x, at.y + SLOT - 8), SLOT, Settings.hint(key))
+	_keycap(Vector2(at.x, at.y + SLOT - 8), SLOT, Settings.hint(Kit.KEYS[i]))
 
 func _draw_potion(at: Vector2) -> void:
 	var have := hero.potions > 0
@@ -246,17 +245,19 @@ func _draw_foe() -> void:
 ## Чем и сколько раз попал. На тренировке видно всегда, после боя вместе с итогом.
 func _draw_score() -> void:
 	var sc := duel.score
+	# показываем то, что взято в бой, и то, чем уже били: набор могли сменить посреди тренировки
+	var rows := Score.ROWS.filter(func(r: Array) -> bool: return r[0] == "punch" or Kit.slots.has(r[0]) or sc.used[r[0]] > 0.0)
 	var at := Vector2(36, 34)
 	var w := 410.0
 	if _score_box == null: _score_box = Look.box(Color(0.04, 0.055, 0.085, 0.72), Color(Look.LINE, 0.35), 1, 8)
-	draw_style_box(_score_box, Rect2(at, Vector2(w, 104 + Score.ROWS.size() * 34 + 36)))
+	draw_style_box(_score_box, Rect2(at, Vector2(w, 104 + rows.size() * 34 + 36)))
 	at += Vector2(20, 40)
 	_text(Look.TITLE, at, "Тренировка" if duel.training else "Твои попадания", 36, Look.PALE)
 	var what: String = duel.foe_level().title
 	if duel.training: what += [", стоит", ", под щитом", ", уворачивается", ", дерётся"][duel.drill]
 	_text(Look.TEXT, at + Vector2(0, 28), what, 21, Look.DIM)
 	at.y += 66
-	for r in Score.ROWS:
+	for r: Array in rows:
 		var id: String = r[0]
 		var some: bool = sc.used[id] > 0.0
 		_text(Look.BOLD, at, r[1], 23, Look.PALE if some else Color(Look.DIM, 0.6))

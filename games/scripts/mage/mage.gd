@@ -3,8 +3,8 @@ extends CharacterBody3D
 ## Маг: тело, мана, касты, рывок, кулаки, зелья, щит. Одинаковый для игрока и врага.
 ## Картинка и звук живут отдельно (MageVisual) и только слушают сигналы.
 
-enum Act { NONE, BOLT, CHARGE, FLAME, PILLAR, PUNCH, DRINK, DASH, STAGGER, DEAD }
-enum Skill { BOLT, FIREBALL, FLAME, PILLAR, SHIELD }
+enum Act { NONE, BOLT, CHARGE, FLAME, PILLAR, PUNCH, DRINK, DASH, STAGGER, DEAD, BLADE, GUST, VORTEX }
+enum Skill { BOLT, FIREBALL, FLAME, PILLAR, SHIELD, BLADE, GUST, VORTEX }
 
 signal act_started(a: Act)
 signal cast_broken(a: Act)            ## каст сбили ударом
@@ -16,6 +16,9 @@ signal shield_broken(hit: Hit)
 signal bolt_fired(p: Projectile)
 signal fireball_thrown(p: Projectile)
 signal pillar_placed(p: FirePillar)
+signal blade_fired(p: Projectile)
+signal gusted(waves: Array[Vector3])  ## откуда порыв погнал волну огня
+signal vortex_placed(v: Vortex)
 signal punch_swung(index: int)
 signal punch_landed(target: Mage, index: int)
 signal dashed(dir: Vector3)
@@ -56,7 +59,8 @@ var _walk := Vector3.ZERO
 var _push := Vector3.ZERO
 var _dash_dir := Vector3.ZERO
 var _stagger := 0.0
-var _bolt_ready := 0.0
+var _bolt_ready := 0.0                ## и снаряд, и лезвие: быстрые броски идут в одном темпе
+var _gusted := false
 var _hands_free_at := 0.0
 var _punch_chain := 0.0
 var _punch_done := false
@@ -68,8 +72,8 @@ var _no_mana_at := -9.0
 var _bolts_in := 0                    ## сколько снарядов подряд поймал
 var _bolts_until := 0.0
 var _hurt_at := -9.0
-var _held := {bolt = false, fireball = false, flame = false, pillar = false, punch = false}
-var _buf := {bolt = 0.0, fireball = 0.0, flame = 0.0, pillar = 0.0, punch = 0.0, dash = 0.0, shield = 0.0, potion = 0.0}
+var _held := {bolt = false, fireball = false, flame = false, pillar = false, punch = false, blade = false, gust = false, vortex = false}
+var _buf := {bolt = 0.0, fireball = 0.0, flame = 0.0, pillar = 0.0, punch = 0.0, blade = 0.0, gust = 0.0, vortex = 0.0, dash = 0.0, shield = 0.0, potion = 0.0}
 
 func _ready() -> void:
 	add_to_group("mages")
@@ -103,13 +107,16 @@ func chest() -> Vector3: return global_position + Vector3.UP * Balance.CHEST
 func muzzle() -> Vector3: return chest() + facing() * 0.62
 func hit_radius() -> float: return Balance.SHIELD_RADIUS if shield else Balance.BODY_RADIUS
 func is_casting() -> bool:
-	return act == Act.CHARGE or act == Act.PILLAR or act == Act.FLAME or act == Act.DRINK or act == Act.BOLT
+	return act == Act.CHARGE or act == Act.PILLAR or act == Act.FLAME or act == Act.DRINK or act == Act.BOLT or act == Act.BLADE or act == Act.GUST or act == Act.VORTEX
 func skill_cost(s: Skill) -> float:
 	match s:
 		Skill.BOLT: return Balance.BOLT_COST
 		Skill.FIREBALL: return Balance.FIREBALL_COST_START
 		Skill.FLAME: return Balance.FLAME_START
 		Skill.PILLAR: return Balance.PILLAR_COST
+		Skill.BLADE: return Balance.BLADE_COST
+		Skill.GUST: return Balance.GUST_COST
+		Skill.VORTEX: return Balance.VORTEX_COST
 	return Balance.SHIELD_RAISE
 
 # ------------------------------------------------------------ тик
@@ -205,6 +212,12 @@ func _try_start() -> void:
 			_flame_tick = 0.0
 			_set_act(Act.FLAME)
 		else: _buf.flame = 0.0; _lack(Skill.FLAME)
+	elif _wants("gust"):
+		if _pay(Skill.GUST): _gusted = false; _set_act(Act.GUST)
+	elif _wants("vortex"):
+		if _pay(Skill.VORTEX): _set_act(Act.VORTEX)
+	elif _wants("blade") and clock >= _bolt_ready:
+		if _pay(Skill.BLADE): _set_act(Act.BLADE)
 	elif _wants("bolt") and clock >= _bolt_ready:
 		if _pay(Skill.BOLT): _set_act(Act.BOLT)
 
@@ -232,6 +245,23 @@ func _run_act(dt: float) -> void:
 				var p := Projectile.spawn(self, Projectile.Kind.BOLT, 0.0)
 				_set_act(Act.NONE)
 				bolt_fired.emit(p)
+		Act.BLADE:
+			if act_time >= Balance.BLADE_WINDUP:
+				_buf.blade = 0.0
+				_bolt_ready = clock + Balance.BLADE_TIME - Balance.BLADE_WINDUP
+				var p := Projectile.spawn(self, Projectile.Kind.BLADE, 0.0)
+				_set_act(Act.NONE)
+				blade_fired.emit(p)
+		Act.GUST:
+			if not _gusted and act_time >= Balance.GUST_WINDUP: _gusted = true; _buf.gust = 0.0; _blow()
+			if act_time >= Balance.GUST_TIME: _set_act(Act.NONE)
+		Act.VORTEX:
+			if act_time >= Balance.VORTEX_CAST:
+				_buf.vortex = 0.0
+				_hands_free_at = clock + Balance.VORTEX_RECOVER
+				var v := Vortex.spawn(self, facing())
+				_set_act(Act.NONE)
+				vortex_placed.emit(v)
 		Act.CHARGE: _run_charge(dt)
 		Act.FLAME: _run_flame(dt)
 		Act.PILLAR:
@@ -289,6 +319,8 @@ func _run_flame(dt: float) -> void:
 	_flame_tick -= dt
 	if _flame_tick > 0.0: return
 	_flame_tick += Balance.FLAME_TICK
+	for v in Combat.vortexes(self):
+		if _in_cone(v.global_position, v.radius() * 0.7, minf(Balance.FLAME_RANGE, flame_reach + 0.5), Balance.FLAME_ANGLE): v.feed(Balance.VORTEX_HEAT * Balance.FLAME_TICK)
 	for m in Combat.mages(self):
 		if m == self or not m.alive(): continue
 		var to := m.chest() - from
@@ -302,6 +334,58 @@ func _run_flame(dt: float) -> void:
 		h.burns = true
 		h.push = to.normalized() * 0.35
 		m.take_hit(h)
+
+## Достаёт ли до круга на земле струя или порыв.
+func _in_cone(at: Vector3, r: float, far: float, deg: float) -> bool:
+	var to := at - global_position
+	to.y = 0
+	var d := to.length()
+	if d - r > far: return false
+	if d < r: return true
+	return rad_to_deg(facing().angle_to(to)) <= deg + rad_to_deg(asin(r / d)) and not Combat.wall_between(self, chest(), at + Vector3.UP * Balance.CHEST)
+
+## Порыв: отталкивает, разворачивает летящее, уносит вихрь, гонит волну с горящей земли.
+func _blow() -> void:
+	var waves: Array[Vector3] = []
+	var hot := {}
+	if Balance.WIND_FEEDS_FIRE:
+		for p in get_tree().get_nodes_in_group("pillars"):
+			var z := p as FirePillar
+			if not z.burning() or not _in_cone(z.global_position, Balance.PILLAR_RADIUS, Balance.GUST_RANGE, Balance.GUST_ANGLE * 0.6): continue
+			waves.append(z.global_position)
+			z.fan()
+			# волна идёт по ветру от огня: полоса шириной с сам огонь
+			for m in Combat.mages(self):
+				if m == self or not m.alive(): continue
+				var off := m.global_position - z.global_position
+				off.y = 0
+				var along := off.dot(facing())
+				var side := (off - facing() * along).length()
+				if along < -Balance.PILLAR_RADIUS or along > Balance.PILLAR_RADIUS + Balance.FAN_WAVE_LENGTH or side > Balance.PILLAR_RADIUS + m.hit_radius(): continue
+				if not Combat.wall_between(self, z.global_position + Vector3.UP, m.chest()): hot[m] = true
+	if Balance.GUST_TURNS:
+		for q in get_tree().get_nodes_in_group("projectiles"):
+			var p := q as Projectile
+			if p.kind != Projectile.Kind.BLADE and p.source != self and _in_cone(p.global_position, p.radius + 0.3, Balance.GUST_RANGE, Balance.GUST_ANGLE): p.turn_back(self, facing())
+	for v in Combat.vortexes(self):
+		if _in_cone(v.global_position, v.radius(), Balance.GUST_RANGE, Balance.GUST_ANGLE): v.vel = facing() * maxf(v.vel.length(), Balance.VORTEX_SPEED * 2.0)
+	for m in Combat.mages(self):
+		if m == self or not m.alive(): continue
+		var near := _in_cone(m.global_position, m.hit_radius(), Balance.GUST_RANGE, Balance.GUST_ANGLE)
+		if not near and not hot.has(m): continue
+		var to := m.global_position - global_position
+		to.y = 0
+		var h := Hit.make(Hit.Kind.GUST, (Balance.GUST_DAMAGE if near else 0.0) + (Balance.FAN_WAVE if hot.has(m) else 0.0), self, m.chest() - to.normalized() * m.hit_radius())
+		h.burns = hot.has(m)
+		if near:
+			h.push = to.normalized() * Balance.GUST_PUSH * lerpf(1.0, 0.55, clampf(to.length() / Balance.GUST_RANGE, 0.0, 1.0))
+			h.stagger = Balance.GUST_STAGGER
+		m.take_hit(h)
+	gusted.emit(waves)
+
+## Толчок без урона.
+func shove(v: Vector3) -> void:
+	if act != Act.DEAD and control: _push += v
 
 func _aim_pillar() -> void:
 	var to := intent.ground - global_position
@@ -378,6 +462,11 @@ func take_hit(h: Hit) -> void:
 		h.stagger = maxf(h.stagger, Balance.SHIELD_BREAK_STAGGER)
 		h.breaks_cast = true
 		shield_broken.emit(h)
+	# ветер по горящему раздувает огонь на нём
+	if burn_left > 0.0 and Balance.WIND_FEEDS_FIRE and (h.kind == Hit.Kind.BLADE or h.kind == Hit.Kind.GUST):
+		dmg += Balance.FAN_DAMAGE
+		h.burns = true
+		h.fanned = true
 	hp -= dmg
 	_hurt_at = clock
 	if endless_hp: hp = maxf(hp, 1.0)
@@ -425,7 +514,9 @@ func _backfire(power: float) -> void:
 func move_mult() -> float:
 	var k := 1.0
 	match act:
-		Act.BOLT: k = Balance.BOLT_MOVE
+		Act.BOLT, Act.BLADE: k = Balance.BOLT_MOVE
+		Act.GUST: k = 0.55
+		Act.VORTEX: k = Balance.PILLAR_MOVE
 		Act.CHARGE: k = Balance.FIREBALL_MOVE
 		Act.FLAME: k = Balance.FLAME_MOVE
 		Act.PILLAR: k = Balance.PILLAR_MOVE

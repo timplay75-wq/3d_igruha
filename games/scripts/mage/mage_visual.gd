@@ -392,6 +392,16 @@ func _listen() -> void:
 	mage.pillar_placed.connect(func(p: FirePillar) -> void:
 		_slam = 1.0
 		Fx.pillar(p))
+	mage.blade_fired.connect(func(p: Projectile) -> void:
+		_thrust[0 if _hand > 0.0 else 1] = 1.0
+		_hand = -_hand
+		Fx.blade(p))
+	mage.vortex_placed.connect(func(v: Vortex) -> void:
+		_slam = 1.0
+		Fx.vortex(v))
+	mage.gusted.connect(func(waves: Array[Vector3]) -> void:
+		_throw = 1.0
+		Fx.gust(mage.muzzle(), mage.facing(), waves))
 	mage.dashed.connect(func(d: Vector3) -> void:
 		_ghosts = 3
 		_ghost_in = 0.0
@@ -404,12 +414,13 @@ func _listen() -> void:
 	mage.hurt.connect(_on_hurt)
 	mage.cast_broken.connect(func(a: Mage.Act) -> void:
 		if a == Mage.Act.DRINK: return
-		Fx.fizzle(orb.global_position if a == Mage.Act.CHARGE else mage.muzzle(), mana_color if a == Mage.Act.BOLT else Fx.FIRE, orb.scale.x))
+		var windy := a == Mage.Act.BLADE or a == Mage.Act.GUST or a == Mage.Act.VORTEX
+		Fx.fizzle(orb.global_position if a == Mage.Act.CHARGE else mage.muzzle(), mana_color if a == Mage.Act.BOLT else (Fx.WIND if windy else Fx.FIRE), orb.scale.x))
 	mage.shield_raised.connect(func() -> void: _shatter = -1.0; _hits.clear(); _bubble_raise = 0.0; _block = 1.0)
 	mage.shield_hit.connect(func(h: Hit) -> void:
 		_add_ripple(h)
 		_block = 1.0
-		if h.kind != Hit.Kind.FLAME:
+		if h.kind != Hit.Kind.FLAME and h.kind != Hit.Kind.VORTEX:
 			Fx.sparks(h.pos, (h.pos - mage.chest()).normalized(), mana_color, 12, 6.0, 70.0)
 			Fx.glow(h.pos, mana_color, 1.1, 0.14, 2.6))
 	mage.shield_broken.connect(func(h: Hit) -> void:
@@ -442,6 +453,11 @@ func _on_hurt(h: Hit, dealt: float) -> void:
 	if h.kind == Hit.Kind.FLAME:
 		_flash = maxf(_flash, 0.25); _flash_color = Color(1.0, 0.5, 0.2)
 		return
+	if h.kind == Hit.Kind.VORTEX:
+		_flash = maxf(_flash, 0.3); _flash_color = Color(1.0, 0.5, 0.2) if h.burns else Fx.WIND
+		Fx.sparks(h.pos, Vector3.UP, Fx.FIRE if h.burns else Fx.WIND, 5, 5.0, 80.0, 0.8, 0.3)
+		return
+	if h.fanned: Fx.fire_burst(mage.chest(), 0.75, 14, 4.5, 0.55); Fx.light(mage.chest(), Fx.FIRE, 5.0, 5.0, 0.35)
 	_flash = clampf(0.35 + dealt / 40.0, 0.4, 0.9)
 	_flash_color = Color(1.0, 0.9, 0.8)
 	if mage.act != Mage.Act.PUNCH: _play_shot("hit", "Hit" if randf() < 0.5 else "Hit2")
@@ -549,6 +565,23 @@ func _arms(dt: float) -> void:
 				weight = 1.0; curl = 0.05
 			bend += 0.03
 		match act:
+			Mage.Act.BLADE:
+				# замах от другого плеча, потом рука режет поперёк
+				if (i == 0) == (_hand > 0.0):
+					pos = Vector3(-s * 0.16, 1.32, 0.24); dir = Vector3(-s * 0.7, 0.5, 0.3); palm = Vector3(s * 0.6, -0.3, 0.5); weight = 1.0; curl = 0.05
+					twist = s * 0.45
+				k = 34.0
+			Mage.Act.GUST:
+				if mage.act_time < Balance.GUST_WINDUP:
+					pos = Vector3(s * 0.26, 1.14, 0.08); dir = Vector3(0, 0.8, 0.4); palm = Vector3(0, 0, 1); weight = 1.0; curl = 0.05
+					bend = -0.10
+				k = 40.0
+			Mage.Act.VORTEX:
+				# раскручивает руками: кисти ходят по кругу навстречу
+				var turn := mage.act_time * 17.0 + (0.0 if s > 0.0 else PI)
+				pos = Vector3(cos(turn) * 0.20, 1.12 + 0.18 * mage.act_time / Balance.VORTEX_CAST, 0.38 + sin(turn) * 0.13)
+				dir = Vector3(-s * 0.4, 0.4, 0.8); palm = Vector3(-s, 0, 0.1); weight = 1.0; curl = 0.15
+				k = 30.0
 			Mage.Act.BOLT:
 				var mine := (i == 0) == (_hand > 0.0)
 				if mine:
@@ -595,7 +628,7 @@ func _arms(dt: float) -> void:
 			twist += s * 0.34 * f * -1.0 * -1.0
 			k = 50.0
 		# бросок фаербола: обе руки вперёд, корпус следом
-		if _throw > 0.0 and (act == Mage.Act.NONE or act == Mage.Act.BOLT):
+		if _throw > 0.0 and (act == Mage.Act.NONE or act == Mage.Act.BOLT or act == Mage.Act.GUST):
 			var f := smoothstep(0.0, 0.6, _throw)
 			pos = pos.lerp(Vector3(s * 0.15, 1.18, 0.55), f); dir = Vector3(-s * 0.1, 0.6, 0.8); palm = Vector3(0, -0.2, 1); weight = maxf(weight, f); curl = 0.0
 			bend = 0.26 * f
@@ -655,6 +688,9 @@ func _cast_fx(dt: float) -> void:
 		if charging: want = 0.0
 		elif act == Mage.Act.FLAME: want = 1.6; col = Fx.FIRE
 		elif pil: want = 0.6 + 1.6 * mage.act_time / Balance.PILLAR_CAST; col = Fx.FIRE
+		elif act == Mage.Act.GUST: want = 2.2; col = Fx.WIND
+		elif act == Mage.Act.VORTEX: want = 0.8 + 2.0 * mage.act_time / Balance.VORTEX_CAST; col = Fx.WIND
+		elif act == Mage.Act.BLADE and (i == 0) == (_hand > 0.0): want = 3.0; col = Fx.WIND
 		elif act == Mage.Act.BOLT and (i == 0) == (_hand > 0.0): want = 3.0
 		elif _thrust[i] > 0.0: want = 2.4 * _thrust[i]
 		elif mage.alive() and mage.control: want = 0.25 * mage.mana / Balance.MANA

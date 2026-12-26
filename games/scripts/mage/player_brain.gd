@@ -10,15 +10,14 @@ var _potion := false
 func _unhandled_input(e: InputEvent) -> void:
 	if not mage.control: return
 	if e.is_action_pressed("dash"): _dash = true
-	if e.is_action_pressed("shield"): _shield = true
+	var i := Kit.slots.find("shield")
+	if i >= 0 and e.is_action_pressed(Kit.KEYS[i]): _shield = true
 	if e.is_action_pressed("potion"): _potion = true
 
 func think(it: Intent, _dt: float) -> void:
 	it.move = Input.get_vector("left", "right", "up", "down")
-	it.bolt = Input.is_action_pressed("bolt")
-	it.fireball = Input.is_action_pressed("fireball")
-	it.flame = Input.is_action_pressed("flame")
-	it.pillar = Input.is_action_pressed("pillar")
+	for i in Kit.KEYS.size():
+		if Kit.slots[i] != "shield": it.set(Kit.slots[i], Input.is_action_pressed(Kit.KEYS[i]))
 	it.punch = Input.is_action_pressed("punch")
 	it.dash = _dash; it.shield = _shield; it.potion = _potion
 	_dash = false; _shield = false; _potion = false

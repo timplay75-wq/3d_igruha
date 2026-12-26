@@ -2,6 +2,10 @@ class_name AILevel
 extends RefCounted
 ## Насколько маг хорош. Здоровье, мана и урон у всех одинаковые, отличается голова: реакция, точность, тактика.
 
+enum School { FIRE, WIND, BOTH }
+const SCHOOLS: Array[String] = ["Огонь", "Ветер", "Огонь и ветер"]
+
+var school := School.FIRE
 var title := ""
 var reaction := 0.30              ## секунд от события до того, как маг его «увидел»
 var aim_error := 4.0              ## градусов
@@ -25,7 +29,7 @@ var robe := Vector3.ONE
 var trim := Vector3.ONE
 var tall := 1.0
 
-static func get_level(i: int) -> AILevel:
+static func get_level(i: int, of := School.FIRE) -> AILevel:
 	var l := AILevel.new()
 	match clampi(i, 1, 3):
 		1:
@@ -48,4 +52,10 @@ static func get_level(i: int) -> AILevel:
 			l.aggression = 0.66; l.gap = 0.55; l.cover = 0.60; l.feint = 0.12; l.potions = 3
 			l.careless = 0.0; l.fire_care = 1.0; l.combo = 0.40; l.miss_mark = 0.28
 			l.robe = Vector3(0.20, 0.27, 0.30); l.trim = Vector3(1.25, 1.7, 1.6); l.tall = 1.06
+	l.school = of
+	if of != School.FIRE:
+		var wind := of == School.WIND
+		l.title = [["Ученик ветра", "Боевой маг ветра", "Архимаг бури"], ["Ученик двух стихий", "Маг огня и ветра", "Архимаг огненной бури"]][0 if wind else 1][clampi(i, 1, 3) - 1]
+		l.robe = [Vector3(0.7, 1.9, 1.7), Vector3(0.35, 1.5, 1.2), Vector3(0.16, 0.42, 0.40)][clampi(i, 1, 3) - 1] if wind else l.robe * Vector3(0.75, 1.25, 1.1)
+		l.trim = Vector3(0.7, 1.7, 1.5) if wind else Vector3(1.0, 1.5, 1.2)
 	return l

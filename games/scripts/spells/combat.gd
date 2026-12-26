@@ -36,8 +36,22 @@ static func fire_on_way(n: Node, a: Vector3, b: Vector3) -> float:
 		if half > 0.0: sum += maxf(0.0, minf(far, mid + sqrt(half)) - maxf(0.0, mid - sqrt(half)))
 	return sum
 
-## Сгорит ли мана-снаряд по дороге. Край огня он проскочит, врага у ближнего края достанет, насквозь не пролетит.
+static func vortexes(n: Node) -> Array[Vortex]:
+	var out: Array[Vortex] = []
+	for v in n.get_tree().get_nodes_in_group("vortexes"): out.append(v as Vortex)
+	return out
+
+## Вихрь, который стоит на прямом пути от a до b.
+static func vortex_on_way(n: Node, a: Vector3, b: Vector3) -> Vortex:
+	for v in vortexes(n):
+		var p := Vector2(v.global_position.x, v.global_position.z)
+		if Geometry2D.get_closest_point_to_segment(p, Vector2(a.x, a.z), Vector2(b.x, b.z)).distance_to(p) < v.radius() * 0.75: return v
+	return null
+
+## Пропадёт ли мана-снаряд по дороге: в вихре или над горящей землёй.
+## Край огня он проскочит, врага у ближнего края достанет, насквозь не пролетит.
 static func burns_bolt(n: Node, a: Vector3, b: Vector3) -> bool:
+	if Balance.VORTEX_EATS_BOLTS and vortex_on_way(n, a, b) != null: return true
 	return Balance.FIRE_STOPS_BOLTS and fire_on_way(n, a, b) > Balance.PILLAR_RADIUS
 
 static func clamp_to_arena(p: Vector3) -> Vector3:

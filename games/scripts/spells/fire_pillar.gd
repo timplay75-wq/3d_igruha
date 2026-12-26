@@ -53,6 +53,9 @@ func _physics_process(dt: float) -> void:
 			h.ground = true
 			m.take_hit(h)
 
+## Порыв раздул огонь волной: земля догорит раньше.
+func fan() -> void: age += Balance.FAN_EATS
+
 func _inside() -> Array[Mage]:
 	var out: Array[Mage] = []
 	for m in Combat.mages(self):

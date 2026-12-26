@@ -781,67 +781,59 @@ func twist(params: Dictionary) -> MeshInstance3D:
 	m.extra_cull_margin = Balance.DRILL_RANGE
 	return m
 
-## Сверло: само остриё глаз почти не ловит, поэтому главное тут витой след через всю арену, он расплетается полсекунды.
+## Сверло: витое остриё и короткий хвост с той же резьбой. Всё летит вместе и вместе исчезает, на арене ничего не висит.
 func drill(p: Projectile) -> void:
 	var c := [wind_of(p.source)]
 	var k := p.charge
 	var root := Node3D.new()
 	root.basis = Basis.looking_at(p.vel.normalized())
 	p.add_child(root)
-	var tip := twist({color = c[0], far = lerpf(0.9, 1.7, k), wide = lerpf(0.22, 0.40, k), nose = 1.0, turns = 1.3, spin = 11.0, energy = lerpf(2.6, 4.5, k)})
-	tip.position.z = 0.6
-	root.add_child(tip)
+	var long := lerpf(0.8, 1.5, k)
+	var wide := lerpf(0.17, 0.32, k)
+	var tail := lerpf(1.1, 2.4, k)
+	var parts: Array[MeshInstance3D] = []
+	for q: Dictionary in [
+			{far = long, wide = wide, nose = 1.0, energy = lerpf(1.6, 2.3, k)},
+			{far = long * 0.96, wide = wide * 0.8, nose = 1.0, solid = 1.0, energy = lerpf(0.5, 0.6, k)},
+			{far = tail, wide = wide * 0.72, nose = -1.0, solid = 1.0, energy = lerpf(0.5, 0.6, k)},
+			{far = tail, wide = wide * 0.2, nose = -1.0, solid = 1.0, energy = lerpf(0.9, 1.3, k)}]:
+		q.merge({color = c[0], turns = 1.8, spin = 12.0, torn = 0.0})
+		var m := twist(q)
+		root.add_child(m)
+		parts.append(m)
+	var born := [p.global_position]
+	# хвост не длиннее пути: иначе в первый миг он торчал бы у мага за спиной
+	var stretch := func(_dt: float) -> void:
+		var now := minf(tail, (born[0] as Vector3).distance_to(p.global_position))
+		for i: int in [2, 3]:
+			parts[i].position.z = now
+			(parts[i].material_override as ShaderMaterial).set_shader_parameter("far", maxf(0.01, now))
+	stretch.call(0.0)
+	var tick := Ticker.new()
+	tick.each = stretch
+	p.add_child(tick)
 	var l := OmniLight3D.new()
 	l.light_color = c[0]
 	l.light_energy = lerpf(2.0, 7.0, k)
 	l.omni_range = 6.0
 	root.add_child(l)
-	var lay := func() -> Array[MeshInstance3D]:
-		var out: Array[MeshInstance3D] = []
-		for q: Array in [[lerpf(0.16, 0.36, k), 0.0, 2.4], [lerpf(0.012, 0.028, k), 1.0, 2.2]]:
-			var m := twist({color = c[0], far = 0.05, wide = q[0], solid = q[1], turns = 0.42, spin = 5.0, energy = q[2]})
-			m.basis = Basis.looking_at(p.vel.normalized())
-			_add(m, p.global_position)
-			out.append(m)
-		return out
-	var trail: Array[MeshInstance3D] = lay.call()
-	var live := func(_dt: float) -> void:
-		for m in trail: (m.material_override as ShaderMaterial).set_shader_parameter("far", maxf(0.05, m.global_position.distance_to(p.global_position)))
-	var tick := Ticker.new()
-	tick.each = live
-	p.add_child(tick)
 	p.turned.connect(func() -> void:
-		live.call(0.0)
-		_untwist(trail)
-		trail.assign(lay.call())
+		born[0] = p.global_position
 		root.basis = Basis.looking_at(p.vel.normalized())
 		sparks(p.global_position, p.vel.normalized(), c[0], 18, 10.0, 50.0, 1.1, 0.3))
 	p.caught_fire.connect(func() -> void:
 		c[0] = FIRE
 		l.light_color = FIRE
-		for m: MeshInstance3D in [tip] + trail: (m.material_override as ShaderMaterial).set_shader_parameter("color", FIRE)
+		for m in parts: (m.material_override as ShaderMaterial).set_shader_parameter("color", FIRE)
 		fire_burst(p.global_position, 0.6, 12, 3.0, 0.4))
-	p.sliced.connect(func(m: Mage) -> void:
-		_slit(m, p.vel.normalized(), c[0], p.lit, k > 0.5)
-		ring(m.global_position, 1.6, c[0], 0.3, 2.0))
+	p.sliced.connect(func(m: Mage) -> void: _slit(m, p.vel.normalized(), c[0], p.lit, k > 0.5))
 	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Mage) -> void:
-		live.call(0.0)
-		_untwist(trail)
 		if normal == Vector3.UP: return
 		# упёрлось в камень
-		dust(at, normal, int(8 + 10 * k), 4.0, 1.2, 0.7)
-		sparks(at, normal, c[0], int(14 + 26 * k), 11.0, 60.0, 1.3, 0.45)
-		glow(at, c[0], 1.0 + 1.4 * k, 0.16, 3.0)
+		dust(at, normal, int(5 + 6 * k), 4.0, 0.9, 0.35)
+		sparks(at, normal, c[0], int(10 + 18 * k), 11.0, 60.0, 1.2, 0.25)
+		glow(at, c[0], 0.8 + 1.0 * k, 0.10, 3.0)
 		add_shake(0.25 * k))
-
-## Витой след расплетается и гаснет.
-func _untwist(trail: Array[MeshInstance3D]) -> void:
-	for m in trail:
-		var mt := m.material_override as ShaderMaterial
-		var tw := m.create_tween().set_parallel()
-		tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("loose", k), 0.0, 1.0, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-		tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 1.0, 0.0, 0.16 if mt.get_shader_parameter("solid") == 1.0 else 0.5)
-		tw.chain().tween_callback(m.queue_free)
 
 ## След на том, кого рассекло: тонкая яркая черта наискосок, на миг.
 func _gash(at: Vector3, c: Color) -> void:

@@ -117,6 +117,8 @@ func _process(_dt: float) -> void:
 	if early: Engine.time_scale = 6.0; Engine.max_physics_steps_per_frame = 100
 	elif fast: Engine.time_scale = 1.0
 	fast = early
+	# сверло пролетает арену за несколько кадров: чтобы снять полёт, время замедляем
+	if what == "drill" and t > 1.93: Engine.time_scale = 0.08
 	if shot < at.size() and t >= at[shot]:
 		var i := shot
 		shot += 1

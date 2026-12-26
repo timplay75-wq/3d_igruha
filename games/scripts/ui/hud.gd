@@ -285,7 +285,12 @@ func _draw_cursor() -> void:
 	if hero.act == Mage.Act.CHARGE or hero.act == Mage.Act.DRILL:
 		var full := hero.charge >= 0.999
 		draw_arc(m, r + 8, -PI * 0.5, -PI * 0.5 + TAU, 36, Color(0, 0, 0, 0.45), 7.0, true)
-		draw_arc(m, r + 8, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.02, hero.charge), 36, (Color(1, 0.9, 0.6) if full else Look.FIRE) if hero.act == Mage.Act.CHARGE else (Color(0.95, 1, 0.98) if full else Look.WIND), 5.0 + (1.5 * sin(_t * 30.0) if full else 0.0), true)
+		draw_arc(m, r + 8, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.02, hero.charge), 36, (Color(1, 0.9, 0.6) if full else Look.FIRE) if hero.act == Mage.Act.CHARGE else (Color(0.95, 1, 0.98) if full else Color(Look.WIND, 1.0 if hero.charge >= Balance.DRILL_HEAVY_AT else 0.5)), 5.0 + (1.5 * sin(_t * 30.0) if full else 0.0), true)
+	if hero.act == Mage.Act.DRILL and Balance.DRILL_HEAVY_AT > 0.0:
+		# риска: дальше сверло ломает щит
+		var u := Vector2.UP.rotated(TAU * Balance.DRILL_HEAVY_AT)
+		draw_line(m + u * (r + 3), m + u * (r + 15), Color(0, 0, 0, 0.6), 6.0, true)
+		draw_line(m + u * (r + 4), m + u * (r + 14), Color.WHITE, 3.0, true)
 	if _hit_mark > 0.0:
 		for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			var u := d.normalized()

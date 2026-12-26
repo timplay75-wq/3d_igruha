@@ -69,6 +69,7 @@ var _bubble_raise := 0.0
 var _shatter := -1.0
 var _hits: Array[Dictionary] = []
 var _ready_ping := false
+var _sharp_ping := false                ## сверло раскрутилось до пролома щита
 
 func _ready() -> void:
 	mage = get_parent() as Mage
@@ -469,7 +470,7 @@ func _listen() -> void:
 
 func _on_act(a: Mage.Act) -> void:
 	match a:
-		Mage.Act.CHARGE, Mage.Act.DRILL: _ready_ping = false
+		Mage.Act.CHARGE, Mage.Act.DRILL: _ready_ping = false; _sharp_ping = false
 		Mage.Act.DASH: tree.set("parameters/punch/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 
 func _on_hurt(h: Hit, dealt: float) -> void:
@@ -831,6 +832,9 @@ func _drill_fx(on: bool, mid: Vector3) -> void:
 	orb_light.position = at + Vector3(0, 0.2, 0.5)
 	orb_light.light_energy = lerpf(0.5, 4.5, c)
 	orb_light.omni_range = lerpf(3.0, 6.5, c)
+	if c >= Balance.DRILL_HEAVY_AT and not _sharp_ping:
+		_sharp_ping = true
+		Fx.glow(drill[0].global_position + mage.facing() * 0.7, Color(0.85, 1.0, 0.95), 1.3, 0.14, 2.2)
 	if full and not _ready_ping:
 		_ready_ping = true
 		Fx.glow(drill[0].global_position + mage.facing() * 1.2, Color(0.85, 1.0, 0.95), 2.4, 0.22, 3.0)

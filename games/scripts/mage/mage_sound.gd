@@ -8,6 +8,7 @@ var _flame: AudioStreamPlayer3D
 var _drill: AudioStreamPlayer3D
 var _was_flaming := false
 var _full := false
+var _sharp := false
 var _walked := 0.0
 var _last := Vector3.ZERO
 
@@ -21,7 +22,7 @@ func _ready() -> void:
 		if a == Mage.Act.PILLAR: _here("pillar_cast")
 		elif a == Mage.Act.VORTEX: _here("vortex_cast")
 		elif a == Mage.Act.DRINK: _here("drink")
-		elif a == Mage.Act.CHARGE or a == Mage.Act.DRILL: _full = false)
+		elif a == Mage.Act.CHARGE or a == Mage.Act.DRILL: _full = false; _sharp = false)
 	mage.bolt_fired.connect(func(p: Projectile) -> void:
 		_here("bolt", 0.0, 1.0 if mage.is_player else 0.86)
 		p.burst.connect(func(at: Vector3, _n: Vector3, t: Mage) -> void: Sfx.play("bolt_hit" if t else ("fizzle" if p.burnt else "bolt_wall"), at, -6.0 if p.burnt else 0.0)))
@@ -103,6 +104,9 @@ func _process(dt: float) -> void:
 	var d := mage.act == Mage.Act.DRILL
 	_drill.volume_linear = move_toward(_drill.volume_linear, lerpf(0.35, 1.3, mage.charge) if d else 0.0, dt * (5.0 if d else 14.0))
 	if d: _drill.pitch_scale = lerpf(0.55, 1.9, mage.charge)
+	if d and mage.charge >= Balance.DRILL_HEAVY_AT and not _sharp:
+		_sharp = true
+		_here("charge_ready", -9.0, 1.9)
 	if (c or d) and mage.charge >= 0.999 and not _full:
 		_full = true
 		_here("charge_ready", 0.0, 1.35 if d else 1.0)

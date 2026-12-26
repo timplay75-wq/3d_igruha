@@ -145,6 +145,10 @@ const TABLE: Array[Array] = [
 	["gust_turn", WIND, "Порыв и снаряды", [
 		["летят обратно", {GUST_TURNS = true}],
 		["не трогает", {GUST_TURNS = false}]], 0],
+	["drill_pierce", WIND, "Сверло ломает щит", [
+		["с четверти", {DRILL_HEAVY_AT = 0.25}],
+		["с любого", {DRILL_HEAVY_AT = 0.0}],
+		["с 60 %", {DRILL_HEAVY_AT = 0.6}]], 0],
 ]
 
 enum { ID, GROUP, TITLE, VARIANTS, ADVICE }

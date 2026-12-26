@@ -59,6 +59,10 @@ func _ready() -> void:
 	check("недокрученное сверло слабое: %.0f" % blade(), blade() > 11.0 and blade() < 25.0)
 	await fresh(8.0); f.shield = true; await drill()
 	check("сверло пробило щит: щит %s, урон %.0f" % ["цел" if f.shield else "сломан", blade()], not f.shield and blade() > 5.0)
+	for q in 3:
+		Rules.pick("drill_pierce", q); await fresh(8.0); f.shield = true; await drill(0.5)
+		check("сверло через полсекунды, щит ломает %s: щит %s, урон %.0f" % [["с четверти", "с любого", "с 60 %"][q], "цел" if f.shield else "сломан", blade()], f.shield == (q == 2) and (blade() > 5.0) == (q < 2))
+	Rules.use("new")
 	await fresh(9.0); f.yaw = 0.0; act = "drill"; await wait(1.72); act = ""; Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); await wait(0.6)
 	check("снаряд сверло не ослабил: %.0f, мне %.0f" % [blade(), own], near(blade(), 50.0) and own == 0.0)
 	await fresh(12.0); f.yaw = 0.0; act = "drill"; await wait(1.72); act = ""; var ball := Projectile.spawn(f, Projectile.Kind.FIREBALL, 0.6); await wait(0.6)

@@ -5,12 +5,17 @@ extends SkeletonModifier3D
 ## говорим, где кисть, куда смотрят пальцы и ладонь, а плечо и локоть считаются по двум костям (IK).
 ## Координаты в пространстве мага: x влево, y вверх, z вперёд, метры.
 
+const FINGER: Array[float] = [0.0, 1.35, 1.75, 1.0]     ## насколько сгибается каждая кость пальца в полном кулаке, радианы
+const THUMB: Array[float] = [0.35, 0.50, 0.60]
+const THUMB_AXIS := Vector3(0.48, 0.87, 0.08)               ## большой палец заходит под ладонь и к остальным
+
 class Arm:
 	var side := 1.0               ## 1 левая, -1 правая
 	var upper := -1
 	var lower := -1
 	var wrist := -1
 	var fingers: Array[int] = []
+	var thumb: Array[int] = []
 	var len_u := 0.2
 	var len_l := 0.25
 	# куда хотим
@@ -47,7 +52,9 @@ func bind() -> void:
 		a.lower = _bone(s, "LowerArm" + t)
 		a.wrist = _bone(s, "Wrist" + t)
 		for f: String in ["Index", "Middle", "Ring", "Pinky"]:
-			for i in [1, 2, 3]: a.fingers.append(_bone(s, f + str(i) + t))
+			# первая кость каждого пальца лежит внутри ладони, сами пальцы начинаются со второй
+			for i in [1, 2, 3, 4]: a.fingers.append(_bone(s, f + str(i) + t))
+		for i in [1, 2, 3]: a.thumb.append(_bone(s, "Thumb" + str(i) + t))
 		var u := s.get_bone_global_rest(a.upper)
 		var l := s.get_bone_global_rest(a.lower)
 		var w := s.get_bone_global_rest(a.wrist)
@@ -150,12 +157,16 @@ func _solve(s: Skeleton3D, a: Arm) -> void:
 	_mix(s, a.upper, parent, bu, k)
 	_mix(s, a.lower, s.get_bone_global_pose(a.upper).basis.orthonormalized(), bl, k)
 	_mix(s, a.wrist, s.get_bone_global_pose(a.lower).basis.orthonormalized(), bw, k)
-	for i in a.fingers.size():
-		var b := a.fingers[i]
-		var axis := (s.get_bone_global_rest(b).basis.orthonormalized().inverse() * Vector3(0, 0, -a.side)).normalized()
-		var rest := s.get_bone_rest(b).basis.get_rotation_quaternion()
-		var want := rest * Quaternion(axis, a.curl * (1.25 if i % 3 == 0 else 1.5))
-		s.set_bone_pose_rotation(b, s.get_bone_pose_rotation(b).slerp(want, k))
+	for i in a.fingers.size(): _curl(s, a.fingers[i], Vector3(0, 0, -a.side), a.curl * FINGER[i % 4], k)
+	# большой палец ложится поверх остальных, только когда кулак почти сжат
+	for i in a.thumb.size(): _curl(s, a.thumb[i], THUMB_AXIS * Vector3(1, a.side, a.side), smoothstep(0.3, 1.0, a.curl) * THUMB[i], k)
+
+## Сгибает кость от позы покоя вокруг оси, заданной в осях всего тела.
+func _curl(s: Skeleton3D, b: int, axis: Vector3, angle: float, k: float) -> void:
+	if b < 0: return
+	var at := (s.get_bone_global_rest(b).basis.orthonormalized().inverse() * axis).normalized()
+	var want := s.get_bone_rest(b).basis.get_rotation_quaternion() * Quaternion(at, angle)
+	s.set_bone_pose_rotation(b, s.get_bone_pose_rotation(b).slerp(want, k))
 
 func _mix(s: Skeleton3D, b: int, parent: Basis, want: Basis, k: float) -> void:
 	var local := (parent.inverse() * want).get_rotation_quaternion()

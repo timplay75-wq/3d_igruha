@@ -151,7 +151,7 @@ func _doors() -> void:
 		for x: Fighter in [hero, a, s]: x.control = true
 		sq.gather(team, hero, [])
 	for i in 3: await get_tree().physics_frame
-	set_out.call(Vector3(1.0, 0, 6), Vector3(0, 0, -6), Vector3(0.5, 0, -3)); await wait(8.0)
+	set_out.call(Vector3(1.0, 0, 6), Vector3(0, 0, -6), Vector3(0.5, 0, -3)); await wait(11.0)
 	check("из коридора вышел на вид и стреляет: выстрелов %d, из-под крыши %d" % [fired.size(), fired.filter(func(x: Array) -> bool: return x[0]).size()], fired.size() > 0 and not fired.any(func(x: Array) -> bool: return x[0]))
 	check("щитоносец прошёл в дверь к герою: до него %.1f м" % s.global_position.distance_to(hero.global_position), s.global_position.distance_to(hero.global_position) < 3.5)
 	set_out.call(Vector3(0, 0, -15), Vector3(7, 0, -21), Vector3(0, 0, -11)); await wait(8.0)

@@ -28,6 +28,21 @@ func _ready() -> void:
 	check("облик сменился прямо в игре, посох остался в руке", v.model_scene.resource_path.ends_with("mage_hero.glb") and _hung() == 1 and v.pose != null)
 	await _wear([])
 	check("вернулся обычный герой, руки пустые", v.model_scene.resource_path.ends_with("hero.glb") and not v.model_scene.resource_path.ends_with("mage_hero.glb") and _hung() == 0 and v.cape == null)
+	await _wear(["helmet"])
+	check("под шлемом волос не видно", not _part("Hair").visible and not _part("HairTop").visible)
+	await _wear(["hat"])
+	check("под шляпой видны виски, макушки нет", _part("Hair").visible and not _part("HairTop").visible)
+	print("рукоять в кулаке")
+	for id: String in Wardrobe.of("right"):
+		await _wear([id])
+		duel.hero.control = true
+		for i in 40: v._process(1.0 / 60.0)
+		var gap := [0.0]
+		var look := func() -> void: gap[0] = _loose()
+		v.skel.skeleton_updated.connect(look)
+		await _wait(2)
+		v.skel.skeleton_updated.disconnect(look)
+		check("%s: от пальцев до оси рукояти %.1f см" % [Wardrobe.THINGS[id].title, gap[0] * 100.0], gap[0] > 0.005 and gap[0] < 0.045)
 	print("файл")
 	Wardrobe.put("staff_orb"); Wardrobe.put("elder"); Wardrobe.take("look"); Wardrobe.put("cape"); Wardrobe.take("back")
 	check("запомнил надетое и забыл снятое", Wardrobe._load() == {look = "guy", right = "staff_orb"})
@@ -81,6 +96,16 @@ func _on(id: String) -> bool:
 
 ## Сколько вещей сейчас висит на руках.
 func _hung() -> int: return v.skel.get_children().filter(func(n: Node) -> bool: return n is BoneAttachment3D and not n.is_queued_for_deletion() and v._worn.has(n)).size()
+
+## Самое большое расстояние от средних суставов пальцев до оси рукояти: кулак обхватил её или держит воздух.
+func _loose() -> float:
+	var thing := v._worn[0].get_child(0) as Node3D
+	var axis := (v.skel.global_transform.affine_inverse() * thing.global_transform).orthonormalized()
+	var worst := 0.0
+	for f: String in ["Index3.R", "Middle3.R", "Ring3.R", "Pinky3.R"]:
+		var p := axis.affine_inverse() * v.skel.get_bone_global_pose(CastPose._bone(v.skel, f)).origin
+		worst = maxf(worst, Vector2(p.x, p.z).length())
+	return worst
 
 func _near() -> bool:
 	return v._worn.all(func(n: Node3D) -> bool:

@@ -2,16 +2,24 @@ class_name MageCape
 extends MeshInstance3D
 ## Плащ героя: сетка точек на верёвочках (Верле). Верх пришит к плечам, остальное летит за движением.
 
-const W := 7
-const H := 9
+const W := 9
+const H := 12
 const LENGTH := 1.12
-const TOP := 0.40
+const TOP := 0.38
 const BOTTOM := 0.98
 
 var skel: Skeleton3D
 var body: Node3D                      ## узел мага, от него берём место и поворот
 var mat: ShaderMaterial
+## Тело, сквозь которое ткань не проходит: капсулы между костями. Откуда, куда, толщина у начала и у конца, сдвиг вбок и вперёд.
+const BODY := [["Hips", "Neck", 0.215, 0.185, 0.07, 0.0], ["Hips", "Neck", 0.215, 0.185, -0.07, 0.0],
+	["UpperLeg.L", "LowerLeg.L", 0.155, 0.125, 0.0, 0.0], ["UpperLeg.R", "LowerLeg.R", 0.155, 0.125, 0.0, 0.0], ["LowerLeg.L", "Foot.L", 0.125, 0.10, 0.0, 0.0], ["LowerLeg.R", "Foot.R", 0.125, 0.10, 0.0, 0.0],
+	["UpperArm.L", "LowerArm.L", 0.100, 0.095, 0.0, 0.0], ["UpperArm.R", "LowerArm.R", 0.100, 0.095, 0.0, 0.0], ["LowerArm.L", "Wrist.L", 0.090, 0.080, 0.0, 0.0], ["LowerArm.R", "Wrist.R", 0.090, 0.080, 0.0, 0.0]]
+
 var _chest := -1
+var _chest_now := Transform3D()        ## грудь после поз рук: корпус в замахе повёрнут, и плащ должен повернуться с ним
+var _caps: Array[PackedInt32Array] = []
+var _ends := PackedVector3Array()      ## концы капсул в осях скелета
 var _p := PackedVector3Array()
 var _q := PackedVector3Array()
 var _rest_x := PackedFloat32Array()
@@ -26,6 +34,11 @@ var _root := Transform3D()             ## где маг был, когда пл�
 func setup(s: Skeleton3D, b: Node3D, shader: Shader) -> void:
 	skel = s; body = b
 	_chest = s.find_bone("Chest")
+	for q: Array in BODY:
+		_caps.append(PackedInt32Array([CastPose._bone(s, q[0]), CastPose._bone(s, q[1])]))
+		_ends.append_array([Vector3.ZERO, Vector3.ZERO])
+	s.skeleton_updated.connect(_look)
+	_look()
 	top_level = true
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	mat = ShaderMaterial.new(); mat.shader = shader
@@ -53,12 +66,20 @@ func setup(s: Skeleton3D, b: Node3D, shader: Shader) -> void:
 func _pin(x: int, root: Transform3D, chest: Transform3D) -> Vector3:
 	var u := float(x) / (W - 1) * 2.0 - 1.0
 	# дуга вокруг шеи: по плечам, сзади чуть ниже ворота
-	return root * (chest * Vector3(-u * TOP * 0.5, 0.075 - 0.035 * u * u, -0.135 + 0.07 * u * u))
+	return root * (chest * Vector3(-u * TOP * 0.5, 0.075 - 0.035 * u * u, -0.150 + 0.07 * u * u))
 
-func _chest_pose() -> Transform3D:
-	var g := skel.get_bone_global_pose(_chest)
+func _chest_pose() -> Transform3D: return _chest_now
+
+## Скелет встал в окончательную позу: запоминаем, где тело.
+func _look() -> void:
 	var r := skel.get_bone_global_rest(_chest)
-	return Transform3D(g.basis * r.basis.inverse(), g.origin)
+	var to := body.global_transform.affine_inverse() * skel.global_transform if skel.is_inside_tree() else Transform3D()      # тело наклоняется в беге и рывке
+	var g := to * skel.get_bone_global_pose(_chest)
+	_chest_now = Transform3D(g.basis * r.basis.inverse(), g.origin)
+	for i in _caps.size():
+		var off := _chest_now.basis * Vector3(BODY[i][4], 0, BODY[i][5])
+		_ends[i * 2] = to * skel.get_bone_global_pose(_caps[i][0]).origin + off
+		_ends[i * 2 + 1] = to * skel.get_bone_global_pose(_caps[i][1]).origin + off
 
 func snap() -> void:
 	var root := body.get_global_transform_interpolated() if body.is_inside_tree() else Transform3D()
@@ -107,20 +128,40 @@ func _step(h: float, root: Transform3D, chest: Transform3D) -> void:
 				if y < H - 1:
 					_link(i, i + W, _rest_y, y == 0, false)
 					if x < W - 1 and k == 0: _link(i, i + W + 1, sqrt(_rest_y * _rest_y + _rest_x[y] * _rest_x[y]) * 1.05, y == 0, false)
-	# тело: конус от плеч к ногам, и земля
-	for y in range(1, H):
-		for x in W:
-			var i := y * W + x
-			var l := inv * _p[i]
-			var r := lerpf(0.36, 0.20, clampf(l.y / 1.4, 0.0, 1.0))
-			var f := Vector2(l.x, l.z - 0.02)
-			var d := f.length()
-			if d < r and l.y < 1.5:
-				var o := (f / d if d > 0.001 else Vector2(0, -1))
-				if o.y > 0.2: o = Vector2(o.x, -0.3).normalized()
-				l.x = o.x * r; l.z = o.y * r + 0.02
-				_p[i] = root * l
-			if _p[i].y < 0.03: _p[i].y = 0.03; _q[i] = _q[i].lerp(_p[i], 0.4)
+	_collide(root)
+
+## Выталкивает ткань из тела. Плащ висит за спиной, поэтому всегда назад, даже если быстрый поворот занёс точку вперёд.
+func _collide(root: Transform3D) -> void:
+	var back := -root.basis.z
+	for c in _caps.size():
+		var a := root * _ends[c * 2]
+		var ab := root * _ends[c * 2 + 1] - a
+		var ra: float = BODY[c][2]
+		var rb: float = BODY[c][3]
+		var ll := maxf(ab.length_squared(), 1e-6)
+		var far := maxf(ra, rb)
+		var top := maxf(a.y, a.y + ab.y) + far
+		var low := minf(a.y, a.y + ab.y) - far
+		var torso := c < 2
+		for i in range(W, W * H):
+			var p := _p[i]
+			if p.y > top or p.y < low: continue
+			var t := clampf((p - a).dot(ab) / ll, 0.0, 1.0)
+			var d := p - a - ab * t
+			var r := lerpf(ra, rb, t)
+			var behind := d.dot(back)
+			if torso and behind < 0.0 and behind > -0.35:
+				# оказался перед спиной: возвращаем за неё, а не наружу через живот
+				var wide := (d - back * behind).length()
+				if wide < r: _p[i] = p + back * (sqrt(r * r - wide * wide) - behind)
+				continue
+			var l := d.length()
+			if l >= r: continue
+			var n := d / l if l > 0.001 else back
+			if behind < l * 0.3: n = (n + back * 1.2).normalized()
+			_p[i] = a + ab * t + n * r
+	for i in range(W, W * H):
+		if _p[i].y < 0.03: _p[i].y = 0.03; _q[i] = _q[i].lerp(_p[i], 0.4)
 
 func _link(a: int, b: int, rest: float, fa: bool, fb: bool) -> void:
 	var d := _p[b] - _p[a]

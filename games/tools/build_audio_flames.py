@@ -117,8 +117,27 @@ def fire_ring():
         0.70 * tone(d, 104, 38, 0.10) * fall(d, 0.26),
         at(0.20, 0.25 * crackle(0.9, 60, 900, 5500) * fall(0.9, 0.35))), b=0.35), -10)
 
+def phoenix():
+    # крылья раскрылись: короткий вдох пламени
+    save('phoenix_cast', edge(mix(
+        0.80 * sweep(0.24, 320, 2200) * bell(0.24, 0.72),
+        0.65 * take('flame_start.wav', 1.5, dur=0.24),
+        0.35 * tone(0.24, 90, 190, 0.2) * bell(0.24, 0.7)), b=0.05), -17)
+    # пронёсся: свист рывка, рёв пламени следом и два взмаха крыльев
+    d = 1.15
+    flap = lambda t, k: at(t, 0.55 * sweep(0.20, 900 * k, 260 * k) * bell(0.20, 0.30))
+    save('phoenix', edge(mix(
+        0.80 * take('dash.wav', 0.74),
+        0.85 * sweep(0.55, 3000, 520) * bell(0.55, 0.22),
+        0.85 * take('flame_start.wav', 0.92),
+        at(0.04, 0.75 * take('flame_loop.ogg', 1.05, dur=0.9) * bell(0.9, 0.24, 1.5)),
+        0.50 * tone(d, 150, 52, 0.12) * fall(d, 0.22),
+        flap(0.05, 1.0), flap(0.32, 0.8),
+        at(0.30, 0.25 * crackle(0.75, 55, 1000, 6000) * fall(0.75, 0.30))), b=0.3), -11)
+
 if __name__ == '__main__':
     modes()
     fire_wall()
     meteor()
     fire_ring()
+    phoenix()

@@ -295,6 +295,21 @@ const FIRERING_PUSH := 8.5        ## прижатого к камню удари
 const FIRERING_STUN := 0.25
 const FIRERING_HEAT := 1.0        ## жар для вихрей и льда: как полный фаербол
 static var FIRERING_BREAKS := false      ## ломает ли щит
+const PHOENIX_COST := 32.0        ## жар феникса: пронестись сквозь врагов
+const PHOENIX_CAST := 0.18        ## крылья раскрываются, в этот миг его ещё можно сбить
+const PHOENIX_TIME := 0.32        ## столько летит
+const PHOENIX_FAR := 7.0          ## и столько метров
+const PHOENIX_RECOVER := 0.16
+const PHOENIX_DAMAGE := 20.0
+const PHOENIX_REACH := 0.55       ## на столько метров вбок достаёт крыльями
+const PHOENIX_PUSH := 5.0
+const PHOENIX_STUN := 0.25
+const PHOENIX_HEAT := 0.6         ## жар для вихрей и льда на пути
+const PHOENIX_TRAIL := 2.5        ## столько горит след
+const PHOENIX_HALF := 0.45        ## половина его ширины
+const PHOENIX_BEHIND := 0.85      ## след кончается за спиной, сам он в нём не стоит
+const PHOENIX_DPS := 10.0
+static var PHOENIX_DASH := false  ## тратит ли заряд рывка
 
 # ========== ветер: ураган, веер, шаг ==========
 

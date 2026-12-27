@@ -14,6 +14,7 @@ func _ready() -> void:
 	await wall()
 	await meteor()
 	await ring()
+	await phoenix()
 	finish()
 # ------------------------------------------------------------ режимы
 func modes() -> void:
@@ -179,3 +180,41 @@ func ring() -> void:
 	for k: Knight in round: k.set_brain(KnightBrain.new()); k.appear(false)
 	var far_ := await escapes("fire_ring", 3, 10, 1.0, 4.4, 1.2); var close := await escapes("fire_ring", 3, 10, 1.0, 1.1, 1.2, 0.0)
 	check("архимаг с четырёх метров ушёл %d раз из 10, вплотную %d" % [far_, close], far_ >= 5 and close < far_ and close <= 5)
+# ------------------------------------------------------------ жар феникса
+## Полёт от нажатия до приземления.
+func fly() -> void: await cast("phoenix"); await wait(Balance.PHOENIX_CAST + Balance.PHOENIX_TIME + 0.04)
+func bodies() -> bool: return h.collision_layer == Combat.LAYER_BODY and h.collision_mask == (Combat.LAYER_WORLD | Combat.LAYER_BODY)
+func phoenix() -> void:
+	print("жар феникса")
+	await fresh(3.5); var at := h.global_position; var foe_at := f.global_position; var dash := h.dash_charges; await cast("phoenix", Balance.PHOENIX_CAST - 0.03)
+	check("стоит %.0f, пока раскрывает крылья, стоит на месте" % Balance.PHOENIX_COST, near(h.mana, 100.0 - Balance.PHOENIX_COST + Balance.MANA_REGEN * 0.15, 1.0) and h.global_position.distance_to(at) < 0.05 and got(Hit.Kind.PILLAR) == 0.0)
+	await wait(Balance.PHOENIX_TIME + 0.12); var far := h.global_position.distance_to(at); var z := burning()[0]
+	check("  пролетел %.2f м сквозь врага: %.1f, горит, сбит, заряды рывка целы" % [far, got(Hit.Kind.PILLAR)], near(far, Balance.PHOENIX_FAR, 0.3) and near(got(Hit.Kind.PILLAR), Balance.PHOENIX_DAMAGE, 0.1) and f.burn_left > 0.0 and h.dash_charges >= dash)
+	check("  след %.2f м шириной %.2f, кончается в %.2f м за спиной, и тело снова твёрдое" % [z.a.distance_to(z.b), z.wide * 2.0, z.b.distance_to(h.global_position)], near(z.a.distance_to(z.b), far - Balance.PHOENIX_BEHIND, 0.1) and near(z.wide, Balance.PHOENIX_HALF, 0.01) and bodies())
+	f.reset(foe_at, at); f.control = true; hits.clear(); own = 0.0; await wait(1.0); check("  след жжёт %.1f за секунду, хозяина за ним не трогает" % got(Hit.Kind.FLAME), near(got(Hit.Kind.FLAME), Balance.PHOENIX_DPS, 2.6) and own == 0.0 and z.hot())
+	f.reset(foe_at + Vector3(1.1, 0, 0), at); f.control = true; await wait(0.1); hits.clear(); await wait(0.4); check("  в метре сбоку уже не жжёт", got(Hit.Kind.FLAME) == 0.0)
+	await wait(Balance.PHOENIX_TRAIL - 1.2); check("  и через %.1f с погас" % Balance.PHOENIX_TRAIL, Combat.fields(h).is_empty())
+	for q: Array in [[0.8, true], [1.15, false]]: await fresh(3.5); turn = Vector3(q[0], 0, 0); await wait(0.15); hits.clear(); await fly(); turn = Vector3.ZERO; check("в %.2f м от пути: %.0f" % [q[0], got(Hit.Kind.PILLAR)], (got(Hit.Kind.PILLAR) > 0.0) == q[1])
+	# камень
+	var c: Vector3 = duel.arena.covers[0]; var stone := Vector3(c.x, 0, c.z); await fresh(3.5); h.global_position = stone + Vector3(0, 0, c.y + 2.5); f.global_position = stone - Vector3(0, 0, c.y + 1.0); await wait(0.15); hits.clear(); await fly()
+	check("колонна остановила в %.2f м от себя, за ней никого не задело" % (h.global_position.distance_to(stone) - c.y), h.global_position.z > stone.z + c.y and got(Hit.Kind.PILLAR) == 0.0 and bodies())
+	await fresh(3.5); h.global_position = Vector3(0, 0, 10.5); f.global_position = Vector3(0, 0, 13.0); await wait(0.15); await fly(); check("за край арены не вылетел: %.2f м от середины" % h.global_position.length(), h.global_position.length() < 13.9)
+	# сбивается, не бессмертен
+	await fresh(6.0); at = h.global_position; await cast("phoenix"); await wait(0.05); h.take_hit(Hit.make(Hit.Kind.BOLT, 9.0, f, h.chest())); await wait(0.5); check("сбили в замахе: никуда не полетел", h.global_position.distance_to(at) < 0.4 and burning().is_empty() and bodies())
+	await fresh(6.0); at = h.global_position; await cast("phoenix"); await wait(Balance.PHOENIX_CAST + 0.04); h.take_hit(Hit.make(Hit.Kind.BOLT, 9.0, f, h.chest())); await wait(0.3); far = h.global_position.distance_to(at); check("сбили в полёте: упал через %.1f м, тело твёрдое" % far, far > 1.0 and far < 5.5 and bodies() and h.hp < 100.0)
+	await fresh(9.0); own = 0.0; Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); await wait(0.02); await cast("phoenix"); await wait(0.4); check("встречный мана-снаряд в полёте попадает: %.0f" % own, own >= 9.0)
+	await fresh(6.0); await cast("phoenix"); await wait(Balance.PHOENIX_CAST + 0.04); h.take_hit(Hit.make(Hit.Kind.BOLT, 500.0, f, h.chest())); await wait(0.1); check("погиб в полёте: лежит и никого не держит", not h.alive() and h.collision_layer == 0)
+	await fresh(6.0); at = h.global_position; h.bound_left = 1.0; await cast("phoenix"); await wait(0.7); check("ноги примёрзли: не взлетает, и мана цела (%.0f)" % h.mana, h.global_position.distance_to(at) < 0.05 and h.mana > 99.0)
+	Rules.pick("px_dash", 1); await fresh(6.0); h.dash_charges = 2.0; await fly(); var left := h.dash_charges; h.dash_charges = 0.0; at = h.global_position; h.mana = 100.0; await cast("phoenix"); await wait(0.5); check("правило «тратит рывок»: осталось %.1f, без зарядов не взлетел" % left, left < 1.6 and h.global_position.distance_to(at) < 0.05); Rules.pick("px_dash", 0)
+	# огонь для ветра и льда
+	await fresh(9.0); var v := Vortex.spawn(f, Vector3.RIGHT); v.global_position = h.global_position + Vector3(0.6, 0, -3); v.vel = Vector3(0.01, 0, 0); var ice := Ice.new(); ice.place(f, "", h.global_position + Vector3(0, 0, -5)); await fly(); check("вихрь на пути загорелся (жар %.1f), лёд получил жара %.1f" % [v.heat, ice.got], v.heat > 0.4 and near(ice.got, Balance.PHOENIX_HEAT, 0.2))
+	for q: Array in [[F, Balance.MODE_WIDE, 1.0, Balance.MODE_STRONG], [I, Balance.MODE_NARROW, Balance.MODE_SHORT, Balance.MODE_WEAK]]:
+		await fresh(3.5); h.set_mode(q[0]); await fly(); z = burning()[0]; check("%s: %.0f урона, след шириной %.2f на %.2f с" % [Mage.Mode.keys()[q[0]], got(Hit.Kind.PILLAR), z.wide * 2.0, z.burn - Balance.PHOENIX_TIME], near(got(Hit.Kind.PILLAR), Balance.PHOENIX_DAMAGE * q[3], 0.1) and near(z.wide, Balance.PHOENIX_HALF * q[1], 0.01) and near(z.burn - Balance.PHOENIX_TIME, Balance.PHOENIX_TRAIL * q[2], 0.01))
+	# сквозь двоих рыцарей, второй стоит ровно там, где маг приземлится
+	await fresh(9.0); var sc := Score.new(h); var pain := {}; var two := duel.knights.slice(0, 2)
+	for i in 2:
+		var k: Knight = two[i]; k.appear(true); k.reset(h.global_position + Vector3(0.1, 0, [-3.0, -7.05][i]), h.global_position); k.control = true; k.set_brain(Brain.new()); sc.watch(k); pain[k] = 0.0; k.hurt.connect(func(x: Hit, d: float) -> void: if x.kind == Hit.Kind.PILLAR: pain[k] += d)
+	await fly(); var apart: Vector3 = two[1].global_position - h.global_position; await wait(0.35)
+	check("пронзил обоих рыцарей по %.0f, в счёте %s; приземлился на второго и разошёлся: было %.2f м, стало %.2f" % [pain.values().min(), sc.words("phoenix"), apart.length(), two[1].global_position.distance_to(h.global_position)], pain.values().min() >= Balance.PHOENIX_DAMAGE - 0.1 and sc.words("phoenix") == "1 из 1" and two[1].global_position.distance_to(h.global_position) > 0.6)
+	for k: Knight in two: k.set_brain(KnightBrain.new()); k.appear(false)
+	await wait(0.6); check("перьев и крыльев не осталось", h.visual().find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is FireFx.Bird).is_empty())

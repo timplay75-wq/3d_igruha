@@ -10,6 +10,7 @@ uniform float energy = 1.35;
 uniform float now = 10.0;          // секунд с того мига, как занялась середина
 uniform float spread = 0.0;        // за сколько огонь добегает до краёв
 uniform float fade = 1.0;          // 1 горит, 0 погас
+uniform float upto = 1.0;          // докуда огонь дошёл: языки дальше этой доли пути не занимаются
 uniform float leap = 0.8;          // насколько выше взлетает, когда занимается
 uniform vec3 lean = vec3(0.0);     // куда ветер клонит вершины, метров
 uniform float burst = 0.0;         // и насколько они раскрыты наружу от center: венец взрыва
@@ -20,7 +21,7 @@ varying float live;
 void vertex() {
 	seed = INSTANCE_CUSTOM.x;
 	float t = now - INSTANCE_CUSTOM.y * spread;
-	live = smoothstep(0.0, 0.09, t) * fade;
+	live = smoothstep(0.0, 0.09, t) * fade * step(INSTANCE_CUSTOM.y, upto);
 	float high = INSTANCE_CUSTOM.z * live * (1.0 + leap * exp(-max(t, 0.0) * 5.5)) * (0.86 + 0.14 * sin(TIME * (6.0 + seed * 5.0) + seed * 40.0));
 	float wide = INSTANCE_CUSTOM.w * mix(0.55, 1.0, live);
 	vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), INV_VIEW_MATRIX[2].xyz));

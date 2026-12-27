@@ -6,6 +6,8 @@ const SH_TONGUE := preload("res://assets/shaders/tongue.gdshader")
 const SH_CRATER := preload("res://assets/shaders/meteor_mark.gdshader")
 const SH_ROCK := preload("res://assets/shaders/rock.gdshader")
 const SH_RING := preload("res://assets/shaders/ring_wave.gdshader")
+const SH_WING := preload("res://assets/shaders/phoenix.gdshader")
+const SH_FEATHER := preload("res://assets/shaders/feather.gdshader")
 const HOT := Color(1.0, 0.72, 0.36)
 const LAYER := 2                      ## слой для пламени: копоть ложится на всё в первом слое и чернила бы его снизу
 
@@ -80,6 +82,15 @@ static func _rising(z: Burning, n: int, life: float, mesh: Mesh, m: Material, up
 	pm.scale_min = size.x
 	pm.scale_max = size.y
 	pm.particle_flag_align_y = sparks
+	var p := Fx.particles(n, life, mesh, m, pm)
+	p.layers = LAYER
+	_fit(p, z)
+	z.add_child(p)
+	return p
+
+## Разложить частицы по всей горящей земле: по полосе или по кругу.
+static func _fit(p: GPUParticles3D, z: Burning) -> void:
+	var pm := p.process_material as ParticleProcessMaterial
 	var long := z.a.distance_to(z.b)
 	if long < 0.05:
 		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
@@ -90,12 +101,8 @@ static func _rising(z: Burning, n: int, life: float, mesh: Mesh, m: Material, up
 	else:
 		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 		pm.emission_box_extents = Vector3(long * 0.5, 0.04, z.wide * 0.7)
-	var p := Fx.particles(n, life, mesh, m, pm)
-	p.layers = LAYER
 	p.basis = _turned(z)
 	p.position = (z.a + z.b) * 0.5 - z.global_position + Vector3.UP * 0.2
-	z.add_child(p)
-	return p
 
 ## Ось X вдоль полосы.
 static func _turned(z: Burning) -> Basis:
@@ -128,12 +135,13 @@ static func _lamp(z: Node3D, at: Vector3, reach: float) -> OmniLight3D:
 	return l
 
 ## Всё, что горит на земле, живёт одинаково: языки встают и опадают, свет дрожит, от холода идёт пар, порыв срывает волну.
-static func _blaze(z: Burning, high: float, n: int, rim: ShaderMaterial, lamps: Array[OmniLight3D], bright: float) -> void:
+## spots: если языки уже расставлены.
+static func _blaze(z: Burning, high: float, n: int, rim: ShaderMaterial, lamps: Array[OmniLight3D], bright: float, spots := []) -> Array[ShaderMaterial]:
 	var fire: Array[ShaderMaterial] = []
 	var puffs: Array[GPUParticles3D] = []
 	var st := {fade = 1.0, t = 0.0, flash = 0.0, steam = 0.0}
 	z.flared.connect(func() -> void:
-		var all := tongues(_spots(z, high), {spread = maxf(z.spread, 0.12), now = 0.0})
+		var all := tongues(spots if spots else _spots(z, high), {spread = maxf(z.spread, 0.12), now = 0.0})
 		z.add_child(all)
 		fire.append(all.material_override as ShaderMaterial)
 		puffs.append(_rising(z, n, 0.65, Fx.quad(Vector2.ONE), Fx.fire_mat(1.2, 0.2), Vector2(0.5, 1.5) * high, Vector2(0.45, 1.0)))
@@ -157,6 +165,7 @@ static func _blaze(z: Burning, high: float, n: int, rim: ShaderMaterial, lamps: 
 		for i in lamps.size(): lamps[i].light_energy = st.fade * bright * (2.6 + 5.5 * st.flash + 0.35 * sin(st.t * (17.0 + 6.0 * i)) + 0.2 * sin(st.t * 31.0))
 		if z.left() < 0.3: for q in puffs: q.emitting = false
 	z.add_child(tick)
+	return fire
 
 # ------------------------------------------------------------ стена огня
 static func wall(z: Burning) -> void:
@@ -585,3 +594,198 @@ static func _ring_out(z: RingWave) -> void:
 			var n := 5 + step * 2
 			var turn := randf() * TAU
 			for i in n: Fx.fire_burst(here + Vector3(sin(turn + TAU * i / n), 0, cos(turn + TAU * i / n)) * far + Vector3.UP * 0.4, 0.8, 4, 3.6, 0.40, 2.6))
+
+# ------------------------------------------------------------ жар феникса
+## Огненные крылья за спиной. Раскрываются, в полёте складываются назад, под конец снова раскрываются и рассыпаются перьями.
+class Bird extends Node3D:
+	var mage: Mage
+	var _wings: ShaderMaterial
+	var _stream: GPUParticles3D           ## пламя, что срывается с него в полёте
+	var _lamp: OmniLight3D
+	var _open := 0.0
+	var _swept := 0.0
+	var _tail := 0.0
+	var _fade := 1.0
+	var _flies := false
+	var _over := false
+
+	func fly() -> void: _flies = true
+	func land() -> void: _flies = false; _let_go()
+	func scatter() -> void:
+		Fx.fizzle(mage.chest(), Fx.FIRE, 0.5)
+		_fade = minf(_fade, 0.45)
+		_let_go()
+	## Догорают там, где их бросили: маг тут же разворачивается, и крылья крутило бы вместе с ним.
+	func _let_go() -> void:
+		if _over: return
+		_over = true
+		var was := global_transform
+		get_parent().remove_child(self)
+		Fx._add(self, was.origin)
+		global_transform = was
+
+	func _process(dt: float) -> void:
+		_open = minf(1.0, _open + dt / (0.10 if _over else 0.15))
+		_swept = move_toward(_swept, 1.0 if _flies else 0.0, dt * (16.0 if _flies else 11.0))
+		_tail = move_toward(_tail, 1.0 if _flies else 0.0, dt * (9.0 if _flies else 5.0))
+		if _over: _fade -= dt * 2.6
+		if _fade <= 0.0: queue_free(); return
+		_wings.set_shader_parameter("open", 1.0 - pow(1.0 - _open, 2.0))
+		_wings.set_shader_parameter("swept", _swept)
+		_wings.set_shader_parameter("tail", _tail)
+		_wings.set_shader_parameter("fade", _fade)
+		_stream.emitting = _flies
+		_lamp.light_energy = lerpf(2.0, 7.0, _swept) * _open * _fade
+
+## Перья: по восемь в крыле и пять в хвосте. Каждое это полоска из восьми звеньев, ставит их шейдер.
+static func _feathers() -> ArrayMesh:
+	return Fx.shared("phoenix", func() -> ArrayMesh:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var all := []
+		for i in 8:
+			for side in 2: all.append([[0.34, 0.56, 0.78, 1.00, 1.20, 1.40, 1.60, 1.82][i], [0.85, 1.02, 1.20, 1.36, 1.48, 1.54, 1.46, 1.20][i], side, i / 7.0, 0.0])
+		for i in 5: all.append([absf(i - 2) * 0.16, [1.35, 1.75, 2.10, 1.75, 1.35][i], 1 if i > 2 else 0, 0.0, 1.0])
+		for i in all.size():
+			var q: Array = all[i]
+			for k in 8:
+				for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+					st.set_uv(Vector2(c.x, (k + c.y) / 8.0))
+					st.set_uv2(Vector2(q[0], q[1]))
+					st.set_color(Color(q[2], q[3], q[4], fmod(i * 0.618, 1.0)))
+					st.add_vertex(Vector3(c.x - 0.5, 0, -(k + c.y) / 8.0))
+		return st.commit()) as ArrayMesh
+
+static func bird(m: Mage) -> Bird:
+	var b := Bird.new()
+	b.mage = m
+	b._wings = Fx.mat(SH_WING, {open = 0.0})
+	var w := _node(_feathers(), b._wings)
+	w.custom_aabb = AABB(Vector3(-2.5, -2, -2.5), Vector3(5, 4, 5))
+	w.position.y = 1.36
+	b.add_child(w)
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.FORWARD
+	pm.spread = 24.0
+	pm.initial_velocity_min = 0.5
+	pm.initial_velocity_max = 3.0
+	pm.gravity = Vector3(0, 1.6, 0)
+	pm.scale_min = 0.55
+	pm.scale_max = 1.25
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.24, 0.45, 0.5)
+	pm.scale_curve = Fx.shared("cv_trail", func() -> CurveTexture: return Fx.curve([Vector2(0, 1), Vector2(1, 0.25)])) as CurveTexture
+	b._stream = Fx.particles(48, 0.34, Fx.quad(Vector2.ONE), Fx.fire_mat(1.1, 0.2), pm)
+	b._stream.layers = LAYER
+	b._stream.position = Vector3(0, 0.95, -0.35)
+	b._stream.emitting = false
+	b._stream.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 6, 24))
+	b.add_child(b._stream)
+	b._lamp = _lamp(b, Vector3(0, 1.6, -0.3), 6.5)
+	b.scale = Vector3.ONE * m.size(Spells.School.FIRE)
+	var v := m.visual()
+	(v.tilt if v else m as Node3D).add_child(b)
+	b._process(0.0)
+	return b
+
+## Горящий след: языки встают там, где он уже пролетел. far: сколько он собирался пролететь, time за сколько.
+static func trail(z: Burning, way: Vector3, far: float, time: float) -> void:
+	var spots := []
+	var side := way.cross(Vector3.UP)
+	var n := roundi(far / 0.24)
+	for i in n:
+		for row in 2:
+			var k := (i + randf()) / n
+			spots.append([way * far * k + side * z.wide * randf_range(0.05, 0.8) * (1.0 if row == 0 else -1.0), Vector3(k, randf_range(0.55, 1.0), randf_range(0.42, 0.68))])
+	z.spread = 0.0
+	var rim := Fx.mat(SH_STRIP, {half_size = Vector2(z.wide, z.wide), fill = 0.0, alpha = 0.0})
+	var line := _node(_plane(), rim)
+	z.add_child(line)
+	var lamps: Array[OmniLight3D] = [_lamp(z, Vector3.UP * 0.8, 5.0)]
+	var fire := _blaze(z, 0.9, 34, rim, lamps, 0.7, spots)
+	var tick := Fx.Ticker.new()
+	tick.each = func(_dt: float) -> void:
+		var long := z.a.distance_to(z.b)
+		for m in fire: m.set_shader_parameter("spread", time); m.set_shader_parameter("upto", long / far)
+		var half := Vector2(long * 0.5 + z.wide, z.wide)
+		rim.set_shader_parameter("half_size", half)
+		line.basis = _turned(z) * Basis.from_scale(Vector3(half.x + 0.12, 1.0, half.y + 0.12))
+		line.position = (z.a + z.b) * 0.5 - z.global_position + Vector3.UP * 0.045
+		lamps[0].position = (z.a + z.b) * 0.5 - z.global_position + Vector3.UP * 0.8
+		for p in z.get_children(): if p is GPUParticles3D: _fit(p, z)
+		if z.age > time + 0.1: tick.queue_free()
+	z.add_child(tick)
+
+## Перья, что остались висеть за ним: медленно опускаются, кружатся и догорают.
+static func plumes(from: Vector3, to: Vector3, n: int) -> void:
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.UP
+	pm.spread = 70.0
+	pm.initial_velocity_min = 0.8
+	pm.initial_velocity_max = 2.8
+	pm.damping_min = 2.0
+	pm.damping_max = 3.5
+	pm.gravity = Vector3(0, -0.9, 0)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.25
+	pm.particle_flag_rotate_y = true
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.angular_velocity_min = -160.0
+	pm.angular_velocity_max = 160.0
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.45, 0.45, maxf(0.2, from.distance_to(to) * 0.5))
+	var p := Fx.particles(n, 1.35, Fx.shared("plume", func() -> ArrayMesh: return _plume()) as ArrayMesh, Fx.shared("plume_mat", func() -> ShaderMaterial: return Fx.mat(SH_FEATHER)) as ShaderMaterial, pm)
+	p.layers = LAYER
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.randomness = 0.6
+	if from.distance_to(to) > 0.05: p.basis = Basis.looking_at(to - from)
+	Fx._add(p, (from + to) * 0.5)
+	p.emitting = true
+	Fx._die(p, 1.7)
+
+## Одно перо: полоска, выгнутая дугой, чтобы её было видно и сверху, и сбоку.
+static func _plume() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 5:
+		for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+			var v := (k + c.y) / 5.0
+			st.set_uv(Vector2(c.x, v))
+			st.add_vertex(Vector3((c.x - 0.5) * 0.24, 0.16 * sin(v * PI) + 0.10 * (c.x - 0.5), (v - 0.5) * 0.62))
+	return st.commit()
+
+## Сорвался с места: хлопок за спиной, искры назад.
+static func soar(m: Mage, way: Vector3) -> void:
+	var at := m.chest()
+	Fx.fire_burst(at - way * 0.5, 0.9, 12, 5.0, 0.42, 2.0)
+	Fx.sparks(at, -way, Fx.FIRE, 30, 13.0, 34.0, 1.4, 0.45)
+	Fx.dust(Vector3(at.x, 0.15, at.z), -way, 10, 4.0, 1.0, 0.55)
+	Fx.light(at, HOT, 8.0, 7.0, 0.3)
+	Fx.scorch(at, 0.9, 5.0)
+	Fx.add_shake(0.22)
+
+## Огненный послеобраз.
+static func ghost(m: Mage) -> void:
+	var v := m.visual()
+	if v == null or DisplayServer.get_name() == "headless": return
+	var gm := Fx.mat(Fx.SH_GHOST, {color = Fx.FIRE, a = 0.9})
+	var g := _node(v.body.bake_mesh_from_current_skeleton_pose(), gm)
+	g.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	Fx.world.add_child(g)
+	g.global_transform = v.body.get_global_transform_interpolated()
+	var tw := g.create_tween()
+	tw.tween_method(func(k: float) -> void: gm.set_shader_parameter("a", k), 0.9, 0.0, 0.34)
+	tw.tween_callback(g.queue_free)
+
+## Пронзил кого-то насквозь.
+static func pierce(m: Fighter, way: Vector3) -> void:
+	_singe(m)
+	Fx.sparks(m.chest(), way, Fx.FIRE, 26, 16.0, 22.0, 1.7, 0.4)
+	Fx.fire_burst(m.chest() + way * 0.4, 0.8, 8, 4.5, 0.4)
+	Fx.light(m.chest(), HOT, 7.0, 5.0, 0.25)
+	Fx.add_shake(0.30)
+	Fx.hit_stop(0.05)

@@ -24,7 +24,7 @@ const ACTIONS := {
 	pillar = ["Скилл 4", KEY_Z, null],
 	shield = ["Скилл 5", KEY_X, KEY_C],
 	potion = ["Зелье", KEY_Q, null],
-	rules = ["Правила боя", KEY_TAB, null],
+	rules = ["Настройки боя", KEY_TAB, null],
 }
 
 var volume := {master = 0.8, sfx = 0.9, music = 0.35}

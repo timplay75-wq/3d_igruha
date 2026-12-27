@@ -17,15 +17,15 @@ func _ready() -> void:
 		check("карточка «%s» на E даёт %s" % [Kit.SKILLS[q[0]][0], acts], acts == [q[1]] and not Kit.READY.any(func(r: Array) -> bool: return q[0] in r[1]))
 	take_hands()
 	# взмах
-	for q: Array in [[3.5, 30.0], [6.0, 0.0]]:
+	for q: Array in [[3.5, Balance.SWEEP_DAMAGE], [6.0, 0.0]]:
 		await fresh(q[0]); var z0 := f.global_position.z; await cast("sweep"); await wait(0.8)
 		check("взмах с %.1f м: урон %.0f, отбросил на %.1f м, маны ушло %.0f" % [q[0], blade(), z0 - f.global_position.z, Balance.SWEEP_COST], near(blade(), q[1]) and own == 0.0)
 	await fresh(3.0); turn = Vector3(3.8, 0, 1.6); await wait(0.3); await cast("sweep"); await wait(0.6)
-	check("взмах вбок достаёт краем дуги: %.0f" % blade(), near(blade(), 30.0))
+	check("взмах вбок достаёт краем дуги: %.0f" % blade(), near(blade(), Balance.SWEEP_DAMAGE))
 	await fresh(3.0); turn = Vector3(0, 0, 9.0); await wait(0.5); await cast("sweep"); await wait(0.6); turn = Vector3.ZERO
 	check("взмах не бьёт за спину: %.0f" % blade(), blade() == 0.0)
 	await fresh(4.4); f.yaw = 0.0; act = "sweep"; await wait(0.19); act = ""; Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); await wait(0.7)
-	check("взмах погасил снаряд и ослаб: %.0f, мне %.0f" % [blade(), own], near(blade(), 21.0) and own == 0.0)
+	check("взмах погасил снаряд и ослаб: %.0f, мне %.0f" % [blade(), own], near(blade(), Balance.SWEEP_DAMAGE * 0.7) and own == 0.0)
 	# рассечение
 	await fresh(7.0); await cast("rift"); await wait(0.9)
 	check("рассечение с 7 м: %.0f" % blade(), near(blade(), 30.0) and own == 0.0)

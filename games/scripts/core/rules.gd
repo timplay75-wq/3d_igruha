@@ -203,6 +203,10 @@ const TABLE: Array[Array] = [
 	# === огонь ===
 	# === ветер ===
 	# === режимы и правки ветра ===
+	["sweep_pace", WIND, "Взмах", [
+		["быстрее, крепче", {SWEEP_WINDUP = 0.24, SWEEP_TIME = 0.60, SWEEP_DAMAGE = 24.0, SWEEP_STEADY = 12.0}],
+		["как было", {SWEEP_WINDUP = 0.32, SWEEP_TIME = 0.80, SWEEP_DAMAGE = 30.0, SWEEP_STEADY = 0.0}],
+		["ещё быстрее, слабее", {SWEEP_WINDUP = 0.16, SWEEP_TIME = 0.45, SWEEP_DAMAGE = 20.0, SWEEP_STEADY = 12.0}]], 0],
 ]
 ## Эти разделы на своих страницах, а не в общих «Правилах боя».
 const APART := [WIND, FOES, KNIGHTS, ICE, MODES, MORE]

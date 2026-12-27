@@ -547,6 +547,7 @@ func _guard(h: Hit) -> float:
 
 ## Устоит ли под этим ударом то, чем он занят: слабый удар сильный каст не сбивает.
 func _stands(h: Hit) -> bool:
+	if act == Act.SWEEP: return h.amount < Balance.SWEEP_STEADY and h.stagger <= Balance.SWEEP_STUN
 	return act == Act.SPELL and casting != null and casting.stands(h)
 
 func _flinch(h: Hit) -> void:

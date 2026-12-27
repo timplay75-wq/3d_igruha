@@ -119,11 +119,13 @@ const CUT_WEAKENS := 0.3          ## столько силы отнимает к
 const CUT_LEAST := 0.4            ## слабее этого уже не станет
 
 static var SWEEP_COST := 35.0     ## взмах: широкая дуга перед собой режет всё сразу, ничего не летит
-static var SWEEP_DAMAGE := 30.0
+static var SWEEP_DAMAGE := 24.0
 const SWEEP_RANGE := 4.5
 const SWEEP_ANGLE := 80.0         ## градусов в каждую сторону
-static var SWEEP_WINDUP := 0.32   ## при замахе короче 0,3 архимаг не успевает отскочить, и взмах бьёт наверняка
-static var SWEEP_TIME := 0.80
+static var SWEEP_WINDUP := 0.24   ## при замахе короче 0,3 архимаг не успевает отскочить, и взмах бьёт наверняка: поэтому и урон меньше прежних 30
+static var SWEEP_TIME := 0.60
+static var SWEEP_STEADY := 12.0   ## удар слабее этого взмах не сбивает; 0 = сбивает любой
+const SWEEP_STUN := 0.2           ## если только не оглушает дольше этого
 const SWEEP_PUSH := 7.0
 const SWEEP_MOVE := 0.60
 

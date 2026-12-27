@@ -4,7 +4,7 @@ extends Node3D
 ## hero=ai: за героя дерётся тот же мозг, что у врага (только против одного мага). trace=1: где кто стоял каждую секунду первого боя
 var map := "divide"; var n := 4; var many := 3; var lv := 0; var school := 0; var seed_ := 1; var limit := 90.0; var trace := false; var who := "bot"; var rlv := 2
 var arena: Place; var hero: Mage; var foe: Mage; var knights: Array[Knight] = []; var squad := Squad.new(); var bot := CrowdBot.new()
-var t := 0.0; var round_ := 0; var res := []; var was := {}; var stuck := {}; var stuck_sum := 0.0; var lava := {}; var inside := 0.0; var where := {}; var pain := {}; var mine := {}; var blind := 0.0; var alive_sum := 0.0; var walked := 0.0
+var t := 0.0; var round_ := 0; var res := []; var was := {}; var stuck := {}; var stuck_sum := 0.0; var lava := {}; var inside := 0.0; var where := {}; var pain := {}; var mine := {}; var blind := 0.0; var mage_sum := 0.0; var alive_sum := 0.0; var walked := 0.0
 func _ready() -> void:
 	Rules.use("new")
 	for s in OS.get_cmdline_user_args():
@@ -71,7 +71,7 @@ func _physics_process(dt: float) -> void:
 			if b.space(f.global_position) < 0.1: inside += dt; _spot("в камне", f)
 		if f == hero: continue
 		alive_sum += dt; walked += f.velocity.length() * dt
-		if f is Mage and Combat.wall_between(f, f.chest(), hero.chest()): blind += dt
+		if f is Mage: mage_sum += dt; blind += dt if Combat.wall_between(f, f.chest(), hero.chest()) else 0.0
 		if not tick: continue
 		if not was.has(f): was[f] = []
 		var h: Array = was[f]; h.append(f.global_position)
@@ -86,7 +86,7 @@ func _physics_process(dt: float) -> void:
 	if round_ < n: _start(); return
 	var wins := res.filter(func(r: Array) -> bool: return r[0]).size(); var time := 0.0; var late := 0
 	for r: Array in res: time += r[1]; late += int(r[1] >= limit)
-	print("ИТОГ %s: рыцарей %d маг %d: герой победил %d из %d, бой %.0f с, не кончилось %d | стояли без толку %.1f с (%.1f%%) | в лаве %s | в камне %.1f с%s" % [map, many, lv, wins, n, time / n, late, stuck_sum, 100.0 * stuck_sum / maxf(1.0, alive_sum), _nice(lava), inside, " | маг не видел героя %.0f%%" % (100.0 * blind / maxf(1.0, alive_sum / (many + 1))) if foe else ""])
+	print("ИТОГ %s: рыцарей %d маг %d: герой победил %d из %d, бой %.0f с, не кончилось %d | стояли без толку %.1f с (%.1f%%) | в лаве %s | в камне %.1f с%s" % [map, many, lv, wins, n, time / n, late, stuck_sum, 100.0 * stuck_sum / maxf(1.0, alive_sum), _nice(lava), inside, " | маг не видел героя %.0f%%" % (100.0 * blind / maxf(1.0, mage_sum)) if foe else ""])
 	var bad := where.keys(); bad.sort_custom(func(x: String, y: String) -> bool: return where[x] > where[y])
 	print("  места: ", ", ".join(bad.slice(0, 6).map(func(k: String) -> String: return "%s ×%d" % [k, where[k]])))
 	print("  враги получили ", _nice(pain), "\n  герой получил ", _nice(mine))

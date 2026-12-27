@@ -16,5 +16,5 @@ xargs -P 4 -L 1 bash -c 'one "$@"' _ < "$OUT/list"
 for m in $IDS; do
 	echo "== $m: $(grep -h '^итог' "$OUT/$m.0.txt")"
 	grep -hE 'НЕТ|SCRIPT ERROR|^ +at: .*\.gd' "$OUT/$m".*.txt | sort | uniq -c | head -8
-	grep -hE '^ИТОГ|места: .' "$OUT/$m".[1-4].txt
+	grep -hE '^ИТОГ|места: .|враги получили' "$OUT/$m".[1-4].txt
 done

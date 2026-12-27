@@ -258,6 +258,17 @@ const ICICLE_RADIUS := 0.18
 const ICICLE_RANGE := 20.0
 const ICICLE_WINDUP := 0.14
 const ICICLE_TIME := 0.55          ## темп: держишь клавишу, и летят одна за другой
+const ICE_BEAM_START := 5.0
+const ICE_BEAM_COST := 26.0        ## маны в секунду
+const ICE_BEAM_WINDUP := 0.20
+const ICE_BEAM_RANGE := 9.0
+const ICE_BEAM_WIDE := 0.15        ## от середины до края, м
+const ICE_BEAM_DPS := 9.0
+static var ICE_BEAM_CHILL := 0.55  ## холода в секунду: две секунды подряд, и замёрз
+const ICE_BEAM_TICK := 0.10
+const ICE_BEAM_COOLS := 1.0        ## столько холода в секунду огню на земле, вихрю и ледяной стене
+const ICE_BEAM_TURN := 110.0       ## градусов в секунду: за тем, кто бежит вокруг, не успеть
+const ICE_BEAM_MOVE := 0.50
 
 # ========== лёд, земля: стена, мороз, холод вокруг ==========
 

@@ -51,3 +51,11 @@ for i, k in enumerate((0.92, 1.0, 1.1)):
 for i, k in enumerate((0.95, 1.08)):
     d = 0.5
     save(f'icicle_hit_{i + 1}', mix(1.2 * snap(d, 0.012, 1300), 0.55 * tone(d, 260 * k, 120, 0.02) * fall(d, 0.035), 0.5 * glass(d, 1900 * k, 0.10, 5), 0.75 * tinkle(d, 8, 2400, 6000, 0.02, 0.8)), -13)
+
+# ---------- ледяной луч ----------
+d = 0.7
+save('ice_beam', mix(1.0 * snap(d, 0.014, 1500), 0.9 * sweep(d, 900, 5200, 0.6, 0.2) * bell(d, 0.18, 1.1) ** 1.2, 0.6 * glass(d, 1500, 0.22, 6), 0.4 * tone(d, 330, 140, 0.05) * fall(d, 0.12)), -13)
+d = 3.4; q = time(d)
+hum = sum(np.sin(2 * np.pi * f * q + 0.7 * np.sin(2 * np.pi * w * q + w)) * (0.62 + 0.38 * np.sin(2 * np.pi * v * q + f)) * a for f, w, v, a in ((1318, 5.1, 2.3, 0.5), (1975, 6.7, 3.1, 0.38), (2637, 4.3, 5.2, 0.26), (3710, 7.9, 4.1, 0.16), (330, 3.1, 1.3, 0.35)))
+wash = band(noise(d, 0.15), 2400, 8200) * (0.7 + 0.3 * np.interp(q, np.linspace(0, d, 30), synth.rng.uniform(0, 1, 30)))
+save('ice_beam_loop', seamless(mix(0.34 * hum, 0.95 * wash, 0.45 * band(noise(d, 0.7), 180, 900), 0.5 * crackle(d, 26, 1600, 9000)), 0.4), -17, True)

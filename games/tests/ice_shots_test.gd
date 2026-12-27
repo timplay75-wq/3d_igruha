@@ -24,6 +24,7 @@ func _ready() -> void:
 	if does("body"): await _body()
 	h.spell_cast.connect(func(id: String) -> void: shots[id] = shots.get(id, 0) + 1)
 	if does("icicle"): await _icicle()
+	if does("ice_beam"): await _ice_beam()
 	finish()
 
 ## Холод на теле: иней, глыба, поза, лёд на ногах. И всё за собой убирает.
@@ -58,6 +59,22 @@ func flying() -> Array: return get_tree().get_nodes_in_group("projectiles")
 func vortex_at(at: Vector3) -> Vortex:
 	var v := Vortex.spawn(h, Vector3(0, 0, -1)); v.vel = Vector3.ZERO; v.global_position = at; v.set_physics_process(false); return v
 
+## Прячет врага за ближайший камень: герой целит в него, а между ними колонна.
+func behind_stone() -> void:
+	await fresh(6.0)
+	for i in 64:
+		var d := Vector3(0, 0, -1).rotated(Vector3.UP, TAU * i / 64.0); var r := Combat.ray(h, h.chest(), h.chest() + d * 6.0)
+		if r.is_empty() or h.chest().distance_to(r.position) < 1.5: continue
+		f.reset(h.global_position + d * (h.chest().distance_to(r.position) + 2.6), h.global_position)
+		if Combat.wall_between(h, h.chest(), f.chest()) and f.global_position.length() < 13.0: break
+	await wait(0.1)
+## Рыцарь, который просто стоит.
+func dummy(at: Vector3) -> Knight:
+	var k := duel.knights[0]; k.appear(true); k.reset(at, h.global_position); k.set_brain(Brain.new()); k.control = true; return k
+func charging_foe() -> void:
+	var b := Hands.new(); b.does = func(it: Intent) -> void: it.aim = h.chest(); it.fireball = true
+	f.set_brain(b)
+
 func _icicle() -> void:
 	print("сосулька")
 	await fresh(10.0); var mana := h.mana; await cast("icicle"); check("стоит %.0f маны" % (mana - h.mana), near(mana - h.mana, Balance.ICICLE_COST, 1.2))
@@ -71,3 +88,28 @@ func _icicle() -> void:
 		await fresh(7.0); h.set_mode(q[0]); await cast("icicle"); await wait(0.5); check("режим %s: урон %.1f, холода %.2f" % [Mage.Mode.keys()[q[0]], got(Hit.Kind.ICE), f.chill], near(got(Hit.Kind.ICE), Balance.ICICLE_DAMAGE * q[1], 0.1) and near(f.chill, Balance.ICICLE_CHILL * q[1], 0.02))
 	await fresh(7.0); await cast("icicle", 0.03); f.global_position.x = 40.0; h.take_hit(Hit.make(Hit.Kind.BOLT, 5.0, f, h.chest())); await wait(0.3); check("удар сбил замах: в воздухе %d, в руке пусто" % flying().size(), flying().is_empty() and h.visual().find_children("*", "MeshInstance3D", false, false).all(func(n: MeshInstance3D) -> bool: return n.mesh != IceShotsFx.spike(0) and n.mesh != IceShotsFx.spike(1) and n.mesh != IceShotsFx.spike(2)))
 	await wait(1.5); check("за собой всё убрала: осталось %d" % litter(), litter() == 0)
+
+func _ice_beam() -> void:
+	print("ледяной луч")
+	await fresh(6.0); duel.score.clear(); var mana := h.mana; act = "ice_beam"; await wait(1.2); var spent := mana - h.mana + Balance.MANA_REGEN * 1.2
+	check("за 1,2 с потрачено %.1f маны (5 и по 26 в секунду)" % spent, near(spent, Balance.ICE_BEAM_START + Balance.ICE_BEAM_COST * (1.2 - Balance.ICE_BEAM_WINDUP), 1.0))
+	check("урона за секунду %.1f, холода %.2f" % [got(Hit.Kind.ICE), f.chill], near(got(Hit.Kind.ICE), Balance.ICE_BEAM_DPS, 1.0) and near(f.chill, Balance.ICE_BEAM_CHILL, 0.06))
+	var sec := 1.0; while not f.frozen() and sec < 4.0: await wait(0.05); sec += 0.05
+	check("замёрз через %.2f с под лучом" % sec, near(sec, 1.0 / Balance.ICE_BEAM_CHILL, 0.2)); act = ""; await wait(0.3); check("отпустил, луч погас: в мире %d, скилл выключен %s" % [Combat.fields(self).size(), h.act == Mage.Act.NONE], Combat.fields(self).is_empty() and h.act == Mage.Act.NONE)
+	check("в счёте один каст и одно попадание: %s" % duel.score.words("ice_beam"), duel.score.words("ice_beam") == "1 из 1")
+	await fresh(Balance.ICE_BEAM_RANGE + 0.9); await cast("ice_beam", 0.8); check("дальше %.0f м не достаёт: %.1f" % [Balance.ICE_BEAM_RANGE, got(Hit.Kind.ICE)], got(Hit.Kind.ICE) == 0.0)
+	await fresh(Balance.ICE_BEAM_RANGE); await cast("ice_beam", 0.8); check("а на %.0f м достаёт: %.1f" % [Balance.ICE_BEAM_RANGE, got(Hit.Kind.ICE)], got(Hit.Kind.ICE) > 3.0)
+	await behind_stone(); await cast("ice_beam", 0.9); check("сквозь камень не бьёт: %.1f" % got(Hit.Kind.ICE), got(Hit.Kind.ICE) == 0.0)
+	await fresh(7.0); var k := dummy(Vector3(0, 0, 1.5)); await cast("ice_beam", 1.0); check("бьёт только первого: рыцарю %.1f, магу за ним %.1f" % [k.hp_max - k.hp, got(Hit.Kind.ICE)], k.hp < k.hp_max - 5.0 and got(Hit.Kind.ICE) == 0.0); k.appear(false)
+	await fresh(6.0); charging_foe(); await wait(0.3); await cast("ice_beam", 0.9); check("каст не сбивает: враг копит дальше, заряд %.2f" % f.charge, f.charge > 0.6 and f.chill > 0.2); f.set_brain(Brain.new())
+	await fresh(8.0); var z := fire_at(2.0); await wait(0.05); var left := z.time_left(); await cast("ice_beam", 0.7); check("по пути гасит огонь: за полсекунды минус %.1f с" % (left - z.time_left() - 0.7), near(left - z.time_left() - 0.7, 0.5 * Balance.ICE_BEAM_COOLS * Balance.ICE_EATS_FIRE, 0.4))
+	await fresh(8.0); var v := vortex_at(Vector3(0, 0, 2)); await cast("ice_beam", 0.8); check("вихрь леденит, а врага за ним бьёт: лёд %.2f, урон %.1f" % [v.frost, got(Hit.Kind.ICE)], near(v.frost, 0.6, 0.12) and got(Hit.Kind.ICE) > 3.0)
+	await fresh(6.0); act = "ice_beam"; await wait(0.4); var through := Combat.ice_across(h, Vector3(-2, 1, 1), Vector3(2, 1, 1)); var aside := Combat.ice_across(h, Vector3(-2, 1, 8), Vector3(2, 1, 8)); check("разрез сквозь луч леденеет, мимо нет", through and not aside)
+	var way := h.yaw; turn = Vector3(30, 0, 0); await wait(0.3); var turned := rad_to_deg(absf(angle_difference(way, h.yaw))); turn = Vector3.ZERO; check("за 0,3 с повернулся на %.0f градусов" % turned, near(turned, Balance.ICE_BEAM_TURN * 0.3, 4.0))
+	h.take_hit(Hit.make(Hit.Kind.BOLT, 5.0, f, h.chest())); await wait(0.02); check("удар по магу сбил луч", h.casting == null and Combat.fields(self).is_empty()); act = ""
+	await fresh(6.0); f.shield = true; mana = f.mana; await cast("ice_beam", 2.4); check("щит держит: здоровье %.0f, холода %.2f, маны ушло %.0f" % [f.hp, f.chill, mana - f.mana], f.hp == f.hp_max and not f.frozen() and near(f.chill, 2.2 * Balance.ICE_BEAM_CHILL * Balance.SHIELD_COLD, 0.08)); f.shield = false
+	await fresh(6.0); h.mana = 20.0; act = "ice_beam"; await wait(2.1); check("мана кончилась, луч погас сам, копит дальше: %.0f" % h.mana, h.casting == null and h.mana > 1.0); act = ""; h.mana = 10.0; shots.clear(); await cast("ice_beam", 0.1); check("на 10 маны не начинает: кастов %d" % shots.get("ice_beam", 0), shots.get("ice_beam", 0) == 0)
+	await fresh(6.0); act = "ice_beam"; await wait(0.6); f.global_position.x += 0.0; var line: Field = Combat.fields(self)[0]
+	check("врагу под лучом опасно: стоять %.1f, вбок %.1f, хозяину %.1f" % [line.danger(f.global_position, Vector3.ZERO, 0.4), line.danger(f.global_position, Vector3(4.6, 0, 0), 0.4), line.danger(h.global_position, Vector3.ZERO, 0.4)], line.danger(f.global_position, Vector3.ZERO, 0.4) > 2.0 and line.danger(f.global_position, Vector3(4.6, 0, 0), 0.4) < 1.0 and line.danger(h.global_position, Vector3.ZERO, 0.4) == 0.0)
+	h.reset(h.global_position, f.global_position); act = ""; await wait(0.1); check("новый бой посреди луча: в мире пусто", Combat.fields(self).is_empty())
+	await wait(2.5); check("за собой всё убрал: осталось %d" % litter(), litter() == 0)

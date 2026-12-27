@@ -199,6 +199,10 @@ const TABLE: Array[Array] = [
 		["смешиваются", {WIND_TAKES_ICE = true}],
 		["сами по себе", {WIND_TAKES_ICE = false}]], 0],
 	# === лёд, снаряды ===
+	["beam_cold", MORE, "Ледяной луч морозит за", [
+		["2 с", {ICE_BEAM_CHILL = 0.55}],
+		["1,3 с", {ICE_BEAM_CHILL = 0.8}],
+		["3 с", {ICE_BEAM_CHILL = 0.35}]], 0],
 	# === лёд, земля ===
 	# === огонь ===
 	# === ветер ===

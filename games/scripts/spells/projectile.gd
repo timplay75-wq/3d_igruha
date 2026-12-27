@@ -30,6 +30,7 @@ var burnt := false                     ## сгорел над горящей з�
 var eaten := false                     ## пропал в вихре
 var lit := false                       ## разрез горит
 var iced := false                      ## разрез ледяной: морозит
+var twins := {}                        ## один счёт на все разрезы веера: сколько из них уже резало эту цель
 var school := Spells.School.MANA
 # SHARD: обычный снаряд скилла из своего файла. Летит прямо и бьёт в одного, числа ему задаёт скилл
 var skill := ""
@@ -42,7 +43,6 @@ var push := 2.0
 var stagger := 0.0
 var power := 1.0                       ## сила волны
 var boom := 1.0                        ## во сколько раз шире взрыв: ветер раздул
-var twins := {}                        ## один счёт на все разрезы веера: сколько из них уже резало эту цель
 var _fire := 0.0                       ## сколько метров снаряд уже пролетел над ней
 var _gone := 0.0                       ## сколько метров прошёл разрез: на первых он раскрывается
 var _share := 1.0                      ## какая доля ширины осталась у куска волны
@@ -204,7 +204,7 @@ func _part(dir: Vector3, far: float) -> void:
 	runs.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y - a.x > b.y - b.x)
 	Combat.hit_stone(stone, _bite() * power, Spells.School.FIRE if lit else Spells.School.WIND, source)
 	_gone = maxf(_gone, _shape().z)
-	var wide := radius
+	var whole := radius
 	for i in mini(2, runs.size()):
 		var p := self if i == 0 else Projectile.new()
 		if i == 1:
@@ -212,9 +212,9 @@ func _part(dir: Vector3, far: float) -> void:
 			p.skill = "wave"
 			source.get_parent().add_child(p)
 			p.add_to_group("projectiles")
-		p.radius = (runs[i].y - runs[i].x) * 0.5 * wide
+		p.radius = (runs[i].y - runs[i].x) * 0.5 * whole
 		p._share = p.radius / (Balance.WAVE_WIDTH * lerpf(0.55, 1.0, power))
-		p.global_position = from + side * (runs[i].x + runs[i].y) * 0.5 * wide
+		p.global_position = from + side * (runs[i].x + runs[i].y) * 0.5 * whole
 		p.reset_physics_interpolation()
 		if i == 0: turned.emit()
 		else: parted.emit(p)

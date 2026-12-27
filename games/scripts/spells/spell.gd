@@ -48,7 +48,7 @@ func frame(_dt: float, _mid: Vector3) -> void: pass        ## каждый ка�
 func ground(far: float) -> Vector3:
 	var to := mage.intent.ground - mage.global_position
 	to.y = 0
-	return Combat.clamp_to_arena(mage.global_position + to.limit_length(far))
+	return mage._ground_at(to.limit_length(far))
 
 ## Удар от этого скилла.
 func hit(kind: Hit.Kind, amount: float, m: Fighter, from: Vector3) -> Hit:

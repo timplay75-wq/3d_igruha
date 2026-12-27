@@ -34,9 +34,9 @@ static func fit(who: Mage, aim: Vector3, except: Array[RID] = []) -> Dictionary:
 	var dir := to.normalized() if to.length() > 0.2 else who.facing()
 	var at := Combat.clamp_to_arena(who.global_position + dir * clampf(to.length(), Balance.WALL_NEAR, Balance.WALL_REACH))
 	var side := dir.cross(Vector3.UP)
-	# середина в колонне: ближе к магу, пока не выйдет наружу
+	# середина в колонне или в лаве: ближе к магу, пока не выйдет наружу
 	for i in 24:
-		if not _stone(who, at, except): break
+		if not _stone(who, at, except) and Place.now.heat(at) > 0.4: break
 		at -= dir * 0.12
 	var long := Balance.WALL_LONG * who.size(Spells.School.ICE)
 	var free := [long, long]
@@ -46,6 +46,7 @@ static func fit(who: Mage, aim: Vector3, except: Array[RID] = []) -> Dictionary:
 			var q := PhysicsRayQueryParameters3D.create(from, from + side * (long if i else -long), Combat.LAYER_WORLD, except)
 			var r := who.get_world_3d().direct_space_state.intersect_ray(q)
 			if not r.is_empty(): free[i] = minf(free[i], from.distance_to(r.position))
+		free[i] = minf(free[i], Place.now.land(at, side if i else -side, long, true))
 	var lo := -minf(free[0], maxf(long * 0.5, long - free[1]))
 	var hi := minf(free[1], long + lo)
 	return {at = at + side * (lo + hi) * 0.5, dir = dir, half = maxf(0.4, (hi - lo) * 0.5)}
@@ -78,10 +79,12 @@ static func raise(src: Mage, id: String, aim: Vector3) -> IceWall:
 	w.hp_max = Balance.WALL_HP * src.power(Spells.School.ICE)
 	w.hp = w.hp_max
 	w.place(src, id, f.at)
+	Place.now.block_way(w, w.global_position - w.along * w.half, w.global_position + w.along * w.half, Balance.WALL_THICK)
 	w._shoulder(0.0)                  # кого надо вынести, решаем до того, как стена упрётся в него боком
 	return w
 
 ## Как врагу обойти ледяные стены по дороге от from к goal: [куда идти сначала, сколько всего метров]. Путь свободен: сама goal. Не обойти: INF метров.
+## На картах с ходами обход ведёт сама карта (toward), а отсюда нужны только метры.
 static func route(who: Fighter, from: Vector3, goal: Vector3) -> Array:
 	var a := _on_floor(from)
 	var b := _on_floor(goal)
@@ -97,11 +100,13 @@ static func route(who: Fighter, from: Vector3, goal: Vector3) -> Array:
 	var free := func(p: Vector2, q: Vector2) -> bool:
 		for w in walls: if Geometry2D.segment_intersects_segment(p, q, w[0], w[1]) != null: return false
 		return true
-	if walls.is_empty() or free.call(a, b): return [goal, a.distance_to(b)]
+	if walls.is_empty(): return [goal, a.distance_to(b)]
+	if Place.now.maze: return [goal, Place.now.steps(from, goal)]
+	if free.call(a, b): return [goal, a.distance_to(b)]
 	for w in walls:
 		for i in 2:
 			var p := w[i] + (w[i] - w[1 - i]).normalized() * (who.hit_radius() * 0.1 + 0.3)
-			if p.length() < Combat.ARENA_RADIUS - 0.1 and not _stone(who, Vector3(p.x, 0, p.y), bodies): ends.append(p)
+			if Place.now.over(Vector3(p.x, 0, p.y), 0.1) <= 0.0 and not _stone(who, Vector3(p.x, 0, p.y), bodies): ends.append(p)
 	# от цели назад: сколько идти от каждого края
 	var far := PackedFloat32Array([0.0])
 	for i in range(1, ends.size()): far.append(INF)
@@ -122,6 +127,12 @@ static func route(who: Fighter, from: Vector3, goal: Vector3) -> Array:
 static func in_way(who: Fighter, goal: Vector3) -> IceWall:
 	var r := Combat.ray(who, who.chest(), Vector3(goal.x, Balance.CHEST, goal.z))
 	return (r.collider as Node).get_parent() as IceWall if not r.is_empty() and r.collider is Node else null
+
+## Ближайшая к точке p стена, или null.
+static func by(p: Vector3) -> IceWall:
+	var best: IceWall
+	for q in Combat.fields(Place.now): if q is IceWall and (best == null or (q as IceWall).nearest(p).distance_to(p) < best.nearest(p).distance_to(p)): best = q as IceWall
+	return best
 
 ## Куда по ней бить, если стоишь в точке p.
 func nearest(p: Vector3) -> Vector3:
@@ -158,7 +169,7 @@ func _shoulder(dt: float) -> void:
 			# пока растёт, уводим всех с её места заранее, иначе край погонит их вдоль стены. Потом держит уже сам коллайдер
 			if not m.alive() or absf(z) > (need if grown < half else Balance.WALL_THICK * 0.5) or absf(off.dot(along)) > half + Balance.BODY_RADIUS * 0.6: continue
 			var s := 1.0 if z > 0.0 else -1.0
-			if Combat.wall_between(self, m.chest(), m.chest() + way * s * (need - z * s + 0.3)) and not Combat.wall_between(self, m.chest(), m.chest() - way * s * (need + z * s + 0.3)): s = -s
+			if _shut(m, way * s * (need - z * s + 0.3)) and not _shut(m, -way * s * (need + z * s + 0.3)): s = -s
 			_out[m] = s
 			_body.add_collision_exception_with(m)
 		var side: float = _out[m]
@@ -167,6 +178,11 @@ func _shoulder(dt: float) -> void:
 		else:
 			_out.erase(m)
 			_body.remove_collision_exception_with(m)
+
+## Некуда вынести: там камень или пропасть.
+func _shut(m: Fighter, by: Vector3) -> bool: return Combat.wall_between(self, m.chest(), m.chest() + by) or Place.now.chasm(m.global_position + by)
+
+func _exit_tree() -> void: if Place.now: Place.now.free_way(self)
 
 # ------------------------------------------------------------ что с ней делают
 func cold() -> bool: return not over
@@ -241,5 +257,6 @@ func end(how: End, from: Vector3) -> void:
 	for m: Fighter in _out: _body.remove_collision_exception_with(m)
 	_out.clear()
 	_shape.set_deferred("disabled", true)
+	Place.now.free_way(self)
 	ended.emit(how, from)
 	gone(1.8)

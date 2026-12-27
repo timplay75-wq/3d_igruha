@@ -361,6 +361,18 @@ func _walk(from: Vector3, dir: Vector3, far: float) -> float:
 		t += maxf(e, 0.2)
 	return far
 
+func land(p: Vector3, dir: Vector3, far: float, cold := false) -> float:
+	var t := 0.0
+	while t < far:
+		var q := v2(p + dir * t)
+		var free := _read(_edge, q)
+		if cold and not _hot.is_empty(): free = minf(free, _read(_hot, q))
+		if free < 0.15: return t
+		t += maxf(free - 0.1, 0.1)
+	return far
+
+func chasm(p: Vector3) -> bool: return _read(_edge, v2(p)) < 0.0 and not lows.any(func(q: Array) -> bool: return _to_line(v2(p), q[0], q[1]) < q[2] * 0.5 + 0.2)
+
 func room(who: Fighter, dir: Vector3, far: float) -> float: return minf(Combat.free_distance(who, who.chest(), dir, far), _walk(who.global_position, dir, far))
 
 ## Идём от точки a в сторону way, пока свободно и не лава. Сколько метров вышло.
@@ -425,6 +437,13 @@ func straight(a: Vector2, b: Vector2) -> bool:
 	return true
 
 func path(from: Vector3, to: Vector3) -> PackedVector2Array: return _grid.get_point_path(_open(v2(from)), _open(v2(to)))
+func steps(from: Vector3, to: Vector3) -> float:
+	if straight(v2(from), v2(to)): return from.distance_to(to)
+	var p := path(from, to)
+	if p.is_empty(): return INF
+	var out := 0.0
+	for i in range(1, p.size()): out += p[i].distance_to(p[i - 1])
+	return out
 ## Дойдёт ли туда враг вообще.
 func reaches(from: Vector3, to: Vector3) -> bool: return not path(from, to).is_empty()
 

@@ -26,7 +26,8 @@ static func run(src: Mage, id: String) -> FrostStrip:
 	f.full = Balance.FROST_LONG * k
 	f.wide = Vector2(Balance.FROST_NARROW, Balance.FROST_WIDE) * 0.5 * k
 	f.life = Balance.FROST_LIFE * src.lasts(Spells.School.ICE)
-	f.long = clampf(Combat.free_distance(src, src.chest(), f.way, Balance.FROST_FROM + f.full) - Balance.FROST_FROM, 0.3, f.full)
+	var far := Place.now.land(src.global_position, f.way, Balance.FROST_FROM + f.full, true)      # до пропасти или до лавы
+	f.long = clampf(Combat.free_distance(src, src.chest(), f.way, far) - Balance.FROST_FROM, 0.3, f.full)
 	f.basis = Basis.looking_at(f.way)
 	f.place(src, id, src.global_position + f.way * Balance.FROST_FROM)
 	return f

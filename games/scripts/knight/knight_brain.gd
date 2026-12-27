@@ -216,9 +216,11 @@ func _goal() -> Array:
 func _past_ice(at: Vector3, goal: Vector3) -> Vector3:
 	_hack = null
 	var way := IceWall.route(me, at, goal)
-	if way[0] == goal and way[1] < INF: return goal
+	var longer := float(way[1]) - at.distance_to(goal)
+	if longer < 0.1: return way[0]
 	var w := IceWall.in_way(me, goal)
-	if w == null or (float(way[1]) - at.distance_to(goal)) / (Balance.SPEED * me.swift) < w.hp / Balance.KNIGHT_HACKS: return way[0]
+	if w == null and way[1] == INF: w = IceWall.by(at)                  # за углом: её отсюда не видно
+	if w == null or longer / (Balance.SPEED * me.swift) < w.hp / Balance.KNIGHT_HACKS: return way[0]
 	_hack = w
 	return _flat(w.nearest(at))
 
@@ -227,8 +229,10 @@ func _steer() -> Vector3:
 	var g := _goal() if errand == Vector3.INF else [errand, 0.2]
 	var past := _past_ice(at, g[0])
 	var next := Place.now.toward(at, past, me.hit_radius(), _side)
+	# стену, которую рубит, видно прямо: к ней вплотную, по карте там уже не пройти
+	if is_instance_valid(_hack) and IceWall.in_way(me, past) == _hack: next = past
 	var way := next - at
-	var there: bool = past == g[0] and next == past and _flat(g[0]).distance_to(at) <= g[1] or is_instance_valid(_hack) and way.length() < 1.0
+	var there: bool = past == g[0] and next == past and _flat(g[0]).distance_to(at) <= g[1] or is_instance_valid(_hack) and next == past and way.length() < 1.0
 	var want := Vector3.ZERO if there else way.normalized()
 	var speed := Balance.SPEED * me.swift * maxf(me.move_mult(), 0.3)
 	var best := -1e9

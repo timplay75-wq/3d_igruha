@@ -693,7 +693,8 @@ static func quake(w: Field) -> void:
 		var r := Combat.ray(w, at + Vector3.UP * 0.4, at + Vector3.UP * 0.4 + to * far)
 		# ледяную стену волна снесёт и побежит дальше
 		var stone := not r.is_empty() and not (r.collider.get_parent() is Field and (r.collider.get_parent() as Field).cold())
-		lanes.append(Vector2(r.position.x - at.x, r.position.z - at.z).length() + 0.1 if stone else far + 2.2)
+		var ground := Place.now.land(at, to, far)
+		lanes.append(minf(Vector2(r.position.x - at.x, r.position.z - at.z).length() + 0.1 if stone else far + 2.2, ground if ground < far else INF))
 	var sheet := _mesh(_plane(), Fx.mat(SH_QUAKE, {color = c, far = far, size = far + 2.0, luck = randf()}))
 	var mt := sheet.material_override as ShaderMaterial
 	mt.set_shader_parameter("lanes", lanes)

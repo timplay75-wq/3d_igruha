@@ -101,6 +101,7 @@ class Storm extends Field:
 			Combat.hit_stone(top, Balance.HAIL_DAMAGE, Spells.School.ICE, source)
 			landed.emit(top.position, true)
 			return
+		if Place.now.chasm(at): return                      # улетела в пропасть
 		landed.emit(at, false)
 		Combat.cool(self, at, at, Balance.HAIL_BITE, Balance.HAIL_COOLS, source)
 		for m in Combat.fighters(self):

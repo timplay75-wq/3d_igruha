@@ -196,7 +196,7 @@ func _slash(from: Vector3, dir: Vector3, far: float, dt: float) -> void:
 ## Волна дошла до колонны: камень прорезает в ней дыру, а куски по бокам летят дальше сами по себе. Один остаётся этим снарядом, второй новый.
 func _part(dir: Vector3, far: float) -> void:
 	var from := global_position
-	if Vector2(from.x, from.z).length() > Combat.ARENA_RADIUS - 2.0: return      # у края арены её гасит стена
+	if not Place.now.maze and Place.now.over(from, 2.0) > 0.0: return            # у края круглого двора её гасит стена
 	var side := dir.cross(Vector3.UP)
 	var n := maxi(3, ceili(radius / 0.2))
 	var stone := {}

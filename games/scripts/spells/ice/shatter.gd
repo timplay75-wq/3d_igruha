@@ -80,8 +80,10 @@ class Wave extends Field:
 				if _open(m.global_position): _reach(m)
 		if front >= far: gone(2.0)
 
-	## Нет ли камня между местом удара и этой точкой. Сам лёд, до которого дошла волна, не в счёт.
+	## Нет ли камня или пропасти между местом удара и этой точкой. Сам лёд, до которого дошла волна, не в счёт.
 	func _open(to: Vector3, ice: Field = null) -> bool:
+		var way := flat(to - global_position)
+		if Place.now.land(global_position, way.normalized(), way.length()) < way.length() - 0.05: return false
 		var r := Combat.ray(self, flat(global_position) + Vector3.UP * LOW, flat(to) + Vector3.UP * LOW)
 		return r.is_empty() or ice != null and r.collider is Node and (r.collider as Node).get_parent() == ice
 

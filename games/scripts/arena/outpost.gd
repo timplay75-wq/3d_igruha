@@ -35,6 +35,7 @@ var _land := PackedInt32Array()       ## то же, если бы вещей н�
 var _map := AStarGrid2D.new()
 var _stuff := {}                      ## коллайдер вещи -> её след на полу
 var _lost := {}                       ## чего из них уже нет
+var _guests := {}                     ## чего раньше не было: ледяная стена и похожее. Отрезок и толщина
 var echo := Echo.new()
 var things := Things.new()
 var traces := Traces.new()
@@ -95,6 +96,7 @@ func chair(k: float) -> void:
 
 # ------------------------------------------------------------ вещи
 func restart() -> void:
+	for id: Variant in _guests.keys(): free_way(id)
 	things.mend()
 	var was := _lost.keys()
 	_lost.clear()
@@ -129,7 +131,7 @@ func _survey() -> void:
 
 func _pave(c: int) -> void:
 	var id := Vector2i(c % WIDE, c / WIDE)
-	_map.set_point_solid(id, _near[c] != c)
+	_map.set_point_solid(id, _near[c] != c or _guests.values().any(func(g: Array) -> bool: return Field.gap(_at(c), g[0], g[1]) < g[2] * 0.5 + BODY))
 	# от стен путь держится чуть поодаль, чтобы не цеплять углы
 	_map.set_point_weight_scale(id, 1.0 + 2.5 * clampf(1.0 - (_free[c] - BODY) / 0.5, 0.0, 1.0))
 
@@ -268,6 +270,7 @@ func over(p: Vector3, margin := 0.0) -> float:
 
 ## Можно ли пройти от a до b прямо, не задев ничего телом такого размера. У самых концов стена может быть и ближе.
 func straight(a: Vector3, b: Vector3, size := BODY) -> bool:
+	for g: Array in _guests.values(): if Geometry2D.segment_intersects_segment(_flat2(a), _flat2(b), _flat2(g[0]), _flat2(g[1])) != null: return false
 	var far := a.distance_to(b)
 	var n := ceili(far / 0.3)
 	var from := _read(_free, a)
@@ -291,7 +294,40 @@ func toward(from: Vector3, goal: Vector3, size: float, _side: float) -> Vector3:
 
 func _cell(p: Vector3) -> Vector2i:
 	var c := _near[_index(_id(p))]
-	return Vector2i(c % WIDE, c / WIDE)
+	var id := Vector2i(c % WIDE, c / WIDE)
+	if _guests.is_empty() or not _map.is_point_solid(id): return id
+	# вплотную к ледяной стене: ближайшая клетка, где ещё можно стоять
+	var best := id
+	var far := INF
+	for z in range(maxi(0, id.y - 4), mini(LONG, id.y + 5)):
+		for x in range(maxi(0, id.x - 4), mini(WIDE, id.x + 5)):
+			var d := _at(z * WIDE + x).distance_to(p)
+			if d < far and not _map.is_point_solid(Vector2i(x, z)): far = d; best = Vector2i(x, z)
+	return best
+
+func steps(from: Vector3, to: Vector3) -> float:
+	if straight(from, to): return from.distance_to(to)
+	var path := _map.get_id_path(_cell(from), _cell(to))
+	if path.is_empty(): return INF
+	var out := 0.0
+	for i in range(1, path.size()): out += Vector2(path[i] - path[i - 1]).length() * CELL
+	return out
+
+static func _flat2(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
+
+func block_way(id: Variant, a: Vector3, b: Vector3, thick := 0.6) -> void:
+	_guests[id] = [a, b, thick]
+	_repave(a, b, thick)
+func free_way(id: Variant) -> void:
+	if not _guests.has(id): return
+	var g: Array = _guests[id]
+	_guests.erase(id)
+	_repave(g[0], g[1], g[2])
+func _repave(a: Vector3, b: Vector3, thick: float) -> void:
+	var box := Rect2(_flat2(a), Vector2.ZERO).expand(_flat2(b)).grow(thick + 1.0)
+	var from := _id(Vector3(box.position.x, 0, box.position.y))
+	var to := _id(Vector3(box.end.x, 0, box.end.y))
+	for z in range(from.y, to.y + 1): for x in range(from.x, to.x + 1): _pave(z * WIDE + x)
 
 ## Сколько метров отсюда можно пройти прямо в сторону dir.
 func run(p: Vector3, dir: Vector3, far: float) -> float:

@@ -48,11 +48,9 @@ func _before_stone(at: Vector3, way: Vector3) -> Vector3:
 	var free := Combat.free_distance(mage, mage.global_position + Vector3.UP * 0.5, way, Balance.FIREWALL_REACH)
 	return Field.flat(mage.global_position) + way * maxf(0.0, free - Balance.FIREWALL_HALF - 0.05)
 
-## Докуда полоса доходит в эту сторону: до колонны или до края арены.
+## Докуда полоса доходит в эту сторону: до камня или до пропасти.
 func _end(at: Vector3, dir: Vector3, far: float) -> Vector3:
-	var out := at.dot(dir)
-	far = minf(far, -out + sqrt(maxf(0.0, out * out + Combat.ARENA_RADIUS * Combat.ARENA_RADIUS - at.length_squared())))
-	return at + dir * Combat.free_distance(mage, at + Vector3.UP * 0.5, dir, far)
+	return at + dir * Combat.free_distance(mage, at + Vector3.UP * 0.5, dir, Place.now.land(at, dir, far))
 
 # ------------------------------------------------------------ вид
 ## Сгребает огонь к животу, потом разводит руки в стороны: туда же побежит и пламя.

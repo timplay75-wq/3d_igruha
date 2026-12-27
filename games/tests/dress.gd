@@ -44,6 +44,7 @@ func _ready() -> void:
 	if o.foes != "": rows.append_array(Array((o.foes as String).split("/")))
 	else: rows.append_array(Array((o.worn as String).split("/")))
 	var deep := 3.0
+	var line: bool = o.foes == "" and acts.size() == 1          # одно действие: наряды в один ряд, иначе стоят друг за другом
 	for r in rows.size():
 		var cells: Array = Array((rows[r] as String).split(",")) if o.foes != "" else Array(acts)
 		for i in cells.size():
@@ -52,7 +53,9 @@ func _ready() -> void:
 				for id in (rows[r] as String).split(",", false): Wardrobe.worn[Wardrobe.THINGS[id].place] = id
 			var m := (FOE if o.foes != "" else HERO).instantiate() as Mage
 			add_child(m)
-			m.reset(Vector3((i - (cells.size() - 1) * 0.5) * float(o.gap), 0, (r - (rows.size() - 1) * 0.5) * deep), Vector3(0, 0, 100))
+			var place := Vector3((i - (cells.size() - 1) * 0.5) * float(o.gap), 0, (r - (rows.size() - 1) * 0.5) * deep)
+			if line: place = Vector3((r - (rows.size() - 1) * 0.5) * float(o.gap), 0, 0)
+			m.reset(place, Vector3(0, 0, 100))
 			m.yaw = {side = PI * 0.5, back = PI, back2 = PI - 0.5}.get(o.view, 0.35)
 			m.rotation = Vector3.ZERO
 			m.set_physics_process(false)
@@ -88,7 +91,7 @@ func _ready() -> void:
 		cam.look_at_from_position(Vector3(0, 13.6, 9.2) + Vector3(0, 0.9, 0), Vector3(0, 0.9, 0))
 	else:
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-		cam.size = maxf(float(o.tall) * rows.size(), float(o.gap) * acts.size() * size_.y / size_.x)
+		cam.size = maxf(float(o.tall) * (1 if line else rows.size()), float(o.gap) * (rows.size() if line else acts.size()) * size_.y / size_.x)
 		cam.look_at_from_position(Vector3(0, 7.0, 20.0), Vector3(0, 0.95, 0))
 	for i in 3: await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(o.out)

@@ -6,6 +6,8 @@ const SH_SHADE := preload("res://assets/shaders/shade.gdshader")
 const SH_STORM := preload("res://assets/shaders/storm.gdshader")
 const SH_STORM_FLOOR := preload("res://assets/shaders/storm_floor.gdshader")
 const SH_WISP := preload("res://assets/shaders/wisp.gdshader")
+const SH_STROKE := preload("res://assets/shaders/stroke.gdshader")
+const SH_DRAFT := preload("res://assets/shaders/draft.gdshader")
 
 # ------------------------------------------------------------ разрез воздуха
 ## Черта в воздухе вдоль along: ей рисуется и рассечение, и след на том, кого рассекло. params: поля шейдера slit.
@@ -69,16 +71,140 @@ static func _jet(at: Vector3, dir: Vector3, n: int, life: float, mesh: Mesh, m: 
 	p.emitting = true
 	Fx._die(p, life + 0.3)
 
-## Рассечение: на уровне груди вспыхивает черта, раскрывается веретеном от конца до конца и смыкается. На земле под ней тень: видно место.
+# ------------------------------------------------------------ рассечение
+const RUSH := 0.08                    ## за столько секунд голова росчерка проносится через всю линию
+const DRAFT := 1.2                    ## с такого расстояния к линии тянет пыль, м
+## Откуда летит росчерк: 1 слева направо от хозяина, -1 справа налево, и насколько наклонён вниз, градусов. Идут по кругу, подряд одинаковых нет.
+const TURNS: Array[Vector2] = [Vector2(-1, 5), Vector2(1, 5), Vector2(-1, 21), Vector2(1, 5), Vector2(-1, 5), Vector2(1, 21)]
+## Что летит вместе с главным росчерком: насколько выше по экрану, насколько сдвинут вперёд, иной наклон, доля длины и ширины, на сколько секунд отстаёт.
+const MATES: Array[Array] = [[0.55, 0.25, -5.0, 0.66, 0.24, 0.018], [-0.50, -0.45, 6.0, 0.58, 0.22, 0.030]]
+
+## Росчерк ветра: полоса, вдоль которой проносится острая голова. way: куда летит, lean: куда выгнут, wait: сколько ждёт. params: поля шейдера stroke. Исчезает сам.
+static func stroke(at: Vector3, way: Vector3, lean: Vector3, wait: float, params: Dictionary) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = Fx.shared("strip", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2.ONE; q.subdivide_width = 24; return q)
+	var all := {rush = RUSH, stay = 0.34, own = randf(), t = -wait}
+	all.merge(params, true)
+	m.material_override = Fx.mat(SH_STROKE, all)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.extra_cull_margin = all.get("far", 6.0)
+	m.basis = Basis(way, lean, way.cross(lean))
+	Fx._add(m, at)
+	var end: float = all.rush + all.stay
+	var tw := m.create_tween()
+	tw.tween_method(_dial(m, "t"), -wait, end, wait + end)
+	tw.tween_callback(m.queue_free)
+	return m
+
+## Каким цветом рисовать росчерк: сам, самое яркое место и пыль под ним. Лёд берём синее самого льда: черта яркая, иначе она просто белая.
+static func _paints(m: Mage, with: int) -> Array[Color]:
+	var c := tint(m, with)
+	if with < 0: c = Color(c.r * 0.55, c.g * 0.80, c.b)
+	return [c, Color(1.0, 0.86, 0.52) if with > 0 else Color(0.95, 1.0, 0.98), Color(0.74, 0.84, 0.82).lerp(c, 0.35)]
+
+## Частицы разом вдоль всей черты с серединой at: летят туда же, куда росчерк. size: от и до.
+static func _row(at: Vector3, way: Vector3, far: float, n: int, life: float, m: Material, speed: float, up: float, size: Vector2) -> void:
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(far * 0.45, 0.10, 0.22)
+	pm.direction = Vector3.RIGHT
+	pm.spread = 25.0
+	pm.initial_velocity_min = speed * 0.3
+	pm.initial_velocity_max = speed
+	pm.damping_min = speed
+	pm.damping_max = speed * 1.6
+	pm.gravity = Vector3(0, up, 0)
+	pm.angle_min = -40.0
+	pm.angle_max = 40.0
+	pm.scale_min = size.x
+	pm.scale_max = size.y
+	pm.scale_curve = Fx.shared("cv_burst", func() -> CurveTexture: return Fx.curve([Vector2(0, 0.45), Vector2(0.25, 1), Vector2(1, 1.25)])) as CurveTexture
+	var p := Fx.particles(n, life, Fx.quad(Vector2.ONE), m, pm)
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.randomness = 0.5
+	p.basis = Basis(way, Vector3.UP, way.cross(Vector3.UP).normalized()).orthonormalized()
+	Fx._add(p, at)
+	p.emitting = true
+	Fx._die(p, life + 0.3)
+
+## Рассечение: воздух и пыль стягивает к линии, и вдоль неё, как взмах огромного клинка, проносится росчерк ветра. Каждый раз с другой стороны.
 static func rift(r: Rift) -> void:
+	var paint := _paints(r.source, r.source.gale())
+	var c := paint[0]
+	var n: int = r.source.get_meta("strokes", 0)
+	r.source.set_meta("strokes", n + 1)
+	var turn := TURNS[n % TURNS.size()]
+	var flat := r.along * turn.x
+	var lean := Vector3.UP.cross(r.along)                             # от хозяина
+	var tilt := func(deg: float) -> Vector3: return flat * cos(deg_to_rad(deg)) + Vector3.DOWN * sin(deg_to_rad(deg))
+	var way: Vector3 = tilt.call(turn.y)
+	var at := r.global_position + Vector3.UP * Balance.CHEST
+	var mid := at + Vector3.UP * maxf(0.0, r.long * 0.5 * tan(deg_to_rad(turn.y)) - Balance.CHEST + 0.12)      # нижний конец не уходит под пол
+	# до удара: струйка воздуха во всю длину и пыль, которую к ней тянет
+	var air := wisps({color = c, far = r.long, wide = 0.40, thin = 0.022, turns = 0.30, spin = 1.6, energy = 1.6, fade = 0.0, gone = -0.45})
+	air.basis = Basis.looking_at(flat)
+	Fx._add(air, at - flat * r.long * 0.5)
+	var dirt := MeshInstance3D.new()
+	dirt.mesh = Fx.shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
+	var ground := PackedFloat32Array()
+	for i in 13:
+		var p := r.global_position + flat * r.long * (i / 12.0 - 0.5)
+		ground.append(0.0 if Place.now and Place.now.over(p) > 0.0 else 1.0)
+	dirt.material_override = Fx.mat(SH_DRAFT, {color = paint[2], far = r.long, wide = DRAFT, ground = ground})
+	dirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dirt.basis = Basis(flat, Vector3.UP, flat.cross(Vector3.UP)) * Basis.from_scale(Vector3(r.long * 0.5, 1.0, DRAFT))
+	Fx._add(dirt, Vector3(at.x, 0.045, at.z))
+	for q: Node in [air, dirt]: r.tree_exiting.connect(q.queue_free)
+	var tw := air.create_tween().set_parallel()
+	tw.tween_method(_dial(air, "fade"), 0.0, 1.0, 0.06)
+	tw.tween_method(_dial(air, "wide"), 0.40, 0.05, Balance.RIFT_DELAY).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	dirt.create_tween().tween_method(_dial(dirt, "t"), 0.0, 1.0, Balance.RIFT_DELAY)
+	# сам росчерк: в миг удара голова на середине линии. Струйку она съедает на лету
+	var wait := Balance.RIFT_DELAY - RUSH * 0.5
+	tw.tween_method(_dial(air, "gone"), -0.45, 1.0, RUSH).set_delay(wait)
+	var far := r.long / cos(deg_to_rad(turn.y))
+	var all: Array[MeshInstance3D] = [stroke(mid, way, lean, wait, {color = c, bright = paint[1], far = far, wide = Balance.RIFT_THICK * 2.5, bend = 0.5, energy = 2.3})]
+	for q: Array in MATES:
+		var to: Vector3 = tilt.call(turn.y + q[2])
+		all.append(stroke(mid + (lean * 0.9 + Vector3.UP * 0.4) * q[0] + way * q[1], to, lean, wait + q[5], {color = c, bright = paint[1], far = far * q[3], wide = Balance.RIFT_THICK * 2.5 * q[4], bend = 0.3, energy = 2.0, nose = 1.0}))
+	r.struck.connect(func(got: Array[Fighter]) -> void:
+		var with := of_rift(r)
+		var now := _paints(r.source, with)
+		var hue := now[0]
+		for m in all:
+			var mt := m.material_override as ShaderMaterial
+			mt.set_shader_parameter("color", hue)
+			mt.set_shader_parameter("bright", now[1])
+		dirt.create_tween().tween_method(_dial(dirt, "t"), 1.0, 2.0, 0.30)
+		var l := Fx.light(mid, hue, 3.2, 5.5, 0.20)
+		l.create_tween().tween_property(l, "position", mid + way * r.long * 0.35, 0.08)
+		for k: float in [0.0, 0.36]: Fx.sparks(mid + way * far * k, way, hue, 5, 15.0, 6.0, 0.9, 0.22, 0.0)
+		if with > 0: _row(mid, way, far, 24, 0.36, Fx.fire_mat(1.4, 0.25), 9.0, 3.0, Vector2(0.25, 0.65))
+		elif with < 0:
+			IceGroundFx.crumbs(mid - way * far * 0.45, mid + way * far * 0.45, 0.22, IceFx.of(r.source), 34)
+			_row(Vector3(at.x, 0.4, at.z), flat, r.long, 12, 0.7, IceFx.mist_mat(IceFx.of(r.source), 0.14), 3.0, 0.0, Vector2(0.5, 1.0))
+		Fx.add_shake(0.10)
+		for m in got: _nick(m, way, lean, now, with))
+
+## Кого задел росчерк: короткая черта поперёк тела, в ту же сторону.
+static func _nick(m: Fighter, way: Vector3, lean: Vector3, paint: Array[Color], with: int) -> void:
+	stroke(m.chest(), (way + Vector3.DOWN * 0.3).normalized(), lean, 0.0, {color = paint[0], bright = paint[1], far = 1.9, wide = 0.16, bend = 0.1, nose = 0.5, rush = 0.04, stay = 0.22, energy = 4.0})
+	Fx.sparks(m.chest(), way, paint[0], 14, 12.0, 24.0, 1.1, 0.28, 3.0)
+	if with > 0: Fx.fire_burst(m.chest(), 0.5, 8, 3.0, 0.42)
+	Fx.add_shake(0.16)
+	Fx.hit_stop(0.04)
+
+## Прежнее рассечение, разрыв: на уровне груди вспыхивает черта, раскрывается веретеном от конца до конца и смыкается. На земле под ней тень: видно место.
+static func tear(r: Rift) -> void:
 	var c := tint(r.source, r.source.gale())
 	var at := r.global_position + Vector3.UP * Balance.CHEST
-	var line := slit(at, r.along, {color = c, far = Balance.RIFT_LONG, energy = 9.0, reach = 0.05, halo = 0.5})
+	var line := slit(at, r.along, {color = c, far = r.long, energy = 9.0, reach = 0.05, halo = 0.5})
 	var shade := MeshInstance3D.new()
 	shade.mesh = Fx.shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
 	shade.material_override = Fx.mat(SH_SHADE, {opacity = 0.0})
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	shade.basis = Basis(r.along, Vector3.UP, r.along.cross(Vector3.UP)) * Basis.from_scale(Vector3(Balance.RIFT_LONG * 0.5, 1.0, Balance.RIFT_THICK))
+	shade.basis = Basis(r.along, Vector3.UP, r.along.cross(Vector3.UP)) * Basis.from_scale(Vector3(r.long * 0.5, 1.0, Balance.RIFT_THICK))
 	Fx._add(shade, Vector3(at.x, 0.03, at.z))
 	var tw := line.create_tween().set_parallel()
 	tw.tween_method(_dial(line, "reach"), 0.05, 1.0, 0.06).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
@@ -105,7 +231,7 @@ static func rift(r: Rift) -> void:
 		down.tween_callback(shade.queue_free)
 		Fx.light(at, hue, 7.0, 7.0, 0.26)
 		for i in 5:
-			var p := at + r.along * Balance.RIFT_LONG * 0.21 * (i - 2)
+			var p := at + r.along * r.long * 0.21 * (i - 2)
 			Fx.sparks(p, r.along * (1.0 if i >= 2 else -1.0), hue, 6, 13.0, 7.0, 1.0, 0.24, 0.0)
 			shed(p, r.along * (1.0 if i >= 2 else -1.0) + Vector3.UP * 0.5, r.source, of_rift(r))
 		Fx.add_shake(0.22)

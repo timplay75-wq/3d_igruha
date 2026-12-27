@@ -283,8 +283,9 @@ const TABLE: Array[Array] = [
 		["как было", {SWEEP_WINDUP = 0.32, SWEEP_TIME = 0.80, SWEEP_DAMAGE = 30.0, SWEEP_STEADY = 0.0}],
 		["быстрый, слабый", {SWEEP_WINDUP = 0.16, SWEEP_TIME = 0.45, SWEEP_DAMAGE = 20.0, SWEEP_STEADY = 12.0}]], 0],
 	["rift_look", WIND, "Рассечение выглядит", [
-		["линия в воздухе", {RIFT_IN_AIR = true}],
-		["щель в земле, как было", {RIFT_IN_AIR = false}]], 0],
+		["росчерк ветра", {RIFT_LOOK = 0}],
+		["разрыв в воздухе", {RIFT_LOOK = 1}],
+		["щель в земле", {RIFT_LOOK = 2}]], 0],
 	["wave_pace", WIND, "Волна", [
 		["быстрее, колонна её делит", {WAVE_WINDUP = 0.28, WAVE_RECOVER = 0.28, WAVE_ROUND = true}],
 		["как было, колонна гасит", {WAVE_WINDUP = 0.32, WAVE_RECOVER = 0.40, WAVE_ROUND = false}]], 0],

@@ -849,12 +849,14 @@ func glint(at: Vector3, heavy: bool) -> void:
 		tw.tween_property(m, "scale", Vector3(0.05, 0.4, 1.0), 0.2).set_ease(Tween.EASE_IN)
 		tw.tween_callback(m.queue_free)
 
-## Рассечение: линия в воздухе (WindFx.rift) или, как было раньше, щель на земле, из которой бьёт стена рассечённого воздуха.
+## Рассечение: росчерк ветра (WindFx.rift), разрыв в воздухе (WindFx.tear) или, как было совсем раньше, щель на земле, из которой бьёт стена рассечённого воздуха.
 func rift(r: Rift) -> void:
-	if Balance.RIFT_IN_AIR: WindFx.rift(r); return
+	match Balance.RIFT_LOOK:
+		0: WindFx.rift(r); return
+		1: WindFx.tear(r); return
 	var c := wind_of(r.source)
 	var way := Basis(r.along, Vector3.UP, r.along.cross(Vector3.UP))
-	var half := Balance.RIFT_LONG * 0.5
+	var half := r.long * 0.5
 	var line := MeshInstance3D.new()
 	line.mesh = shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
 	line.basis = way * Basis.from_scale(Vector3(half, 1.0, 0.34))

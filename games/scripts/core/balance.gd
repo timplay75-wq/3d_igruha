@@ -139,7 +139,7 @@ static var RIFT_THICK := 0.40     ## половина толщины
 static var RIFT_CAST := 0.15
 static var RIFT_DELAY := 0.22
 const RIFT_RECOVER := 0.30
-static var RIFT_IN_AIR := true    ## вид: черта в воздухе или щель в земле
+static var RIFT_LOOK := 0         ## вид: 0 росчерк ветра, 1 разрыв в воздухе, 2 щель в земле
 
 static var WAVE_COST := 40.0      ## волна: серп в четыре метра проносится насквозь. Уйти от неё труднее всего, поэтому и дороже
 static var WAVE_DAMAGE := 30.0

@@ -31,7 +31,7 @@ func _sweep() -> void:
 	check("правило «ещё быстрее»: через %.2f с, урон %.0f" % [at[1], blade()], near(at[1], 0.16, 0.03) and near(blade(), 20.0)); Rules.use("new"); h.swept.disconnect(note)
 # ------------------------------------------------------------ рассечение
 func _rift() -> void:
-	for look in 2:
+	for look in 3:
 		Rules.pick("rift_look", look); await fresh(5.0); await wait(1.5); var before := Fx.world.get_child_count()
 		await cast("rift"); await wait(0.2); var drawn := Fx.world.get_child_count() - before; await wait(0.3); var dmg := blade(); await wait(1.6)
 		check("рассечение, вид %d: урон %.0f, до удара видно %d, потом убрано всё (%d)" % [look, dmg, drawn, Fx.world.get_child_count() - before], near(dmg, Balance.RIFT_DAMAGE) and drawn >= 1 and Fx.world.get_child_count() <= before)

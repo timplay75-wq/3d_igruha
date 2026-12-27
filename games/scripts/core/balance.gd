@@ -250,6 +250,65 @@ static var MODE_SHORT := 0.65     ## и держится меньше
 const MODE_VORTEX := 0.45         ## вихрь сразу настолько горячий или ледяной
 
 # ========== лёд, снаряды: сосулька, луч, оковы, град, раскол ==========
+const ICICLE_COST := 12.0
+const ICICLE_DAMAGE := 9.0
+const ICICLE_CHILL := 0.30         ## четыре подряд замораживают
+const ICICLE_SPEED := 26.0
+const ICICLE_RADIUS := 0.18
+const ICICLE_RANGE := 20.0
+const ICICLE_WINDUP := 0.14
+const ICICLE_TIME := 0.55          ## темп: держишь клавишу, и летят одна за другой
+const ICE_BEAM_START := 5.0
+const ICE_BEAM_COST := 26.0        ## маны в секунду
+const ICE_BEAM_WINDUP := 0.20
+const ICE_BEAM_RANGE := 9.0
+const ICE_BEAM_WIDE := 0.15        ## от середины до края, м
+const ICE_BEAM_DPS := 9.0
+static var ICE_BEAM_CHILL := 0.55  ## холода в секунду: две секунды подряд, и замёрз
+const ICE_BEAM_TICK := 0.10
+const ICE_BEAM_COOLS := 1.0        ## столько холода в секунду огню на земле, вихрю и ледяной стене
+const ICE_BEAM_TURN := 110.0       ## градусов в секунду: за тем, кто бежит вокруг, не успеть
+const ICE_BEAM_MOVE := 0.50
+const SHACKLES_COST_START := 12.0
+const SHACKLES_COST_FULL := 40.0   ## всего за полный заряд, вместе со стартом
+const SHACKLES_CHARGE := 1.2       ## секунд до полного
+const SHACKLES_MIN := 0.25         ## быстрее этого не бросить
+const SHACKLES_MOVE := 0.50
+const SHACKLES_RANGE := 18.0
+# дальше пары: без заряда и с полным
+const SHACKLES_SPEED := Vector2(17.0, 20.0)
+const SHACKLES_RADIUS := Vector2(0.30, 0.45)
+const SHACKLES_DAMAGE := Vector2(6.0, 14.0)
+const SHACKLES_CHILL := Vector2(0.25, 0.60)
+static var SHACKLES_BIND := Vector2(0.8, 2.4)   ## столько секунд ноги примёрзли: колдовать можно, идти и рваться нельзя
+const HAIL_COST := 32.0
+const HAIL_CAST := 0.45
+const HAIL_RECOVER := 0.16
+const HAIL_MOVE := 0.40
+const HAIL_REACH := 11.0
+const HAIL_RADIUS := 2.6           ## дальше этого от середины глыба не достанет
+const HAIL_DELAY := 0.6            ## метка видна столько до первой глыбы
+const HAIL_LASTS := 3.0            ## и столько сыплется
+const HAIL_EVERY := 0.15           ## столько между глыбами. Круг шире, глыбы чаще: густота одна
+const HAIL_SHADOW := 0.35          ## тень глыбы видна столько до удара
+const HAIL_BITE := 0.7             ## во столько метров вокруг бьёт одна глыба
+const HAIL_DAMAGE := 5.0
+const HAIL_CHILL := 0.22
+const HAIL_COOLS := 0.12           ## столько холода каждая глыба даёт огню на земле и вихрю
+const HAIL_DRIFT := 2.2            ## порыв ветра сносит град на столько метров
+const SHATTER_COST := 22.0
+const SHATTER_WINDUP := 0.25
+const SHATTER_RECOVER := 0.24
+const SHATTER_MOVE := 0.25
+const SHATTER_REACH := 7.0
+const SHATTER_SPEED := 24.0        ## так быстро волна бежит по земле, м/с
+const SHATTER_FROZEN := 26.0       ## по замёрзшему; лёд на нём треснет и сам умножит удар
+const SHATTER_COLD := Vector2(6.0, 16.0)   ## по озябшему: столько всегда и ещё столько за полный холод
+const SHATTER_BOUND := 8.0         ## и столько сверху, если ноги примёрзли
+const SHATTER_PLAIN := 5.0         ## остальным
+const SHATTER_NEAR := 3.0          ## и только ближе этого
+static var SHATTER_EATS := true    ## весь холод на враге уходит в удар: второй раз по нему бить уже нечем
+const SHATTER_SPIKES := 8          ## на столько сосулек разлетается ледяной вихрь
 
 # ========== лёд, земля: стена, мороз, холод вокруг ==========
 

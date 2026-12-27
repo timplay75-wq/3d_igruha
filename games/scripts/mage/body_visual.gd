@@ -50,6 +50,7 @@ func _ready() -> void:
 	who.slowed.connect(func() -> void:
 		Fx.ring(who.global_position, 1.5, Color(0.35, 0.65, 1.0), 0.5, 2.6)
 		Fx.sparks(who.global_position + Vector3.UP * 0.2, Vector3.UP, Color(0.45, 0.7, 1.0), 22, 3.0, 80.0, 1.0, 0.7))
+	add_child(FrostBody.new())            # иней, глыба льда, лёд на ногах
 
 func _skin_mat() -> ShaderMaterial: return Fx.mat(SH_BODY)
 
@@ -182,6 +183,9 @@ func _on_hurt(h: Hit, dealt: float) -> void:
 	if h.kind == Hit.Kind.VORTEX:
 		_flash = maxf(_flash, 0.3); _flash_color = Color(1.0, 0.5, 0.2) if h.burns else Fx.WIND
 		Fx.sparks(h.pos, Vector3.UP, Fx.FIRE if h.burns else Fx.WIND, 5, 5.0, 80.0, 0.8, 0.3)
+		return
+	if h.kind == Hit.Kind.ICE and h.drips():
+		_flash = maxf(_flash, 0.2); _flash_color = Fx.ICE
 		return
 	if h.fanned: Fx.fire_burst(who.chest(), 0.75, 14, 4.5, 0.55); Fx.light(who.chest(), Fx.FIRE, 5.0, 5.0, 0.35)
 	_flash = clampf(0.35 + dealt / 40.0, 0.4, 0.9)

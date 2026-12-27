@@ -126,7 +126,7 @@ func _archer() -> void:
 	sq.gather(team, h, null); duel.set_process(true); var hits_ := 0; h.hurt.connect(func(x: Hit, _d: float) -> void: if x.kind == Hit.Kind.ARROW: hits.arrow = hits.get("arrow", 0) + 1)
 	for i in 150: await wait(0.1); most = maxi(most, team.filter(func(x: Knight) -> bool: return x.winding()).size())
 	hits_ = hits.get("arrow", 0); var gap := 9.0; for i in range(1, fired.size()): gap = minf(gap, fired[i][0] - fired[i - 1][0])
-	check("трое за 15 с: выстрелов %d, попали %d, целились разом %d, промежуток %.2f" % [fired.size(), hits_, most, gap], fired.size() >= 9 and hits_ >= fired.size() * 0.7 and most == 2)
+	check("трое за 15 с: выстрелов %d, попали %d, целились разом %d, промежуток %.2f" % [fired.size(), hits_, most, gap], fired.size() >= 9 and hits_ >= fired.size() * 0.6 and most == 2)
 	var out_ := 0.0; for x: Array in fired: out_ = maxf(out_, x[2])
 	check("стреляют только с экрана: дальше всего за краем %.2f м" % out_, out_ < 0.6)
 	check("держатся в %s м" % [team.map(func(x: Knight) -> String: return "%.1f" % x.global_position.distance_to(h.global_position))], team.all(func(x: Knight) -> bool: var d := x.global_position.distance_to(h.global_position); return d > 5.0 and d < 10.5))

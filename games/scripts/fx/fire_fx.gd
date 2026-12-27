@@ -5,6 +5,7 @@ const SH_STRIP := preload("res://assets/shaders/fire_strip.gdshader")
 const SH_TONGUE := preload("res://assets/shaders/tongue.gdshader")
 const SH_CRATER := preload("res://assets/shaders/meteor_mark.gdshader")
 const SH_ROCK := preload("res://assets/shaders/rock.gdshader")
+const SH_RING := preload("res://assets/shaders/ring_wave.gdshader")
 const HOT := Color(1.0, 0.72, 0.36)
 const LAYER := 2                      ## слой для пламени: копоть ложится на всё в первом слое и чернила бы его снизу
 
@@ -484,3 +485,103 @@ static func _crash(z: MeteorFall, mark: ShaderMaterial) -> void:
 	Fx.scorch(here, r * 1.15, 12.0)
 	Fx.add_shake(1.0)
 	Fx.hit_stop(0.09)
+
+# ------------------------------------------------------------ огненное кольцо
+## Ряды языков, что побегут наружу: сколько их, где стоят сначала, рост и ширина.
+const CREST := [[56, 1.4, 1.95, 1.05], [42, 0.95, 1.30, 0.90], [30, 0.45, 0.75, 0.75]]
+
+static func fire_ring(z: RingWave) -> void:
+	var r := z.radius
+	var mark := Fx.mat(SH_RING, {radius = r, pull = 0.0, front = -1.0})
+	var disk := _node(_plane(), mark)
+	disk.scale = Vector3(r + 0.4, 1.0, r + 0.4)
+	disk.position.y = 0.05
+	z.add_child(disk)
+	# искры со всех сторон летят к нему по земле
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = minf(3.4, r)
+	pm.emission_ring_inner_radius = 1.6
+	pm.emission_ring_height = 0.9
+	pm.gravity = Vector3.ZERO
+	pm.initial_velocity_max = 0.0
+	pm.radial_accel_min = -46.0
+	pm.radial_accel_max = -30.0
+	pm.scale_min = 0.6
+	pm.scale_max = 1.3
+	pm.particle_flag_align_y = true
+	var pull := Fx.particles(56, 0.34, Fx.quad(Vector2(0.06, 0.42)), Fx.spark_mat(Fx.FIRE), pm)
+	pull.local_coords = true
+	pull.position.y = 0.55
+	z.add_child(pull)
+	var nest := []
+	for i in 14: nest.append([Vector3(sin(i * TAU / 14), 0, cos(i * TAU / 14)) * randf_range(0.45, 0.75), Vector3(0, randf_range(0.7, 1.15), randf_range(0.45, 0.65))])
+	var cocoon := tongues(nest, {fade = 0.0, burst = -0.35, center = z.position})
+	z.add_child(cocoon)
+	var near := cocoon.material_override as ShaderMaterial
+	var lamp := _lamp(z, Vector3.UP * 0.8, 5.0)
+	var waves: Array[ShaderMaterial] = []
+	var st := {fade = 1.0, late = 0.0, pull = 0.0}
+	z.burst.connect(func() -> void:
+		pull.emitting = false
+		cocoon.queue_free()
+		near = null
+		for q: Array in CREST:
+			var spots := []
+			for i: int in q[0]:
+				var a: float = TAU * (i + randf_range(-0.35, 0.35)) / q[0]
+				spots.append([Vector3(sin(a), 0, cos(a)) * q[1], Vector3(0, q[2] * randf_range(0.75, 1.2), q[3] * randf_range(0.85, 1.2))])
+			var n := tongues(spots, {center = z.global_position, burst = -0.22, energy = 1.55, leap = 0.5, now = 0.03, run = -q[1]})
+			n.extra_cull_margin = r + 2.0
+			z.add_child(n)
+			waves.append(n.material_override as ShaderMaterial)
+		_ring_out(z))
+	z.caught.connect(func(m: Fighter) -> void:
+		_singe(m)
+		if not st.has("hit"): st.hit = true; Fx.hit_stop(0.05))
+	z.dropped.connect(func() -> void:
+		pull.emitting = false
+		Fx.fizzle(z.global_position + Vector3.UP * 0.7, Fx.FIRE, 0.6))
+	var tick := Fx.Ticker.new()
+	tick.each = func(dt: float) -> void:
+		var alive := z.is_in_group("fields")
+		if z.front < 0.0:
+			st.pull = clampf(z.age / z.wait, 0.0, 1.0) if alive else st.pull
+			if not alive: st.fade = maxf(0.0, st.fade - dt * 5.0)
+			mark.set_shader_parameter("pull", st.pull)
+			mark.set_shader_parameter("fade", st.fade * minf(1.0, z.age / 0.08))
+			near.set_shader_parameter("fade", st.pull * st.fade)
+			near.set_shader_parameter("center", z.global_position)
+			lamp.light_energy = 5.0 * st.pull * st.pull * st.fade
+			return
+		# вал рисуем между тиками физики ровно, а у края он вспыхивает и гаснет
+		if not alive: st.fade = maxf(0.0, st.fade - dt * 4.0); st.late += dt
+		st.run = maxf(st.get("run", 0.0) + Balance.FIRERING_SPEED * dt, z.front - 0.15) if alive else z.radius
+		st.run = minf(st.run, z.front + 0.15)
+		mark.set_shader_parameter("front", maxf(0.01, st.run + st.late * 2.0))
+		mark.set_shader_parameter("fade", clampf(1.0 - st.late * 1.3, 0.0, 1.0))
+		for i in waves.size():
+			waves[i].set_shader_parameter("run", st.run + st.late * 3.0 - CREST[i][1] - [0.15, 0.75, 1.35][i])
+			waves[i].set_shader_parameter("now", z.age)
+			waves[i].set_shader_parameter("fade", st.fade)
+		lamp.omni_range = 5.0 + st.run
+		lamp.light_energy = lerpf(8.0, 5.0, st.run / z.radius) * st.fade
+	z.add_child(tick)
+
+## Вал пошёл: хлопок у самых ног, волна пыли, и по пути трижды взлетают клубы огня.
+static func _ring_out(z: RingWave) -> void:
+	var here := z.global_position
+	var r := z.radius
+	Fx.glow(here + Vector3.UP * 0.9, HOT, 4.0, 0.16, 1.7)
+	Fx.sparks(here + Vector3.UP * 0.5, Vector3.UP, Fx.FIRE, 44, 15.0, 88.0, 1.5, 0.5, 6.0)
+	Fx.dust(here + Vector3.UP * 0.15, Vector3.UP, 12, 5.0, 1.1, 0.6)
+	Fx.scorch(here, 1.7, 7.0)
+	Fx.add_shake(0.40)
+	for step in 3:
+		var far: float = r * [0.30, 0.62, 0.94][step]
+		z.get_tree().create_timer(maxf(0.01, far / Balance.FIRERING_SPEED), false).timeout.connect(func() -> void:
+			if Fx.world == null: return
+			var n := 5 + step * 2
+			var turn := randf() * TAU
+			for i in n: Fx.fire_burst(here + Vector3(sin(turn + TAU * i / n), 0, cos(turn + TAU * i / n)) * far + Vector3.UP * 0.4, 0.8, 4, 3.6, 0.40, 2.6))

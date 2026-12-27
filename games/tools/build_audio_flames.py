@@ -100,7 +100,25 @@ def meteor():
         at(0.05, 0.40 * take('flame_loop.ogg', 0.60, dur=1.9) * fall(1.9, 0.55)),
         0.55 * stones), b=0.5), -6.5)
 
+def fire_ring():
+    # вдох: огонь со всех сторон стягивается к нему и обрывается за миг до удара
+    save('fire_ring_cast', edge(mix(
+        0.80 * sweep(0.42, 200, 1700) * rise(0.42, 1.3),
+        0.60 * take('flame_loop.ogg', 0.95, dur=0.42) * rise(0.42, 1.6),
+        0.45 * tone(0.42, 62, 150, 0.30) * rise(0.42, 1.2),
+        0.25 * crackle(0.42, 80, 1000, 6000) * rise(0.42, 1.0)), a=0.02, b=0.03), -16)
+    # хлопок, и пламя с шумом разбегается
+    d = 1.4
+    save('fire_ring', edge(mix(
+        0.95 * take('pillar_burst_2.wav', 1.06, dur=1.2) * fall(1.2, 0.45),
+        0.70 * take('wave.wav', 0.78),
+        at(0.02, 0.75 * sweep(0.55, 2100, 420) * bell(0.55, 0.30)),
+        at(0.03, 0.70 * take('flame_loop.ogg', 0.80, dur=1.1) * bell(1.1, 0.18, 1.5)),
+        0.70 * tone(d, 104, 38, 0.10) * fall(d, 0.26),
+        at(0.20, 0.25 * crackle(0.9, 60, 900, 5500) * fall(0.9, 0.35))), b=0.35), -10)
+
 if __name__ == '__main__':
     modes()
     fire_wall()
     meteor()
+    fire_ring()

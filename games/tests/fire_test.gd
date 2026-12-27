@@ -13,6 +13,7 @@ func _ready() -> void:
 	await sizes()
 	await wall()
 	await meteor()
+	await ring()
 	finish()
 # ------------------------------------------------------------ режимы
 func modes() -> void:
@@ -103,10 +104,10 @@ func wall() -> void:
 func dodger(level: int) -> void:
 	var b := AIBrain.new(); f.set_brain(b); b.covers = duel.arena.covers; b.fight(h, AILevel.get_level(level)); b.drill = AIBrain.Drill.DODGE; b.restart()
 ## Сколько раз из n враг этого уровня получил от скилла меньше limit.
-func escapes(id: String, level: int, n: int, limit: float, dist: float, long: float) -> int:
+func escapes(id: String, level: int, n: int, limit: float, dist: float, long: float, pause := 0.4) -> int:
 	var out := 0
 	for i in n:
-		await fresh(dist); dodger(level); await wait(0.4); hits.clear(); await cast(id); await wait(long)
+		await fresh(dist); dodger(level); await wait(pause); hits.clear(); await cast(id); await wait(long)
 		if hits.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0) < limit: out += 1
 	f.set_brain(Brain.new()); await wait(0.1); return out
 func meteor() -> void:
@@ -139,3 +140,42 @@ func meteor() -> void:
 	var n: Array[int] = []
 	for level in [1, 2, 3]: n.append(await escapes("meteor", level, 10, 1.0, 7.0, total + 0.1))
 	check("ушли из-под него невредимыми: ученик %d, боевой маг %d, архимаг %d из 10" % n, n[2] >= 7 and n[0] <= n[2])
+# ------------------------------------------------------------ огненное кольцо
+## Лёд для проверок: только считает, сколько жара до него дошло.
+class Ice extends Field:
+	var got := 0.0
+	func cold() -> bool: return true
+	func covers(a: Vector3, b: Vector3, w: float) -> bool: return gap(global_position, a, b) < w + 0.5
+	func warm(k: float, _who: Mage) -> void: got += k
+func ring() -> void:
+	print("огненное кольцо")
+	var near_ := func(d: float) -> float: return lerpf(Balance.FIRERING_DAMAGE, Balance.FIRERING_EDGE, maxf(0.0, d - Balance.BODY_RADIUS) / Balance.FIRERING_RADIUS)
+	await fresh(1.6); await cast("fire_ring", Balance.FIRERING_CAST - 0.05); var z := Combat.fields(h)[0] as RingWave
+	check("стоит %.0f, на земле видно, что достанет на %.1f м; пока присел, не бьёт и сам стоит" % [Balance.FIRERING_COST, z.radius], near(h.mana, 100.0 - Balance.FIRERING_COST + Balance.MANA_REGEN * 0.4, 1.0) and near(z.radius, Balance.FIRERING_RADIUS, 0.01) and got(Hit.Kind.PILLAR) == 0.0 and h.move_mult() == 0.0)
+	await wait(0.2); check("  вплотную %.1f, горит, каст бы сбило" % got(Hit.Kind.PILLAR), near(got(Hit.Kind.PILLAR), near_.call(1.6), 0.1) and f.burn_left > 0.0 and f.act == Mage.Act.STAGGER)
+	await wait(0.6); check("  отлетел на %.2f м, второй раз не задело" % (h.global_position.distance_to(f.global_position) - 1.6), near(h.global_position.distance_to(f.global_position) - 1.6, 1.2, 0.35) and near(got(Hit.Kind.PILLAR), near_.call(1.6), 0.1))
+	await wait(1.5); check("  и всё убралось", Combat.fields(h).is_empty() and own == 0.0)
+	for q: Array in [[4.0, true], [5.5, true], [6.1, false]]:
+		await fresh(q[0]); await cast("fire_ring"); await wait(Balance.FIRERING_CAST + (q[0] - Balance.BODY_RADIUS) / Balance.FIRERING_SPEED - 0.09); var early := got(Hit.Kind.PILLAR); await wait(0.12)
+		check("в %.1f м: %.1f, и не раньше, чем добежит" % [q[0], got(Hit.Kind.PILLAR)], early == 0.0 and near(got(Hit.Kind.PILLAR), near_.call(q[0]) if q[1] else 0.0, 0.2))
+	var c: Vector3 = duel.arena.covers[0]; var at := Vector3(c.x, 0, c.z); await fresh(3.0); f.global_position = at + Vector3(0, 0, -c.y - 0.5); h.global_position = at + Vector3(0, 0, c.y + 0.6); hits.clear(); await cast("fire_ring"); await wait(1.2); check("за колонной не достало (до мага %.1f м)" % h.global_position.distance_to(f.global_position), got(Hit.Kind.PILLAR) == 0.0)
+	await fresh(2.0); f.shield = true; await cast("fire_ring"); await wait(0.7); check("щит удержал, маны осталось %.0f" % f.mana, f.shield and got(Hit.Kind.PILLAR) == 0.0)
+	Rules.pick("fr_shield", 1); await fresh(2.0); f.shield = true; await cast("fire_ring"); await wait(0.7); check("правило «ломается»: щита нет, прошло %.1f" % got(Hit.Kind.PILLAR), not f.shield and got(Hit.Kind.PILLAR) > 3.0); Rules.pick("fr_shield", 0)
+	await fresh(9.0); var v := Vortex.spawn(h, Vector3.RIGHT); v.global_position = h.global_position + Vector3(3, 0, 0); v.vel = Vector3(0.01, 0, 0); var ice := Ice.new(); ice.place(f, "", h.global_position + Vector3(0, 0, -3)); var far := Ice.new(); far.place(f, "", h.global_position + Vector3(0, 0, -7.5))
+	await cast("fire_ring"); await wait(1.0); check("вихрь рядом загорелся (жар %.1f), лёд получил жара %.1f, дальний %.1f" % [v.heat, ice.got, far.got], v.heat > 0.9 and near(ice.got, Balance.FIRERING_HEAT, 0.01) and far.got == 0.0)
+	await fresh(1.6); await cast("fire_ring"); await wait(0.15); var x := Hit.make(Hit.Kind.BOLT, 9.0, f, h.chest()); h.take_hit(x); await wait(0.8); check("сбили, пока присел: вала нет, метка пропала", got(Hit.Kind.PILLAR) == 0.0 and Combat.fields(h).is_empty())
+	for q: Array in [[F, Balance.MODE_WIDE, Balance.MODE_STRONG], [I, Balance.MODE_NARROW, Balance.MODE_WEAK]]:
+		await fresh(1.6); h.set_mode(q[0]); await cast("fire_ring"); await wait(0.2); z = Combat.fields(h)[0]; var r := z.radius; await wait(0.4); check("%s: достаёт на %.2f м, вплотную %.1f" % [Mage.Mode.keys()[q[0]], r, got(Hit.Kind.PILLAR)], near(r, Balance.FIRERING_RADIUS * q[1], 0.01) and near(got(Hit.Kind.PILLAR), near_.call(1.6) * q[2], 0.5))
+	# рыцари обступили
+	await fresh(9.0); var sc := Score.new(h); var pain := {}; var round := duel.knights.slice(0, 3)
+	for i in 3:
+		var k: Knight = round[i]; k.appear(true); k.reset(h.global_position + Vector3(sin(i * 2.1), 0, cos(i * 2.1)) * 1.6, h.global_position); k.control = true; sc.watch(k); pain[k] = 0.0; k.hurt.connect(func(_x: Hit, d: float) -> void: pain[k] += d)
+		var b := Hands.new(); b.does = func(it: Intent) -> void: it.aim = h.chest(); it.chop = act == "fire_ring"
+		k.set_brain(b)
+	var shoved := round.map(func(k: Knight) -> float: return k.global_position.distance_to(h.global_position)); await cast("fire_ring", 0.1); await wait(0.4); var broken := round.filter(func(k: Knight) -> bool: return k.act == Knight.Act.STAGGER).size(); await wait(0.7)
+	for i in 3: shoved[i] = round[i].global_position.distance_to(h.global_position) - shoved[i]
+	check("троих рыцарей оглушило (%d), отбросило на %.1f м, им по %.0f, мне %.0f" % [broken, shoved.min(), pain.values().min(), own], broken == 3 and shoved.min() > 0.9 and pain.values().min() > 17.0 and own == 0.0)
+	check("в счёте %s, хотя задело троих" % sc.words("fire_ring"), sc.words("fire_ring") == "1 из 1")
+	for k: Knight in round: k.set_brain(KnightBrain.new()); k.appear(false)
+	var far_ := await escapes("fire_ring", 3, 10, 1.0, 4.4, 1.2); var close := await escapes("fire_ring", 3, 10, 1.0, 1.1, 1.2, 0.0)
+	check("архимаг с четырёх метров ушёл %d раз из 10, вплотную %d" % [far_, close], far_ >= 5 and close < far_ and close <= 5)

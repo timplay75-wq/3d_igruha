@@ -284,6 +284,17 @@ const METEOR_MELTS := 4.0         ## жар для ледяного: во сто
 const METEOR_BURN := 2.5          ## потом столько горит земля
 const METEOR_BURN_RADIUS := 1.6
 const METEOR_DPS := 14.0
+const FIRERING_COST := 30.0       ## огненное кольцо: ответ тем, кто обступил
+const FIRERING_CAST := 0.40       ## присел и набирает огонь: стоит на месте, и его можно сбить
+const FIRERING_RECOVER := 0.22
+const FIRERING_RADIUS := 5.5
+const FIRERING_SPEED := 13.0      ## с такой скоростью бежит вал
+const FIRERING_DAMAGE := 18.0     ## вплотную
+const FIRERING_EDGE := 12.0       ## у самого края
+const FIRERING_PUSH := 8.5        ## прижатого к камню ударит о камень
+const FIRERING_STUN := 0.25
+const FIRERING_HEAT := 1.0        ## жар для вихрей и льда: как полный фаербол
+static var FIRERING_BREAKS := false      ## ломает ли щит
 
 # ========== ветер: ураган, веер, шаг ==========
 

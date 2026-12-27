@@ -6,15 +6,16 @@ extends Node
 ##   draw   с какого мига рисовать (сам: с нажатия). Частицы живут только в нарисованных кадрах, а кадр стоит треть секунды:
 ##          для позднего момента, например at=6, хватит draw=4.5
 ##   near   метров до врага (6.5); mode 1 огненный режим, 2 ледяной; foe=1 скилл нажимает враг, а не герой
-##   cam    game (как в игре), hero, foe (вблизи), side (сбоку на всю дорожку); zoom для game
+##   cam    game (как в игре), hero, foe (вблизи), side (сбоку на всю дорожку), mid (угол как в игре, но в середине кадра место между магами: mid=0.5 доля пути до врага;
+##          low=0.4 камера ниже и кадр красивее); zoom для game и mid
 ##   map    карта из maps.gd; stand=x,z где на ней стоит герой, враг от него в сторону away (градусы, 0 вглубь)
 ##   lv     сила врага 1..3, school его стихия; with=sword,shield,archer,heavy кто ещё рядом с ним; fight=1 они и маг дерутся сами
 ##   nice   1 сглаживание и тени как в игре: для картинок, которые увидит игрок
 ##   plan   res://tests/plans/<имя>.gd: свой сценарий. Там могут быть start(stage), hero(stage, it), foe(stage, it); время в stage.t
 ##   out    куда положить картинку; wide ширина одного кадра (800)
 const Hands := preload("res://tests/hands.gd")
-var duel: Duel; var t := -1.0; var arg := {"do": "", "at": "0.5", "hold": "0.1", "near": "6.5", "mode": "0", "foe": "0", "cam": "game", "zoom": "1.0", "plan": "", "out": "/tmp/shot.png", "wide": "800", "pre": "", "draw": "", "stand": "", "away": "0", "lv": "2", "school": "0", "with": "", "fight": "0", "nice": "0"}
-var at: Array[float] = []; var plan: Object; var shots: Array[Image] = []; var busy := false; var live := false; var draw := -0.3
+var duel: Duel; var t := -1.0; var arg := {"do": "", "at": "0.5", "hold": "0.1", "near": "6.5", "mode": "0", "foe": "0", "cam": "game", "zoom": "1.0", "mid": "0.5", "low": "0", "plan": "", "out": "/tmp/shot.png", "wide": "800", "pre": "", "draw": "", "stand": "", "away": "0", "lv": "2", "school": "0", "with": "", "fight": "0", "nice": "0"}
+var at: Array[float] = []; var plan: Object; var shots: Array[Image] = []; var busy := false; var live := false; var draw := -0.3; var center := Vector3.INF
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): var kv := s.split("=", true, 1); arg[kv[0]] = kv[1]
 	for x in (arg.at as String).split(","): at.append(float(x))
@@ -73,6 +74,10 @@ func _process(_dt: float) -> void:
 	sheet.save_png(arg.out); print("снято: ", arg.out, ", урона врагу ", snappedf(100.0 - duel.foe.hp, 0.1), ", мне ", snappedf(100.0 - duel.hero.hp, 0.1)); get_tree().quit()
 func _look() -> void:
 	duel.camera.set_process(false)
+	if arg.cam == "mid":
+		if not live: return
+		if center == Vector3.INF: center = duel.hero.global_position.lerp(duel.foe.global_position, float(arg.mid)); center.y = 0.9
+		duel.camera.look_at_from_position(center + CameraRig.OFFSET.slerp(Vector3(0, 0, CameraRig.OFFSET.length()), float(arg.low)) * float(arg.zoom), center); return
 	var m: Mage = duel.foe if arg.cam == "foe" else duel.hero
 	var p := m.global_position + Vector3.UP * 1.1; var f := m.facing(); var side := f.cross(Vector3.UP)
 	if arg.cam == "side":

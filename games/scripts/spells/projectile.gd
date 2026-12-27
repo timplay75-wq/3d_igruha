@@ -16,6 +16,7 @@ signal iced_over                       ## разрез стал ледяным
 signal went_out                        ## горящий погас или ледяной растаял
 signal turned                          ## ветер сбил с пути
 signal weakened                        ## волна погасила снаряд и ослабла
+signal parted(rest: Projectile)        ## колонна рассекла волну надвое: это второй кусок
 
 var kind := Kind.BOLT
 var charge := 0.0
@@ -43,6 +44,7 @@ var power := 1.0                       ## сила волны
 var boom := 1.0                        ## во сколько раз шире взрыв: ветер раздул
 var _fire := 0.0                       ## сколько метров снаряд уже пролетел над ней
 var _gone := 0.0                       ## сколько метров прошёл разрез: на первых он раскрывается
+var _share := 1.0                      ## какая доля ширины осталась у куска волны
 var _met: Array[Node] = []             ## кого разрез уже рассёк и какой вихрь его уже отклонил
 
 ## dir: куда лететь; не задано, туда, куда смотрит хозяин.
@@ -93,7 +95,7 @@ func cuts() -> bool: return kind >= Kind.BLADE and kind <= Kind.DRILL
 ## Половина ширины дуги у руки, половина раскрытой, и на скольких метрах она раскрывается.
 func _shape() -> Vector3:
 	match kind:
-		Kind.WAVE: return Vector3(Balance.WAVE_BIRTH, Balance.WAVE_WIDTH, Balance.WAVE_OPEN)
+		Kind.WAVE: return Vector3(Balance.WAVE_BIRTH, Balance.WAVE_WIDTH * _share, Balance.WAVE_OPEN)
 		Kind.DRILL: return Vector3(Balance.DRILL_RADIUS, Balance.DRILL_RADIUS, 1.0)
 	return Vector3(Balance.BLADE_BIRTH, Balance.BLADE_WIDTH, Balance.BLADE_OPEN)
 
@@ -103,6 +105,7 @@ func _physics_process(dt: float) -> void:
 	if Balance.VORTEX_BEND > 0.0 and kind != Kind.DRILL: _draw_in(dt)
 	var from := global_position
 	var step := vel * dt
+	if kind == Kind.WAVE and Balance.WAVE_ROUND: _part(vel.normalized(), step.length()); from = global_position
 	if cuts(): _slash(from, vel.normalized(), step.length(), dt); return
 	var best := 2.0
 	var target: Fighter = null
@@ -175,6 +178,43 @@ func _slash(from: Vector3, dir: Vector3, far: float, dt: float) -> void:
 	if not w.is_empty(): Combat.hit_stone(w, _bite() * power, Spells.School.FIRE if lit else Spells.School.WIND, source); _burst(w.normal, null)
 	elif life <= 0.0: _burst(Vector3.UP, null)
 	elif not _clash(from, dir, far) and kind != Kind.DRILL: _through_vortex()
+
+## Волна дошла до колонны: камень прорезает в ней дыру, а куски по бокам летят дальше сами по себе. Один остаётся этим снарядом, второй новый.
+func _part(dir: Vector3, far: float) -> void:
+	var from := global_position
+	if Vector2(from.x, from.z).length() > Combat.ARENA_RADIUS - 2.0: return      # у края арены её гасит стена
+	var side := dir.cross(Vector3.UP)
+	var n := maxi(3, ceili(radius / 0.2))
+	var stone := {}
+	var runs: Array[Vector2] = []                                               # свободные промежутки поперёк: от, до
+	var open := false
+	for i in range(-n, n + 1):
+		var u := float(i) / n
+		var at := from + (side * u - dir * u * u * 0.42) * radius
+		var w := Combat.ray(self, at - dir * minf(0.6, _gone), at + dir * 1.8)
+		if stone.is_empty() and not w.is_empty() and (w.position - at).dot(dir) < far + 0.15: stone = w
+		if w.is_empty() and open: runs[-1].y = u
+		elif w.is_empty(): runs.append(Vector2(u, u))
+		open = w.is_empty()
+	runs.assign(runs.filter(func(r: Vector2) -> bool: return (r.y - r.x) * radius > 0.7))
+	if stone.is_empty() or runs.is_empty(): return
+	runs.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y - a.x > b.y - b.x)
+	Combat.hit_stone(stone, _bite() * power, Spells.School.FIRE if lit else Spells.School.WIND, source)
+	_gone = maxf(_gone, _shape().z)
+	var wide := radius
+	for i in mini(2, runs.size()):
+		var p := self if i == 0 else Projectile.new()
+		if i == 1:
+			for k: String in ["kind", "vel", "life", "source", "born", "power", "school", "lit", "iced", "_gone", "_met"]: p.set(k, get(k))
+			p.skill = "wave"
+			source.get_parent().add_child(p)
+			p.add_to_group("projectiles")
+		p.radius = (runs[i].y - runs[i].x) * 0.5 * wide
+		p._share = p.radius / (Balance.WAVE_WIDTH * lerpf(0.55, 1.0, power))
+		p.global_position = from + side * (runs[i].x + runs[i].y) * 0.5 * wide
+		p.reset_physics_interpolation()
+		if i == 0: turned.emit()
+		else: parted.emit(p)
 
 ## Задела ли дуга круг r вокруг точки, пройдя far метров.
 func _reaches(from: Vector3, dir: Vector3, far: float, at: Vector3, r: float) -> bool:

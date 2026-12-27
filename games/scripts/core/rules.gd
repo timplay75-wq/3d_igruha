@@ -210,6 +210,9 @@ const TABLE: Array[Array] = [
 	["rift_look", WIND, "Рассечение выглядит", [
 		["линия в воздухе", {RIFT_IN_AIR = true}],
 		["щель в земле, как было", {RIFT_IN_AIR = false}]], 0],
+	["wave_pace", WIND, "Волна", [
+		["быстрее, обтекает колонны", {WAVE_WINDUP = 0.28, WAVE_RECOVER = 0.28, WAVE_ROUND = true}],
+		["как было: колонна гасит её целиком", {WAVE_WINDUP = 0.32, WAVE_RECOVER = 0.40, WAVE_ROUND = false}]], 0],
 ]
 ## Эти разделы на своих страницах, а не в общих «Правилах боя».
 const APART := [WIND, FOES, KNIGHTS, ICE, MODES, MORE]

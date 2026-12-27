@@ -146,8 +146,9 @@ static var WAVE_RANGE := 8.0
 const WAVE_BIRTH := 0.8
 const WAVE_WIDTH := 2.0
 const WAVE_OPEN := 2.5
-static var WAVE_WINDUP := 0.32
-const WAVE_RECOVER := 0.40
+static var WAVE_WINDUP := 0.28
+static var WAVE_RECOVER := 0.28
+static var WAVE_ROUND := true     ## колонна прорезает в волне дыру, а не гасит её целиком
 const WAVE_MOVE := 0.50
 
 # ---------- сверло: долго закручивается, летит почти мгновенно, прошивает всё, кроме камня ----------

@@ -49,7 +49,10 @@ func _ready() -> void:
 		if drill: _here("drill", lerpf(-5.0, 3.0, p.charge), lerpf(1.25, 0.95, p.charge))
 		else: _here("wave" if p.kind == Projectile.Kind.WAVE else "blade", 0.0, 1.0 if mage.is_player else 0.9)
 		p.caught_fire.connect(func() -> void: Sfx.play("flame_start", p.global_position, -2.0, 1.4))
-		p.burst.connect(func(at: Vector3, n: Vector3, _t: Fighter) -> void: if drill and n != Vector3.UP: Sfx.play("bolt_wall", at, 3.0, 0.6))
+		p.burst.connect(func(at: Vector3, n: Vector3, _t: Fighter) -> void: if p.kind != Projectile.Kind.BLADE and n != Vector3.UP: Sfx.play("bolt_wall", at, 3.0 if drill else 1.0, 0.6))
+		p.parted.connect(func(rest: Projectile) -> void:
+			Sfx.play("bolt_wall", p.global_position, 0.0, 0.75)
+			rest.sliced.connect(func(m: Fighter) -> void: _cut(m, true)))
 		p.sliced.connect(func(m: Fighter) -> void: _cut(m, p.kind != Projectile.Kind.BLADE)))
 	mage.swept.connect(func(got: Array[Fighter], _lit: bool) -> void:
 		_here("sweep")

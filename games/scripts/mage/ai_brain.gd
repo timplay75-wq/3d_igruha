@@ -251,6 +251,7 @@ func _notice() -> void:
 		t.big = true
 		t.react = _rng.randf() < lvl.dodge_big
 		t.notice_at = _now + (0.0 if q.source == mage else lvl.reaction * _rng.randf_range(0.7, 1.25))
+		if q.source != mage and q.strikes_in() != INF and _rng.randf() < lvl.miss_mark: t.notice_at += _rng.randf_range(0.45, 1.1)      # метку удара зевает так же, как метку столба
 		_threats[q.get_instance_id()] = t
 	for v in Combat.vortexes(mage):
 		if _threats.has(v.get_instance_id()):

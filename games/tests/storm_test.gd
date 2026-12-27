@@ -49,6 +49,10 @@ func _wave() -> void:
 	for q: Array in [[0.0, 0.0, 0.0, "прямо за колонной цел"], [1.5, 0.0, 30.0, "рядом с колонной достало крылом"], [0.0, 1.3, 0.0, "крыло сквозь колонну не бьёт"], [1.3, 1.3, 30.0, "мимо колонны серединой"]]:
 		await _behind(q[0], q[1]); check("волна и колонна, %s: %.0f" % [q[3], blade()], near(blade(), q[2]))
 	await wait(0.6); check("куски волны за собой убрали", get_tree().get_nodes_in_group("projectiles").is_empty())
+	await fresh(6.0); h.global_position = Vector3(-1.6, 0, -3.9); f.global_position = Vector3(-8.2, 0, -2.4); turn = Vector3(0, 0, -1.5); var two := dummy(Vector3(-8.2, 0, -5.4))
+	for m: Fighter in [h, f, two]: m.reset_physics_interpolation()
+	duel.score.watch(two); await wait(0.1); duel.score.clear(); await cast("wave"); await wait(0.9); turn = Vector3.ZERO
+	check("куски волны задели двоих (%.0f и %.0f), а в счёте одно попадание: %s" % [blade(), two.hp_max - two.hp, duel.score.words("wave")], blade() > 0.0 and two.hp < two.hp_max and duel.score.words("wave") == "1 из 1"); two.queue_free()
 	Rules.pick("wave_pace", 1); await _behind(1.5, 0.0); check("правило «как было»: колонна гасит волну целиком: %.0f" % blade(), blade() == 0.0); Rules.use("new")
 # ------------------------------------------------------------ порыв, взмах и рассечение в режимах и сквозь стихии
 ## Пятно огня или льда для проверки: круг радиусом 1,2 м.
@@ -121,6 +125,8 @@ func _hurricane() -> void:
 	await fresh(3.0); h.global_position = Vector3(-4.3, 0, -3.9); f.global_position = Vector3(-7.0, 0, -3.9); act = "hurricane"; await wait(1.4); check("за колонной ураган не достаёт: %.0f" % got(Hit.Kind.VORTEX), got(Hit.Kind.VORTEX) == 0.0); act = ""; await wait(0.5)
 	Rules.pick("hurricane_eats", 1); await fresh(7.0); act = "hurricane"; await wait(0.8); Projectile.spawn(f, Projectile.Kind.BOLT, 0.0, (h.chest() - f.chest()).normalized()); await wait(0.6); act = ""
 	check("правило «снаряды проходят»: мне %.0f" % own, own > 0.0); Rules.use("new"); await wait(1.8)
+	await fresh(1.8); var pal := dummy(h.global_position + Vector3(1.8, 0, 0)); duel.score.watch(pal); duel.score.clear(); act = "hurricane"; await wait(1.0); act = ""; await wait(0.4)
+	check("ураган швырнул двоих (%.0f), а в счёте только он: %s, порыв %.0f" % [got(Hit.Kind.GUST), duel.score.words("hurricane"), duel.score.hit.gust], duel.score.words("hurricane") == "1 из 1" and duel.score.hit.gust == 0.0 and got(Hit.Kind.GUST) > 0.0); pal.queue_free(); await wait(0.1)
 	check("ураган всё за собой убрал", get_tree().get_nodes_in_group("fields").is_empty() and duel.score.used.hurricane > 0.0); print("    счёт: применил %d, попал %d" % [duel.score.used.hurricane, duel.score.hit.hurricane])
 # ------------------------------------------------------------ веер разрезов
 ## Ещё один боец без рук и без вида: стоит и считает урон.
@@ -174,7 +180,7 @@ func _step() -> void:
 	for q: Array in [[Vector3(1.6, 0, 0), "в стороне на 1,6 м"], [Vector3(0, 0, 5.0), "за спиной"]]:
 		await fresh(5.0); await _leap(Vector3(0, 0, 4), q[0], 0.4); check("враг %s цел: %.0f" % [q[1], got(Hit.Kind.GUST)], got(Hit.Kind.GUST) == 0.0)
 	await fresh(5.0); var two := dummy(Vector3(-0.4, 0, -1.0)); duel.score.watch(two); duel.score.clear(); await _leap(Vector3(0, 0, 4), Vector3(0.3, 0, 1.0), 0.4)
-	check("двое на пути: %.0f и %.0f, разлетелись в стороны %.1f и %.1f, в счёте %s" % [got(Hit.Kind.GUST), 100.0 - two.hp, f.global_position.x, two.global_position.x, duel.score.words("wind_step")], got(Hit.Kind.GUST) == 6.0 and two.hp == 94.0 and f.global_position.x > 1.0 and two.global_position.x < -1.0 and duel.score.words("wind_step") == "1 из 1"); two.queue_free()
+	check("двое на пути: %.0f и %.0f, разлетелись в стороны %.1f и %.1f, в счёте %s" % [got(Hit.Kind.GUST), 100.0 - two.hp, f.global_position.x, two.global_position.x, duel.score.words("wind_step")], got(Hit.Kind.GUST) == 6.0 and two.hp == 94.0 and f.global_position.x > 1.0 and two.global_position.x < -1.0 and duel.score.words("wind_step") == "1 из 1" and duel.score.hit.gust == 0.0); two.queue_free()
 	go = Vector2(0, -1); await fresh(5.0); at = await _leap(Vector3(-5.7, 0, -0.6), Vector3(4, 0, 4), 0.2); check("колонна остановила в %.1f м от своей середины" % at.distance_to(Vector3(-5.7, 0, -3.9)), at.z > -3.9 + 0.9 and at.z < -2.4 and _whole())
 	await fresh(5.0); h.bound_left = 1.0; m0 = h.mana; at = await _leap(Vector3(0, 0, 4), Vector3(4, 0, 0), 0.3); check("с примёрзшими ногами нельзя: сдвинулся на %.1f, маны ушло %.0f" % [at.distance_to(Vector3(0, 0, 4)), 100.0 - h.mana], near(at.z, 4.0, 0.1) and h.mana > 99.0)
 	await fresh(5.0); h.global_position = Vector3(0, 0, 6); f.global_position = Vector3(4, 0, 0); act = "wind_step"; await wait(0.2); act = ""; go = Vector2.ZERO; poke(Hit.Kind.BOLT, 9.0); await wait(0.3); check("удар по дороге сбивает: урон мне %.0f, остановился на z %.1f" % [own, h.global_position.z], own == 9.0 and h.global_position.z > 0.5 and _whole())

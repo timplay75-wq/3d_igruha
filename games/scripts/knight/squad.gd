@@ -101,7 +101,10 @@ const NAMES := {Knight.Act.SWING: "взмах", Knight.Act.CHOP: "сверху",
 
 func count(k: Knight) -> void:
 	k.act_started.connect(func(a: Knight.Act) -> void: if NAMES.has(a): _add(NAMES[a]))
-	k.blow_landed.connect(func(m: Fighter, a: Knight.Act) -> void: _add(NAMES[a] + " попал" if k.against(m) else "по своим"))
+	var landed := func(m: Fighter, a: Knight.Act) -> void: _add(NAMES[a] + " попал" if k.against(m) else "по своим")
+	k.blow_landed.connect(landed)
+	# стрела долетает сама и позже, а развёрнутая порывом уже не его
+	if k is Archer: (k as Archer).loosed.connect(func(p: Arrow) -> void: p.burst.connect(func(_at: Vector3, _n: Vector3, m: Fighter) -> void: if m and p.source == k: landed.call(m, Knight.Act.SHOT)))
 	k.blow_broken.connect(func(_a: Knight.Act) -> void: _add("сбито"))
 
 func forget() -> void: tally.clear()

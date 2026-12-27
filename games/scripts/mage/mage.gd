@@ -545,7 +545,14 @@ func _guard(h: Hit) -> float:
 	shield_broken.emit(h)
 	return dmg
 
+## Устоит ли под этим ударом то, чем он занят: слабый удар сильный каст не сбивает.
+func _stands(h: Hit) -> bool:
+	return act == Act.SPELL and casting != null and casting.stands(h)
+
 func _flinch(h: Hit) -> void:
+	if _stands(h):
+		if h.breaks_cast: stood.emit(h.push.normalized())
+		return
 	if h.breaks_cast and is_casting():
 		var was := act
 		var power := charge

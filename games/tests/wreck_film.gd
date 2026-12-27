@@ -20,7 +20,7 @@ func scene(id: String) -> bool: act = ""; place.restart(); for k in men: k.contr
 func put(p: Vector3, to: Vector3) -> void: hero.reset(p, to); hero.control = true; aim = to + Vector3.UP * Balance.CHEST; await wait(0.5)
 func _ready() -> void:
 	get_viewport().scaling_3d_scale = 0.7
-	for a in OS.get_cmdline_user_args(): var kv := a.split("="); o[kv[0]] = kv[1]
+	for a in OS.get_cmdline_user_args(): var kv := (a + "=1").split("="); o[kv[0]] = kv[1]
 	Rules.use("new")
 	var duel := (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	for id: String in ["WorldEnvironment", "Moon"]: var c := duel.get_node(id); duel.remove_child(c); c.owner = null; add_child(c)

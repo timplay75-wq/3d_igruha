@@ -21,7 +21,7 @@ func until(what: Callable, limit := 15.0) -> void:
 	var t := 0.0
 	while not what.call() and t < limit: await get_tree().process_frame; t += 0.1
 func _ready() -> void:
-	for a in OS.get_cmdline_user_args(): var kv := a.split("="); o[kv[0]] = kv[1]
+	for a in OS.get_cmdline_user_args(): var kv := (a + "=1").split("="); o[kv[0]] = kv[1]
 	Settings.map = "outpost"; Settings.posts = int(o.posts); Settings.knights = int(o.knights); Settings.level = int(o.mage)
 	Kit.slots.assign(["bolt", "fireball", "flame", "vortex", "shield"]); Rules.use("new")
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)

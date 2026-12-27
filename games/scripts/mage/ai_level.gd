@@ -4,6 +4,7 @@ extends RefCounted
 
 enum School { FIRE, WIND, BOTH }
 const SCHOOLS: Array[String] = ["Огонь", "Ветер", "Огонь и ветер"]
+const ICONS: Array[Array] = [["flame"], ["vortex"], ["flame", "vortex"]]      ## значки стихии в меню
 enum Temper { PLAIN, CAREFUL, BOLD }
 const TEMPERS: Array[String] = ["Обычный", "Осторожный", "Напористый"]
 const TEMPER_NOTES: Array[String] = ["то давит, то отходит", "держится далеко, за щитом и за спинами рыцарей", "идёт вплотную и не отпускает"]

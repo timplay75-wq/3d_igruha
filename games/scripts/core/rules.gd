@@ -314,6 +314,15 @@ const TABLE: Array[Array] = [
 	["wind_temper", WIND, "Порыв, взмах, рассечение", [
 		["горят и леденеют", {WIND_TEMPER = true}],
 		["как было", {WIND_TEMPER = false}]], 0],
+	["kn_team", KNIGHTS, "В группе", [
+		["действуют сообща", {KNIGHT_TEAM = true}],
+		["как было", {KNIGHT_TEAM = false}]], 0],
+	["kn_reads", KNIGHTS, "От заклинаний", [
+		["уходят по замаху", {KNIGHT_READS = true}],
+		["как было", {KNIGHT_READS = false}]], 0],
+	["kn_hops", KNIGHTS, "Рыцарь с мечом и лучник", [
+		["отскакивают раз в 5 с", {KNIGHT_HOPS = true}],
+		["не умеют, как было", {KNIGHT_HOPS = false}]], 0],
 ]
 ## Эти разделы на своих страницах, а не в общих «Правилах боя».
 const APART := [WIND, FOES, KNIGHTS, ICE, MODES, MORE]

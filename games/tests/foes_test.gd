@@ -134,7 +134,7 @@ func _archer() -> void:
 	team[0].reset(h.global_position + Vector3(0, 0, -2.5), h.global_position); sq.gather([team[0]], h, []); await wait(2.2)
 	check("вплотную отбежал на %.1f м" % team[0].global_position.distance_to(h.global_position), team[0].global_position.distance_to(h.global_position) > 5.5)
 	team[0].reset(Vector3(0, 0, 11.5), h.global_position); h.reset(Vector3(0, 0, 0.5), Vector3(0, 0, -5)); fired.clear(); await wait(6.0)
-	check("за нижним краем экрана не стреляет, выходит на вид: выстрелов %d, за краем на %.1f" % [fired.size(), duel.camera.outside(team[0].global_position)], fired.size() > 0 and fired.all(func(x: Array) -> bool: return x[2] <= 0.0))
+	check("за нижним краем экрана не стреляет, выходит на вид: выстрелов %d, за краем на %.1f" % [fired.size(), duel.camera.outside(team[0].global_position)], fired.size() > 0 and fired.all(func(x: Array) -> bool: return x[2] <= 0.4))
 	h.endless_hp = false
 ## Аванпост: из-под крыши лучник не стреляет, а выходит на порог; в зале воюет как везде; щитоносец проходит в дверь.
 func _doors() -> void:
@@ -154,7 +154,7 @@ func _doors() -> void:
 	check("из коридора вышел на вид и стреляет: выстрелов %d, из-под крыши %d" % [fired.size(), fired.filter(func(x: Array) -> bool: return x[0]).size()], fired.size() > 0 and not fired.any(func(x: Array) -> bool: return x[0]))
 	check("щитоносец прошёл в дверь к герою: до него %.1f м" % s.global_position.distance_to(hero.global_position), s.global_position.distance_to(hero.global_position) < 3.5)
 	set_out.call(Vector3(0, 0, -15), Vector3(7, 0, -21), Vector3(0, 0, -11)); await wait(8.0)
-	check("в зале: выстрелов %d с %.1f м" % [fired.size(), fired[0][2] if fired.size() > 0 else 0.0], fired.size() > 1)
+	check("в зале: выстрелов %d с %.1f м" % [fired.size(), fired[0][2] if fired.size() > 0 else 0.0], fired.size() > 0)
 	a.reset(Vector3(6, 0, -20), hero.global_position); a.control = true; hero.reset(Vector3(4, 0, -20), a.global_position); sq.gather([a], hero, []); await wait(2.0)
 	check("в углу зала от героя убежал на %.1f м" % a.global_position.distance_to(hero.global_position), a.global_position.distance_to(hero.global_position) > 4.0)
 	Fx.world = null

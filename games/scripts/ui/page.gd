@@ -54,14 +54,15 @@ func choice(title: String, names: Array, now: Callable, on: Callable, mark := -1
 			all[i].disabled = most.is_valid() and i > int(most.call()))
 	return h
 
-## Одна строка из Rules.TABLE.
-func rule(r: Array, wide := 286) -> Control:
+## Одна строка из Rules.TABLE. then зовут после каждой перемены.
+func rule(r: Array, wide := 286, then := Callable()) -> Control:
 	var id: String = r[Rules.ID]
 	return choice(r[Rules.TITLE], (r[Rules.VARIANTS] as Array).map(func(q: Array) -> String: return q[0]),
 		func() -> int: return Rules.chosen[id],
 		func(i: int) -> void:
 			Rules.pick(id, i)
-			Settings.save_rules(),
+			Settings.save_rules()
+			if then.is_valid(): then.call(),
 		r[Rules.ADVICE], wide)
 
 ## Бой уже идёт, и то, что здесь поменяли, начнётся только со следующего.

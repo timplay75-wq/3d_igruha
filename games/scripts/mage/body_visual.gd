@@ -8,11 +8,16 @@ extends Node3D
 const SH_BODY := preload("res://assets/shaders/mage.gdshader")
 const RUN_LEN := 0.8                  ## все беговые анимации приводим к одной длине, чтобы ноги шли в такт
 
+static var _made := {}                ## анимации, пересобранные под нас: у одинаковых моделей они общие
+
 var who: Fighter
+var model: Node3D                     ## сама модель, её можно сменить на ходу
 var skel: Skeleton3D
 var body: MeshInstance3D
-var mat: ShaderMaterial
-var pose := CastPose.new()
+var parts: Array[MeshInstance3D] = [] ## всё, что видно на теле: кожа, одежда, вещи в руках
+var mat: ShaderMaterial               ## чем покрашено тело
+var mats: Array[ShaderMaterial] = []  ## и всё остальное: у вещей бывает свой цвет
+var pose: CastPose
 var player: AnimationPlayer
 var tree: AnimationTree
 var tilt := Node3D.new()              ## наклон всего тела: рывок, разгон
@@ -31,18 +36,7 @@ func _ready() -> void:
 	who = get_parent() as Fighter
 	_tall = who.tall()
 	add_child(tilt)
-	var m := model_scene.instantiate()
-	tilt.add_child(m)
-	skel = m.find_children("*", "Skeleton3D", true, false)[0]
-	body = m.find_children("*", "MeshInstance3D", true, false)[0]
-	player = m.find_children("*", "AnimationPlayer", true, false)[0]
-	mat = _skin_mat()
-	body.material_override = mat
-	body.extra_cull_margin = 2.0
-	_build_animations()
-	skel.add_child(pose)
-	pose.bind()
-	pose.influence = 1.0
+	_put_model(model_scene)
 	_build_burning()
 	who.hurt.connect(_on_hurt)
 	who.died.connect(_on_died)
@@ -53,6 +47,29 @@ func _ready() -> void:
 		Fx.sparks(who.global_position + Vector3.UP * 0.2, Vector3.UP, Color(0.45, 0.7, 1.0), 22, 3.0, 80.0, 1.0, 0.7))
 
 func _skin_mat() -> ShaderMaterial: return Fx.mat(SH_BODY)
+
+## Ставит модель вместо прежней. Позу рук собираем заново: плечи у моделей стоят по-разному.
+func _put_model(scene: PackedScene) -> void:
+	if model:
+		tilt.remove_child(model)
+		model.queue_free()
+	model_scene = scene
+	model = scene.instantiate()
+	tilt.add_child(model)
+	skel = model.find_children("*", "Skeleton3D", true, false)[0]
+	player = model.find_children("*", "AnimationPlayer", true, false)[0]
+	parts.assign(model.find_children("*", "MeshInstance3D", true, false))
+	body = parts[0]
+	mat = _skin_mat()
+	mats = [mat]
+	for p in parts:
+		p.material_override = mat
+		p.extra_cull_margin = 2.0
+	_build_animations()
+	pose = CastPose.new()
+	skel.add_child(pose)
+	pose.bind()
+	pose.influence = 1.0
 
 # ================================================================ анимации
 ## Пересобирает анимацию с новым временем: warp отвечает, какой момент исходной показать в момент t.
@@ -89,17 +106,9 @@ func _shots() -> Array: return [["hit", "m/Hit", 0.03, 0.16]]
 func _upper_from() -> String: return "m/Hit"
 
 func _build_animations() -> void:
-	var lib := AnimationLibrary.new()
-	for n: String in ["Run", "Run_Back", "Run_Left", "Run_Right"]:
-		var a := player.get_animation(n)
-		lib.add_animation(n, _warp(a, RUN_LEN, func(t: float) -> float: return t / RUN_LEN * a.length, true))
-	var idle := player.get_animation(_idle())
-	lib.add_animation("Idle", _warp(idle, 2.4, func(t: float) -> float: return t / 2.4 * idle.length, true))
-	lib.add_animation("Hit", _warp(player.get_animation("HitRecieve"), 0.42, _curve_warp([Vector2(0, 0.06), Vector2(0.10, 0.20), Vector2(0.42, 0.54)])))
-	lib.add_animation("Hit2", _warp(player.get_animation("HitRecieve_2"), 0.42, _curve_warp([Vector2(0, 0.06), Vector2(0.10, 0.20), Vector2(0.42, 0.54)])))
-	lib.add_animation("Death", _warp(player.get_animation("Death"), 1.15, func(t: float) -> float: return minf(t, 1.04)))
-	_own_animations(lib)
-	player.add_animation_library("m", lib)
+	var key := [get_script(), model_scene]
+	if not _made.has(key): _made[key] = _build_library()
+	player.add_animation_library("m", _made[key])
 	var bt := AnimationNodeBlendTree.new()
 	var sp := AnimationNodeBlendSpace2D.new()
 	sp.sync = true
@@ -138,6 +147,18 @@ func _build_animations() -> void:
 	tree.anim_player = tree.get_path_to(player)
 	tree.active = true
 
+func _build_library() -> AnimationLibrary:
+	var lib := AnimationLibrary.new()
+	for n: String in ["Run", "Run_Back", "Run_Left", "Run_Right"]:
+		var a := player.get_animation(n)
+		lib.add_animation(n, _warp(a, RUN_LEN, func(t: float) -> float: return t / RUN_LEN * a.length, true))
+	var idle := player.get_animation(_idle())
+	lib.add_animation("Idle", _warp(idle, 2.4, func(t: float) -> float: return t / 2.4 * idle.length, true))
+	lib.add_animation("Hit", _warp(player.get_animation("HitRecieve"), 0.42, _curve_warp([Vector2(0, 0.06), Vector2(0.10, 0.20), Vector2(0.42, 0.54)])))
+	lib.add_animation("Hit2", _warp(player.get_animation("HitRecieve_2"), 0.42, _curve_warp([Vector2(0, 0.06), Vector2(0.10, 0.20), Vector2(0.42, 0.54)])))
+	lib.add_animation("Death", _warp(player.get_animation("Death"), 1.15, func(t: float) -> float: return minf(t, 1.04)))
+	_own_animations(lib)
+	return lib
 func _play_shot(shot: String, anim: String) -> void:
 	((tree.tree_root as AnimationNodeBlendTree).get_node(shot + "_a") as AnimationNodeAnimation).animation = "m/" + anim
 	tree.set("parameters/%s/request" % shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
@@ -224,6 +245,16 @@ func _process(dt: float) -> void:
 
 static func _ease(k: float, dt: float) -> float: return 1.0 - exp(-k * dt)
 
+## Одно и то же всем кускам картинки: вспышка от удара видна и на доспехах, и на мече.
+func _paint_all(what: String, v: Variant) -> void: for m in mats: m.set_shader_parameter(what, v)
+
+## Кулак вокруг рукояти: клинок выходит со стороны большого пальца, пальцы стараются идти вслед за рукой.
+static func _hold(a: CastPose.Arm, blade: Vector3, along: Vector3) -> void:
+	var f := along - blade * along.dot(blade)
+	if f.length_squared() < 0.004: f = Vector3.DOWN - blade * Vector3.DOWN.dot(blade)
+	a.dir = f.normalized()
+	a.palm = blade.cross(a.dir) if a.side < 0.0 else a.dir.cross(blade)
+
 ## Наклон тела вперёд: чуть при беге, сильно в рывке.
 func _leaning(v: Vector3) -> Vector3: return v / Balance.SPEED * 0.07
 func _darting() -> bool: return false
@@ -247,9 +278,9 @@ func _skin(dt: float) -> void:
 	_flash = maxf(0.0, _flash - dt * 6.0)
 	_burn = move_toward(_burn, 1.0 if who.burn_left > 0.0 else 0.0, dt * 5.0)
 	if not who.alive(): _dissolve = clampf((who.act_time - 1.5) / 1.6, 0.0, 1.0)
-	mat.set_shader_parameter("flash", Color(_flash_color, _flash * 0.8))
-	mat.set_shader_parameter("burn", _burn)
-	mat.set_shader_parameter("dissolve", _dissolve)
-	body.visible = _dissolve < 0.99
+	_paint_all("flash", Color(_flash_color, _flash * 0.8))
+	_paint_all("burn", _burn)
+	_paint_all("dissolve", _dissolve)
+	model.visible = _dissolve < 0.99
 	body_fire.emitting = who.burn_left > 0.0
 	body_light.light_energy = _burn * (1.3 + 0.3 * sin(_t * 23.0) + 0.2 * sin(_t * 37.0))

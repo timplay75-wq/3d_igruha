@@ -42,6 +42,8 @@ var _move := Vector3.ZERO
 var _steer_in := 0.0
 var _seen := {}                       ## снаряд -> [когда заметит, будет ли отходить]
 var _hack: IceWall                    ## ледяная стена, которую он рубит: обойти её нельзя или дольше
+var _aside := 0.0                     ## ещё столько секунд отходит вбок: ударил бы и героя, и своего рядом
+var _aside_to := 1.0                  ## в какую сторону вокруг героя
 var _rng := RandomNumberGenerator.new()
 
 func take(who: Fighter) -> void:
@@ -68,6 +70,7 @@ func join(s: Squad) -> void:
 	_side = 1.0 if _rng.randf() < 0.5 else -1.0
 	_move = Vector3.ZERO
 	_hack = null
+	_aside = 0.0
 	_seen.clear()
 	_pick_next()
 
@@ -85,6 +88,7 @@ func think(it: Intent, dt: float) -> void:
 	_dt = dt
 	role_time += dt
 	_rest = maxf(0.0, _rest - dt)
+	_aside -= dt
 	_lunge_in -= dt
 	# герой только что отпрыгнул: сразу снова он не успеет, самое время рвануть второму
 	var m := foe as Mage
@@ -136,8 +140,9 @@ func _strike(it: Intent) -> void:
 	var flees := _flat(foe.velocity).dot(_off().normalized()) > 2.0
 	if me.reaches(foe, a, 0.25) and not (flees and _gap() > 1.05):
 		if _ready_at == INF: _ready_at = _now + _rng.randf_range(0.02, 0.22)
-		if _now < _ready_at or not squad.may_strike(me, a) or not _clear(a): return
-		_go(it, a)
+		if _now < _ready_at or not squad.may_strike(me, a): return
+		if _clear(a): _go(it, a)
+		elif _aside <= 0.0: _step_aside()
 	else:
 		_ready_at = INF
 		if _lunge_in <= 0.0 and role == Role.PRESS and _can_lunge(): _go(it, Knight.Act.LUNGE)
@@ -192,6 +197,16 @@ func _clear(a: Knight.Act) -> bool:
 	if not Balance.KNIGHT_HITS_OWN: return true
 	return not Combat.fighters(me).any(func(q: Fighter) -> bool: return q != me and q.alive() and not me.against(q) and me.reaches(q, a, -0.15))
 
+## Двое встали рядом, и меч каждого задел бы соседа: так они простояли бы весь бой. Расходятся вокруг героя в разные стороны.
+func _step_aside() -> void:
+	var off := -_off()
+	var best := INF
+	for q in Combat.fighters(me):
+		if q == me or not q.alive() or me.against(q): continue
+		var d := q.global_position.distance_to(me.global_position)
+		if d < best: best = d; _aside_to = 1.0 if _flat(q.global_position - foe.global_position).signed_angle_to(off, Vector3.UP) >= 0.0 else -1.0
+	_aside = 0.35
+
 # ================================================================ куда идти
 ## Куда он хочет и на каком расстоянии от этого места остановится.
 func _goal() -> Array:
@@ -202,6 +217,7 @@ func _goal() -> Array:
 	if role == Role.FLANK: return [Place.now.around(at, Vector3(sin(slot), 0, cos(slot)), ring), 0.5]
 	if mood == Mood.WALK: return [Place.now.around(at, way.rotated(Vector3.UP, 0.5 * _side), 3.2), 0.4]
 	if _rest > 0.25: return [Place.now.around(at, way.rotated(Vector3.UP, 0.45 * _side), 2.7), 0.3]
+	if _aside > 0.0: return [Place.now.around(at, way.rotated(Vector3.UP, 0.7 * _aside_to), 0.7 + me.hit_radius() + foe.hit_radius()), 0.1]
 	# двое подходят с разных сторон, а не плечом к плечу
 	if off.length() > 2.2:
 		for q in squad.members:

@@ -202,6 +202,9 @@ const TABLE: Array[Array] = [
 	# === лёд, земля ===
 	# === огонь ===
 	# === ветер ===
+	["hurricane_eats", MORE, "Ураган и снаряды", [
+		["гасит, фаербол бросает во врага", {HURRICANE_EATS = true}],
+		["снаряды проходят", {HURRICANE_EATS = false}]], 0],
 	# === режимы и правки ветра ===
 	["sweep_pace", WIND, "Взмах", [
 		["быстрее, крепче", {SWEEP_WINDUP = 0.24, SWEEP_TIME = 0.60, SWEEP_DAMAGE = 24.0, SWEEP_STEADY = 12.0}],

@@ -3,6 +3,8 @@ class_name WindFx
 
 const SH_SLIT := preload("res://assets/shaders/slit.gdshader")
 const SH_SHADE := preload("res://assets/shaders/shade.gdshader")
+const SH_STORM := preload("res://assets/shaders/storm.gdshader")
+const SH_STORM_FLOOR := preload("res://assets/shaders/storm_floor.gdshader")
 
 # ------------------------------------------------------------ разрез воздуха
 ## Черта в воздухе вдоль along: ей рисуется и рассечение, и след на том, кого рассекло. params: поля шейдера slit.
@@ -228,3 +230,184 @@ static func _spent(at: Vector3, dir: Vector3, wide: float, c: Color) -> void:
 	for mt in fan: tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 1.0, 0.0, 0.32).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	tw.chain().tween_callback(g.queue_free)
 	for u: float in [-0.7, 0.0, 0.7]: Fx.sparks(at + dir.cross(Vector3.UP) * u * wide, dir, c, 7, 12.0, 9.0, 1.0, 0.34, 0.0)
+
+# ------------------------------------------------------------ ураган
+## Труба радиусом 1 и высотой 1, по кругу 48 граней. UV.y: 0 у земли, 1 верх.
+static func _tube() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 48
+	var rows := 8
+	for i in n + 1:
+		var a := TAU * i / n
+		for k in rows + 1:
+			st.set_uv(Vector2(float(i) / n, float(k) / rows))
+			st.add_vertex(Vector3(sin(a), float(k) / rows, cos(a)))
+	for i in n:
+		for k in rows:
+			var b := i * (rows + 1) + k
+			for q: int in [b, b + rows + 1, b + 1, b + 1, b + rows + 1, b + rows + 2]: st.add_index(q)
+	return st.commit()
+
+## Обломок камня: шесть кривых вершин, гранёный.
+static func pebble(i: int) -> ArrayMesh:
+	return Fx.shared("pebble%d" % (i % 4), func() -> ArrayMesh:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 40 + i % 4
+		var v: Array[Vector3] = []
+		for d: Vector3 in [Vector3.UP, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT, Vector3.FORWARD, Vector3.DOWN]:
+			v.append(d * rng.randf_range(0.35, 0.65) + Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(-0.12, 0.12), rng.randf_range(-0.12, 0.12)))
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in 4:
+			var a := 1 + k
+			var b := 1 + (k + 1) % 4
+			for q: Vector3 in [v[0], v[b], v[a], v[5], v[a], v[b]]: st.add_vertex(q)
+		st.generate_normals()
+		return st.commit()) as ArrayMesh
+
+static func _rock() -> StandardMaterial3D:
+	return Fx.shared("pebble_mat", func() -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.40, 0.40, 0.45)
+		m.roughness = 1.0
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return m) as StandardMaterial3D
+
+## Частицы в кольце у стены урагана: крутятся вместе с узлом, в котором лежат.
+static func _whirl(on: Node3D, n: int, life: float, mesh: Mesh, m: Material, size: Vector2, inner: float, rise: float) -> GPUParticles3D:
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = 1.0
+	pm.emission_ring_inner_radius = inner
+	pm.emission_ring_height = 0.1
+	pm.direction = Vector3.UP
+	pm.spread = 14.0
+	pm.initial_velocity_min = rise * 0.3
+	pm.initial_velocity_max = rise
+	pm.gravity = Vector3.ZERO
+	pm.scale_min = size.x
+	pm.scale_max = size.y
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.scale_curve = Fx.shared("cv_whirl", func() -> CurveTexture: return Fx.curve([Vector2(0, 0), Vector2(0.25, 1), Vector2(0.75, 0.9), Vector2(1, 0)])) as CurveTexture
+	var p := Fx.particles(n, life, mesh, m, pm)
+	p.local_coords = true
+	p.position.y = 0.2
+	on.add_child(p)
+	return p
+
+## Ураган: прозрачная стена, граница и полосы пыли на земле, по кругу летят лезвия, пыль и обломки. Чужой другого оттенка, горящий рыжий, ледяной голубой.
+static func storm(s: Storm) -> void:
+	var c := Fx.wind_of(s.source)
+	var wall := MeshInstance3D.new()
+	wall.mesh = Fx.shared("storm_tube", _tube)
+	var wm := Fx.mat(SH_STORM, {color = c})
+	wall.material_override = wm
+	wall.extra_cull_margin = 3.0
+	var ground := MeshInstance3D.new()
+	ground.mesh = Fx.shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
+	var gm := Fx.mat(SH_STORM_FLOOR, {color = c})
+	ground.material_override = gm
+	ground.position.y = 0.045
+	# две карусели: лезвия и огонь быстрые, пыль и камни отстают
+	var fast := Node3D.new()
+	var slow := Node3D.new()
+	for n: Node3D in [wall, ground, fast, slow]: s.add_child(n)
+	for n: MeshInstance3D in [wall, ground]: n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cuts: Array[ShaderMaterial] = []
+	for i in 5:
+		var a := TAU * i / 5.0
+		var b := arc(c, 0.0, Vector3(sin(a), 0, cos(a)) * [0.80, 0.66, 0.84, 0.60, 0.74][i] + Vector3.UP * [0.9, 1.5, 0.5, 1.1, 1.9][i])
+		b.basis = Basis.looking_at(Vector3(-cos(a), 0, sin(a))) * Basis(Vector3.BACK, [0.25, -0.3, 0.1, 0.35, -0.15][i])
+		fast.add_child(b)
+		cuts.append(b.material_override)
+	var rocks: Array[MeshInstance3D] = []
+	for i in 14:
+		var k := MeshInstance3D.new()
+		k.mesh = pebble(i)
+		k.material_override = _rock()
+		k.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		k.set_meta("at", Vector3(randf() * TAU, randf_range(0.25, 2.3), randf_range(0.70, 1.0)))
+		k.set_meta("size", randf_range(0.14, 0.42))
+		slow.add_child(k)
+		rocks.append(k)
+	var dirt := _whirl(slow, 26, 1.0, Fx.quad(Vector2.ONE), Fx.shared("dust", func() -> ShaderMaterial: return Fx.mat(Fx.SH_DUST, {color = Color(0.36, 0.35, 0.34), opacity = 0.30})) as ShaderMaterial, Vector2(0.8, 1.5), 0.75, 1.4)
+	# карусель растянута до размера бури, и частицы вместе с ней: поэтому размеры тут мелкие
+	var fire := _whirl(fast, 90, 0.5, Fx.quad(Vector2.ONE), Fx.fire_mat(1.3, 0.10), Vector2(0.07, 0.19), 0.90, 2.6)
+	var snow := _whirl(fast, 60, 0.8, IceFx.splinter(), IceFx.ice_shared(IceFx.of(s.source), 1.6), Vector2(0.09, 0.22), 0.70, 2.2)
+	var l := OmniLight3D.new()
+	l.position.y = 1.6
+	l.light_color = c
+	s.add_child(l)
+	var hum := Sfx.loop("hurricane_loop", s, -14.0)
+	var turned := [randf()]
+	var size := [0.0]                  # вид дорастает до настоящего размера за миг
+	var live := func(dt: float) -> void:
+		var hue := c.lerp(Fx.FIRE, clampf(s.heat * 1.4, 0.0, 1.0)).lerp(IceFx.of(s.source), clampf(s.frost * 1.4, 0.0, 1.0))
+		var r := s.radius() * smoothstep(0.0, 0.22, size[0])
+		size[0] += dt
+		turned[0] += dt * lerpf(0.45, 0.95, s.spin)
+		wall.scale = Vector3(r, lerpf(1.3, 2.9, s.spin), r)
+		ground.scale = Vector3(r, 1.0, r) * 1.08
+		for mt: ShaderMaterial in [wm, gm]: mt.set_shader_parameter("color", hue); mt.set_shader_parameter("turned", turned[0])
+		wm.set_shader_parameter("grow", s.spin)
+		wm.set_shader_parameter("bright", Color(1.0, 0.86, 0.5).lerp(Color(0.95, 1.0, 0.98), 1.0 - s.heat))
+		fast.rotation.y -= dt * TAU * lerpf(0.5, 1.15, s.spin)
+		slow.rotation.y -= dt * TAU * lerpf(0.3, 0.62, s.spin)
+		fast.scale = Vector3(r, 1.0, r); dirt.scale = Vector3(r, 1.0, r)
+		for i in cuts.size():
+			var b := fast.get_child(i) as MeshInstance3D
+			b.scale = Vector3(0.24, 1.0, 0.24)
+			cuts[i].set_shader_parameter("color", hue)
+			cuts[i].set_shader_parameter("energy", lerpf(0.8, 2.8, s.spin))
+		for k in rocks:
+			var at: Vector3 = k.get_meta("at")
+			k.position = Vector3(sin(at.x), 0, cos(at.x)) * r * at.z + Vector3.UP * at.y * lerpf(0.25, 1.0, s.spin) * (1.0 + 0.12 * sin(s.age * 5.0 + at.x * 7.0))
+			k.scale = Vector3.ONE * float(k.get_meta("size")) * smoothstep(0.0, 0.5, s.age)
+			k.rotation += Vector3(3.1, 2.3, 4.7) * dt
+		fire.emitting = s.heat > 0.12
+		snow.emitting = s.frost > 0.12
+		l.light_color = hue
+		l.light_energy = lerpf(0.8, 2.4, s.spin) + 2.6 * s.heat
+		l.omni_range = r * 1.9
+		hum.volume_db = lerpf(-12.0, 1.0, s.spin)
+		hum.pitch_scale = lerpf(0.72, 1.18, s.spin)
+	var tick := Fx.Ticker.new()
+	tick.each = live
+	s.add_child(tick)
+	live.call(0.0)
+	var leave := func(time: float, wide: float, high: float) -> void:
+		tick.queue_free()
+		for p: GPUParticles3D in [dirt, fire, snow]: p.emitting = false
+		var tw := s.create_tween().set_parallel()
+		tw.tween_property(wall, "scale", wall.scale * Vector3(wide, high, wide), time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tw.tween_property(ground, "scale", ground.scale * Vector3(wide, 1.0, wide), time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tw.tween_property(l, "light_energy", 0.0, time)
+		tw.tween_property(hum, "volume_db", -50.0, time * 1.4)
+		for mt: ShaderMaterial in cuts + [wm, gm]: tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 1.0, 0.0, time)
+		for k in rocks:
+			tw.tween_property(k, "position", k.position * Vector3(wide * 1.25, 0.0, wide * 1.25), time * 1.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+			tw.tween_property(k, "scale", Vector3.ZERO, time * 0.6).set_delay(time * 0.9)
+	s.faded.connect(func() -> void: leave.call(0.35, 1.05, 0.2))
+	s.burst.connect(func(got: Array[Fighter]) -> void:
+		leave.call(0.32, 1.55, 0.55)
+		_scatter(s, l.light_color, got))
+
+## Ураган разлетелся: удар воздуха во все стороны, пыль валом и струи наружу.
+static func _scatter(s: Storm, c: Color, got: Array[Fighter]) -> void:
+	var at := s.global_position
+	var r := s.radius()
+	Fx.ring(at, r * 1.7, c, 0.42, 0.8 + 1.3 * s.spin)
+	Fx.light(at + Vector3.UP * 1.4, c, 2.0 + 6.0 * s.spin, r * 2.2, 0.3)
+	for i in 8:
+		var d := Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + 0.5) / 8.0)
+		Fx.dust(at + d * r * 0.8 + Vector3.UP * 0.2, d, 5, 3.0 + 7.0 * s.spin, 1.4, 0.65)
+		Fx.sparks(at + d * r * 0.7 + Vector3.UP, d, c, 7, 8.0 + 10.0 * s.spin, 22.0, 1.3, 0.36, 1.0)
+		if s.heat > 0.3: Fx.fire_burst(at + d * r * 0.85 + Vector3.UP * 0.6, 0.9, 6, 5.0, 0.45)
+		elif s.frost > 0.3: IceFx.shards(at + d * r * 0.8 + Vector3.UP * 0.9, d, IceFx.of(s.source), 5, 11.0, 26.0, 0.28, 0.6)
+	Fx.add_shake(0.12 + 0.3 * s.spin)
+	if not got.is_empty() and s.spin > 0.5: Fx.hit_stop(0.045)
+	for m in got: Fx.sparks(m.chest(), (m.global_position - at).normalized(), c, 14, 13.0, 30.0, 1.2, 0.32, 2.0)
+	Sfx.play("hurricane_burst", at, lerpf(-6.0, 3.0, s.spin), lerpf(1.25, 0.95, s.spin))

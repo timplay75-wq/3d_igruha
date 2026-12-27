@@ -8,7 +8,7 @@ func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("only="): only = s.trim_prefix("only=").split(",")
 	await open(Kit.WIND)
 	take_hands()
-	for part: String in ["sweep", "rift", "wave", "temper"]:
+	for part: String in ["sweep", "rift", "wave", "temper", "hurricane"]:
 		if only.is_empty() or part in only: await call("_" + part)
 	finish()
 ## Удар по мне посреди моего каста.
@@ -79,3 +79,46 @@ func _temper() -> void:
 	for q: Array in [["gust", Hit.Kind.GUST, 5.0], ["sweep", Hit.Kind.BLADE, 24.0], ["rift", Hit.Kind.BLADE, 30.0]]:
 		await fresh(3.4); h.set_mode(Mage.Mode.ICE); patch(true, -1.6); await cast(q[0]); await wait(0.5); check("правило «как было», ледяной режим, %s: %.0f, холод %.2f" % [q[0], got(q[1]), f.chill], near(got(q[1]), q[2]) and f.chill == 0.0)
 	Rules.use("new")
+# ------------------------------------------------------------ ураган
+func storm() -> Storm:
+	for q in get_tree().get_nodes_in_group("fields"): if q is Storm: return q
+	return null
+func _hurricane() -> void:
+	Kit.slots[0] = "hurricane"
+	await fresh(9.0); act = "hurricane"; await wait(0.05); var s := storm(); var r0 := s.radius(); var m0 := h.mana; await wait(1.0); var took := m0 - h.mana; await wait(0.6)
+	check("ураган: старт %.0f, радиус %.1f -> %.1f за полторы секунды, ходит со скоростью %.2f" % [100.0 - m0, r0, s.radius(), h.casting.walk()], near(m0, 90.0, 1.2) and near(r0, 2.0, 0.15) and near(s.radius(), 4.5, 0.01))
+	check("за секунду съел %.1f маны, %.1f из них вернулось само" % [took + Balance.MANA_REGEN, Balance.MANA_REGEN], near(took + Balance.MANA_REGEN, 24.0, 0.6)); act = ""; await wait(0.1); check("отпустил: бури нет", storm() == null)
+	await fresh(1.8); var from := f.global_position - h.global_position; act = "hurricane"; await wait(1.5); var turned_ := rad_to_deg(absf(from.signed_angle_to(f.global_position - h.global_position, Vector3.UP))); var d := h.global_position.distance_to(f.global_position); var dmg := got(Hit.Kind.VORTEX)
+	check("стоящего внутри несёт: прошёл %.0f градусов, от середины %.1f м, урон %.0f" % [turned_, d, dmg], turned_ > 60.0 and d < 4.0 and near(dmg, 12.0, 2.1) and own == 0.0)
+	act = ""; await wait(0.7); var flew := h.global_position.distance_to(f.global_position) - d
+	check("отпустил: отшвырнуло ещё на %.1f м, урон броска %.0f" % [flew, got(Hit.Kind.GUST)], flew > 2.0 and near(got(Hit.Kind.GUST), Balance.HURRICANE_SLAP))
+	# слабый удар не сбивает, сильный гасит без броска
+	for q: Array in [["снаряд", 9.0, true], ["волна", 30.0, false]]:
+		await fresh(1.8); act = "hurricane"; await wait(0.8); poke(Hit.Kind.BLADE, q[1]); await wait(0.1); var stays := storm() != null; act = ""; await wait(0.4)
+		check("%s по магу в урагане: буря %s, бросок %.1f" % [q[0], "стоит" if stays else "погасла", got(Hit.Kind.GUST)], stays == q[2] and (got(Hit.Kind.GUST) > 0.0) == q[2])
+	await fresh(1.8); act = "hurricane"; await wait(0.7); h.dash_charges = 2.0; h._buf.dash = 0.1; await wait(0.05); act = ""; await wait(0.25)
+	check("рывок из урагана отпускает его: бросок %.1f, бури нет" % got(Hit.Kind.GUST), got(Hit.Kind.GUST) > 0.0 and storm() == null); await wait(0.5)
+	# снаряды и фаербол
+	await fresh(7.0); act = "hurricane"; await wait(0.8); for i in 3: Projectile.spawn(f, Projectile.Kind.BOLT, 0.0, (h.chest() - f.chest()).normalized()); await wait(0.25)
+	await wait(0.4); check("мана-снаряды гаснут: мне %.0f" % own, own == 0.0)
+	act = ""; await wait(0.8)
+	await fresh(7.5); h.global_position = Vector3(0, 0, 2.5); f.global_position = Vector3(0, 0, -5.0); act = "hurricane"; await wait(1.0); var ball := Projectile.spawn(f, Projectile.Kind.FIREBALL, 1.0, (h.chest() - f.chest()).normalized()); var hit_ := [Vector3.INF]; ball.burst.connect(func(at: Vector3, _n: Vector3, _t: Fighter) -> void: hit_[0] = at)
+	var near_ := 99.0
+	for i in 260:
+		await get_tree().physics_frame
+		if is_instance_valid(ball): near_ = minf(near_, Field.flat(ball.global_position - h.global_position).length())
+	check("фаербол закрутило (ближе %.1f м не подошёл) и вернуло врагу: мне %.0f, ему %.0f, взорвался в %.1f м от него" % [near_, own, got(Hit.Kind.FIREBALL), hit_[0].distance_to(f.chest())], own == 0.0 and got(Hit.Kind.FIREBALL) > 0.0)
+	act = ""; await wait(0.8)
+	# стихии
+	for mode in [1, 2]:
+		await fresh(1.8); h.set_mode(mode as Mage.Mode); act = "hurricane"; await wait(1.5); act = ""; dmg = got(Hit.Kind.VORTEX); var cold := f.chill; var burns_ := f.burn_left > 0.0
+		check("режим %d: урон %.0f, горит %s, холод %.2f" % [mode, dmg, burns_, cold], near(dmg, 18.0 if mode == 1 else 12.0, 3.1) and burns_ == (mode == 1) and (cold > 0.3) == (mode == 2)); await wait(0.5)
+	for ice: bool in [false, true]:
+		await fresh(1.8); patch(ice, 1.0); act = "hurricane"; await wait(0.8); s = storm(); check("захватил %s с земли: жар %.2f, холод %.2f" % ["лёд" if ice else "огонь", s.heat, s.frost], s.cold() if ice else s.hot()); act = ""; await wait(0.5)
+	await fresh(3.0); fire_at(-0.5); act = "hurricane"; await wait(0.8); s = storm(); check("столб внутри поджёг ураган: %.2f" % s.heat, s.hot()); act = ""; await wait(0.5)
+	# чужой каст тиками не сбит, за колонной тихо
+	await fresh(1.8); f._set_act(Mage.Act.CHARGE); act = "hurricane"; await wait(0.1); f._held.fireball = true; await wait(0.6); check("каст врага тики не сбивают: урон %.0f, оглушён %s" % [got(Hit.Kind.VORTEX), f.act == Mage.Act.STAGGER], got(Hit.Kind.VORTEX) > 0.0 and f.act != Mage.Act.STAGGER); act = ""; await wait(0.6)
+	await fresh(3.0); h.global_position = Vector3(-4.3, 0, -3.9); f.global_position = Vector3(-7.0, 0, -3.9); act = "hurricane"; await wait(1.4); check("за колонной ураган не достаёт: %.0f" % got(Hit.Kind.VORTEX), got(Hit.Kind.VORTEX) == 0.0); act = ""; await wait(0.5)
+	Rules.pick("hurricane_eats", 1); await fresh(7.0); act = "hurricane"; await wait(0.8); Projectile.spawn(f, Projectile.Kind.BOLT, 0.0, (h.chest() - f.chest()).normalized()); await wait(0.6); act = ""
+	check("правило «снаряды проходят»: мне %.0f" % own, own > 0.0); Rules.use("new"); await wait(1.8)
+	check("ураган всё за собой убрал", get_tree().get_nodes_in_group("fields").is_empty() and duel.score.used.hurricane > 0.0); print("    счёт: применил %d, попал %d" % [duel.score.used.hurricane, duel.score.hit.hurricane])

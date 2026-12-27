@@ -267,6 +267,27 @@ const GUST_CHILL := 0.35          ## ледяные порыв, взмах и р
 const SWEEP_CHILL := 0.50
 const RIFT_CHILL := 0.60
 
+const HURRICANE_COST := 10.0      ## ураган: старт, а дальше за каждую секунду, пока держишь
+const HURRICANE_DRAIN := 24.0
+const HURRICANE_RADIUS := 2.0     ## сразу и когда раскрутился, метров
+const HURRICANE_RADIUS_FULL := 4.5
+const HURRICANE_GROW := 1.5       ## раскручивается столько секунд
+const HURRICANE_LEAST := 0.30     ## короче не бывает
+const HURRICANE_RECOVER := 0.22
+const HURRICANE_MOVE := 0.45
+static var HURRICANE_DPS := 8.0   ## четыре раза в секунду понемногу, каст этим не сбить
+const HURRICANE_BREAK := 12.0     ## сам он сбивается только таким ударом и сильнее
+const HURRICANE_DRAG := 6.0       ## несёт по кругу и затягивает, м/с. Идущий выйдет наружу, но не сразу
+const HURRICANE_PULL := 2.0
+static var HURRICANE_THROW := 22.0 ## отпустил полностью раскрученный: так швыряет наружу, м/с. О камень больно
+const HURRICANE_SLAP := 4.0       ## и столько урона сам бросок
+const HURRICANE_STUN := 0.25
+const HURRICANE_CHILL := 0.35     ## ледяной: холода в секунду. Огненный бьёт как горящий разрез, BLADE_LIT
+const HURRICANE_TAKES := 2.0      ## набирает жар или холод от того, что внутри, за секунду
+const HURRICANE_COOLS := 0.25     ## и теряет, когда ушёл
+static var HURRICANE_EATS := true ## гасит снаряды, а фаербол закручивает и бросает во врага
+const HURRICANE_TURNS := 14.0     ## как быстро заворачивает фаербол, рад/с
+
 # ========== режимы: цена и время ==========
 
 # ---------- горение ----------

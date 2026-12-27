@@ -59,6 +59,7 @@ func _ready() -> void:
 		add_child(cape)
 		cape.setup(skel, self, SH_CAPE)
 	_build_fx()
+	add_child(ModeLook.new())
 	_listen()
 
 func _skin_mat() -> ShaderMaterial: return Fx.mat(SH_BODY, {mana_color = mana_color, rim_color = trim_color})

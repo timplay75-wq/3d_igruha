@@ -10,12 +10,9 @@ var garrison: Garrison
 var trophy: Trophy
 var camera: Camera3D
 var hero: Mage
+var hint := ""                        ## подсказка внизу, пока не уберут
+var dark := 0.0                       ## затемнение всего экрана
 var _flash := {}                      ## боец -> сколько ещё горит знак после крика
-var _big := ""
-var _small := ""
-var _say := 0.0
-var _long := 1.0
-var _color := Look.PALE
 var _t := 0.0
 
 func setup(g: Garrison, t: Trophy, cam: Camera3D, who: Mage) -> void:
@@ -29,16 +26,10 @@ func setup(g: Garrison, t: Trophy, cam: Camera3D, who: Mage) -> void:
 	g.alarmed.connect(func(f: Fighter) -> void:
 		Sfx.flat("horn", -2.0)
 		Fx.ring(f.global_position, 4.0, RED, 0.7, 2.4)
-		for q in g.guards: if q.who.alive() and not q.housed: _flash[q.who] = 1.1
-		say("Тревога", "Теперь знают все", 1.8, RED))
-	g.gave_up.connect(func() -> void: say("", "Стража отстала. На постах они залечат раны", 3.0))
-
-func say(big: String, small: String, time: float, c := Look.PALE) -> void:
-	_big = big; _small = small; _say = time; _long = time; _color = c
+		for q in g.guards: if q.who.alive() and not q.housed: _flash[q.who] = 1.1)
 
 func _process(dt: float) -> void:
 	_t += dt
-	_say = maxf(0.0, _say - dt)
 	for f: Fighter in _flash.keys():
 		_flash[f] -= dt
 		if _flash[f] <= 0.0 or not is_instance_valid(f) or not f.alive(): _flash.erase(f)
@@ -49,11 +40,8 @@ func _draw() -> void:
 	if hero.alive():
 		for g in garrison.guards: _guard(g)
 		if trophy.step == Trophy.Step.WAITS: _way()
-	if _say <= 0.0: return
-	var a := minf(clampf((_long - _say) / 0.12, 0.0, 1.0), clampf(_say / 0.5, 0.0, 1.0))
-	var y := size.y * 0.17
-	if _big != "": _text(Look.TITLE, Vector2(0, y), _big, 70, Color(_color, a), 10)
-	if _small != "": _text(Look.TEXT, Vector2(0, y + (42 if _big != "" else 0)), _small, 29, Color(Look.PALE if _big == "" else Look.DIM, a), 7)
+	if hint != "": _text(Look.TEXT, Vector2(0, 52), hint, 28, Look.PALE, 7)
+	if dark > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.02, dark))
 
 func _text(font: Font, at: Vector2, s: String, px: int, c: Color, outline: int, wide := -1.0) -> void:
 	var w := size.x if wide < 0.0 else wide
@@ -70,7 +58,8 @@ func _guard(g: Garrison.Guard) -> void:
 	var at := g.who.get_global_transform_interpolated().origin
 	if Place.now.hidden(at): return
 	var p := _on_screen(at + Vector3.UP * 2.05, 46.0) + Vector2(0, -62)
-	p.y = maxf(p.y, 46.0)
+	# у верхнего края экрана там же прижаты полоски: знак встаёт сбоку от них
+	if p.y < 40.0: p = Vector2(p.x - (112.0 if g.who is Mage else 80.0) * (1.0 if p.x > 160.0 else -1.0), 50.0)
 	if g.shout > 0.0 and not garrison.alarm:
 		# «!» и кольцо, которое замыкается к крику
 		var k := 1.0 - g.shout / Garrison.SHOUT

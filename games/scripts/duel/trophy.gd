@@ -85,7 +85,7 @@ func _mark(at: Vector3, r: float) -> void:
 	_rune = MeshInstance3D.new()
 	_rune.mesh = Fx.shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
 	_rune.scale = Vector3(r, 1, r)
-	_rune_mat = Fx.mat(Fx.SH_RUNE, {color = BLUE, flare = Vector3(0.55, 0.85, 1.2), fill = 0.0, alpha = 0.0, energy = 1.6})
+	_rune_mat = Fx.mat(Fx.SH_RUNE, {color = Color(0.05, 0.52, 1.0), flare = Vector3(0.08, 0.60, 1.0), fill = 0.0, alpha = 0.0, energy = 0.9})
 	_rune.material_override = _rune_mat
 	_rune.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_rune)
@@ -142,4 +142,4 @@ func _process(dt: float) -> void:
 	var was: float = _rune_mat.get_shader_parameter("alpha")
 	_rune_mat.set_shader_parameter("alpha", lerpf(was, (1.0 if on else 0.65) if step == Step.WAITS else (0.75 if on else 0.4), k))
 	_rune_mat.set_shader_parameter("fill", done if step == Step.WAITS else 0.35 + 0.1 * sin(_t * 2.0))
-	_light.light_energy = lerpf(_light.light_energy, (2.6 if on else 1.4) + 0.3 * sin(_t * 3.1) + (3.0 * done if step == Step.WAITS else 0.8), k)
+	_light.light_energy = lerpf(_light.light_energy, (1.6 if on else 1.0) + 0.25 * sin(_t * 3.1) + (1.0 * done if step == Step.WAITS else 1.2), k)

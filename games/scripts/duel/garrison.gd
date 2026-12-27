@@ -52,6 +52,7 @@ var hero: Mage
 var squad: Squad
 var guards: Array[Guard] = []
 var alarm := false                    ## о герое знают все
+var awake := false                    ## тренировка: знают с самого начала и на посты не возвращаются
 var clock := 0.0
 var _by := {}                         ## боец -> его пост
 var _heard := {}                      ## чьи сигналы уже слушаем
@@ -61,12 +62,13 @@ var _out := 0.0                       ## и сколько его нет у ма
 func _enter_tree() -> void: get_tree().node_added.connect(_listen)
 func _exit_tree() -> void: get_tree().node_added.disconnect(_listen)
 
-## Все стоят там, где их поставили: это и есть их посты. awake: о герое знают с самого начала и на посты не возвращаются.
-func post(target: Mage, foes: Array[Fighter], band: Squad, awake := false) -> void:
+## Все стоят там, где их поставили: это и есть их посты.
+func post(target: Mage, foes: Array[Fighter], band: Squad, know := false) -> void:
 	stop()
 	hero = target
 	squad = band
-	alarm = awake
+	awake = know
+	alarm = know
 	_hear(hero)
 	for f in foes:
 		var g := Guard.new()
@@ -84,6 +86,13 @@ func post(target: Mage, foes: Array[Fighter], band: Squad, awake := false) -> vo
 		if f is Knight: squad.members = squad.members.filter(func(k: Knight) -> bool: return k != f)
 		if g.sits: g.seat = 1.0
 		f.yaw = _yaw(g.watch - g.home)
+	_show_seats()
+
+## Все сразу в бою.
+func wake() -> void:
+	awake = true
+	alarm = true
+	for g in guards: if g.who.alive() and g.mood != Mood.FIGHT: g.seat = 0.0; _join(g)
 	_show_seats()
 
 ## Стражи больше нет: каждый решает сам.
@@ -136,8 +145,8 @@ func _peer(g: Guard, dt: float) -> void:
 	if not g.sees: g.doubt = maxf(0.0, g.doubt - dt * 0.6); return
 	var far := _off(g).length() / (MAGE_SEES if g.who is Mage else SEES)
 	var takes := lerpf(PEERS.x, PEERS.y, clampf(far * 1.3 - 0.3, 0.0, 1.0)) * (0.5 if alarm else 1.0)
-	# маг встаёт, когда и герою его видно: вставать за краем экрана незачем
-	if g.sits and _unseen(g): takes = 3.0
+	# маг встаёт, когда и герою его хорошо видно: вставать за краем экрана незачем
+	if g.sits and _unseen(g): takes = 4.0
 	g.doubt += dt / takes
 	if g.doubt >= 1.0: _notice(g)
 
@@ -151,7 +160,7 @@ func _sees(g: Guard) -> bool:
 func _off(g: Guard) -> Vector3: return Place.flat(hero.global_position - g.who.global_position)
 func _unseen(g: Guard) -> bool:
 	var view: Callable = (g.who.brain as AIBrain).view if g.who.brain is AIBrain else Callable()
-	return view.is_valid() and float(view.call(g.who.global_position)) > 0.0
+	return view.is_valid() and float(view.call(g.who.global_position - _off(g).normalized() * 1.6)) > 0.0
 func _stunned(f: Fighter) -> bool: return f is Knight and (f as Knight).act == Knight.Act.STAGGER or f is Mage and (f as Mage).act == Mage.Act.STAGGER
 
 func _set_mood(g: Guard, m: Mood) -> void:
@@ -189,9 +198,9 @@ func _join(g: Guard) -> void:
 	h.join(squad)
 
 func _chase(g: Guard) -> void:
+	if g.housed: _limits(g, _out > 0.6 and not (g.angry > 0.0 and g.sees))
+	if awake: return
 	if g.housed:
-		var wait := _out > 0.6 and not (g.angry > 0.0 and g.sees)
-		if wait != g.waits: _limits(g, wait)
 		if _out > LEAVES and g.angry <= 0.0: _set_mood(g, Mood.HOME); _limits(g, false)
 		return
 	if _away < LOSES or g.angry > 0.0: return
@@ -222,7 +231,9 @@ func _limits(g: Guard, wait: bool) -> void:
 	var all := Place.now.lair() if Place.now else Rect2()
 	b.bounds = Rect2(Vector2(g.home.x, g.home.z) - Vector2(2.6, 2.6), Vector2(5.2, 5.2)).intersection(all) if wait else all
 	if wait and b.drill == AIBrain.Drill.FIGHT: b.drill = AIBrain.Drill.DODGE; g.waits = true
-	elif not wait and g.waits: b.drill = AIBrain.Drill.FIGHT; g.waits = false
+	elif not wait and g.waits:
+		if b.drill == AIBrain.Drill.DODGE: b.drill = AIBrain.Drill.FIGHT
+		g.waits = false
 
 func _show_seats() -> void:
 	for g in guards:

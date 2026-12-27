@@ -61,7 +61,7 @@ func _start() -> void:
 	var from := Duel.HERO_AT if out == null else Vector3(0, 0, 9)
 	hero.reset(from, Duel.FOE_AT); hero.control = true
 	if foe: foe.potions_max = 0; foe.reset(Duel.FOE_AT + Vector3(0, 0, -2.5) if out == null else Vector3(0, 0, -21.6), from); foe.control = true; (foe.brain as AIBrain).restart()
-	for i in many: knights[i].reset(Squad.start_at(i, many, from, 8.4) if out == null else Place.flat(out.posts(false)[i].global_position), from); knights[i].control = true
+	for i in many: knights[i].reset(Squad.start_at(i, many, from, 8.4) if out == null else out.spot(i, many, false), from); knights[i].control = true
 	squad.gather(knights, hero, foe)
 func _physics_process(dt: float) -> void:
 	if round_ == 0: return

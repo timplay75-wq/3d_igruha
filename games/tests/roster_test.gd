@@ -76,6 +76,7 @@ func _maps() -> void:
 		Settings.map = id; crew_of([mage(2), mage(2, 1), mage(2, 0, 1)] + men("sword", 3) + men("shield", 2) + men("heavy", 1) + men("archer", 3)); duel.start(); await wait(0.1)
 		var all: Array = duel.enemies(); var bad_ := all.filter(func(m: Fighter) -> bool: return not Place.now.fits(m.global_position)).size(); var near := closest(all); var far := all.map(func(m: Fighter) -> float: return m.global_position.distance_to(h.global_position)); far.sort()
 		check("%s: 12 врагов, не на месте %d, ближе всех %.1f м, до героя %.1f м" % [duel.arena.title, bad_, near, far[0]], all.size() == 12 and bad_ == 0 and near > 0.8 and far[0] > 4.5)
-		await wait(1.0); duel.state = S.TITLE; duel.parade(); await wait(0.05); all = [h] + duel.enemies(); bad_ = all.filter(func(m: Fighter) -> bool: return not Place.now.fits(m.global_position)).size()
+		await wait(1.0); for m in duel.enemies(): m.control = false
+		duel.state = S.TITLE; duel.parade(); await wait(0.05); all = [h] + duel.enemies(); bad_ = all.filter(func(m: Fighter) -> bool: return not Place.now.fits(m.global_position)).size()
 		check("%s: на заставке не на месте %d, ближе всех %.1f м" % [duel.arena.title, bad_, closest(all)], bad_ == 0 and closest(all) > 0.8)
 	Settings.map = "arena"

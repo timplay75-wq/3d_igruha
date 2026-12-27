@@ -327,7 +327,9 @@ func room(who: Fighter, dir: Vector3, far: float) -> float: return Combat.free_d
 static func roofed(p: Vector3) -> bool: return absf(p.x) < 2.6 and p.z < 0.0 and p.z > -9.4 or absf(p.x) < 9.2 and p.z < -9.0 and p.z > -24.7
 func hidden(p: Vector3) -> bool: return not inside and roofed(p)
 func bounds() -> Rect2: return Rect2(CORNER, Vector2(WIDE, LONG) * CELL)
-func open_up(on: bool) -> void: _bare = on
+func open_up(on: bool) -> void:
+	_bare = on
+	_roofs(INF)                        # сразу: на паузе карта стоит, и крыши сами не уйдут
 func in_sight(from: Vector3, to: Vector3) -> Vector3:
 	if not hidden(to): return to
 	var n := ceili(from.distance_to(to) / 0.2)
@@ -348,6 +350,10 @@ func _look() -> void:
 func _process(dt: float) -> void:
 	super(dt)
 	_look()
+	_roofs(dt)
+	if _mine > 0.0 and _mine_for < 5.0: _flags(dt)
+
+func _roofs(dt: float) -> void:
 	for id: String in _tops:
 		var top: Array = _tops[id]
 		var gone := _bare or (in_yard if id.begins_with("Top_Gate") or id.begins_with("Top_Banner") else inside)
@@ -356,7 +362,6 @@ func _process(dt: float) -> void:
 		top[1] = k
 		(top[0] as ShaderMaterial).set_shader_parameter("gone", k)
 		(top[2] as MeshInstance3D).visible = k < 1.0
-	if _mine > 0.0 and _mine_for < 5.0: _flags(dt)
 
 ## За главным знаменем меняют цвет остальные, ближние раньше дальних.
 func _flags(dt: float) -> void:

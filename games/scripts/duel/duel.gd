@@ -10,7 +10,6 @@ signal said(big: String, small: String, time: float)
 signal joined(who: Fighter)           ## такого врага ещё не было: экрану пора его узнать
 
 const INTRO := 1.5
-const FAR := 1.4                      ## маг с рыцарями стоит на столько дальше обычного
 const MAGE := preload("res://scenes/mage_enemy.tscn")
 const LITTER: Array[String] = ["projectiles", "pillars", "vortexes", "rifts"]   ## что остаётся от прошлого боя
 
@@ -291,7 +290,7 @@ func _place() -> void:
 	_set_up()
 	hero.reset(arena.hero_at, arena.foe_at)
 	hero.visual().reset()
-	var posts := _posts()
+	var posts := arena.posts(crew)
 	for i in team.size():
 		team[i].control = false
 		team[i].reset(posts[i], arena.watch(posts[i]) if arena.posted else arena.hero_at)
@@ -299,24 +298,6 @@ func _place() -> void:
 	for m in mages: if m.brain is AIBrain: ai(m).restart()
 	squad.gather(knights.duplicate(), hero, mages)
 	siege.begin()
-
-## Где кому из врагов стоять: куда поставили руками, а кого не ставили, тому место выбирает карта.
-func _posts() -> Array[Vector3]:
-	var out: Array[Vector3] = []
-	var ready := arena.places(team.size())                            # первое место главное, поэтому маги идут первыми
-	for i in team.size():
-		var f := team[i]
-		if crew[i].at != null: out.append(arena.hold(crew[i].at, 0.6)); continue
-		var same: Array = mages if f is Mage else knights
-		if not ready.is_empty(): out.append(ready[same.find(f) + (0 if f is Mage else mages.size())]); continue
-		var p := arena.spot(same.find(f), same.size(), f is Mage)
-		var away := Place.flat(p - arena.hero_at).normalized()
-		# маг за спинами рыцарей, лучник за спинами мечников
-		if arena.posted: out.append(p); continue
-		if f is Mage and not knights.is_empty(): p += away * FAR
-		elif f is Archer: p += away * 1.8
-		out.append(arena.beside(p, out))
-	return out
 
 ## Противники и условия. На тренировке их меняют на ходу, поэтому отдельно от расстановки.
 func _set_up() -> void:

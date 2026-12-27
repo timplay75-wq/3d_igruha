@@ -311,6 +311,63 @@ static var SHATTER_EATS := true    ## весь холод на враге ухо
 const SHATTER_SPIKES := 8          ## на столько сосулек разлетается ледяной вихрь
 
 # ========== лёд, земля: стена, мороз, холод вокруг ==========
+const WALL_COST := 28.0
+const WALL_CAST := 0.35
+const WALL_RECOVER := 0.20
+const WALL_MOVE := 0.45
+const WALL_REACH := 8.0           ## дальше этого от себя не поставить
+const WALL_NEAR := 1.3            ## и ближе тоже: в себя она не растёт
+const WALL_LONG := 4.5
+const WALL_HIGH := 2.2
+const WALL_THICK := 0.5
+const WALL_GROW := 0.25           ## вырастает волной от середины к краям
+static var WALL_LIFE := 9.0
+const WALL_HP := 60.0
+const WALL_MOST := 2              ## столько стен у одного мага, дальше старая осыпается
+const WALL_FIRE := 2.2            ## огонь бьёт её во столько раз больнее: полный фаербол сносит сразу
+const WALL_WIND := 0.4            ## ветер слабее, а вихрь её не берёт совсем
+const WALL_FLAME := 40.0          ## столько прочности в секунду снимает огнемёт
+const WALL_HEALS := 14.0          ## холод силой 1 чинит на столько
+const WALL_PUSH := 7.0            ## м/с: кто стоял на её месте, того выталкивает наружу
+const WALL_SHARDS := 11           ## раскол: столько осколков летит веером от того, кто расколол
+const WALL_SHARD_DAMAGE := 7.0
+const WALL_SHARD_CHILL := 0.2
+const WALL_SHARD_SPEED := 19.0
+const WALL_SHARD_FAR := 8.0
+const WALL_FAN := 26.0            ## градусов в каждую сторону
+const KNIGHT_HACKS := 20.0        ## столько прочности в секунду рыцарь рассчитывает снять мечом: дольше обходить, рубит
+
+const FROST_COST := 22.0
+const FROST_CAST := 0.30
+const FROST_RECOVER := 0.18
+const FROST_MOVE := 0.4
+const FROST_LONG := 8.0
+const FROST_FROM := 0.6           ## начинается чуть впереди ног: сам маг на своей наледи не стоит, пока не зайдёт
+const FROST_NARROW := 1.4         ## ширина у ног
+const FROST_WIDE := 2.6           ## и в конце полного пути
+const FROST_SPEED := 14.0
+const FROST_DAMAGE := 12.0        ## кого накрыло фронтом
+const FROST_CHILL := 0.35
+static var FROST_LIFE := 5.0      ## столько лежит
+const FROST_HOLDS := 0.6          ## пока стоишь на ней, холод подтягивается до этого и не уходит
+const FROST_GRIP := 1.6           ## так быстро, за секунду
+const FROST_MELTS := 5.0          ## жар силой 1 (полный фаербол) отнимает столько секунд
+const FROST_GUST_DAMAGE := 6.0    ## порыв сдувает с неё ледяную крошку
+const FROST_GUST_CHILL := 0.3
+const FROST_GUST_FAR := 3.0       ## и несёт её на столько дальше края
+const FROST_GUST_EATS := 1.0      ## а сама наледь от этого тоньше: на столько секунд меньше
+const FROST_SPIKES := 14.0        ## раскол: шипы разом бьют всех, кто на ней
+
+const CHILL_COST := 8.0
+static var CHILL_DRAIN := 13.0    ## маны в секунду: вровень с возвратом, поэтому она почти не копится
+const CHILL_RADIUS := 3.2
+const CHILL_TICK := 0.25          ## так часто студит
+const CHILL_RATE := 0.35          ## холода в секунду: рядом с ним замерзают примерно за три
+const CHILL_DPS := 3.0
+const CHILL_DOUSES := 2.5         ## с такой силой он за секунду остужает горящую землю, которую задел
+const CHILL_EATS_BALL := 0.35     ## и столько заряда влетевший чужой фаербол
+const CHILL_FEARS := 1.2          ## жар силой 1 прогоняет столько холода из круга
+const CHILL_RECOVERS := 0.5       ## а возвращается он с такой скоростью, долей в секунду
 
 # ========== огонь: стена, метеор, кольцо, феникс ==========
 

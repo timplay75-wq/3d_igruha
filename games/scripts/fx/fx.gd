@@ -625,13 +625,13 @@ func blade(p: Projectile) -> void:
 		_heal(trail[0])
 		trail[0] = _cut(p, color[0])
 		sparks(p.global_position, p.vel.normalized(), color[0], 14, 9.0, 50.0, 1.1, 0.3))
-	p.caught_fire.connect(func() -> void:
-		color[0] = FIRE
-		for mt in paint: mt.set_shader_parameter("color", FIRE)
-		(trail[0].material_override as ShaderMaterial).set_shader_parameter("color", FIRE)
-		l.light_color = FIRE
-		l.light_energy = 4.0
-		fire_burst(p.global_position, 0.6, 12, 3.0, 0.4)
+	_wear(p, color[0], func(c: Color) -> void:
+		color[0] = c
+		for mt in paint: mt.set_shader_parameter("color", c)
+		(trail[0].material_override as ShaderMaterial).set_shader_parameter("color", c)
+		l.light_color = c
+		l.light_energy = 4.0 if c == FIRE else 5.0 if big else 2.4,
+	func() -> Node:
 		var pm := ParticleProcessMaterial.new()
 		pm.direction = Vector3.UP
 		pm.spread = 40.0
@@ -642,9 +642,15 @@ func blade(p: Projectile) -> void:
 		pm.emission_box_extents = Vector3(0.9, 0.05, 0.12)
 		var f := particles(90, 0.3, quad(Vector2.ONE), fire_mat(1.6, 0.1), pm)
 		f.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 9, 24))
-		root.add_child(f))
+		root.add_child(f)
+		return f,
+	func() -> Node:
+		var ice := IceGroundFx.crest(IceFx.of(p.source), big)
+		root.add_child(ice)
+		return ice)
 	p.sliced.connect(func(m: Fighter) -> void:
-		_slit(m, p.vel.normalized(), color[0], p.lit, big))
+		_slit(m, p.vel.normalized(), color[0], p.lit, big)
+		if p.iced: IceFx.shards(m.chest(), p.vel.normalized() + Vector3.UP * 0.3, color[0], 26 if big else 14, 9.0, 45.0, 0.26, 0.6))
 	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Fighter) -> void:
 		live.call(0.0)
 		_heal(trail[0])
@@ -656,6 +662,38 @@ func blade(p: Projectile) -> void:
 		tw.tween_property(l, "light_energy", 0.0, 0.13)
 		tw.chain().tween_callback(root.queue_free)
 		if normal != Vector3.UP: dust(at, normal, 8, 2.5, 0.9, 0.5))
+
+## Разрез, волну и сверло на лету одевает огонь или лёд. paint красит всё в цвет, fire и ice надевают своё и отдают узел, который потом снимут.
+## Лёд и огонь гасят друг друга через пар: сначала остаётся просто ветер.
+func _wear(p: Projectile, own: Color, paint: Callable, fire: Callable, ice: Callable) -> void:
+	var now := [0, null, null]                             # 0 ветер, 1 огонь, 2 лёд; что надето; след на земле
+	var put := func(look: int) -> void:
+		if now[0] == look: return
+		now[0] = look
+		if is_instance_valid(now[1]): (now[1] as Node).queue_free()
+		if is_instance_valid(now[2]): (now[2] as IceGroundFx.Wake).end(); (now[2] as Node).queue_free()
+		now[1] = null
+		now[2] = null
+		var c := IceFx.of(p.source)
+		paint.call([own, FIRE, Color(c.r * 0.55, c.g * 0.80, c.b)][look])            # лёд берём синее самого льда: дуга яркая, иначе она просто белая
+		if look == 1:
+			fire_burst(p.global_position, 0.6, 12, 3.0, 0.4)
+			now[1] = fire.call()
+		elif look == 2:
+			IceFx.mist(p.global_position, 0.5, 4, 0.6, c, 0.2)
+			Sfx.play("wind_ice", p.global_position, -7.0 if p.kind == Projectile.Kind.BLADE else -3.0)
+			now[1] = ice.call()
+			now[2] = IceGroundFx.wake(p)
+	if p.lit: put.call(1)
+	elif p.iced: put.call(2)
+	p.caught_fire.connect(put.bind(1))
+	p.iced_over.connect(func() -> void:
+		if now[0] != 2: IceFx.shards(p.global_position, p.vel.normalized() + Vector3.UP * 0.4, IceFx.of(p.source), 12, 8.0, 60.0, 0.2, 0.5)
+		put.call(2))
+	p.went_out.connect(func() -> void:
+		put.call(0)
+		IceGroundFx.steam(p.global_position, 0.7, 10, 0.8)
+		Sfx.play("ice_steam", p.global_position, -5.0, 1.3))
 
 func _cut(p: Projectile, c: Color) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
@@ -913,12 +951,18 @@ func drill(p: Projectile) -> void:
 		born[0] = p.global_position
 		root.basis = Basis.looking_at(p.vel.normalized())
 		sparks(p.global_position, p.vel.normalized(), c[0], 18, 10.0, 50.0, 1.1, 0.3))
-	p.caught_fire.connect(func() -> void:
-		c[0] = FIRE
-		l.light_color = FIRE
-		for m in parts: (m.material_override as ShaderMaterial).set_shader_parameter("color", FIRE)
-		fire_burst(p.global_position, 0.6, 12, 3.0, 0.4))
-	p.sliced.connect(func(m: Fighter) -> void: _slit(m, p.vel.normalized(), c[0], p.lit, k > 0.5))
+	_wear(p, c[0], func(hue: Color) -> void:
+		c[0] = hue
+		l.light_color = hue
+		for m in parts: (m.material_override as ShaderMaterial).set_shader_parameter("color", hue),
+	func() -> Node: return null,
+	func() -> Node:
+		var ice := IceGroundFx.auger(IceFx.of(p.source), long, wide)
+		root.add_child(ice)
+		return ice)
+	p.sliced.connect(func(m: Fighter) -> void:
+		_slit(m, p.vel.normalized(), c[0], p.lit, k > 0.5)
+		if p.iced: IceFx.shards(m.chest(), p.vel.normalized() + Vector3.UP * 0.3, c[0], int(12 + 16 * k), 10.0, 40.0, 0.28, 0.6))
 	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Fighter) -> void:
 		if normal == Vector3.UP: return
 		# упёрлось в камень
@@ -961,7 +1005,7 @@ func vortex(v: Vortex) -> void:
 			c.cap_bottom = false
 			return c)
 		m.position.y = q[1] * 0.5 + 0.05
-		var mt := mat(SH_WIND, {color = air, spin = q[2], grow = 0.0, energy = 1.0})
+		var mt := mat(SH_WIND, {color = air, ice = IceFx.of(v.source), spin = q[2], grow = 0.0, energy = 1.0})
 		m.material_override = mt
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(m)
@@ -1002,6 +1046,10 @@ func vortex(v: Vortex) -> void:
 	var lines: GPUParticles3D = spin.call(34, 0.7, quad(Vector2(0.05, 0.34)), spark_mat(air, 2.2), 0.7, 1.5, 4.0)
 	var fire: GPUParticles3D = spin.call(64, 0.6, quad(Vector2.ONE), fire_mat(1.2, 0.15), 0.28, 0.62, 5.0)
 	fire.emitting = false
+	var cold := IceFx.of(v.source)
+	var ice: GPUParticles3D = spin.call(34, 0.9, IceFx.splinter(), IceFx.ice_shared(cold, 1.8), 0.22, 0.55, 3.0)
+	ice.emitting = false
+	var chilly := IceGroundFx.storm(v)
 	var far := Balance.VORTEX_REACH
 	var am := ParticleProcessMaterial.new()
 	am.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
@@ -1042,11 +1090,15 @@ func vortex(v: Vortex) -> void:
 			mt.set_shader_parameter("grow", grow)
 			mt.set_shader_parameter("fade", end)
 			mt.set_shader_parameter("heat", v.heat)
+			mt.set_shader_parameter("frost", v.frost)
 			mt.set_shader_parameter("energy", 1.0 + 0.8 * tight)
 		fire.emitting = v.heat > 0.12
 		fire.amount_ratio = clampf(v.heat * 1.2, 0.05, 1.0)
-		l.light_color = air.lerp(FIRE, minf(1.0, v.heat * 1.6))
-		l.light_energy = lerpf(1.2, 6.5, v.heat) * grow * end * (0.9 + 0.1 * sin(v.age * 31.0) * v.heat) + 12.0 * tight
+		ice.emitting = v.frost > 0.12
+		ice.amount_ratio = clampf(v.frost * 1.2, 0.05, 1.0)
+		chilly.call(dt)
+		l.light_color = air.lerp(FIRE, minf(1.0, v.heat * 1.6)).lerp(cold, v.frost)
+		l.light_energy = (lerpf(1.2, 6.5, v.heat) + 1.8 * v.frost) * grow * end * (0.9 + 0.1 * sin(v.age * 31.0) * v.heat) + 12.0 * tight
 		l.omni_range = lerpf(5.0, 9.0, v.heat) + 5.0 * tight
 	var tick := Ticker.new()
 	tick.each = live
@@ -1056,7 +1108,7 @@ func vortex(v: Vortex) -> void:
 	v.boomed.connect(func(at: Vector3, radius: float) -> void: body.visible = false; firestorm(at, radius))
 	v.ended.connect(func() -> void:
 		tick.queue_free()
-		for p in [dirt, lines, fire, draw]: p.emitting = false
+		for p in [dirt, lines, fire, ice, draw]: p.emitting = false
 		rim.visible = false
 		var tw := v.create_tween().set_parallel()
 		for mt in skins: tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 0.6, 0.0, 0.35)

@@ -227,6 +227,10 @@ func _through_vortex() -> void:
 		if _met.has(v) or v.fuse >= 0.0 or Vector2(v.global_position.x - global_position.x, v.global_position.z - global_position.z).length() > v.radius(): continue
 		_met.append(v)
 		veer(randf_range(0.6, 2.4) * (1.0 if randf() < 0.5 else -1.0))
+		# сбивает с пути уже самый край вихря, поэтому и лёд с огнём разрез забирает отсюда же
+		if lit or iced: continue
+		if v.frost > 0.3 and Balance.WIND_TAKES_ICE: ice_over()
+		elif v.heat > 0.3 and Balance.WIND_FEEDS_FIRE: catch_fire()
 
 ## Разрез сбили с пути. Хозяин у него прежний.
 func veer(angle: float) -> void:

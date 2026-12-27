@@ -211,6 +211,18 @@ const TABLE: Array[Array] = [
 		["да", {SHATTER_EATS = true}],
 		["нет, можно повторить", {SHATTER_EATS = false}]], 0],
 	# === лёд, земля ===
+	["wall_life", MORE, "Ледяная стена стоит", [
+		["9 с", {WALL_LIFE = 9.0}],
+		["6 с", {WALL_LIFE = 6.0}],
+		["14 с", {WALL_LIFE = 14.0}]], 0],
+	["frost_life", MORE, "Наледь лежит", [
+		["5 с", {FROST_LIFE = 5.0}],
+		["3 с", {FROST_LIFE = 3.0}],
+		["8 с", {FROST_LIFE = 8.0}]], 0],
+	["chill_drain", MORE, "Холод вокруг тянет ману", [
+		["13 в секунду", {CHILL_DRAIN = 13.0}],
+		["9 в секунду", {CHILL_DRAIN = 9.0}],
+		["17 в секунду", {CHILL_DRAIN = 17.0}]], 0],
 	# === огонь ===
 	# === ветер ===
 	# === режимы и правки ветра ===

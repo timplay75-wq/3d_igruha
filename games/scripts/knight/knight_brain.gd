@@ -38,6 +38,7 @@ var _side := 1.0
 var _move := Vector3.ZERO
 var _steer_in := 0.0
 var _seen := {}                       ## снаряд -> [когда заметит, будет ли отходить]
+var _hack: IceWall                    ## ледяная стена, которую он рубит: обойти её нельзя или дольше
 var _rng := RandomNumberGenerator.new()
 
 func take(who: Fighter) -> void:
@@ -63,6 +64,7 @@ func join(s: Squad) -> void:
 	_stopped = 0
 	_side = 1.0 if _rng.randf() < 0.5 else -1.0
 	_move = Vector3.ZERO
+	_hack = null
 	_seen.clear()
 	_pick_next()
 
@@ -84,7 +86,7 @@ func think(it: Intent, dt: float) -> void:
 	# герой только что отпрыгнул: сразу снова он не успеет, самое время рвануть второму
 	var m := foe as Mage
 	if m and m.act == Mage.Act.DASH: _open_until = _now + 0.45; _lunge_in = minf(_lunge_in, Balance.LUNGE_EVERY * 0.35)
-	it.aim = _aim()
+	it.aim = _hack.nearest(me.global_position) if is_instance_valid(_hack) else _aim()
 	if not foe.alive() or _now < _wake or mood == Mood.STAND: return
 	_brave_for -= dt
 	if _brave_for <= 0.0:
@@ -118,6 +120,9 @@ func _pick_next() -> void:
 	_next = Knight.Act.CHOP if _rng.randf() < heavy else Knight.Act.SWING
 
 func _strike(it: Intent) -> void:
+	if is_instance_valid(_hack) and not _hack.over:
+		if _rest <= 0.0 and _flat(_hack.nearest(me.global_position) - me.global_position).length() < 1.5 and rad_to_deg(me.facing().angle_to(_flat(_hack.nearest(me.global_position) - me.global_position))) < 25.0 and squad.may_strike(me, _next) and _clear(_next): _go(it, _next)
+		return
 	if role == Role.FLANK or _rest > 0.0 or role == Role.GUARD and _gap() > 2.4: return
 	var a := _next
 	var m := foe as Mage
@@ -221,11 +226,22 @@ func _around(goal: Vector3) -> Vector3:
 		out = mid + off.normalized() * (r + 0.3)
 	return out
 
+## Ледяную стену обходит с ближнего края. Если обойти нельзя или разбить быстрее, рубит.
+func _past_ice(at: Vector3, goal: Vector3) -> Vector3:
+	_hack = null
+	var way := IceWall.route(me, at, goal)
+	if way[0] == goal and way[1] < INF: return goal
+	var w := IceWall.in_way(me, goal)
+	if w == null or (float(way[1]) - at.distance_to(goal)) / (Balance.SPEED * me.swift) < w.hp / Balance.KNIGHT_HACKS: return way[0]
+	_hack = w
+	return _flat(w.nearest(at))
+
 func _steer() -> Vector3:
 	var at := _flat(me.global_position)
 	var g := _goal()
-	var way := _around(g[0]) - at
-	var there: bool = _flat(g[0]).distance_to(at) <= g[1]
+	var past := _past_ice(at, g[0])
+	var way := _around(past) - at
+	var there: bool = past == g[0] and _flat(g[0]).distance_to(at) <= g[1] or is_instance_valid(_hack) and way.length() < 1.0
 	var want := Vector3.ZERO if there else way.normalized()
 	var speed := Balance.SPEED * me.swift * maxf(me.move_mult(), 0.3)
 	var best := -1e9

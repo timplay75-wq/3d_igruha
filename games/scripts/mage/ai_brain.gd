@@ -68,6 +68,7 @@ var _cut_off := false             ## столб ставит туда, куда 
 var _vortex: Vortex               ## последний поставленный
 var _feed: Vortex                 ## огнемёт сейчас льёт не во врага, а в этот вихрь
 var _bomb: Vortex                 ## полный фаербол бросит не во врага, а в этот вихрь рядом с ним
+var _walled: IceWall              ## враг заперся за ледяной стеной, не обойти: бьёт по ней
 var _escape_at := INF             ## когда опомнится от кулаков и отпрыгнет
 var _swept := false               ## уже видел в этом бою взмах: близко больше не подпустит
 var _melee_left := 0
@@ -327,6 +328,7 @@ func _choose() -> void:
 		var cornered := 0.2 if _flat(_last_pos).length() > 10.8 else 0.0
 		u[Plan.FLAME] = ((0.62 if d < reach - 1.2 else 0.36) if d < reach + 2.6 and los else 0.0) * (0.45 + 0.85 * push) + cornered + boost * 0.25 + foe_shield * 0.22
 		u[Plan.MELEE] = (0.85 if d < 2.2 else (0.36 if d < 7.0 else 0.08)) * (0.4 + 0.8 * push) + busy * 0.55 * lvl.punish * (1.0 if d < 3.0 or d < 7.0 and mage.dash_charges >= 1.0 else 0.0) + (0.30 if m < 24.0 and foe_dry > 0.0 else 0.0) - (0.5 if _seen.act == Mage.Act.FLAME and d > 2.5 else 0.0)
+	if _walled: u[Plan.BOLTS] = 0.45; u[Plan.FIREBALL] = 0.6
 	if los:
 		var burning := 0.25 if foe.burn_left > 0.6 and Balance.WIND_FEEDS_FIRE else 0.0
 		# шустрый наскакивает, когда есть оба рывка: на один вперёд, на другой назад. Между наскоками держится подальше
@@ -414,7 +416,7 @@ func _begin(p: Plan) -> void:
 			var most := clampf((mage.mana - 12.0) / 42.0, 0.3, 1.0)
 			_want_charge = most if (_seen.shield or _now < _boost_until + 0.5) else minf(most, _rng.randf_range(0.55, 1.15))
 			_feinting = _rng.randf() < lvl.feint and mage.dash_charges >= 2.0
-			_careless = _rng.randf() < lvl.careless
+			_careless = _walled != null or _rng.randf() < lvl.careless
 			_ball_at = Vector3.INF
 			if _rng.randf() < lvl.combo + 0.35: _bomb = _bomb_near_foe()
 			if _bomb: _want_charge = 1.0; _feinting = false; _careless = false
@@ -488,6 +490,7 @@ func _do_plan(it: Intent) -> void:
 	match plan:
 		Plan.BOLTS:
 			if _shots <= 0 or mage.mana < Balance.BOLT_COST or plan_time > 3.5: _end_plan()
+			elif _walled: it.bolt = _aim_ok(9.0)
 			elif _lost > 0.35 or Combat.burns_bolt(mage, mage.global_position, _last_pos): _end_plan(0.15)
 			elif d < 1.9 and knows.has(Plan.MELEE) and _chance(6.0): _begin(Plan.MELEE)
 			elif _mindful and _own_on_way(mage.global_position, _last_pos, Balance.BOLT_RADIUS + 0.15): it.bolt = false
@@ -509,7 +512,7 @@ func _do_plan(it: Intent) -> void:
 			elif _careless:
 				# не смотрит, что впереди: иногда колонна, иногда враг слишком близко и взрыв достанет обоих
 				if d < 2.6 and c > 0.1: it.fireball = false
-				elif c >= _want_charge and (los and _aim_ok(6.0 + (plan_time - 1.5) * 4.0) or plan_time > 3.2): it.fireball = false
+				elif c >= _want_charge and ((los or _walled) and _aim_ok(6.0 + (plan_time - 1.5) * 4.0) or plan_time > 3.2): it.fireball = false
 			else:
 				var pressed := d < 3.4 and c > 0.15 or c > 0.35 and los and (_seen.act == Mage.Act.STAGGER or _under_flame())
 				if (c >= _want_charge or pressed) and _throw_worth(mage.facing(), c, _ball_target(c)) > 0.22: it.fireball = false
@@ -628,6 +631,10 @@ func _steer() -> Vector3:
 	var speed := Balance.SPEED * mage.swift * maxf(mage.move_mult(), 0.2)
 	var hide: bool = (plan == Plan.DRINK or plan == Plan.RECOVER and mage.hp < 45.0) or ((_seen.act == Mage.Act.CHARGE or _seen.act == Mage.Act.DRILL) and _seen.charge > 0.35 and lvl.cover > 0.3 and plan != Plan.MELEE)
 	var hide_at := _cover_spot() if hide and _rng.randf() < 0.3 + lvl.cover else Vector3.INF
+	# ледяная стена закрыла врага: пойти к ближнему её краю
+	var way := IceWall.route(mage, _flat(me), _flat(foe_at)) if _lost > 0.3 and hide_at == Vector3.INF else [_flat(foe_at), 0.0]
+	var round_ := _flat(way[0] - me).normalized() if way[0] != _flat(foe_at) else Vector3.ZERO
+	_walled = IceWall.in_way(mage, foe_at) if way[1] == INF else null
 	var w_strafe := 0.9
 	if plan == Plan.MELEE: w_strafe = 0.15 + (0.5 if d > 3.0 else 0.0)
 	elif plan == Plan.FLAME: w_strafe = 0.35
@@ -644,7 +651,7 @@ func _steer() -> Vector3:
 		# дистанция до врага
 		var dist := _flat(foe_at - p).length()
 		s -= maxf(0.0, absf(dist - want) - (0.2 if plan == Plan.MELEE else 0.9)) * (1.6 if plan == Plan.MELEE else 0.75)
-		s += dir.dot(tan) * w_strafe
+		s += dir.dot(tan) * w_strafe + dir.dot(round_) * 2.2
 		s += dir.dot(_move) * 0.35
 		if i == DIRS: s -= 0.35                                       # стоять на месте человеку скучно
 		# стены и край

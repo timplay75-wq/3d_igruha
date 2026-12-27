@@ -34,6 +34,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if Settings.map != "arena" and not Array(OS.get_cmdline_user_args()).any(func(q: String) -> bool: return q.begins_with("map=")): Settings.map = "arena"
+	Duel.hurry = true
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame

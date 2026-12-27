@@ -15,11 +15,16 @@ func shot(what: String) -> void:
 	get_viewport().get_texture().get_image().save_png("%s_%02d_%s.png" % [o.out, n, what]); n += 1
 	get_viewport().disable_3d = true
 func thing(id: String) -> Things.Thing: return place.things.all.filter(func(t: Things.Thing) -> bool: return t.id == id)[0]
-func scene(id: String) -> bool: act = ""; place.restart(); for k in men: k.control = false; k.appear(false)
+func scene(id: String) -> bool:
+	act = ""
+	place.restart()
+	for k in men:
+		k.control = false
+		k.appear(false)
 	return o.only == "" or o.only == id
 func put(p: Vector3, to: Vector3) -> void: hero.reset(p, to); hero.control = true; aim = to + Vector3.UP * Balance.CHEST; await wait(0.5)
 func _ready() -> void:
-	get_viewport().scaling_3d_scale = 0.7
+	get_viewport().scaling_3d_scale = 0.6; get_viewport().disable_3d = true
 	for a in OS.get_cmdline_user_args(): var kv := (a + "=1").split("="); o[kv[0]] = kv[1]
 	Rules.use("new")
 	var duel := (load("res://scenes/duel.tscn") as PackedScene).instantiate()

@@ -39,7 +39,7 @@ func _crowd() -> void:
 	check("у каждого мага своё: %s" % ", ".join(duel.mages.map(func(m: Mage) -> String: return duel.ai(m).lvl.title)), duel.ai(duel.mages[1]).lvl.school == 1 and duel.ai(duel.mages[2]).lvl.temper == 1)
 	h.endless_hp = true; var acts := {}; for m in duel.mages: m.act_started.connect(func(_a: int) -> void: acts[m] = acts.get(m, 0) + 1)
 	var apart := []; var guards := []
-	for i in 80: await wait(0.1); apart.append(closest(duel.mages)); guards.append(duel.knights.filter(func(k: Knight) -> bool: return Squad.head(k).role == KnightBrain.Role.GUARD and Squad.head(k).ward == duel.mages[2]).size())
+	for i in 80: await wait(0.1); apart.append(closest(duel.mages)); guards.append(duel.knights.filter(func(k: Knight) -> bool: return k.alive() and Squad.head(k).role == KnightBrain.Role.GUARD and Squad.head(k).ward == duel.mages[2]).size())
 	apart.sort(); guards.sort()
 	check("за 8 с колдовали все трое %s, обычно между ними %.1f м" % [acts.values(), apart[40]], acts.size() == 3 and apart[40] > 2.5)
 	check("осторожного мага прикрывают двое: обычно %d" % guards[40], guards[40] == 2)

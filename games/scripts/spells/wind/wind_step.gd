@@ -70,8 +70,8 @@ func _knock(a: Vector3, b: Vector3) -> void:
 		h.stagger = Balance.WIND_STEP_STUN
 		h.burns = with > 0
 		h.chill = Balance.WIND_STEP_CHILL if with < 0 else 0.0
-		if _bit: h.skill = ""                                 # сбил двоих: в счёте одно попадание
-		elif mage.against(m): _bit = true
+		h.again = _bit                                        # сбил двоих: в счёте одно попадание
+		if mage.against(m): _bit = true
 		struck.emit(m, side)
 		m.take_hit(h)
 

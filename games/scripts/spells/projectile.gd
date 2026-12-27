@@ -220,7 +220,6 @@ func _part(dir: Vector3, far: float) -> void:
 		var p := self if i == 0 else Projectile.new()
 		if i == 1:
 			for k: String in ["kind", "vel", "life", "source", "born", "power", "school", "lit", "iced", "_gone", "_met"]: p.set(k, get(k))
-			p.skill = "wave"
 			source.get_parent().add_child(p)
 			p.add_to_group("projectiles")
 		p.radius = (runs[i].y - runs[i].x) * 0.5 * whole

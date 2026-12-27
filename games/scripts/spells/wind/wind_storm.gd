@@ -72,7 +72,9 @@ func _bite(m: Fighter, h: Hit, part: float) -> void:
 	h.breaks_cast = h.stagger > 0.0
 	h.burns = hot()
 	h.chill = Balance.HURRICANE_CHILL * part if cold() else 0.0
-	if source.against(m) and not _bit: _bit = true; h.skill = skill
+	h.skill = skill
+	h.again = _bit
+	if source.against(m): _bit = true
 	m.take_hit(h)
 
 ## Что ураган захватил: режим хозяина, горящая земля, столб, наледь. Ушёл с них, и оно понемногу кончается.

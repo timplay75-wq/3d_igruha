@@ -27,8 +27,7 @@ func _init(me: Mage) -> void:
 	me.blade_fired.connect(func(p: Projectile) -> void:
 		var id: String = {Projectile.Kind.WAVE: "wave", Projectile.Kind.DRILL: "drill"}.get(p.kind, "blade")
 		used[id] += 1.0
-		var got := [false]
-		p.sliced.connect(func(m: Fighter) -> void: if me.against(m) and not got[0]: got[0] = true; hit[id] += 1.0))
+		_follow(p, id, [false]))
 	me.swept.connect(func(got: Array[Fighter], _lit: bool) -> void:
 		used.sweep += 1.0
 		if got.any(me.against): hit.sweep += 1.0)
@@ -46,6 +45,11 @@ func _init(me: Mage) -> void:
 	me.pillar_placed.connect(func(_p: FirePillar) -> void: used.pillar += 1.0)
 	me.punch_swung.connect(func(_i: int) -> void: used.punch += 1.0)
 	me.punch_landed.connect(func(_m: Fighter, _i: int) -> void: if _once("punch"): hit.punch += 1.0)
+
+## Разрез, волна или сверло. Колонна рассекла волну надвое: у обоих кусков попадание одно на двоих.
+func _follow(p: Projectile, id: String, got: Array) -> void:
+	p.sliced.connect(func(m: Fighter) -> void: if _me.against(m) and not got[0]: got[0] = true; hit[id] += 1.0)
+	p.parted.connect(func(rest: Projectile) -> void: _follow(rest, id, got))
 
 ## С этого врага теперь тоже считаем.
 func watch(foe: Fighter) -> void:

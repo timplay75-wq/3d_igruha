@@ -3,8 +3,9 @@ extends Node
 ## xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --fixed-fps 60 --resolution 1920x1080 res://tests/gallery.tscn -- window map=forge foes=sword:2,archer,mage2-1 out=/tmp/gallery n=4
 ## foes: вид, через двоеточие сколько; у мага mage1..mage3, через дефис стихия (0 огонь, 1 ветер, 2 обе)
 ## n: сколько картинок оставить; len: сколько секунд боя смотреть; kit: набор героя (0 огонь, 1 огонь и ветер, 2 ветер); hud=0 без экрана боя
-## above=1: ещё и вся карта сверху, бойцы на местах
-var o := {map = "arena", foes = "mage2", out = "/tmp/gallery", tag = "", n = "4", len = "45", seed = "1", kit = "1", hud = "1", zoom = "1", hp = "1", above = "0"}
+## above=1: ещё и вся карта сверху, бойцы на местах; worn=staff,cape: во что одет герой (ключи из Wardrobe)
+## bar: с какого числа очков кадр годится; меньше число, больше снимков
+var o := {map = "arena", foes = "mage2", out = "/tmp/gallery", tag = "", n = "4", len = "45", seed = "1", kit = "1", hud = "1", zoom = "1", hp = "1", above = "0", bar = "5.6"}
 var duel: Duel; var bot := ShowBot.new(); var clock := 0.0; var last := -9.0; var shots: Array = []; var sparks: Array = []; var busy := false; var over_at := -1.0
 
 ## Тот же бот, но играет на публику: ставит вихрь и взрывает его, жжёт землю, режет.
@@ -40,6 +41,9 @@ func _ready() -> void:
 	for s in OS.get_cmdline_user_args():
 		var kv := s.split("=", true, 1)
 		if kv.size() == 2: o[kv[0]] = kv[1]
+	if o.has("worn"):
+		Wardrobe.worn = {look = "guy"}
+		for id in (o.worn as String).split(",", false): Wardrobe.worn[Wardrobe.THINGS[id].place] = id
 	DirAccess.make_dir_recursive_absolute(o.out)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 200
@@ -201,7 +205,7 @@ func _physics_process(dt: float) -> void:
 	# в первые секунды все ещё сходятся; надпись и красная вспышка от удара закрывают картинку
 	if duel.state != Duel.State.FIGHT or duel.fight_time < 2.5 or duel.hud._say_t < duel.hud._say_len or duel.hud._hurt > 0.3 or clock - last < 2.2: return
 	var s := _score(clock)
-	if s > 5.6 - 0.3 * (clock - last) and s >= _score(clock + 0.04): _snap(s)
+	if s > float(o.bar) - 0.3 * (clock - last) and s >= _score(clock + 0.04): _snap(s)
 
 func _snap(s: float) -> void:
 	busy = true

@@ -312,7 +312,7 @@ func _listen() -> void:
 	mage.shield_hit.connect(func(h: Hit) -> void:
 		_add_ripple(h)
 		_block = 1.0
-		if h.kind != Hit.Kind.FLAME and h.kind != Hit.Kind.VORTEX:
+		if not h.drips():
 			Fx.sparks(h.pos, (h.pos - mage.chest()).normalized(), mana_color, 12, 6.0, 70.0)
 			Fx.glow(h.pos, mana_color, 1.1, 0.14, 2.6))
 	mage.shield_broken.connect(func(h: Hit) -> void:

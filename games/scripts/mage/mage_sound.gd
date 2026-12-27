@@ -76,7 +76,7 @@ func _ready() -> void:
 			for q in [l, fire]: tw.tween_property(q, "volume_linear", 0.0, 0.5)))
 	mage.shield_raised.connect(func() -> void: _here("shield_up"))
 	mage.shield_dropped.connect(func() -> void: _here("shield_down"))
-	mage.shield_hit.connect(func(h: Hit) -> void: _here("shield_hit", -12.0 if h.kind == Hit.Kind.FLAME or h.kind == Hit.Kind.VORTEX else 0.0))
+	mage.shield_hit.connect(func(h: Hit) -> void: _here("shield_hit", -12.0 if h.drips() else 0.0))
 	mage.shield_broken.connect(func(_h: Hit) -> void: _here("shield_break"))
 	mage.punch_swung.connect(func(i: int) -> void: _here("swing_strong" if i == 2 else "swing"))
 	mage.punch_landed.connect(func(m: Fighter, i: int) -> void: Sfx.play("punch_strong" if i == 2 else "punch", m.chest()))
@@ -88,7 +88,7 @@ func _ready() -> void:
 	mage.slowed.connect(func() -> void: _here("shield_down", 2.0, 0.6))
 	mage.backfired.connect(func(power: float) -> void: _here("boom_small", 0.0, lerpf(1.1, 0.85, power)))
 	mage.hurt.connect(func(h: Hit, dealt: float) -> void:
-		if h.kind != Hit.Kind.BURN and h.kind != Hit.Kind.FLAME and h.kind != Hit.Kind.VORTEX: _here("hurt", clampf(dealt / 8.0 - 4.0, -4.0, 3.0)))
+		if not h.drips(): _here("hurt", clampf(dealt / 8.0 - 4.0, -4.0, 3.0)))
 	mage.died.connect(func(_h: Hit) -> void: _here("death"))
 	mage.no_mana.connect(func(_s: int) -> void: if mage.is_player: Sfx.flat("no_mana"))
 

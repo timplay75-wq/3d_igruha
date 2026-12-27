@@ -23,6 +23,9 @@ var cracked := false              ## разбил лёд на замёрзшем
 
 var fanned := false               ## ветер раздул огонь на горящем
 
+## Бьёт понемногу много раз в секунду: струя, луч, вихрь, наледь. От каждого раза не вздрагивают и не вскрикивают.
+func drips() -> bool: return kind in [Kind.BURN, Kind.FLAME, Kind.VORTEX] or kind == Kind.ICE and not breaks_cast
+
 static func make(k: Kind, dmg: float, src: Fighter, p: Vector3) -> Hit:
 	var h := Hit.new()
 	h.kind = k; h.source = src; h.pos = p

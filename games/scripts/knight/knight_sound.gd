@@ -21,7 +21,7 @@ func _ready() -> void:
 		if a == Knight.Act.CHOP: get_tree().create_timer(Knight.numbers(a).lasts, false).timeout.connect(func() -> void: Sfx.play("sword_ground", global_position + knight.facing() * 1.6)))
 	knight.blow_landed.connect(func(m: Fighter, a: Knight.Act) -> void: Sfx.play("sword_hit", m.chest(), 3.0 if a == Knight.Act.CHOP else -1.0, 0.85 if a == Knight.Act.CHOP else 1.0))
 	knight.blow_broken.connect(func(_a: Knight.Act) -> void: _here("sword_broken"))
-	knight.hurt.connect(func(h: Hit, _d: float) -> void: if h.kind != Hit.Kind.BURN and h.kind != Hit.Kind.FLAME and h.kind != Hit.Kind.VORTEX: _here("armor_hit"))
+	knight.hurt.connect(func(h: Hit, _d: float) -> void: if not h.drips(): _here("armor_hit"))
 	knight.slammed.connect(func(at: Vector3, _n: Vector3) -> void: Sfx.play("punch_strong", at, 1.0, 0.8))
 	knight.died.connect(func(_h: Hit) -> void: _here("knight_death"))
 

@@ -116,9 +116,9 @@ func power(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_STRONG, B
 func size(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_WIDE, Balance.MODE_NARROW)
 func lasts(s: Spells.School) -> float: return _by_mode(s, 1.0, Balance.MODE_SHORT)
 
-## Какая стихия в его ветре: 1 огонь, -1 лёд, 0 никакой. Её даёт режим.
-func gale() -> int:
-	if not Balance.WIND_TEMPER: return 0
+## Какая стихия в его ветре: 1 огонь, -1 лёд, 0 никакой. Её даёт режим. fresh: для новых скиллов, правило «порыв, взмах и рассечение» не про них.
+func gale(fresh := false) -> int:
+	if not Balance.WIND_TEMPER and not fresh: return 0
 	if mode == Mode.FIRE and Balance.WIND_FEEDS_FIRE: return 1
 	return -1 if mode == Mode.ICE and Balance.WIND_TAKES_ICE else 0
 

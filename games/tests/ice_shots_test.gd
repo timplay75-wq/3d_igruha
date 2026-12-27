@@ -85,7 +85,7 @@ func behind_stone() -> void:
 	await wait(0.1)
 ## Рыцарь, который просто стоит.
 func dummy(at: Vector3) -> Knight:
-	var k := duel.knights[0]; k.appear(true); k.reset(at, h.global_position); k.set_brain(Brain.new()); k.control = true; return k
+	var k := man(); k.appear(true); k.reset(at, h.global_position); k.set_brain(Brain.new()); k.control = true; return k
 func charging_foe() -> void:
 	var b := Hands.new(); b.does = func(it: Intent) -> void: it.aim = h.chest(); it.fireball = true
 	f.set_brain(b)

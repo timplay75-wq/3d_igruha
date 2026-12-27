@@ -159,7 +159,7 @@ func _leap(from: Vector3, at: Vector3, sec := 0.7) -> Vector3:
 	h.global_position = from; f.global_position = at; for m: Mage in [h, f]: m.reset_physics_interpolation()
 	await wait(0.1); await cast("wind_step", 0.04); await wait(sec); return h.global_position
 func _whole() -> bool:
-	if not h.visual().visible or h.collision_mask != (Combat.LAYER_WORLD | Combat.LAYER_BODY) or h.casting != null: print("    не цел: видно %s, маска %d, каст %s, t %.2f" % [h.visual().visible, h.collision_mask, h.casting, h.act_time]); return false
+	if not h.visual().visible or h.collision_mask != (Combat.LAYER_WORLD | Combat.LAYER_LOW | Combat.LAYER_BODY) or h.casting != null: print("    не цел: видно %s, маска %d, каст %s, t %.2f" % [h.visual().visible, h.collision_mask, h.casting, h.act_time]); return false
 	return true
 func _step() -> void:
 	Kit.slots[0] = "wind_step"; var hands: Callable = h.brain.does
@@ -178,7 +178,7 @@ func _step() -> void:
 	go = Vector2(0, -1); await fresh(5.0); at = await _leap(Vector3(-5.7, 0, -0.6), Vector3(4, 0, 4), 0.2); check("колонна остановила в %.1f м от своей середины" % at.distance_to(Vector3(-5.7, 0, -3.9)), at.z > -3.9 + 0.9 and at.z < -2.4 and _whole())
 	await fresh(5.0); h.bound_left = 1.0; m0 = h.mana; at = await _leap(Vector3(0, 0, 4), Vector3(4, 0, 0), 0.3); check("с примёрзшими ногами нельзя: сдвинулся на %.1f, маны ушло %.0f" % [at.distance_to(Vector3(0, 0, 4)), 100.0 - h.mana], near(at.z, 4.0, 0.1) and h.mana > 99.0)
 	await fresh(5.0); h.global_position = Vector3(0, 0, 6); f.global_position = Vector3(4, 0, 0); act = "wind_step"; await wait(0.2); act = ""; go = Vector2.ZERO; poke(Hit.Kind.BOLT, 9.0); await wait(0.3); check("удар по дороге сбивает: урон мне %.0f, остановился на z %.1f" % [own, h.global_position.z], own == 9.0 and h.global_position.z > 0.5 and _whole())
-	go = Vector2(0, -1); await fresh(5.0); act = "wind_step"; await wait(0.2); act = ""; poke(Hit.Kind.BLADE, 200.0); await wait(0.1); check("убили по дороге: тело видно, сквозь него можно пройти", h.visual().visible and h.collision_mask == Combat.LAYER_WORLD and not h.alive()); await wait(0.2)
+	go = Vector2(0, -1); await fresh(5.0); act = "wind_step"; await wait(0.2); act = ""; poke(Hit.Kind.BLADE, 200.0); await wait(0.1); check("убили по дороге: тело видно, сквозь него можно пройти", h.visual().visible and h.collision_mask == (Combat.LAYER_WORLD | Combat.LAYER_LOW) and not h.alive()); await wait(0.2)
 	for mode in [1, 2]:
 		await fresh(5.0); h.set_mode(mode as Mage.Mode); await _leap(Vector3(0, 0, 4), Vector3(0.3, 0, 0), 0.4); check("шаг, режим %d: горит %s, холод %.2f" % [mode, f.burn_left > 0.0, f.chill], (f.burn_left > 0.0) == (mode == 1) and near(f.chill, Balance.WIND_STEP_CHILL * Balance.MODE_STRONG if mode == 2 else 0.0, 0.03))
 	for ice: bool in [false, true]:

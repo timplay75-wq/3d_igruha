@@ -59,7 +59,8 @@ void fragment() {
 		vec2 px = mod(floor(FRAGCOORD.xy), 2.0);
 		if (hole * 0.8 > (px.x + px.y * 2.0 - px.x * px.y * 2.0 + 0.5) * 0.25 + px.x * px.y * 0.5 - 0.01) discard;
 	}
-	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	vec3 n = cross(dFdx(VERTEX), dFdy(VERTEX));
+	n = dot(n, n) > 1e-18 ? normalize(n) : VIEW;      // осколок ушёл в точку, граней уже нет: иначе белая вспышка
 	n = dot(n, VIEW) < 0.0 ? -n : n;
 	vec3 up = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
 	// узор у каждого кристалла повёрнут по-своему, иначе трещины лягут полосками

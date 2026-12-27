@@ -53,7 +53,7 @@ func _go() -> void:
 	_start = mage.global_position; _was = _start
 	_met.clear(); _bit = false
 	flying = true
-	mage.collision_mask = Combat.LAYER_WORLD                  # сквозь бойцов проносится, а камень держит
+	mage.collision_mask = Combat.LAYER_WORLD | Combat.LAYER_LOW   # сквозь бойцов проносится, а камень и край пропасти держат
 	mage.spell_cast.emit(id)
 	WindFx.step(self)
 
@@ -78,7 +78,7 @@ func _knock(a: Vector3, b: Vector3) -> void:
 func _land(stone: bool) -> void:
 	if not flying: return
 	flying = false
-	mage.collision_mask = Combat.LAYER_WORLD | (Combat.LAYER_BODY if mage.alive() else 0)
+	mage._solid(mage.alive())
 	landed.emit(stone)
 
 func stop(_broken: bool) -> void: _land(false)

@@ -93,7 +93,7 @@ func _wall() -> void:
 
 ## Маги и рыцари не застревают о стену, а запереться за двумя можно ненадолго. Стены тут вечные, чтобы видеть, что их именно обошли.
 func _wall_ai() -> void:
-	var a := AIBrain.new(); f.set_brain(a); a.covers = duel.arena.covers; a.view = duel.camera.outside; h.set_brain(Brain.new()); var k := duel.knights[0]
+	var a := AIBrain.new(); f.set_brain(a); a.covers = duel.arena.covers; a.view = duel.camera.outside; h.set_brain(Brain.new()); var k := man()
 	var build := func(at: Vector3) -> IceWall: var w := IceWall.raise(h, "ice_wall", at); w.life = 1e6; return w
 	# рыцарь рубит стену мечом
 	await _go(0, 1); duel.squad.set_physics_process(false); k.set_brain(Brain.new()); h.global_position = Vector3(0, 0, 4); k.global_position = Vector3(0, 0, -0.2); k.yaw = 0.0; var w: IceWall = await build.call(Vector3(0, 0, 1)); await wait(0.3); k._set_act(Knight.Act.SWING); await wait(0.6)
@@ -122,7 +122,7 @@ func _calm() -> void:
 		it.aim = f.chest() + turn; it.ground = f.global_position + turn
 		if act != "": it.set(act, true)
 	h.set_brain(b)
-func _go(lv: int, men: int) -> void: duel.pack = men; duel.start(lv); await wait(1.7)
+func _go(lv: int, men: int) -> void: crew(lv, men); duel.start(); await wait(1.7)
 func _knight_head() -> KnightBrain: var b := KnightBrain.new(); b.covers = duel.arena.covers; b.view = duel.camera.outside; return b
 
 # ------------------------------------------------------------ мороз по земле
@@ -167,7 +167,7 @@ func _frost() -> void:
 		await fresh(5.0); h.set_mode(q[0]); s = FrostStrip.run(h, "frost"); left = s.life; await wait(1.2); check("режим %s: длина %.1f, лежит %.1f с, урон %.1f, вязнут до %.2f" % [Mage.Mode.keys()[q[0]], s.done, left, got(Hit.Kind.ICE), f.chill], near(s.done, 8.0 * q[1], 0.1) and near(left, Balance.FROST_LIFE * q[3], 0.01) and near(got(Hit.Kind.ICE), Balance.FROST_DAMAGE * q[2], 0.1) and near(f.chill, 0.6 * q[2], 0.03))
 	# враги её обходят, но не застревают
 	await fresh(6.0); s = FrostStrip.run(h, "frost"); await wait(0.1); check("враг знает, что фронт у него через %.2f с" % s.strikes_in(), near(s.strikes_in(), Field.flat(f.global_position - s.head()).length() / Balance.FROST_SPEED, 0.02)); check("опасность: на пути фронта %.1f, в стороне %.1f" % [s.danger(Vector3(0.2, 0, -1), Vector3.ZERO, 0.4), s.danger(Vector3(3, 0, -1), Vector3.ZERO, 0.4)], s.danger(Vector3(0.2, 0, -1), Vector3.ZERO, 0.4) > 2.0 and s.danger(Vector3(3, 0, -1), Vector3.ZERO, 0.4) == 0.0)
-	f.set_brain(AIBrain.new()); duel.knights[0].set_brain(_knight_head()); await _go(0, 1); h.set_brain(Brain.new()); h.global_position = Vector3(0, 0, 4); h.yaw = PI; duel.knights[0].global_position = Vector3(0, 0, -5); s = FrostStrip.run(h, "frost"); s.life = 1e6; n = 0; var hp := h.hp
+	f.set_brain(AIBrain.new()); man().set_brain(_knight_head()); await _go(0, 1); h.set_brain(Brain.new()); h.global_position = Vector3(0, 0, 4); h.yaw = PI; duel.knights[0].global_position = Vector3(0, 0, -5); s = FrostStrip.run(h, "frost"); s.life = 1e6; n = 0; var hp := h.hp
 	while h.hp >= hp and n < 1200: await get_tree().physics_frame; n += 1
 	check("рыцарь дошёл по наледи и ударил через %.1f с" % (n / 120.0), n < 900)
 
@@ -214,7 +214,7 @@ func _chill() -> void:
 	r = await frosty(9.0, 0.3); h.reset(Vector3(0, 0, 6), Vector3.ZERO); check("новый бой: выключен", r.over and not h.spell("chill").on())
 	r = await frosty(9.0, 0.3); check("опасность: рядом %.1f, у края %.1f, снаружи %.1f, хозяину %.1f" % [r.danger(h.global_position + Vector3(0.8, 0, 0), Vector3.ZERO, 0.4), r.danger(h.global_position + Vector3(3.2, 0, 0), Vector3.ZERO, 0.4), r.danger(h.global_position + Vector3(4, 0, 0), Vector3.ZERO, 0.4), r.danger(h.global_position, Vector3.ZERO, 0.4)], r.danger(h.global_position + Vector3(0.8, 0, 0), Vector3.ZERO, 0.4) > r.danger(h.global_position + Vector3(3.2, 0, 0), Vector3.ZERO, 0.4) and r.danger(h.global_position + Vector3(4, 0, 0), Vector3.ZERO, 0.4) == 0.0 and r.danger(h.global_position, Vector3.ZERO, 0.4) == 0.0)
 	# рыцаря он тормозит, но не отпугивает
-	f.set_brain(AIBrain.new()); duel.knights[0].set_brain(_knight_head()); await _go(0, 1); h.set_brain(Brain.new()); h.global_position = Vector3(0, 0, 4); h.yaw = PI; duel.knights[0].global_position = Vector3(0, 0, -5); h.spell("chill").press(); n = 0; var hp := h.hp
+	f.set_brain(AIBrain.new()); man().set_brain(_knight_head()); await _go(0, 1); h.set_brain(Brain.new()); h.global_position = Vector3(0, 0, 4); h.yaw = PI; duel.knights[0].global_position = Vector3(0, 0, -5); h.spell("chill").press(); n = 0; var hp := h.hp
 	while h.hp >= hp and n < 1200: await get_tree().physics_frame; n += 1
 	check("рыцарь вошёл в холод и ударил через %.1f с, холод на нём %.2f" % [n / 120.0, duel.knights[0].chill], n < 900 and duel.knights[0].chill > 0.0)
 	r = ring(); h.hp = 1.0; x = Hit.make(Hit.Kind.GUST, 50.0, f, h.chest()); h.take_hit(x); await wait(0.1); check("хозяин погиб, круга нет", not h.alive() and (r == null or r.over))

@@ -29,8 +29,8 @@ void fragment() {
 	float across = abs(fract(a * 58.0) - 0.5) * r * PI2 / 58.0;
 	float tail = fract(r / 2.4 + TIME * (2.2 + 1.4 * rnd(cell)) + rnd(cell + 7.0));
 	float wide = 0.055 * (1.0 - tail * 1.5);
-	float streak = smoothstep(wide, wide * 0.3, across) * step(tail, 0.6) * pow(1.0 - tail, 1.6) * smoothstep(0.35, 0.9, r) * smoothstep(radius, radius * 0.6, r);
-	float closing = line(r - mix(radius, 0.5, pow(pull, 1.25)), 0.05 + 0.16 * pull);
+	float streak = smoothstep(wide, wide * 0.3, across) * step(tail, 0.6) * pow(max(0.0, 1.0 - tail), 1.6) * smoothstep(0.35, 0.9, r) * smoothstep(radius, radius * 0.6, r);
+	float closing = line(r - mix(radius, 0.5, pow(max(0.0, pull), 1.25)), 0.05 + 0.16 * pull);
 	float heat = exp(-r * 1.7) * pull * pull * 1.4;
 	float gather = waits * (streak * (0.5 + 0.5 * pull) + closing * 0.8 + heat);
 	// вал и то, что он оставил

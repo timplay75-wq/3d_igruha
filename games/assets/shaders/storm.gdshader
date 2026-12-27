@@ -13,7 +13,7 @@ uniform float energy = 1.0;
 uniform float fade = 1.0;
 varying float face;              // 1 эта часть стены ближе всего к камере, -1 дальше всего
 void vertex() {
-	vec2 way = normalize((MODEL_MATRIX * vec4(VERTEX.x, 0.0, VERTEX.z, 0.0)).xz);
+	vec2 way = normalize((MODEL_MATRIX * vec4(VERTEX.x, 0.0, VERTEX.z, 0.0)).xz + 1e-6);
 	face = dot(way, normalize((CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz).xz));
 	VERTEX.xz *= 1.0 + flare * UV.y * UV.y;
 	float a = turned * 6.2832 * 0.6 + UV.y * 2.6;

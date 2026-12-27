@@ -34,6 +34,8 @@ func crew(mage: int, men := 0, more: Array = []) -> void:
 	if mage > 0: all.append({kind = "mage", level = mage})
 	for i in men: all.append({kind = "sword"})
 	Roster.list = Roster.clean(all + more)
+## i-й рыцарь с мечом, даже если в бою его нет.
+func man(i := 0) -> Knight: return duel._fighter("sword", i) as Knight
 ## Дальше руки героя водит сценарий: держит то, что в act, и смотрит на врага.
 func take_hands() -> void:
 	var b := Hands.new(); b.does = func(it: Intent) -> void:

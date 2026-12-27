@@ -12,7 +12,8 @@ varying vec3 local;
 void vertex() { local = (MODEL_MATRIX * vec4(VERTEX, 0.0)).xyz; }
 void fragment() {
 	// грани считаем по самой поверхности: сетка гладкая, а лёд колотый
-	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	vec3 n = cross(dFdx(VERTEX), dFdy(VERTEX));
+	n = dot(n, n) > 1e-18 ? normalize(n) : VIEW;      // осколок ушёл в точку, граней уже нет: иначе белая вспышка
 	n = dot(n, VIEW) < 0.0 ? -n : n;
 	vec2 at = (local.xy * 0.55 + local.zy * 0.45) / size;
 	float cloud = texture(noise_tex, at * 0.6).r;

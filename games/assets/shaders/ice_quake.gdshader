@@ -42,7 +42,7 @@ void fragment() {
 	float mid = exp((g.y + s1.y) * TURN / N) - 0.35;          // на скольких метрах от удара середина осколка
 	float behind = front - mid;                               // сколько метров назад до него дошло
 	if (behind < 0.0 || mid > far - 0.7) discard;
-	vec2 across = normalize(s2 - s1);
+	vec2 across = normalize(s2 - s1 + 1e-6);
 	float gap = dot(0.5 * (s1 + s2), across) * TURN * (r + 0.35) / N;      // метров до трещины
 	float main = across.x * across.x;                         // 1: трещина идёт от середины к краю, такие толще
 	float hot = exp(-behind * 0.42);

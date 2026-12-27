@@ -168,7 +168,7 @@ func ring() -> void:
 	for q: Array in [[F, Balance.MODE_WIDE, Balance.MODE_STRONG], [I, Balance.MODE_NARROW, Balance.MODE_WEAK]]:
 		await fresh(1.6); h.set_mode(q[0]); await cast("fire_ring"); await wait(0.2); z = Combat.fields(h)[0]; var r := z.radius; await wait(0.4); check("%s: достаёт на %.2f м, вплотную %.1f" % [Mage.Mode.keys()[q[0]], r, got(Hit.Kind.PILLAR)], near(r, Balance.FIRERING_RADIUS * q[1], 0.01) and near(got(Hit.Kind.PILLAR), near_.call(1.6) * q[2], 0.5))
 	# рыцари обступили
-	await fresh(9.0); var sc := Score.new(h); var pain := {}; var round := duel.knights.slice(0, 3)
+	await fresh(9.0); var sc := Score.new(h); var pain := {}; var round := [man(0), man(1), man(2)]
 	for i in 3:
 		var k: Knight = round[i]; k.appear(true); k.reset(h.global_position + Vector3(sin(i * 2.1), 0, cos(i * 2.1)) * 1.6, h.global_position); k.control = true; sc.watch(k); pain[k] = 0.0; k.hurt.connect(func(_x: Hit, d: float) -> void: pain[k] += d)
 		var b := Hands.new(); b.does = func(it: Intent) -> void: it.aim = h.chest(); it.chop = act == "fire_ring"
@@ -183,7 +183,7 @@ func ring() -> void:
 # ------------------------------------------------------------ жар феникса
 ## Полёт от нажатия до приземления.
 func fly() -> void: await cast("phoenix"); await wait(Balance.PHOENIX_CAST + Balance.PHOENIX_TIME + 0.04)
-func bodies() -> bool: return h.collision_layer == Combat.LAYER_BODY and h.collision_mask == (Combat.LAYER_WORLD | Combat.LAYER_BODY)
+func bodies() -> bool: return h.collision_layer == Combat.LAYER_BODY and h.collision_mask == (Combat.LAYER_WORLD | Combat.LAYER_LOW | Combat.LAYER_BODY)
 func phoenix() -> void:
 	print("жар феникса")
 	await fresh(3.5); var at := h.global_position; var foe_at := f.global_position; var dash := h.dash_charges; await cast("phoenix", Balance.PHOENIX_CAST - 0.03)
@@ -211,7 +211,7 @@ func phoenix() -> void:
 	for q: Array in [[F, Balance.MODE_WIDE, 1.0, Balance.MODE_STRONG], [I, Balance.MODE_NARROW, Balance.MODE_SHORT, Balance.MODE_WEAK]]:
 		await fresh(3.5); h.set_mode(q[0]); await fly(); z = burning()[0]; check("%s: %.0f урона, след шириной %.2f на %.2f с" % [Mage.Mode.keys()[q[0]], got(Hit.Kind.PILLAR), z.wide * 2.0, z.burn - Balance.PHOENIX_TIME], near(got(Hit.Kind.PILLAR), Balance.PHOENIX_DAMAGE * q[3], 0.1) and near(z.wide, Balance.PHOENIX_HALF * q[1], 0.01) and near(z.burn - Balance.PHOENIX_TIME, Balance.PHOENIX_TRAIL * q[2], 0.01))
 	# сквозь двоих рыцарей, второй стоит ровно там, где маг приземлится
-	await fresh(9.0); var sc := Score.new(h); var pain := {}; var two := duel.knights.slice(0, 2)
+	await fresh(9.0); var sc := Score.new(h); var pain := {}; var two := [man(0), man(1)]
 	for i in 2:
 		var k: Knight = two[i]; k.appear(true); k.reset(h.global_position + Vector3(0.1, 0, [-3.0, -7.05][i]), h.global_position); k.control = true; k.set_brain(Brain.new()); sc.watch(k); pain[k] = 0.0; k.hurt.connect(func(x: Hit, d: float) -> void: if x.kind == Hit.Kind.PILLAR: pain[k] += d)
 	await fly(); var apart: Vector3 = two[1].global_position - h.global_position; await wait(0.35)

@@ -15,7 +15,7 @@ var tint := Fx.ICE                    ## чей холод, такого отт�
 var _frost: ShaderMaterial
 var _coat: Array[GeometryInstance3D] = []   ## на чём сейчас иней
 var _breath: GPUParticles3D
-var _still := Still.new()
+var _still: Still
 var _lean := Transform3D()
 var _cloth: MageCape
 var _stood := Vector3.ZERO            ## где замёрз
@@ -38,8 +38,7 @@ func _ready() -> void:
 	who = see.who
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_frost = Fx.mat(SH_FROST, {level = 0.0})
-	_still.active = false
-	see.skel.add_child(_still)
+	_follow()
 	_breath = _build_breath()
 	add_child(_breath)
 	who.hurt.connect(func(h: Hit, _d: float) -> void: if h.chill + h.bind + h.freeze > 0.0: tint = IceFx.of(h.source as Mage))
@@ -55,6 +54,7 @@ func _ready() -> void:
 # ================================================================ события
 func _freeze() -> void:
 	if _ice: _ice.queue_free()
+	_follow()
 	_warned = false
 	_left = who.frozen_left
 	_still.hold = true
@@ -154,6 +154,7 @@ func _bind() -> void:
 # ================================================================ каждый кадр
 func _process(dt: float) -> void:
 	_t += dt
+	_follow()
 	# новый бой начался, пока лёд ещё стоял: сигнала не было, убираем молча
 	if _ice and not who.frozen(): _ice.queue_free(); _let_go(false)
 	if _feet:
@@ -191,6 +192,15 @@ func _shiver(_dt: float) -> void:
 	see.tilt.position += off * 0.6
 
 # ================================================================ помощь
+## Модель могли сменить на ходу: тогда скелет другой, и одежда на нём новая.
+func _follow() -> void:
+	if is_instance_valid(_still) and _still.get_parent() == see.skel: return
+	_still = Still.new()
+	_still.active = false
+	_still.hold = _ice != null
+	see.skel.add_child(_still)
+	_coat.clear()
+
 func _say(n: String, at: Vector3, vol := 0.0, pitch := 1.0) -> void: if not _mute: Sfx.play(n, at, vol, pitch)
 
 ## Иней на всех частях тела и на плаще. Что надето на бойца, узнаём, только когда он озяб.

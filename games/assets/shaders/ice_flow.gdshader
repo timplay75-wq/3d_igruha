@@ -22,7 +22,8 @@ void vertex() {
 	deep = r;
 }
 void fragment() {
-	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	vec3 n = cross(dFdx(VERTEX), dFdy(VERTEX));
+	n = dot(n, n) > 1e-18 ? normalize(n) : VIEW;      // осколок ушёл в точку, граней уже нет: иначе белая вспышка
 	n = dot(n, VIEW) < 0.0 ? -n : n;
 	float lit = clamp(dot(n, normalize((VIEW_MATRIX * vec4(0.35, 0.8, 0.45, 0.0)).xyz)) * 0.6 + 0.4, 0.0, 1.0);
 	ALBEDO = mix(color * vec3(0.16, 0.34, 0.62) * (0.8 + 0.6 * deep), mix(color, vec3(1.0), 0.5), lit * sqrt(lit)) * energy;

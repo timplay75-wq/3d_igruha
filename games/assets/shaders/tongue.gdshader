@@ -43,7 +43,7 @@ void fragment() {
 	float sway = (texture(noise_tex, o.yx + vec2(0.0, UV.y * 0.22 + TIME * 0.55)).g - 0.5) * 1.3 * y;
 	float n = texture(noise_tex, o + vec2(UV.x * 0.30, UV.y * 0.42 + TIME * 0.80)).r;
 	float x = abs((UV.x - 0.5) * 2.0 + sway);
-	float shape = pow(1.0 - y, 0.75) * smoothstep(-0.08, 0.26, y);      // капля: низ круглый, верх острый
+	float shape = pow(max(0.0, 1.0 - y), 0.75) * smoothstep(-0.08, 0.26, y);      // капля: низ круглый, верх острый
 	float body = shape * 0.80 - x + (n - 0.5) * (0.35 + 0.75 * y) - 0.35 * y * y * y;
 	float a = smoothstep(0.0, 0.10, body) * smoothstep(0.0, 0.12, y) * smoothstep(1.0, 0.88, y) * smoothstep(1.0, 0.80, abs(UV.x * 2.0 - 1.0));
 	float heat = clamp(body * 1.20 + 0.16 - y * 0.42, 0.0, 1.0);

@@ -27,7 +27,7 @@ void vertex() {
 	vec3 next = (MODEL_MATRIX * vec4(place(z + 0.06, UV2), 1.0)).xyz;
 	vec3 to_cam = CAMERA_POSITION_WORLD - at;
 	float slim = thin * mix(0.75, 3.6, broad) * (1.0 - 0.4 * loose);
-	at += normalize(cross(next - at, to_cam)) * (UV.y * 2.0 - 1.0) * max(slim, length(to_cam) * 0.0011);
+	at += normalize(cross(next - at, to_cam) + 1e-7) * (UV.y * 2.0 - 1.0) * max(slim, length(to_cam) * 0.0011);
 	MODELVIEW_MATRIX = VIEW_MATRIX;
 	VERTEX = at;
 }

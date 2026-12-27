@@ -21,7 +21,7 @@ void fragment() {
 	// вдоль луча рисунок вытянут: прямые морозные нити, а не языки пламени
 	float hair = texture(noise_tex, vec2(x * 0.55, along * 0.022 - TIME * 0.42)).a;
 	float cloud = texture(noise_tex, vec2(x * 0.10 + 0.3, along * 0.07 - TIME * 0.9)).r;
-	float glow = pow(1.0 - r, 2.6) * (0.45 + 0.55 * cloud);
+	float glow = pow(max(0.0, 1.0 - r), 2.6) * (0.45 + 0.55 * cloud);
 	float line = smoothstep(0.62, 0.90, hair) * smoothstep(0.85, 0.15, r);
 	float core = smoothstep(0.20, 0.0, r);
 	float ends = smoothstep(0.0, 0.25, along) * mix(1.0, smoothstep(far, far - 2.4, along), open);

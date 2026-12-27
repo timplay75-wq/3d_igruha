@@ -48,7 +48,8 @@ void vertex() {
 }
 void fragment() {
 	if (grow < 1.0 && local.y > grow * tall + (texture(noise_tex, local.xz * 0.7).r - 0.5) * 0.25) discard;
-	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	vec3 n = cross(dFdx(VERTEX), dFdy(VERTEX));
+	n = dot(n, n) > 1e-18 ? normalize(n) : VIEW;      // осколок ушёл в точку, граней уже нет: иначе белая вспышка
 	n = dot(n, VIEW) < 0.0 ? -n : n;
 	float fres = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 2.5);
 	// светлые рёбра: тонкая черта и мягкий отсвет от неё внутрь грани

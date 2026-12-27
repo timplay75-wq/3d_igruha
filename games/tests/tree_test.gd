@@ -56,6 +56,7 @@ func _ready() -> void:
 	add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
 	while duel.get_node("Interface").get_children().any(func(n: Node) -> bool: return n is ColorRect): await get_tree().process_frame     # занавес перехватывает мышь
+	await frames()                                                     # меню раскладывает кнопки только к следующему кадру
 	await shot("title")
 	get_viewport().disable_3d = true                                  # страницы непрозрачные, а поле боя под ними рисуется долго
 	_data()

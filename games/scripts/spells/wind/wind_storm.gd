@@ -84,7 +84,7 @@ func _gather(dt: float) -> void:
 		-1: cool(2.0, source)
 	var far := radius() * 0.8
 	for p in get_tree().get_nodes_in_group("pillars"):
-		if (p as FirePillar).burning() and flat((p as FirePillar).global_position - global_position).length() < Balance.PILLAR_RADIUS + far: warm(Balance.HURRICANE_TAKES * dt, source)
+		if (p as FirePillar).burning() and flat((p as FirePillar).global_position - global_position).length() < (p as FirePillar).radius + far: warm(Balance.HURRICANE_TAKES * dt, source)
 	for q in Combat.fields(self):
 		if q == self or not q.covers(global_position, global_position, far): continue
 		if q.hot(): warm(Balance.HURRICANE_TAKES * dt, source)

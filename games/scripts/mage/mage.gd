@@ -118,7 +118,7 @@ func lasts(s: Spells.School) -> float: return _by_mode(s, 1.0, Balance.MODE_SHOR
 
 ## Какая стихия в его ветре: 1 огонь, -1 лёд, 0 никакой. Её даёт режим. fresh: для новых скиллов, правило «порыв, взмах и рассечение» не про них.
 func gale(fresh := false) -> int:
-	if not Balance.WIND_TEMPER and not fresh: return 0
+	if not Balance.MODE_WIND or not Balance.WIND_TEMPER and not fresh: return 0
 	if mode == Mode.FIRE and Balance.WIND_FEEDS_FIRE: return 1
 	return -1 if mode == Mode.ICE and Balance.WIND_TAKES_ICE else 0
 
@@ -405,7 +405,7 @@ func _blow() -> void:
 	if Balance.WIND_FEEDS_FIRE and with >= 0:
 		for p in get_tree().get_nodes_in_group("pillars"):
 			var z := p as FirePillar
-			if not z.burning() or not _in_cone(z.global_position, Balance.PILLAR_RADIUS, Balance.GUST_RANGE, Balance.GUST_ANGLE * 0.6): continue
+			if not z.burning() or not _in_cone(z.global_position, z.radius, Balance.GUST_RANGE, Balance.GUST_ANGLE * 0.6): continue
 			waves.append(z.global_position)
 			z.fan()
 			# волна идёт по ветру от огня: полоса шириной с сам огонь
@@ -415,7 +415,7 @@ func _blow() -> void:
 				off.y = 0
 				var along := off.dot(facing())
 				var side := (off - facing() * along).length()
-				if along < -Balance.PILLAR_RADIUS or along > Balance.PILLAR_RADIUS + Balance.FAN_WAVE_LENGTH or side > Balance.PILLAR_RADIUS + m.hit_radius(): continue
+				if along < -z.radius or along > z.radius + Balance.FAN_WAVE_LENGTH or side > z.radius + m.hit_radius(): continue
 				if not Combat.wall_between(self, z.global_position + Vector3.UP, m.chest()): hot[m] = true
 	_blown.clear()
 	_sweep_air()

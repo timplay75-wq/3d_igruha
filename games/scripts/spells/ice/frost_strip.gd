@@ -68,7 +68,7 @@ func _go(dt: float) -> void:
 	for n in get_tree().get_nodes_in_group("pillars"): if not _met.has(n) and (n as FirePillar).fired and _under(n as FirePillar): _met.append(n); (n as FirePillar).cool(1.0)
 	for q in Combat.fields(self): if q != self and not q is FrostStrip and not _met.has(q) and q.covers(global_position + way * was, head(), half(done)): _met.append(q); q.cool(1.0, source)
 
-func _under(z: FirePillar) -> bool: return covers(z.global_position, z.global_position, Balance.PILLAR_RADIUS)
+func _under(z: FirePillar) -> bool: return covers(z.global_position, z.global_position, z.radius)
 ## Горящее, что оказалось на ней потом, гасит понемногу.
 func _douse(k: float) -> void:
 	for n in get_tree().get_nodes_in_group("pillars"): if (n as FirePillar).burning() and _under(n as FirePillar): (n as FirePillar).cool(k)

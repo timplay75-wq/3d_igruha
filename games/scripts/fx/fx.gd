@@ -1249,8 +1249,10 @@ func gust(who: Mage, at: Vector3, dir: Vector3, waves: Array[Vector3]) -> void:
 	dust(Vector3(at.x, 0.25, at.z) + dir, dir, 12, 9.0, 1.3, 0.6)
 	add_shake(0.12)
 	for w in waves:
+		var wide := Balance.PILLAR_RADIUS
+		for p in get_tree().get_nodes_in_group("pillars"): if (p as FirePillar).global_position.is_equal_approx(w): wide = (p as FirePillar).radius
 		for i in 4:
-			var far := Balance.PILLAR_RADIUS * 0.4 + (Balance.PILLAR_RADIUS * 0.6 + Balance.FAN_WAVE_LENGTH) * i / 3.0
+			var far := wide * 0.4 + (wide * 0.6 + Balance.FAN_WAVE_LENGTH) * i / 3.0
 			get_tree().create_timer(0.05 * i, false).timeout.connect(func() -> void:
 				if world: fire_burst(w + dir * far + Vector3.UP * 0.5, 1.5, 14, 6.0, 0.55, 2.5))
 		light(w + dir * 2.0 + Vector3.UP, FIRE, 9.0, 8.0, 0.5)

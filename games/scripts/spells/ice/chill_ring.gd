@@ -40,7 +40,7 @@ func _physics_process(dt: float) -> void:
 	var k := Balance.CHILL_TICK * power
 	for n in get_tree().get_nodes_in_group("pillars"):
 		var z := n as FirePillar
-		if z.burning() and gap(z.global_position, global_position, global_position) < Balance.PILLAR_RADIUS + radius: z.cool(k * Balance.CHILL_DOUSES); steamed.emit(z.global_position, 0.2)
+		if z.burning() and gap(z.global_position, global_position, global_position) < z.radius + radius: z.cool(k * Balance.CHILL_DOUSES); steamed.emit(z.global_position, 0.2)
 	for q in Combat.fields(self): if q.hot() and q.covers(global_position, global_position, radius): q.cool(k * Balance.CHILL_DOUSES, source)
 	if power < 0.05: return
 	for m in Combat.fighters(self):

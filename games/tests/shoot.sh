@@ -6,4 +6,4 @@ cd "$(dirname "$0")/.."
 export LP_NUM_THREADS=${LP_NUM_THREADS:-2}
 SIZE=${SIZE:-960x540}
 FPS=30; for a in "$@"; do case $a in fps=*) FPS=${a#fps=};; esac; done   # fps=15: вдвое быстрее, если моменты поздние и точность до сотых не нужна
-timeout ${LIM:-240} xvfb-run -a -s "-screen 0 ${SIZE}x24" "${GODOT:-godot}" --path . --audio-driver Dummy --resolution $SIZE --fixed-fps $FPS res://tests/stage.tscn -- "$@" 2>&1 | grep -E "снято|SCRIPT ERROR|ERROR: res|Parse|gd:[0-9]" | head -${LINES_MAX:-20}
+timeout ${LIM:-600} xvfb-run -a -s "-screen 0 ${SIZE}x24" "${GODOT:-godot}" --path . --audio-driver Dummy --resolution $SIZE --fixed-fps $FPS res://tests/stage.tscn -- "$@" 2>&1 | grep -E "снято|SCRIPT ERROR|ERROR: res|Parse|gd:[0-9]" | head -${LINES_MAX:-20}

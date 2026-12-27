@@ -1,6 +1,6 @@
 extends Node
 ## Настоящая игра на аванпосте по сценарию, снимки в нужные мгновения. Нужен экран:
-## godot --path . --fixed-fps 10 --resolution 960x540 res://tests/siege_film.tscn -- out=/tmp/outpost/s [only=зал] [knights=4] [mage=2] [posts=0]
+## godot --path . --fixed-fps 10 --resolution 960x540 res://tests/siege_film.tscn -- out=/tmp/outpost/s [only=зал] [knights=4] [mage=2] [posts=0] [who=3:1,sword,archer] [worn=staff,cape] [scale=1]
 ## Между снимками трёхмерная картинка выключена, поэтому быстро.
 const Hands := preload("res://tests/hands.gd")
 var duel: Duel; var h: Mage; var o := {"out": "/tmp/siege", "only": "", "knights": "4", "mage": "2", "posts": "0"}; var way: Array[Vector3] = []; var act := ""; var aim := Vector3.INF; var n := 0
@@ -27,7 +27,10 @@ func _ready() -> void:
 		Roster.list = []
 		for q in (o.who as String).split(","): Roster.add("mage" if q.contains(":") else q, int(q.get_slice(":", 0)), int(q.get_slice(":", 1)) if q.contains(":") else 0)
 	Kit.slots.assign(["bolt", "fireball", "flame", "vortex", "shield"]); Rules.use("new")
-	Duel.hurry = true; get_viewport().scaling_3d_scale = 0.6
+	Duel.hurry = true; get_viewport().scaling_3d_scale = float(o.get("scale", "0.6"))
+	if o.has("worn"):
+		Wardrobe.worn = {look = "guy"}
+		for id in (o.worn as String).split(",", false): Wardrobe.worn[Wardrobe.THINGS[id].place] = id
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
 	h = duel.hero

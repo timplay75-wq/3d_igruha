@@ -1,12 +1,12 @@
 extends Node3D
 ## Герой и маги рядком: одежда, вещи и позы рук. Нужен только разработчику.
-## godot --path . res://tests/dress.tscn -- window worn=sword,shield/staff,cape act=NONE,BOLT,CHARGE at=0.0 out=/tmp/dress.png [view=front|side|back|top] [go=1] [foes=1:0,2:1] [old=1]
+## godot --path . res://tests/dress.tscn -- window worn=sword,shield/staff,cape act=NONE,BOLT,CHARGE at=0.0 out=/tmp/dress.png [view=front|side|back|top] [go=1] [foes=1:0,2:1] [old=1] [show=1]
 ## worn: наряды через «/», вещи через запятую. Каждому наряду свой ряд, по столбцу на действие. foes: маги врага, сила:стихия.
 const HERO := preload("res://scenes/mage_hero.tscn")
 const FOE := preload("res://scenes/mage_enemy.tscn")
 
 func _ready() -> void:
-	var o := {worn = "", act = "NONE", at = "", out = "/tmp/dress.png", view = "front", go = "0", foes = "", old = "0", gap = "2.0", tall = "2.6", shield = "0", scale = "0.8"}
+	var o := {worn = "", act = "NONE", at = "", out = "/tmp/dress.png", view = "front", go = "0", foes = "", old = "0", gap = "2.0", tall = "2.6", shield = "0", scale = "0.8", show = "0"}
 	for a in OS.get_cmdline_user_args():
 		var kv := (a + "=1").split("=")
 		o[kv[0]] = kv[1]
@@ -23,6 +23,12 @@ func _ready() -> void:
 	env.glow_enabled = true
 	env.glow_hdr_threshold = 1.1
 	env.glow_intensity = 0.5
+	var stage: bool = o.show == "1"      # show=1: тёмный фон, свет и подставки, как на странице персонажа
+	if stage:
+		env.background_color = Color(0.045, 0.06, 0.09)
+		env.ambient_light_color = Color(0.55, 0.63, 0.80)
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.glow_intensity = 0.6
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -31,6 +37,15 @@ func _ready() -> void:
 	sun.light_energy = 1.4
 	sun.shadow_enabled = true
 	add_child(sun)
+	if stage:
+		sun.rotation_degrees = Vector3(-32, 34, 0)
+		sun.light_color = Color(1.0, 0.94, 0.86)
+		sun.light_energy = 1.15
+		var rim := DirectionalLight3D.new()
+		rim.rotation_degrees = Vector3(-18, -140, 0)
+		rim.light_color = Color(0.45, 0.65, 1.0)
+		rim.light_energy = 1.1
+		add_child(rim)
 	var floor_ := MeshInstance3D.new()
 	var pl := PlaneMesh.new()
 	pl.size = Vector2(60, 60)
@@ -39,6 +54,13 @@ func _ready() -> void:
 	fm.albedo_color = Color(0.24, 0.26, 0.30)
 	floor_.material_override = fm
 	add_child(floor_)
+	floor_.visible = not stage
+	var disk := CylinderMesh.new()
+	disk.top_radius = 0.60
+	disk.bottom_radius = 0.64
+	disk.height = 0.08
+	disk.radial_segments = 48
+	fm.albedo_color = Color(0.20, 0.24, 0.31) if stage else fm.albedo_color
 	var acts := (o.act as String).split(",")
 	var rows: Array = []
 	if o.foes != "": rows.append_array(Array((o.foes as String).split("/")))
@@ -56,6 +78,12 @@ func _ready() -> void:
 			var place := Vector3((i - (cells.size() - 1) * 0.5) * float(o.gap), 0, (r - (rows.size() - 1) * 0.5) * deep)
 			if line: place = Vector3((r - (rows.size() - 1) * 0.5) * float(o.gap), 0, 0)
 			m.reset(place, Vector3(0, 0, 100))
+			if stage:
+				var under := MeshInstance3D.new()
+				under.mesh = disk
+				under.material_override = fm
+				under.position = place + Vector3.DOWN * 0.04
+				add_child(under)
 			m.yaw = {side = PI * 0.5, back = PI, back2 = PI - 0.5}.get(o.view, 0.35)
 			m.rotation = Vector3.ZERO
 			m.set_physics_process(false)

@@ -5,7 +5,7 @@
 | Что | Автор | Лицензия |
 |---|---|---|
 | Модели магов и анимации (переделаны скриптами из `tools/`) | [Quaternius](https://quaternius.com) | CC0 |
-| Новый герой, маг огня и маг ветра: части из наборов [Universal Base Characters](https://quaternius.itch.io/universal-base-characters), [Modular Character Outfits: Fantasy](https://quaternius.itch.io/modular-character-outfits-fantasy), [Ultimate Modular Characters](https://quaternius.com/packs/ultimatemodularcharacters.html) | Quaternius | CC0 |
+| Новый герой, маг огня, маг ветра и маг льда: части из наборов [Universal Base Characters](https://quaternius.itch.io/universal-base-characters), [Modular Character Outfits: Fantasy](https://quaternius.itch.io/modular-character-outfits-fantasy), [Ultimate Modular Characters](https://quaternius.com/packs/ultimatemodularcharacters.html) | Quaternius | CC0 |
 | Мечи, щиты, шлем: [Medieval Weapons](https://quaternius.com/packs/medievalweapons.html), [Knight Character](https://quaternius.com/packs/knightcharacter.html) | Quaternius | CC0 |
 | Посохи, жезл, книга и часть оружия: [Fantasy Weapons Bits](https://kaylousberg.itch.io/fantasy-weapons-bits), [Adventurers](https://kaylousberg.itch.io/kaykit-adventurers) | [Kay Lousberg](https://www.kaylousberg.com) | CC0 |
 | Звуки: rpg-audio, interface и другие наборы | [Kenney](https://kenney.nl), авторы [OpenGameArt](https://opengameart.org) и [Freesound](https://freesound.org), взяты из пакета [game-sound-effects](https://github.com/ChrisWu132/game-sfx) | CC0 |

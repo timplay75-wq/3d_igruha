@@ -20,6 +20,14 @@ func _ready() -> void:
 		var mine: Array = IceWits.skills(rank).map(func(p: int) -> String: return IceWits.ID[p])
 		var alien := got.filter(func(id: String) -> bool: return not mine.has(id) and not id in ["fist", "fists", "punch", "melee", "shield"])
 		check("уровень %d: применил %s, чужого %s" % [rank, got, alien], alien.is_empty() and mine.filter(got.has).size() >= 2)
+	# враг стоит под щитом: оковы ломают его, при любом из правил, где они это умеют
+	for at: float in [0.25, 1.0]:
+		Balance.SHACKLES_HEAVY_AT = at; var broke := [0]
+		var up := Hands.new(); up.does = func(it: Intent) -> void: h.endless_mana = true; it.shield = Engine.get_physics_frames() % 60 > 2      # сломанный щит встаёт только от нового нажатия
+		h.set_brain(up); var count := func(x: Hit) -> void: broke[0] += int(x.skill == "shackles")
+		h.shield_broken.connect(count); await fight(3, 25.0); h.shield_broken.disconnect(count)
+		check("оковы ломают щит с заряда %.2f: %d раз" % [at, broke[0]], broke[0] > 0)
+	Balance.SHACKLES_HEAVY_AT = 0.25; h.endless_mana = false; h.set_brain(Brain.new())
 	Balance.FOE_ICE_ALL = true
 	check("правило «все ледяные»: %d скиллов" % IceWits.skills(1).size(), IceWits.skills(1).size() == IceWits.ID.size())
 	Balance.FOE_ICE_ALL = false

@@ -58,6 +58,8 @@ func price(p: int) -> float:
 func _stuck() -> bool: return _held_for > b.lvl.reaction * 0.8
 func _frozen() -> bool: return _stuck() and b.foe.frozen()
 func _cold() -> float: return 1.0 if b.foe.frozen() else b.foe.chill
+## Оковы ломают щит (это переключается в правилах магии).
+func _cracks() -> bool: return Balance.SHACKLES_HEAVY_AT <= 1.0
 func _charging() -> bool: return b._seen.los and b._seen.act in [Mage.Act.CHARGE, Mage.Act.DRILL] and b._seen.charge > 0.3
 ## Своя стена или наледь там, где раскол достанет ею врага.
 func _ice_by_foe() -> bool:
@@ -97,7 +99,7 @@ func weigh(u: Dictionary, d: float, push: float, boost: float) -> void:
 		u[P.ICICLE] = (0.46 if d < 14.0 else 0.2) + 0.12 * push + busy * 0.6 * punish + dry * 0.15 - shield * 0.25 + boost * 0.1 + (0.35 if cold > 0.35 or stuck > 0.0 else 0.0)
 	if b._walled: u[P.ICICLE] = 0.45
 	if los:
-		if stuck == 0.0: u[P.SHACKLES] = (0.62 if d > 3.0 and d < 13.0 else 0.15) - 0.5 * clampf(1.0 - (b._now - _bound_at) / 7.0, 0.0, 1.0) + 0.1 * push + b._chosen_slow() * 0.25 * punish + dry * 0.15 - shield * 0.4 - under_fire * (0.0 if mage.shield else 0.2) - busy * 0.15
+		if stuck == 0.0: u[P.SHACKLES] = (0.62 if d > 3.0 and d < 13.0 else 0.15) - 0.5 * clampf(1.0 - (b._now - _bound_at) / 7.0, 0.0, 1.0) + 0.1 * push + b._chosen_slow() * 0.25 * punish + dry * 0.15 + shield * (0.4 * punish if _cracks() else -0.4) - under_fire * (0.0 if mage.shield else 0.2) - busy * 0.15
 		var arm := Balance.ICE_BEAM_RANGE - 1.0
 		u[P.BEAM] = ((0.60 if d < arm - 1.5 else 0.35) if d < arm + 1.5 else 0.0) * (0.55 + 0.6 * push) + cold * 0.3 + stuck * 0.4 - shield * 0.15
 		if d < Balance.FROST_LONG: u[P.FROST] = 0.40 + closing * 0.35 * punish + busy * 0.2 * punish + (0.2 if d < 3.5 else 0.0) - shield * 0.1 - (0.3 if _mine(FrostStrip) else 0.0)
@@ -160,6 +162,8 @@ func run(p: int, it: Intent) -> void:
 				var c := mage.casting.charging()
 				var good := los and clear and b._aim_ok(8.0) and Combat.free_distance(mage, mage.chest(), mage.facing(), d) > d - 0.7
 				var ready := c >= _want or d < 3.0 and c > 0.15
+				# враг под щитом: полный заряд ни к чему, ноги всё равно не скуёт, а сломать хватит и такого
+				if b._seen.shield and _cracks(): ready = c >= minf(1.0, Balance.SHACKLES_HEAVY_AT + 0.06)
 				it.shackles = not (ready and good) and b.plan_time < _want * Balance.SHACKLES_CHARGE + 0.9
 		P.BEAM:
 			if not mine: it.ice_beam = los and clear and d < Balance.ICE_BEAM_RANGE - 0.4 and b._aim_ok(14.0)

@@ -20,6 +20,7 @@ const FLAMES := {"Fire_camp": [1.15, 9.0, 3.6], "Fire_hearth": [1.1, 9.0, 3.4], 
 var hero: Node3D                      ## за кем следит крыша
 var in_yard := false                  ## герой прошёл ворота
 var inside := false                   ## герой под крышей
+var _bare := false                    ## крыши сняты: на карту смотрят сверху
 var _free := PackedFloat32Array()     ## сколько от клетки до ближайшей стены или вещи
 var _walls := PackedFloat32Array()    ## сколько до ближайшей стены, вещи не в счёт
 var _near := PackedInt32Array()       ## ближайшая клетка, куда можно дойти от костра; сама она же, если можно сюда
@@ -247,6 +248,8 @@ func room(who: Fighter, dir: Vector3, far: float) -> float: return Combat.free_d
 # ------------------------------------------------------------ крыша
 static func roofed(p: Vector3) -> bool: return absf(p.x) < 2.6 and p.z < 0.0 and p.z > -9.4 or absf(p.x) < 9.2 and p.z < -9.0 and p.z > -24.7
 func hidden(p: Vector3) -> bool: return not inside and roofed(p)
+func bounds() -> Rect2: return Rect2(CORNER, Vector2(WIDE, LONG) * CELL)
+func open_up(on: bool) -> void: _bare = on
 func in_sight(from: Vector3, to: Vector3) -> Vector3:
 	if not hidden(to): return to
 	var n := ceili(from.distance_to(to) / 0.2)
@@ -269,7 +272,7 @@ func _process(dt: float) -> void:
 	_look()
 	for id: String in _tops:
 		var top: Array = _tops[id]
-		var gone := in_yard if id.begins_with("Top_Gate") or id.begins_with("Top_Banner") else inside
+		var gone := _bare or (in_yard if id.begins_with("Top_Gate") or id.begins_with("Top_Banner") else inside)
 		var k := move_toward(top[1], 1.0 if gone else 0.0, dt / FADE)
 		if k == top[1]: continue
 		top[1] = k

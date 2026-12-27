@@ -318,9 +318,10 @@ func _slope(f: PackedFloat32Array, p: Vector2) -> Vector2:
 	const E := 0.3
 	return Vector2(_read(f, p + Vector2(E, 0)) - _read(f, p - Vector2(E, 0)), _read(f, p + Vector2(0, E)) - _read(f, p - Vector2(0, E))).normalized()
 
+func bounds() -> Rect2: return _box
+
 ## Сколько свободного места вокруг точки до любого препятствия.
 func space(p: Vector3) -> float: return _read(_room, v2(p))
-## Сколько до лавы, внутри минус.
 func heat(p: Vector3) -> float: return _read(_hot, v2(p)) if not _hot.is_empty() else INF
 
 func over(p: Vector3, spare := 0.0) -> float: return maxf(0.0, spare - (_read(_edge, v2(p)) - BODY))

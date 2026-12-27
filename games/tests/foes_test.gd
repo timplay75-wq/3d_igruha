@@ -1,6 +1,6 @@
 extends "res://tests/bench.gd"
 ## Сильный рыцарь, щитоносец и лучник: чем бьют, что держат, что их сбивает. Без картинки.
-## godot --headless --fixed-fps 120 --path . res://tests/foes_test.tscn -- [part=heavy|shield|arrow|archer|squad]
+## godot --headless --fixed-fps 120 --path . res://tests/foes_test.tscn -- [part=heavy|shield|arrow|archer|doors]
 const A := Knight.Act
 var k: Knight; var q: Knight; var blow := ""; var broken := []; var landed := []; var pain := 0.0; var part := ""
 func near(a: float, b: float, by := 0.6) -> bool: return absf(a - b) < by
@@ -30,6 +30,8 @@ func swing_and(a: String, s: float, does: Callable, dist := 1.7) -> bool:
 func shoot(kind: Projectile.Kind, charge := 0.0) -> Projectile: return Projectile.spawn(h, kind, charge)
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("part="): part = s.substr(5)
+	if part in ["", "doors"]: await _doors()
+	if part == "doors": finish(); return
 	await open(Kit.FIRE)
 	f.set_brain(AIBrain.new()); duel.pack = 1; duel.start(0); await wait(1.7)
 	duel.squad.set_physics_process(false); duel.knights[0].appear(false); duel.set_physics_process(false); duel.set_process(false)
@@ -134,3 +136,27 @@ func _archer() -> void:
 	team[0].reset(Vector3(0, 0, 11.5), h.global_position); h.reset(Vector3(0, 0, 0.5), Vector3(0, 0, -5)); fired.clear(); await wait(6.0)
 	check("за нижним краем экрана не стреляет, выходит на вид: выстрелов %d, за краем на %.1f" % [fired.size(), duel.camera.outside(team[0].global_position)], fired.size() > 0 and fired.all(func(x: Array) -> bool: return x[2] <= 0.0))
 	h.endless_hp = false
+## Аванпост: из-под крыши лучник не стреляет, а выходит на порог; в зале воюет как везде; щитоносец проходит в дверь.
+func _doors() -> void:
+	Rules.use("new")
+	var fx := Node3D.new(); add_child(fx); Fx.world = fx
+	var o := Place.make("outpost") as Outpost; add_child(o)
+	var hero := Mage.new(); hero.is_player = true; hero.endless_hp = true; add_child(hero); hero.set_brain(Brain.new()); o.hero = hero
+	var a := Foes.make("archer"); var s := Foes.make("shield"); var sq := Squad.new(); add_child(sq); var team: Array[Knight] = [a, s]; var fired := []
+	for x in team: add_child(x); Squad.head(x).covers = o.covers; x.appear(true)
+	(a as Archer).loosed.connect(func(_p: Arrow) -> void: fired.append([o.hidden(a.global_position), a.global_position, a.global_position.distance_to(hero.global_position)]))
+	var set_out := func(at: Vector3, archer_at: Vector3, shield_at: Vector3) -> void:
+		fired.clear(); hero.reset(at, archer_at); a.reset(archer_at, at); s.reset(shield_at, at)
+		for x: Fighter in [hero, a, s]: x.control = true
+		sq.gather(team, hero, null)
+	for i in 3: await get_tree().physics_frame
+	set_out.call(Vector3(1.0, 0, 6), Vector3(0, 0, -6), Vector3(0.5, 0, -3)); await wait(8.0)
+	check("из коридора вышел на вид и стреляет: выстрелов %d, из-под крыши %d" % [fired.size(), fired.filter(func(x: Array) -> bool: return x[0]).size()], fired.size() > 0 and not fired.any(func(x: Array) -> bool: return x[0]))
+	check("щитоносец прошёл в дверь к герою: до него %.1f м" % s.global_position.distance_to(hero.global_position), s.global_position.distance_to(hero.global_position) < 3.5)
+	set_out.call(Vector3(0, 0, -15), Vector3(7, 0, -21), Vector3(0, 0, -11)); await wait(8.0)
+	check("в зале: выстрелов %d с %.1f м" % [fired.size(), fired[0][2] if fired.size() > 0 else 0.0], fired.size() > 1)
+	a.reset(Vector3(6, 0, -20), hero.global_position); a.control = true; hero.reset(Vector3(4, 0, -20), a.global_position); sq.gather([a], hero, null); await wait(2.0)
+	check("в углу зала от героя убежал на %.1f м" % a.global_position.distance_to(hero.global_position), a.global_position.distance_to(hero.global_position) > 4.0)
+	Fx.world = null
+	for x: Node in [a, s, sq, hero, o, fx]: x.queue_free()
+	await get_tree().physics_frame

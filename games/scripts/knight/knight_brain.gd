@@ -190,9 +190,9 @@ func _goal() -> Array:
 	var at := squad.ahead(clampf((off.length() - 1.2) / (Balance.SPEED * me.swift) * 0.7, 0.0, 1.3))
 	var way := off.normalized() if off.length() > 0.05 else Vector3.BACK
 	if role == Role.GUARD: return [squad.guard_post(post), 0.25]
-	if role == Role.FLANK: return [_inside(at + Vector3(sin(slot), 0, cos(slot)) * Squad.FAR), 0.5]
-	if mood == Mood.WALK: return [_inside(at + way.rotated(Vector3.UP, 0.5 * _side) * 3.2), 0.4]
-	if _rest > 0.25: return [_inside(at + way.rotated(Vector3.UP, 0.45 * _side) * 2.7), 0.3]
+	if role == Role.FLANK: return [Place.now.around(at, Vector3(sin(slot), 0, cos(slot)), Squad.FAR), 0.5]
+	if mood == Mood.WALK: return [Place.now.around(at, way.rotated(Vector3.UP, 0.5 * _side), 3.2), 0.4]
+	if _rest > 0.25: return [Place.now.around(at, way.rotated(Vector3.UP, 0.45 * _side), 2.7), 0.3]
 	# двое подходят с разных сторон, а не плечом к плечу
 	if off.length() > 2.2:
 		for q in squad.members:
@@ -203,30 +203,12 @@ func _goal() -> Array:
 				return [at + way.rotated(Vector3.UP, deg_to_rad(70.0 - absf(apart)) * (1.0 if apart >= 0.0 else -1.0)) * 1.9, 0.3]
 	return [at, 0.75 + me.hit_radius() + foe.hit_radius()]
 
-func _inside(p: Vector3) -> Vector3: return _flat(p).limit_length(Combat.ARENA_RADIUS - 1.0)
-
-## Если прямой путь закрыт колонной, сначала к её краю.
-func _around(goal: Vector3) -> Vector3:
-	var from := _flat(me.global_position)
-	var best := INF
-	var out := goal
-	for c in covers:
-		var mid := Vector3(c.x, 0, c.z)
-		var r := c.y + me.hit_radius() + 0.35
-		if goal.distance_to(mid) < r or from.distance_to(mid) < c.y: continue
-		var near := Geometry3D.get_closest_point_to_segment(mid, from, goal)
-		if near.distance_to(mid) >= r or from.distance_to(mid) > best: continue
-		best = from.distance_to(mid)
-		var off := near - mid
-		if off.length() < 0.15: off = (goal - from).cross(Vector3.UP) * _side
-		out = mid + off.normalized() * (r + 0.3)
-	return out
-
 func _steer() -> Vector3:
 	var at := _flat(me.global_position)
 	var g := _goal()
-	var way := _around(g[0]) - at
-	var there: bool = _flat(g[0]).distance_to(at) <= g[1]
+	var next := Place.now.toward(at, g[0], me.hit_radius(), _side)
+	var way := next - at
+	var there: bool = _flat(g[0]).distance_to(at) <= g[1] and next == g[0]
 	var want := Vector3.ZERO if there else way.normalized()
 	var speed := Balance.SPEED * me.swift * maxf(me.move_mult(), 0.3)
 	var best := -1e9
@@ -240,9 +222,9 @@ func _steer() -> Vector3:
 		if there and i < DIRS: s -= 0.7
 		var p := at + dir * speed * 0.45
 		if i < DIRS:
-			var free := Combat.free_distance(me, me.chest(), dir, 1.3)
+			var free := Place.now.room(me, dir, 1.3)
 			if free < 1.3: s -= (1.3 - free) * 2.2
-		s -= maxf(0.0, p.length() - (Combat.ARENA_RADIUS - 0.6)) * 2.0
+		s -= Place.now.over(p, 0.6) * 2.0
 		for q in Combat.fighters(me):
 			if q == me or not q.alive() or me.against(q): continue
 			var near := _flat(q.global_position).distance_to(p)

@@ -1,8 +1,8 @@
 extends Node3D
 ## Бои бота за героя против рыцарей, без картинки. Проверяет, сколько рыцарей он тянет, и ловит ошибки.
-## godot --headless --fixed-fps 60 --path . res://tests/crowd.tscn -- n=10 knights=3 mage=0 sips=0 seed=1
+## godot --headless --fixed-fps 60 --path . res://tests/crowd.tscn -- n=10 knights=3 mage=0 sips=0 seed=1 map=outpost
 ## Другие враги: foes=shield,archer,heavy вместо knights=
-var n := 10; var many := 3; var lv := 0; var school := 0; var sips := false; var react := 0.28; var alert := 0.65; var seed_ := 1; var limit := 150.0; var trace := false; var kinds: Array[String] = []
+var n := 10; var many := 3; var lv := 0; var school := 0; var sips := false; var react := 0.28; var alert := 0.65; var seed_ := 1; var limit := 150.0; var trace := false; var map := "arena"; var place: Place; var kinds: Array[String] = []
 var body_of := {sword = Knight, shield = ShieldKnight, heavy = HeavyKnight, archer = Archer}
 var hero: Mage; var foe: Mage; var knights: Array[Knight] = []; var squad := Squad.new(); var bot := CrowdBot.new(); var t := 0.0; var round_ := 0; var cov: Array[Vector3] = []
 var res := []; var got := {}; var blows := {}; var own := 0.0; var broken := 0; var by_mage := 0.0; var from_mage := 0.0; var worst := 0; var stuck := 0.0; var _was := {}; var died := {}; var thrown := {}; var mates := {}
@@ -21,6 +21,7 @@ func _ready() -> void:
 			"alert": alert = float(kv[1])
 			"seed": seed_ = int(kv[1])
 			"trace": trace = kv[1] == "1"
+			"map": map = kv[1]
 			"err": bot.err = float(kv[1])
 			"idle": bot.idle = float(kv[1])
 			_:
@@ -28,7 +29,7 @@ func _ready() -> void:
 				else: (Balance as GDScript).set(kv[0], float(kv[1]) if kv[1].contains(".") else int(kv[1]))   # число из Balance прямо: KNIGHT_HP=60.0
 	Engine.physics_ticks_per_second = 60
 	seed(seed_)
-	var arena: Node3D = (load("res://assets/models/arena.glb") as PackedScene).instantiate(); add_child(arena); cov = Arena.covers_of(arena)
+	place = Place.make(map); add_child(place); cov = place.covers
 	hero = _body(Mage.new()) as Mage; hero.is_player = true; hero.set_brain(bot); bot.sips = sips; bot.react = react; bot.alert = alert; bot.covers = cov
 	hero.hurt.connect(func(h: Hit, d: float) -> void: var k: String = Hit.Kind.keys()[h.kind]; got[k] = got.get(k, 0.0) + d; if h.source == foe and foe: from_mage += d)
 	if lv > 0:
@@ -59,9 +60,11 @@ func _body(f: Fighter) -> Fighter:
 func _start() -> void:
 	t = 0.0; round_ += 1
 	for g: String in ["projectiles", "pillars", "vortexes", "rifts"]: for x in get_tree().get_nodes_in_group(g): x.queue_free()
-	hero.reset(Duel.HERO_AT, Duel.FOE_AT); hero.control = true
-	if foe: foe.potions_max = 0; foe.reset(Duel.FOE_AT + Vector3(0, 0, -2.5), Duel.HERO_AT); foe.control = true; (foe.brain as AIBrain).restart()
-	for i in many: knights[i].reset(Squad.start_at(i, many, Duel.HERO_AT, 8.4), Duel.HERO_AT); knights[i].control = true
+	var out := place as Outpost
+	var from := Duel.HERO_AT if out == null else Vector3(0, 0, 9)
+	hero.reset(from, Duel.FOE_AT); hero.control = true
+	if foe: foe.potions_max = 0; foe.reset(Duel.FOE_AT + Vector3(0, 0, -2.5) if out == null else Vector3(0, 0, -21.6), from); foe.control = true; (foe.brain as AIBrain).restart()
+	for i in many: knights[i].reset(Squad.start_at(i, many, from, 8.4) if out == null else Place.flat(out.posts(false)[i].global_position), from); knights[i].control = true
 	squad.gather(knights, hero, foe)
 func _physics_process(dt: float) -> void:
 	if round_ == 0: return

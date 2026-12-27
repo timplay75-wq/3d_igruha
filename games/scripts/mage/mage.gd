@@ -402,12 +402,17 @@ func _sweep() -> void:
 func _aim_rift() -> void:
 	var to := intent.ground - global_position
 	to.y = 0
-	rift_point = Combat.clamp_to_arena(global_position + to.limit_length(Balance.RIFT_REACH))
+	rift_point = _ground_at(to.limit_length(Balance.RIFT_REACH))
+
+## Куда на земле ляжет заклинание: не за край карты, а у героя ещё и не под крышу, которую он видит снаружи.
+func _ground_at(off: Vector3) -> Vector3:
+	var p := Combat.clamp_to_arena(global_position + off)
+	return Place.now.in_sight(global_position, p) if is_player and Place.now else p
 
 func _aim_pillar() -> void:
 	var to := intent.ground - global_position
 	to.y = 0
-	pillar_point = Combat.clamp_to_arena(global_position + to.limit_length(Balance.PILLAR_RANGE))
+	pillar_point = _ground_at(to.limit_length(Balance.PILLAR_RANGE))
 
 func _start_dash() -> void:
 	dash_charges -= 1.0

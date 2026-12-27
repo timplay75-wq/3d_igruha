@@ -24,8 +24,9 @@ void vertex() {
 	float grown = max(0.03, mix(mix(0.35, 1.0, o), tail, is_tail));   // совсем схлопнуть нельзя: у пера нулевой длины нет площади
 	th = mix(th, UV2.x, is_tail);
 	long_ = grown;
-	vec3 back = normalize(mix(vec3(0.0, -0.50, -0.86), vec3(0.0, -0.16, -1.0), max(swept, is_tail)));
-	vec3 side = normalize(vec3(s, mix(0.42, 0.10, swept), 0.0));
+	// крылья почти лежат: так их видно с игровой камеры, куда бы маг ни смотрел
+	vec3 back = normalize(mix(vec3(0.0, -0.18, -0.98), vec3(0.0, -0.16, -1.0), max(swept, is_tail)));
+	vec3 side = normalize(vec3(s, mix(0.32, 0.10, swept), 0.0));
 	vec3 dir = back * cos(th) + side * sin(th);
 	vec3 across = side * cos(th) - back * sin(th);
 	vec3 root = mix(vec3(s * (0.10 + 0.52 * n * o * (1.0 - 0.45 * swept)), 0.06 + 0.16 * n * o * (1.0 - swept), -0.14 + 0.08 * n), vec3(s * 0.05, -0.42, -0.20), is_tail);

@@ -46,6 +46,12 @@ func _crowd() -> void:
 	await kill(duel.mages[0]); check("первый маг пал, бой идёт", duel.state == S.FIGHT)
 	for m: Fighter in duel.enemies().duplicate(): await kill(m)
 	check("победа, когда упали все: %s" % duel.summary("победа"), duel.state == S.WON and duel.summary("победа").contains("маг 3:") and duel.summary("победа").contains("рыцарей 0"))
+	# магов несколько: своих они ранят вполсилы, один маг как прежде
+	var lost := []
+	for q: Array in [[mage(), mage()], [mage()]]:
+		h.endless_hp = false; crew_of(q + men("sword", 1)); duel.start(); await wait(1.7)
+		var k := duel.knights[0]; k.hp = k.hp_max; k.take_hit(Hit.make(Hit.Kind.BOLT, 10.0, duel.mages[0], k.chest())); lost.append(k.hp_max - k.hp)
+	check("двое магов ранят своего на %.0f из 10, один на %.0f" % lost, lost == [5.0, 10.0])
 	# полное поле
 	h.endless_hp = false; crew_of([mage(2), mage(2), mage(2), mage(2), mage(2), mage(2)] + men("sword", 8) + men("archer", 2)); duel.start(); await wait(0.1)
 	check("16 врагов стоят порознь: ближе всех %.1f м, до героя %.1f м" % [closest(duel.enemies()), closest([h] + duel.enemies())], duel.enemies().size() == 16 and closest([h] + duel.enemies()) > 0.75)

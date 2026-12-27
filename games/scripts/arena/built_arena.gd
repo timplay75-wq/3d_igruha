@@ -1,5 +1,5 @@
 class_name BuiltArena
-extends Arena
+extends Place
 ## Арена, которую строит код. Наследник (файл в maps/) описывает место в build(): контур, стены, ямы, лаву, ловушки, украшения.
 ## Отсюда же берутся столкновения, поле «сколько до края» и обход препятствий, поэтому рисовать и описывать дважды не надо.
 ## Точки задаются как Vector2(x, z): x вправо, z к камере. Метры.
@@ -13,6 +13,7 @@ var pits: Array[PackedVector2Array] = []
 var pools: Array[PackedVector2Array] = []   ## лава
 var solids: Array = []                ## [«круг», середина, радиус] или [«брус», середина, половины сторон, угол]
 var lows: Array = []                  ## низкие ограды: [от, до, толщина]
+var spots: Array[Vector3] = []        ## готовые места врагов, первое главное
 var traps: Array[Trap] = []
 var kit := MapKit.new()               ## рисует камни, пол, стены
 var rng := RandomNumberGenerator.new()   ## для форм: одинаково при каждом запуске, с картинкой и без
@@ -32,6 +33,7 @@ var _guests := {}                     ## препятствия, которых 
 func build() -> void: pass
 
 func _ready() -> void:
+	maze = true
 	rng.seed = hash(get_script().resource_path)
 	kit.rng.seed = rng.seed
 	kit.arena = self
@@ -42,7 +44,7 @@ func _ready() -> void:
 	_fences()
 	if not kit.on: return
 	kit.finish()
-	for f in find_children("Fire_*", "Node3D", true, false): _brazier(f as Node3D)
+	for f in find_children("Fire_*", "Node3D", true, false): _fire(f as Node3D)
 	_particle_walls()
 
 func _still(layer: int) -> StaticBody3D:
@@ -302,13 +304,13 @@ func _slope(f: PackedFloat32Array, p: Vector2) -> Vector2:
 	return Vector2(_read(f, p + Vector2(E, 0)) - _read(f, p - Vector2(E, 0)), _read(f, p + Vector2(0, E)) - _read(f, p - Vector2(0, E))).normalized()
 
 ## Сколько свободного места вокруг точки до любого препятствия.
-func room(p: Vector3) -> float: return _read(_room, v2(p))
+func space(p: Vector3) -> float: return _read(_room, v2(p))
 ## Сколько до лавы, внутри минус.
 func heat(p: Vector3) -> float: return _read(_hot, v2(p)) if not _hot.is_empty() else INF
 
-func _past(p: Vector3, spare: float) -> float: return maxf(0.0, spare - (_read(_edge, v2(p)) - BODY))
+func over(p: Vector3, spare := 0.0) -> float: return maxf(0.0, spare - (_read(_edge, v2(p)) - BODY))
 
-func _keep(p: Vector3, spare: float) -> Vector3:
+func hold(p: Vector3, spare := 0.0) -> Vector3:
 	var q := v2(p)
 	for i in 12:
 		var lack := spare + BODY - _read(_edge, q)
@@ -319,18 +321,19 @@ func _keep(p: Vector3, spare: float) -> Vector3:
 	if _read(_edge, q) > BODY * 0.5: return v3(q)              # в узком месте весь запас не набрать, и так хорошо
 	return v3(_grid.get_point_position(_open(v2(p))))
 
-func _rim(p: Vector3, spare: float) -> Vector3:
+func edge(p: Vector3, dir: Vector3) -> Vector3:
 	var q := v2(p)
 	# над ямой ветер идёт свободно, держит его только внешний край
-	if -_to_poly(q, outline) > spare: return Vector3.ZERO
+	if -_to_poly(q, outline) > 0.6: return Vector3.ZERO
 	var near := Vector2.ZERO
 	var d := INF
 	for i in outline.size():
 		var c := Geometry2D.get_closest_point_to_segment(q, outline[i], outline[(i + 1) % outline.size()])
 		if c.distance_to(q) < d: d = c.distance_to(q); near = c
-	var n := (q - near) if Geometry2D.is_point_in_polygon(q, outline) else (near - q)
-	return v3(n.normalized())
+	var n := v3(((q - near) if Geometry2D.is_point_in_polygon(q, outline) else (near - q)).normalized())
+	return n if n.dot(dir) < 0.0 else Vector3.ZERO
 
+## Сколько метров можно пройти в эту сторону, пока не кончится земля. Стены тут не считаются, их видит луч.
 func _walk(from: Vector3, dir: Vector3, far: float) -> float:
 	var a := v2(from)
 	var way := v2(dir)
@@ -342,19 +345,34 @@ func _walk(from: Vector3, dir: Vector3, far: float) -> float:
 		t += maxf(e, 0.2)
 	return far
 
-func _beside(from: Vector3, p: Vector3, _spare: float) -> Vector3:
-	var a := v2(from)
-	var b := v2(p)
-	var n := ceili(a.distance_to(b) / 0.4)
-	var out := a
+func room(who: Fighter, dir: Vector3, far: float) -> float: return minf(Combat.free_distance(who, who.chest(), dir, far), _walk(who.global_position, dir, far))
+
+## Идём от точки a в сторону way, пока свободно и не лава. Сколько метров вышло.
+func _reach(a: Vector2, way: Vector2, far: float) -> float:
+	var out := 0.0
 	var was := _read(_room, a)
-	for i in range(1, n + 1):
-		var q := a.lerp(b, float(i) / n)
+	while out < far:
+		var t := minf(far, out + 0.4)
+		var q := a + way * t
 		var r := _read(_room, q)
 		# от стены отойти можно, к стене нельзя
 		if r < BODY + 0.1 and r <= was or not _hot.is_empty() and _read(_hot, q) < 0.3: break
 		was = r
-		out = q
+		out = t
+	return out
+
+## Место в far метрах от p. Прямо туда не пройти: берём ближнюю сторону, где столько места есть.
+func around(p: Vector3, dir: Vector3, far: float) -> Vector3:
+	var a := v2(p)
+	var way := v2(dir).normalized()
+	var most := -INF
+	var out := a
+	for turn: float in [0.0, 25.0, -25.0, 50.0, -50.0, 80.0, -80.0, 115.0, -115.0, 155.0, -155.0]:
+		var d := way.rotated(deg_to_rad(turn))
+		var free := _reach(a, d, far)
+		if free >= far: return v3(a + d * far)
+		var s := free - absf(turn) * 0.012
+		if s > most: most = s; out = a + d * free
 	return v3(out)
 
 ## Ближайшая клетка, где можно стоять.
@@ -394,7 +412,7 @@ func path(from: Vector3, to: Vector3) -> PackedVector2Array: return _grid.get_po
 ## Дойдёт ли туда враг вообще.
 func reaches(from: Vector3, to: Vector3) -> bool: return not path(from, to).is_empty()
 
-func _way(from: Vector3, to: Vector3) -> Vector3:
+func toward(from: Vector3, to: Vector3, _size := BODY, _side := 1.0) -> Vector3:
 	var a := v2(from)
 	if straight(a, v2(to)): return to
 	var p := path(from, to)
@@ -424,15 +442,15 @@ func _refresh(a: Vector2, b: Vector2, thick: float) -> void:
 			for g: Array in _guests.values(): shut = shut or _to_line(p, g[0], g[1]) < g[2] * 0.5 + BODY
 			_grid.set_point_solid(Vector2i(x, y), shut)
 
-func _ahead(at: Vector3, run: Vector3, t: float) -> Vector3:
+func ahead(at: Vector3, run: Vector3, t: float) -> Vector3:
 	var out := at
 	for i in 6:
 		var p := out + run * t / 6.0
-		if room(p) < BODY: break
+		if space(p) < BODY: break
 		out = p
 	return out
 
-func _danger(me: Vector3, vel: Vector3) -> float:
+func danger(me: Vector3, vel: Vector3) -> float:
 	var sum := 0.0
 	for t in traps: sum += t.danger(me, vel)
 	if _hot.is_empty(): return sum
@@ -467,7 +485,7 @@ func places(n: int) -> Array[Vector3]:
 	return out
 
 ## Можно ли поставить сюда бойца: не в стене, не в яме, не в лаве.
-func fits(p: Vector3) -> bool: return room(p) > BODY + 0.05 and heat(p) > 0.2
+func fits(p: Vector3) -> bool: return space(p) > BODY + 0.05 and heat(p) > 0.2
 
 ## Струя огнемёта и искры разбиваются о стены.
 func _particle_walls() -> void:

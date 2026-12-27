@@ -4,8 +4,8 @@ extends Node
 
 const GAP := 0.32                     ## удары разных рыцарей не приходят чаще: на каждый можно успеть ответить
 const TURN := 4.0                     ## дольше этого ждать удара от того, чья очередь, остальные не станут
-const SIDES := [80.0, -80.0, 125.0, -125.0, 180.0, 55.0, -55.0, 150.0, -150.0]   ## места обходящих вокруг героя, градусы от тех, кто бьёт
-const AHEAD := [0.0, 50.0, -50.0, 100.0, -100.0, 25.0, -25.0, 75.0, -75.0]     ## а от бегущего героя встают на пути, градусы от его бега
+const SIDES := [80.0, -80.0, 125.0, -125.0, 180.0]   ## места обходящих вокруг героя, градусы от тех, кто бьёт
+const AHEAD := [0.0, 50.0, -50.0, 100.0, -100.0]     ## а от бегущего героя встают на пути, градусы от его бега
 const FAR := 4.0                      ## и на каком расстоянии
 
 var foe: Fighter
@@ -45,18 +45,12 @@ func _physics_process(dt: float) -> void:
 	_in = 0.15
 	_share()
 
-## Где герой окажется через t секунд. От группы бегают по кругу вдоль стены, поэтому и считаем по кругу.
-func ahead(t: float) -> Vector3:
-	var p := Vector3(foe.global_position.x, 0, foe.global_position.z)
-	var there := Arena.ahead(p, _run, t)
-	if there != Vector3.INF: return there
-	var r := p.length()
-	if r < 4.0: return p + _run * t
-	var way := p / r
-	return way.rotated(Vector3.UP, p.cross(_run).y / (r * r) * t) * clampf(r + way.dot(_run) * t, 0.0, Combat.ARENA_RADIUS - 1.8)
+## Где герой окажется через t секунд.
+func ahead(t: float) -> Vector3: return Place.now.ahead(Place.flat(foe.global_position), _run, t)
 
 func _share() -> void:
-	var rest := living()
+	# лучники держатся сами по себе, очередь на удар мечом не для них
+	var rest := living().filter(func(k: Knight) -> bool: return not k is Archer)
 	if rest.is_empty(): return
 	# мага прикрывают, пока он заряжает сильное, но не всем отрядом: иначе давить некому
 	var guards := mini(Balance.KNIGHT_GUARDS, rest.size() - 1) if mage and mage.alive() and _needs_cover() else 0
@@ -72,13 +66,12 @@ func _share() -> void:
 	if rest.is_empty(): return
 	var front := 0.0
 	var sum := Vector3.ZERO
-	for k in living(): if head(k).role == KnightBrain.Role.PRESS: sum += _off(k).normalized()
+	for k in living(): if not k is Archer and head(k).role == KnightBrain.Role.PRESS: sum += _off(k).normalized()
 	if sum.length() > 0.1: front = atan2(sum.x, sum.z)
 	var runs := _run.length() > Balance.SPEED * 0.55
 	if runs: front = atan2(_run.x, _run.z)
-	var free: Array = (AHEAD if runs else SIDES).slice(0, maxi(5, rest.size()))       # дальние места только для большого отряда
+	var free: Array = AHEAD.duplicate() if runs else SIDES.duplicate()
 	for k in rest:
-		if free.is_empty(): head(k).take_role(KnightBrain.Role.FLANK, 0); continue
 		var off := _off(k)
 		var at := rad_to_deg(wrapf(atan2(off.x, off.z) - front, -PI, PI))
 		free.sort_custom(func(a: float, b: float) -> bool: return absf(wrapf(a - at, -180.0, 180.0)) < absf(wrapf(b - at, -180.0, 180.0)))
@@ -86,7 +79,7 @@ func _share() -> void:
 		head(k).take_role(KnightBrain.Role.FLANK, 0)
 
 # ------------------------------------------------------------ счёт для итогов боя
-const NAMES := {Knight.Act.SWING: "взмах", Knight.Act.CHOP: "сверху", Knight.Act.LUNGE: "рывок"}
+const NAMES := {Knight.Act.SWING: "взмах", Knight.Act.CHOP: "сверху", Knight.Act.LUNGE: "рывок", Knight.Act.BASH: "щитом", Knight.Act.SHOT: "стрела"}
 
 func count(k: Knight) -> void:
 	k.act_started.connect(func(a: Knight.Act) -> void: if NAMES.has(a): _add(NAMES[a]))
@@ -106,9 +99,9 @@ func _off(k: Knight) -> Vector3:
 	var v := k.global_position - foe.global_position
 	return Vector3(v.x, 0, v.z)
 
-## Кто уже стоит на посту, того не меняют на соседа, который на шаг ближе.
+## Кто уже стоит на посту, того не меняют на соседа, который на шаг ближе. А со щитом прикрывать лучше всего.
 func _cost(k: Knight, post: Vector3) -> float:
-	return k.global_position.distance_to(post) - (2.0 if head(k).role == KnightBrain.Role.GUARD else 0.0)
+	return k.global_position.distance_to(post) - (2.0 if head(k).role == KnightBrain.Role.GUARD else 0.0) - (4.0 if k is ShieldKnight else 0.0)
 
 func _eager(k: Knight, waiting: bool) -> float:
 	var h := head(k)
@@ -133,12 +126,17 @@ func guard_post(i: int) -> Vector3:
 
 ## Можно ли сейчас начать удар: не вместе с чужим и не третьим.
 func may_strike(k: Knight, a: Knight.Act) -> bool:
-	var at: float = clock + Knight.numbers(a).windup
+	var at := _lands_at(k, a)
 	var busy := 0
 	for q in members:
 		if q == k or not q.alive() or not q.winding(): continue
-		busy += 1
+		# мечи считаем отдельно, луки отдельно, но прилетать вместе не должно ничего
+		if q is Archer == k is Archer: busy += 1
 		if absf(float(_lands.get(q, -9.0)) - at) < GAP: return false
-	return busy < Balance.KNIGHTS_AT_ONCE
+	return busy < (Balance.ARCHERS_AT_ONCE if k is Archer else Balance.KNIGHTS_AT_ONCE)
 
-func strikes(k: Knight, a: Knight.Act) -> void: _lands[k] = clock + Knight.numbers(a).windup
+func strikes(k: Knight, a: Knight.Act) -> void: _lands[k] = _lands_at(k, a)
+
+## Когда удар дойдёт до героя. Стреле ещё лететь.
+func _lands_at(k: Knight, a: Knight.Act) -> float:
+	return clock + k.blow(a).windup + (_off(k).length() / Balance.ARROW_SPEED if a == Knight.Act.SHOT else 0.0)

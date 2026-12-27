@@ -21,6 +21,7 @@ class Arm:
 	var weight := 0.0
 	var curl := 0.25                  ## 0 ладонь раскрыта, 1 кулак
 	var hand := Vector3(0, 1.1, 0.3)  ## где кисть оказалась на деле (в пространстве мага)
+	var turned := Transform3D()       ## и как она повернулась
 	# из позы покоя
 	var rest_u := Basis()
 	var rest_l := Basis()
@@ -80,7 +81,8 @@ func _process_modification_with_delta(_delta: float) -> void:
 	elif absf(nod) > 0.001: _turn_bone(s, _head, Quaternion(Vector3.RIGHT, nod))
 	for a: Arm in [left, right]:
 		if a.weight > 0.002: _solve(s, a)
-		a.hand = s.get_bone_global_pose(a.wrist).origin
+		a.turned = s.get_bone_global_pose(a.wrist)
+		a.hand = a.turned.origin
 
 func _turn_bone(s: Skeleton3D, b: int, q: Quaternion) -> void:
 	var g := s.get_bone_global_pose(b)

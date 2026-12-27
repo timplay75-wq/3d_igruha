@@ -113,7 +113,7 @@ func _go(dt: float) -> void:
 	var hit := Combat.ray(self, global_position + Vector3.UP, global_position + Vector3.UP + dir * 0.9)
 	var n := Vector3.ZERO
 	if not hit.is_empty(): n = Vector3(hit.normal.x, 0, hit.normal.z).normalized()
-	else: n = Arena.rim(global_position, 0.6)
+	elif Place.now: n = Place.now.edge(global_position, dir)
 	if n != Vector3.ZERO and dir.dot(n) < 0.0: vel = vel.bounce(n)
 	global_position += vel * dt
 

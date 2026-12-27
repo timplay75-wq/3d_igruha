@@ -29,6 +29,7 @@ var _tall := 1.0
 
 func _ready() -> void:
 	who = get_parent() as Fighter
+	_tall = who.tall()
 	add_child(tilt)
 	var m := model_scene.instantiate()
 	tilt.add_child(m)

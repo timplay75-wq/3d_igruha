@@ -2,7 +2,7 @@
 # tests/run_arenas.sh          -> описание и бои на каждой арене из maps.gd, по четыре процесса разом
 # tests/run_arenas.sh 6 rift   -> по 6 боёв только на арене rift
 cd "$(dirname "$0")/.."
-N=${1:-4}; IDS=${2:-$(grep -oP '^\t\["\K[a-z]+' scripts/arena/maps.gd)}; OUT=$(mktemp -d)
+N=${1:-4}; IDS=${2:-$(grep -oP '^\t"\K[a-z]+(?=")' scripts/arena/maps.gd)}; OUT=$(mktemp -d)
 one() { timeout 170 godot --headless --fixed-fps 60 --path . "res://tests/$1.tscn" -- "${@:3}" > "$OUT/$2.txt" 2>&1 || echo "НЕТ   $2: код $?" >> "$OUT/$2.txt"; }
 for m in $IDS; do
 	echo "arena_test $m.0 map=$m"

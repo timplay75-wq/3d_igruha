@@ -263,6 +263,55 @@ static var LUNGE_EVERY := 1.5     ## чаще этого один рыцарь �
 const LUNGE_SPEED := 16.5
 const LUNGE_FAR := 6.0            ## рывок не дальше этого, а до близкого врага ровно столько, сколько надо
 
+# ---------- остальные враги без магии: всё, что здесь не названо, у них как у рыцаря с мечом ----------
+static var BLOWS_OF := {
+	shield = {
+		swing = {damage = 12.0, windup = 0.45, time = 1.05},
+		bash = {damage = 8.0, windup = 0.38, lasts = 0.12, time = 0.95, reach = 1.45, angle = 50.0, lock = 0.08, turn = 5.0, walk = 0.8, step = 5.5, push = 9.0, stagger = 0.35},
+		lunge = {damage = 12.0, windup = 0.55},
+	},
+	heavy = {
+		swing = {damage = 22.0, windup = 0.58, lasts = 0.14, time = 1.25, reach = 2.35, turn = 4.0, walk = 0.6, push = 5.0, stagger = 0.15},
+		chop = {damage = 46.0, windup = 1.15, time = 2.10, reach = 2.60, angle = 28.0, turn = 2.6, push = 9.0, stagger = 0.45},
+		lunge = {damage = 22.0, windup = 0.62, time = 1.45, reach = 1.75, push = 7.0, stagger = 0.2},
+	},
+	archer = {shot = {damage = 14.0, windup = 1.10, lasts = 0.0, time = 1.50, reach = 0.0, angle = 0.0, lock = 0.20, turn = 2.6, walk = 0.25, step = 0.0, push = 3.0, stagger = 0.10}},
+}
+
+# щитоносец: пока не бьёт, держит щит перед собой. Сзади и сбоку он обычный рыцарь, только слабее
+static var BUCKLER_HP := 45.0
+const BUCKLER_SWIFT := 0.88
+static var BUCKLER_TURN := 2.2         ## радиан в секунду со щитом: рывком можно забежать за спину
+static var BUCKLER_ANGLE := 60.0       ## градусов в каждую сторону закрывает щит
+static var BUCKLER_LETS := 0.3    ## доля урона от магии, которая проходит сквозь щит
+const BUCKLER_LETS_MELEE := 0.1   ## и от ударов вблизи
+const BUCKLER_BREAK_AT := 38.0    ## удар сильнее отбрасывает щит в сторону, порыв и сверло тоже
+const BUCKLER_LEAK := 0.5         ## от такого удара проходит столько
+const BUCKLER_REEL := 0.6         ## на столько его оглушает
+const BUCKLER_OPEN := 1.6         ## и столько он открыт
+static var BUCKLER_LUNGES := 2.5  ## рвётся во столько раз реже, чем рыцарь с мечом
+
+# сильный рыцарь: больше, медленнее, меч тяжёлый и достаёт дальше
+static var BRUTE_HP := 108.0
+const BRUTE_SWIFT := 0.86         ## от скорости рыцаря
+const BRUTE_HEFT := 1.6
+const BRUTE_RADIUS := 0.50
+const BRUTE_TALL := 1.20
+static var BRUTE_STEADY := true   ## слабые попадания не сбивают ни один его удар
+static var BRUTE_LUNGES := 1.7    ## рвётся во столько раз реже, чем рыцарь с мечом
+
+# лучник
+static var ARCHER_HP := 36.0      ## четыре мана-снаряда
+const ARCHER_SWIFT := 0.92        ## догнать его можно
+static var ARCHERS_AT_ONCE := 2   ## столько целятся разом
+static var ARCHER_FAR := 7.5      ## на таком расстоянии хочет стоять
+const ARCHER_NEAR := 4.0          ## ближе этого отбегает
+const ARROW_SPEED := 25.0
+const ARROW_RADIUS := 0.10
+const ARROW_RANGE := 24.0
+const ARROW_BURNS := 0.8          ## столько метров над горящей землёй, и она сгорела
+const ARROW_MEETS := 0.30         ## в воздухе снаряд сбивает стрелу, пройдя от неё ближе этого, не считая своего размера
+
 # ---------- удобство управления ----------
 const INPUT_BUFFER := 0.18        ## нажал чуть раньше срока: действие не теряется
 

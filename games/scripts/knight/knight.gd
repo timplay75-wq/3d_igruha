@@ -2,8 +2,9 @@ class_name Knight
 extends Fighter
 ## Рыцарь с мечом. Маны у него нет, каждый удар выдаёт замах: быстрый взмах, тяжёлый сверху и рывок с выпадом издалека.
 ## Быстрый и рывок сбивает любое попадание, тяжёлый только сильное. Картинка и звук отдельно: KnightVisual и KnightSound.
+## Остальные враги без магии его наследники: сильный рыцарь (HeavyKnight), рыцарь со щитом (ShieldKnight), лучник (Archer). Список видов: Foes.
 
-enum Act { NONE, SWING, CHOP, LUNGE, STAGGER, DEAD }
+enum Act { NONE, SWING, CHOP, LUNGE, STAGGER, DEAD, BASH, SHOT }
 
 signal act_started(a: Act)
 signal blow_fell(a: Act)              ## замах кончился, меч пошёл
@@ -13,27 +14,48 @@ signal blow_broken(a: Act)            ## замах сбили
 var act := Act.NONE
 var backhand := false                 ## взмах слева направо: удары подряд идут с разных сторон
 
+var lunge_rest := 1.0                 ## во сколько раз дольше обычного отдыхает между рывками
+var hard_share := 0.28                ## какую долю ударов вблизи бьёт самым сильным
+
 var _blow := {}                       ## числа этого удара из Balance.BLOWS
 var _fell := false
 var _got: Array[Fighter] = []         ## кого этот удар уже задел
 var _way := Vector3.FORWARD           ## куда несёт рывок
 var _left := 0.0                      ## и сколько метров ему осталось
 
+var _blows := {}                      ## числа всех его ударов: общие и то, чем отличается этот вид
+
 func _ready() -> void:
 	super()
-	hp_max = Balance.KNIGHT_HP
-	drawn = Balance.KNIGHT_DRAWN
+	_measure()
 
-func reset(at: Vector3, look: Vector3) -> void:
+## Который он из Foes.LIST.
+func sort() -> String: return "sword"
+
+## Числа могли поменять в правилах, поэтому перед каждым боем заново.
+func _measure() -> void:
 	hp_max = Balance.KNIGHT_HP
 	swift = Balance.KNIGHT_SWIFT
+	drawn = Balance.KNIGHT_DRAWN
+	_blows = Balance.BLOWS.duplicate(true)
+	var own: Dictionary = Balance.BLOWS_OF.get(sort(), {})
+	for n: String in own: _blows[n] = (_blows.get(n, {}) as Dictionary).merged(own[n], true)
+
+func reset(at: Vector3, look: Vector3) -> void:
+	_measure()
 	_set_act(Act.NONE)
 	super(at, look)
 
 # ------------------------------------------------------------ полезное снаружи
 func visual() -> KnightVisual: return get_node_or_null("Visual") as KnightVisual
-static func numbers(a: Act) -> Dictionary: return Balance.BLOWS[{Act.SWING: "swing", Act.CHOP: "chop", Act.LUNGE: "lunge"}[a]]
-func striking() -> bool: return act == Act.SWING or act == Act.CHOP or act == Act.LUNGE
+const BLOW := {Act.SWING: "swing", Act.CHOP: "chop", Act.LUNGE: "lunge", Act.BASH: "bash", Act.SHOT: "shot"}
+## Числа удара: у каждого вида врагов они свои.
+func blow(a: Act) -> Dictionary: return _blows[BLOW[a]]
+func striking() -> bool: return BLOW.has(act)
+## Чем он бьёт сильнее всего вблизи.
+func hard_blow() -> Act: return Act.CHOP
+## Удержит ли он сейчас то, что летит оттуда.
+func holds(_from: Vector3) -> bool: return false
 ## Меч ещё не прошёл: удар можно сбить, а от него уйти.
 func winding() -> bool: return striking() and not _fell
 ## Замахнулся и уже не доворачивает.
@@ -48,7 +70,7 @@ func _live(dt: float) -> void:
 	_upkeep(dt)
 	if not alive(): return
 	match act:
-		Act.SWING, Act.CHOP, Act.LUNGE: _strike()
+		Act.SWING, Act.CHOP, Act.LUNGE, Act.BASH, Act.SHOT: _strike()
 		Act.STAGGER: if act_time >= _stagger: _set_act(Act.NONE)
 	if act == Act.NONE and control: _start()
 
@@ -56,12 +78,14 @@ func _turn(dt: float) -> void:
 	if not control or act == Act.STAGGER or locked(): return
 	var to := intent.aim - global_position
 	to.y = 0
-	if to.length() > 0.25: yaw = rotate_toward(yaw, atan2(to.x, to.z), (_blow.turn if striking() else Balance.KNIGHT_TURN) * dt)
+	if to.length() > 0.25: yaw = rotate_toward(yaw, atan2(to.x, to.z), (_blow.turn if striking() else _turn_rate()) * dt)
+
+func _turn_rate() -> float: return Balance.KNIGHT_TURN
 
 func _set_act(a: Act) -> void:
 	act = a
 	act_time = 0.0
-	_blow = numbers(a) if striking() else {}
+	_blow = blow(a) if striking() else {}
 	_fell = false
 	_got.clear()
 	if a != Act.NONE: act_started.emit(a)
@@ -69,6 +93,8 @@ func _set_act(a: Act) -> void:
 func _start() -> void:
 	if intent.chop: _set_act(Act.CHOP)
 	elif intent.lunge: _set_act(Act.LUNGE)
+	elif intent.bash: _set_act(Act.BASH)
+	elif intent.shot: _set_act(Act.SHOT)
 	elif intent.swing: backhand = not backhand; _set_act(Act.SWING)
 
 func _strike() -> void:
@@ -104,7 +130,7 @@ func _cut() -> void:
 func _swept(m: Fighter) -> bool:
 	var done := clampf((act_time - _blow.windup) / _blow.lasts, 0.0, 1.0)
 	if act == Act.CHOP: return done > 0.5
-	if act == Act.LUNGE: return true
+	if act == Act.LUNGE or act == Act.BASH: return true
 	var to := m.global_position - global_position
 	to.y = 0
 	# справа налево угол растёт, поэтому обратный взмах считаем с другой стороны
@@ -112,7 +138,7 @@ func _swept(m: Fighter) -> bool:
 
 ## Достанет ли его этот удар, если меч пойдёт сейчас. spare: с каким запасом.
 func reaches(m: Fighter, a: Act, spare := 0.0) -> bool:
-	var b := numbers(a)
+	var b := blow(a)
 	var to := m.global_position - global_position
 	to.y = 0
 	var d := to.length()
@@ -121,15 +147,20 @@ func reaches(m: Fighter, a: Act, spare := 0.0) -> bool:
 	return rad_to_deg(facing().angle_to(to)) <= b.angle + slack and not Combat.wall_between(self, chest(), m.chest())
 
 # ------------------------------------------------------------ получить удар
+## Попадание, которое ему сейчас нипочём: ни замаха не собьёт, ни оглушит. У рыцаря с мечом такое бывает только на тяжёлом ударе.
+func _shrugs(h: Hit) -> bool:
+	if act != Act.CHOP: return false
+	return Balance.KNIGHT_STEADY == 2 or Balance.KNIGHT_STEADY == 1 and not strong(h) if winding() else not strong(h)
+
 func _flinch(h: Hit) -> void:
+	if _shrugs(h): return
 	if winding() and (h.breaks_cast or h.stagger > 0.0):
-		if act == Act.CHOP and (Balance.KNIGHT_STEADY == 2 or Balance.KNIGHT_STEADY == 1 and not strong(h)): return
 		var was := act
 		_stagger = maxf(h.stagger, Balance.KNIGHT_FLINCH)
 		_push += (h.push.normalized() if h.push.length() > 0.1 else -facing()) * Balance.KNIGHT_REEL / heft
 		_set_act(Act.STAGGER)
 		blow_broken.emit(was)
-	elif h.stagger > 0.0 and (act != Act.CHOP or strong(h)):
+	elif h.stagger > 0.0:
 		_stagger = h.stagger
 		_set_act(Act.STAGGER)
 

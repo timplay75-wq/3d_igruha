@@ -1,7 +1,7 @@
 extends Node
 ## Снимает игру по сценарию в картинки. Нужен только разработчику.
 ## godot --path . res://tests/film.tscn -- window do=fireball at=0.5,1.2 out=/tmp/shots
-var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var school := 0; var fast := false; var knight: Knight; var kn := 0
+var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var school := 0; var fast := false; var knight: Knight; var kn := 0; var kind := "sword"
 class Script_ extends Brain:
 	var f: Callable
 	func think(it: Intent, _dt: float) -> void: f.call(it)
@@ -20,6 +20,7 @@ func _ready() -> void:
 			"page": page = kv[1]
 			"lv": lv = int(kv[1])
 			"kn": kn = int(kv[1])
+			"kind": kind = kv[1]
 			"school": school = int(kv[1])
 			"kit": Kit.slots.assign(Kit.READY[int(kv[1])][1])
 	seed(7)
@@ -59,6 +60,8 @@ func _knight(it: Intent) -> void:
 	it.swing = what == "k_swing" and t > 0.1 and knight.act != Knight.Act.STAGGER
 	it.chop = what == "k_chop" and t > 0.1 and t < 0.3
 	it.lunge = what == "k_lunge" and t > 0.1 and t < 0.3
+	it.bash = what == "k_bash" and t > 0.1 and t < 0.3
+	it.shot = what == "k_shot" and t > 0.1 and t < 0.3
 	if what == "k_walk": it.move = Vector2(0.4, 0.9)
 func _act(it: Intent) -> void:
 	var c := duel.hero
@@ -106,7 +109,7 @@ func _physics_process(dt: float) -> void:
 		if what != "fight" and what != "hud" and what != "train": duel.foe.global_position = duel.hero.global_position + Vector3(1.2, 0, -near); duel.foe.reset_physics_interpolation()
 		if what.begins_with("k_"):
 			duel.foe.global_position = Vector3(-7, 0, -7)
-			knight = (load("res://scenes/knight.tscn") as PackedScene).instantiate()
+			knight = Foes.make(kind)
 			duel.add_child(knight)
 			var kb := Script_.new(); kb.f = _knight; knight.set_brain(kb); knight.control = true
 			knight.reset(duel.hero.global_position + Vector3(0.5, 0, -near), duel.hero.global_position)

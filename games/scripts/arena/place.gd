@@ -1,0 +1,135 @@
+class_name Place
+extends Node3D
+## Карта, на которой идёт бой. Всё, что зависит от её формы, спрашивают здесь: где край, куда можно встать,
+## как дойти, где укрыться. Арена и аванпост отвечают каждый по-своему.
+
+const SH_STONE := preload("res://assets/shaders/stone.gdshader")
+
+static var now: Place                 ## карта, на которой сейчас бой
+
+var covers: Array[Vector3] = []       ## столбы, за которыми можно укрыться: x, z центр, y радиус
+var hero_at := Vector3.ZERO           ## где герой начинает бой
+var foe_at := Vector3.ZERO            ## и куда он при этом смотрит
+var show_at := Vector3.ZERO           ## середина свободного места: вокруг него заставка
+var maze := false                     ## прямой дорогой тут пройдёшь не везде: маг заранее ищет обход
+var _fires: Array[OmniLight3D] = []
+var _t := 0.0
+
+func _enter_tree() -> void: now = self
+func _exit_tree() -> void: if now == self: now = null
+
+# ------------------------------------------------------------ форма карты
+static func flat(p: Vector3) -> Vector3: return Vector3(p.x, 0, p.z)
+
+## Ближайшая к p точка на полу, где можно стоять не ближе margin к краю.
+func hold(p: Vector3, _margin := 0.0) -> Vector3: return flat(p)
+## На сколько метров p заходит за край, если отступить от него на margin. 0: место хорошее.
+func over(_p: Vector3, _margin := 0.0) -> float: return 0.0
+## Край без настоящей стены: куда от него отскочить тому, кто летит в сторону dir. Ноль, если отскакивать не от чего.
+func edge(_p: Vector3, _dir: Vector3) -> Vector3: return Vector3.ZERO
+## Куда идти сейчас, чтобы прийти в goal: сама цель или край того, что её загораживает. size: радиус тела, side: с какой стороны обходить.
+func toward(_from: Vector3, goal: Vector3, _size: float, _side: float) -> Vector3: return goal
+## Место на расстоянии far от p в сторону dir, куда правда можно дойти.
+func around(p: Vector3, dir: Vector3, far: float) -> Vector3: return hold(p + dir * far, 1.0)
+## Где через t секунд окажется тот, кто бежит отсюда со скоростью run.
+func ahead(p: Vector3, run: Vector3, t: float) -> Vector3: return hold(p + run * t, 1.8)
+## Сколько метров в сторону dir свободно для ног.
+func room(who: Fighter, dir: Vector3, far: float) -> float: return Combat.free_distance(who, who.chest(), dir, far)
+## Скрыта ли точка от игрока крышей.
+func hidden(_p: Vector3) -> bool: return false
+## Последняя точка на пути от from к to, не закрытая крышей.
+func in_sight(_from: Vector3, to: Vector3) -> Vector3: return to
+
+# ------------------------------------------------------------ ловушки, места, свет
+## Насколько опасно идти отсюда с такой скоростью из-за ловушек: 0 спокойно, от 3 пора уходить.
+func danger(_me: Vector3, _vel: Vector3) -> float: return 0.0
+## Ловушки в начало. Зовут перед каждым боем.
+func restart() -> void: pass
+## Можно ли поставить сюда бойца.
+func fits(p: Vector3) -> bool:
+	return over(p, 0.1) <= 0.0 and covers.all(func(c: Vector3) -> bool: return Vector2(p.x - c.x, p.z - c.z).length() > c.y + 0.5)
+## Готовые места для n врагов, первое главное. Пусто: своих мест у карты нет.
+func places(_n: int) -> Array[Vector3]: return []
+## Появилось препятствие (ледяная стена): пусть враги идут в обход. id любой, по нему же убрать.
+func block_way(_id: Variant, _a: Vector3, _b: Vector3, _thick := 0.6) -> void: pass
+func free_way(_id: Variant) -> void: pass
+## Свет и туман карты: {sky, ambient, ambient_energy, fog, fog_density, moon, moon_energy, moon_from}. Чего нет, то как на первой арене.
+## moon_from: наклон и поворот луны в градусах.
+func mood() -> Dictionary: return {}
+func light_up(env: Environment, moon: DirectionalLight3D) -> void:
+	var m := {sky = Color(0.1, 0.11, 0.135), ambient = Color(0.52, 0.6, 0.78), ambient_energy = 0.55, fog = Color(0.13, 0.15, 0.19), fog_density = 0.012, moon = Color(0.86, 0.88, 1.0), moon_energy = 1.25, moon_from = Vector2(-42, -38)}
+	m.merge(mood(), true)
+	env.background_color = m.sky
+	env.ambient_light_color = m.ambient
+	env.ambient_light_energy = m.ambient_energy
+	env.fog_light_color = m.fog
+	env.fog_density = m.fog_density
+	moon.light_color = m.moon
+	moon.light_energy = m.moon_energy
+	moon.rotation_degrees = Vector3(m.moon_from.x, m.moon_from.y, 0)
+
+# ------------------------------------------------------------ огонь в жаровнях
+func _fire(at: Node3D, size := 1.0, reach := 7.5, energy := 3.0, shadow := true) -> void:
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.UP
+	pm.spread = 10.0
+	pm.initial_velocity_min = 0.6 * size
+	pm.initial_velocity_max = 1.5 * size
+	pm.gravity = Vector3(0.2, 1.4, 0) * size
+	pm.scale_min = 0.40 * size
+	pm.scale_max = 0.85 * size
+	pm.angle_min = -30.0
+	pm.angle_max = 30.0
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.16 * size
+	pm.scale_curve = Fx.curve([Vector2(0, 0.7), Vector2(0.25, 1), Vector2(1, 0.25)])
+	var p := Fx.particles(22, 0.7, Fx.quad(Vector2.ONE), Fx.fire_mat(1.4, 0.15), pm)
+	p.position.y = 0.12 * size
+	p.preprocess = 1.0
+	at.add_child(p)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.55, 0.22)
+	l.light_energy = energy
+	l.omni_range = reach
+	l.shadow_enabled = shadow
+	l.position.y = 0.6 * size
+	l.set_meta("energy", energy)
+	at.add_child(l)
+	_fires.append(l)
+
+## Собирает карту: сцена с моделью и своим скриптом.
+static func make(id: String) -> Place:
+	var p: Place = Outpost.new() if id == "outpost" else Arena.new()
+	var m := (load("res://assets/models/%s.glb" % id) as PackedScene).instantiate()
+	m.name = "Model"
+	p.add_child(m)
+	return p
+
+func _process(dt: float) -> void:
+	_t += dt
+	for i in _fires.size():
+		var k: float = _fires[i].get_meta("energy") / 3.0
+		_fires[i].light_energy = k * (3.0 + 0.5 * sin(_t * 9.0 + i * 2.1) + 0.35 * sin(_t * 17.3 + i) + 0.2 * sin(_t * 31.0 + i * 0.7))
+
+## Огонь огнемёта разбивается о такие коробки.
+func _stops_fire(size: Vector3, at: Vector3, turn := 0.0) -> void:
+	var b := GPUParticlesCollisionBox3D.new()
+	b.size = size
+	b.position = at
+	b.rotation.y = turn
+	add_child(b)
+
+## Колонны как круги укрытия. Берём прямо из коллайдеров, чтобы не дублировать числа.
+static func covers_of(root: Node) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for b in root.find_children("Pillar*", "StaticBody3D", true, false):
+		for s in b.find_children("*", "CollisionShape3D", true, false):
+			var shape := (s as CollisionShape3D).shape as ConvexPolygonShape3D
+			var lo := Vector3.INF
+			var hi := -Vector3.INF
+			for p in shape.points:
+				var q: Vector3 = (s as CollisionShape3D).global_transform * p
+				lo = lo.min(q); hi = hi.max(q)
+			var c := (lo + hi) * 0.5
+			out.append(Vector3(c.x, (hi.x - lo.x) * 0.5, c.z))
+	return out

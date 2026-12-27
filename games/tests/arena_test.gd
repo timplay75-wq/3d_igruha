@@ -9,7 +9,7 @@ func check(what: String, ok: bool) -> void:
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("map="): only = s.substr(4)
 	Engine.physics_ticks_per_second = 60; Rules.use("new"); seed(7)
-	for row in Maps.LIST: if only == "" or row[Maps.ID] == only: await _arena(row[Maps.ID])
+	for id: String in Maps.LIST: if only == "" or id == only: await _arena(id)
 	if only.begins_with("_"): await _arena(only)
 	print("итог: да %d, нет %d" % [good, bad])
 	get_tree().quit(1 if bad > 0 else 0)
@@ -18,14 +18,15 @@ func _arena(id: String) -> void:
 	var was := Time.get_ticks_usec(); var a := Maps.build(id); add_child(a); var ms := (Time.get_ticks_usec() - was) / 1000.0
 	check("построена за %.0f мс" % ms, ms < 900.0)
 	await get_tree().physics_frame; await get_tree().physics_frame
-	var all: Array[Vector3] = [a.hero_at, a.foe_at, a.show_at]; all.append_array(a.spots)
+	var all: Array[Vector3] = [a.hero_at, a.foe_at, a.show_at]
+	if a is BuiltArena: all.append_array((a as BuiltArena).spots)
 	var poor := all.filter(func(p: Vector3) -> bool: return not a.fits(p))
 	check("герой, враг и готовые места на свободной земле%s" % ("" if poor.is_empty() else ", кроме %s" % [poor]), poor.is_empty())
-	check("до врага от героя %.1f м" % a.hero_at.distance_to(a.foe_at), a.hero_at.distance_to(a.foe_at) >= 6.0)
 	var b := a as BuiltArena
 	if b: await _built(b)
 	a.queue_free(); await get_tree().physics_frame
 func _built(b: BuiltArena) -> void:
+	check("до врага от героя %.1f м" % b.hero_at.distance_to(b.foe_at), b.hero_at.distance_to(b.foe_at) >= 6.0)
 	var free := 0; var lost: Array[Vector3] = []; var deadly := 0; var home := b._open(BuiltArena.v2(b.hero_at)); var reach := _flood(b, home)
 	for y in b._grid.region.size.y: for x in b._grid.region.size.x:
 		var c := Vector2i(x, y)
@@ -47,13 +48,13 @@ func _built(b: BuiltArena) -> void:
 	check("никто не ближе 5 м к герою%s" % ("" if near.is_empty() else ": %s" % [near]), near.is_empty())
 	check("от каждого можно дойти до героя, не ступая в лаву%s" % ("" if far.is_empty() else ", кроме %s" % [far]), far.is_empty())
 	check("никто не начинает в ловушке%s" % ("" if hot.is_empty() else ": %s" % [hot]), hot.is_empty() and b._dear(BuiltArena.v2(b.hero_at)) <= 1.0)
-	check("у заставки свободно %.1f м" % b.room(b.show_at), b.room(b.show_at) >= 2.0)
+	check("у заставки свободно %.1f м" % b.space(b.show_at), b.space(b.show_at) >= 2.0)
 	check("огней со светом %d" % b.kit._fires, b.kit._fires <= 6)
 	# keep() из любой точки возвращает на землю
 	var astray := 0
 	for i in 300:
 		var p := Vector3(randf_range(b._box.position.x, b._box.end.x), 0, randf_range(b._box.position.y, b._box.end.y))
-		if b._read(b._edge, BuiltArena.v2(b._keep(p, 0.0))) < 0.2: astray += 1
+		if b._read(b._edge, BuiltArena.v2(b.hold(p))) < 0.2: astray += 1
 	check("из любой точки арена находит землю, мимо %d из 300" % astray, astray == 0)
 	# толчки и рывки: за край и в пропасть не уронить
 	var body := Mage.new(); var c := CollisionShape3D.new(); var s := CapsuleShape3D.new(); s.radius = Balance.BODY_RADIUS; s.height = 1.8; c.shape = s; c.position.y = 0.92; body.add_child(c); add_child(body); body.set_brain(Brain.new()); body.endless_hp = true
@@ -65,7 +66,7 @@ func _built(b: BuiltArena) -> void:
 		body.reset(at, Vector3.ZERO); body.control = true
 		var h := Hit.make(Hit.Kind.GUST, 1.0, null, body.chest()); h.push = Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * 26.0; body.take_hit(h)
 		for i in 24: await get_tree().physics_frame
-		if b._read(b._edge, BuiltArena.v2(body.global_position)) < 0.15 or b.room(body.global_position) < 0.1: fell.append([at, body.global_position])
+		if b._read(b._edge, BuiltArena.v2(body.global_position)) < 0.15 or b.space(body.global_position) < 0.1: fell.append([at, body.global_position])
 	check("сильный толчок не роняет за край%s" % ("" if fell.is_empty() else ": %s" % [fell.slice(0, 3)]), fell.is_empty())
 	body.queue_free()
 ## Куда можно дойти от этой клетки. dry: не ступая в лаву.

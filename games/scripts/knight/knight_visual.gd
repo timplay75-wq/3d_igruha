@@ -17,9 +17,9 @@ class Frame_:
 		t = at; hand = h; blade = b.normalized(); twist = tw; bend = be; off = o; low = l
 
 const BOTH := Vector3.INF
-const SWORD_LONG := 1.05              ## от кулака до острия
 
 var knight: Knight
+var long := 1.05                      ## от кулака до острия
 var _now: Frame_                      ## поза сейчас
 var _from: Frame_                     ## и с какой начался этот удар
 var _glinted := false
@@ -48,8 +48,14 @@ func _ready_pose() -> Frame_:
 	var go := clampf(who.velocity.length() / Balance.SPEED, 0.0, 1.0) if who and who.alive() else 0.0
 	return Frame_.new(0.0, Vector3(-0.31, 1.04 + 0.012 * sin(_t * 2.2), 0.26 - 0.06 * go), Vector3(0.22, 0.42 - 0.12 * go, 0.88), -0.16, 0.04 + 0.05 * go, Vector3(0.30, 1.05, 0.22 - 0.12 * go))
 
+## Та же стойка, но как кадр: ею кончается каждый удар.
+func _home(at: float) -> Frame_:
+	var f := _ready_pose()
+	f.t = at
+	return f
+
 func _frames(a: Knight.Act) -> Array[Frame_]:
-	var b := Knight.numbers(a)
+	var b := knight.blow(a)
 	var w: float = b.windup
 	var end: float = b.time
 	match a:
@@ -60,14 +66,14 @@ func _frames(a: Knight.Act) -> Array[Frame_]:
 				Frame_.new(w + 0.05, Vector3(-0.10, 1.20, 0.52), Vector3(0.25, 0.0, 0.97), 0.05, 0.12, Vector3(0.38, 1.00, -0.05)),
 				Frame_.new(w + 0.11, Vector3(-0.50, 1.10, 0.30), Vector3(-0.92, -0.10, 0.38), -0.60, 0.16, Vector3(0.40, 1.00, -0.10)),
 				Frame_.new(w + 0.24, Vector3(-0.55, 1.06, 0.12), Vector3(-0.96, -0.12, -0.20), -0.72, 0.12, Vector3(0.38, 1.02, -0.05)),
-				Frame_.new(end, Vector3(-0.31, 1.04, 0.26), Vector3(0.22, 0.42, 0.88), -0.16, 0.04, Vector3(0.30, 1.05, 0.22))]
+				_home(end)]
 			return [
 				Frame_.new(w * 0.62, Vector3(-0.48, 1.40, -0.06), Vector3(-0.60, 0.46, -0.66), -0.78, -0.04, Vector3(0.16, 1.16, 0.38)),
 				Frame_.new(w, Vector3(-0.47, 1.40, -0.12), Vector3(-0.50, 0.44, -0.75), -0.88, -0.05, Vector3(0.14, 1.16, 0.38)),
 				Frame_.new(w + 0.05, Vector3(-0.22, 1.20, 0.50), Vector3(-0.35, 0.0, 0.94), -0.05, 0.12, Vector3(0.30, 1.05, 0.15)),
 				Frame_.new(w + 0.11, Vector3(0.20, 1.08, 0.46), Vector3(0.94, -0.10, 0.34), 0.62, 0.16, Vector3(0.40, 1.02, -0.12)),
 				Frame_.new(w + 0.24, Vector3(0.26, 1.04, 0.36), Vector3(0.97, -0.12, -0.20), 0.74, 0.12, Vector3(0.40, 1.02, -0.14)),
-				Frame_.new(end, Vector3(-0.31, 1.04, 0.26), Vector3(0.22, 0.42, 0.88), -0.16, 0.04, Vector3(0.30, 1.05, 0.22))]
+				_home(end)]
 		Knight.Act.CHOP: return [
 			Frame_.new(w * 0.45, Vector3(-0.10, 1.74, 0.10), Vector3(0.0, 0.80, -0.60), -0.08, -0.16, BOTH),
 			Frame_.new(w - b.lock, Vector3(-0.06, 1.86, -0.02), Vector3(0.0, 0.42, -0.90), 0.0, -0.26, BOTH),
@@ -75,13 +81,13 @@ func _frames(a: Knight.Act) -> Array[Frame_]:
 			Frame_.new(w + 0.045, Vector3(-0.04, 1.56, 0.42), Vector3(0.0, 0.62, 0.78), 0.0, 0.10, BOTH, 0.04),
 			Frame_.new(w + 0.09, Vector3(-0.04, 0.96, 0.52), Vector3(0.0, -0.42, 0.90), 0.0, 0.46, BOTH, 0.14),
 			Frame_.new(w + (end - w) * 0.55, Vector3(-0.05, 0.92, 0.50), Vector3(0.0, -0.48, 0.88), 0.0, 0.48, BOTH, 0.16),
-			Frame_.new(end, Vector3(-0.31, 1.04, 0.26), Vector3(0.22, 0.42, 0.88), -0.16, 0.04, Vector3(0.30, 1.05, 0.22))]
+			_home(end)]
 	return [
 		Frame_.new(w * 0.6, Vector3(-0.36, 1.16, -0.16), Vector3(0.10, 0.02, 1.0), -0.72, 0.22, Vector3(0.10, 1.20, 0.44), 0.14),
 		Frame_.new(w, Vector3(-0.36, 1.18, -0.20), Vector3(0.08, 0.02, 1.0), -0.80, 0.26, Vector3(0.10, 1.22, 0.44), 0.17),
 		Frame_.new(w + 0.07, Vector3(-0.08, 1.20, 0.52), Vector3(0.02, 0.0, 1.0), 0.50, 0.30, Vector3(0.42, 1.06, -0.24), 0.10),
 		Frame_.new(w + b.lasts + 0.18, Vector3(-0.08, 1.16, 0.52), Vector3(0.02, -0.04, 1.0), 0.50, 0.32, Vector3(0.42, 1.04, -0.24), 0.12),
-		Frame_.new(end, Vector3(-0.31, 1.04, 0.26), Vector3(0.22, 0.42, 0.88), -0.16, 0.04, Vector3(0.30, 1.05, 0.22))]
+		_home(end)]
 
 func _copy(f: Frame_) -> Frame_: return Frame_.new(f.t, f.hand, f.blade, f.twist, f.bend, f.off, f.low)
 
@@ -144,13 +150,16 @@ func _hold(a: CastPose.Arm, blade: Vector3, along: Vector3) -> void:
 	a.dir = f.normalized()
 	a.palm = blade.cross(a.dir) if a.side < 0.0 else a.dir.cross(blade)
 
+## Где блеснёт перед ударом.
+func _glint_at() -> Vector3: return tip(0.8)
+
 ## Точка на клинке в мире: 0 у кулака, 1 остриё.
 func tip(k := 1.0) -> Vector3:
-	return tilt.global_transform * (pose.right.hand + _now.blade * (0.10 + SWORD_LONG * k))
+	return tilt.global_transform * (pose.right.hand + _now.blade * (0.10 + long * k))
 
 # ================================================================ события боя
 func _on_fell(a: Knight.Act) -> void:
-	var b := Knight.numbers(a)
+	var b := knight.blow(a)
 	match a:
 		Knight.Act.SWING: Fx.slash(knight, b.reach + 0.25, b.angle, -1.0 if knight.backhand else 1.0)
 		Knight.Act.CHOP: Fx.chop(knight, b.reach + 0.25, b.lasts)
@@ -171,7 +180,7 @@ func _process(dt: float) -> void:
 	if knight.winding() and knight.locked() and not _glinted:
 		_glinted = true
 		var heavy := knight.act == Knight.Act.CHOP
-		Fx.glint(tip(0.8), heavy)
+		Fx.glint(_glint_at(), heavy)
 
 func reset() -> void:
 	super()

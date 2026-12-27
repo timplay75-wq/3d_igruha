@@ -3,7 +3,7 @@ extends Node
 ## xvfb-run -a godot --path . --resolution 1280x720 res://tests/arena_shot.tscn -- window map=divide out=/tmp/shots from=hero,-6:2,8:-3 t=1.0
 ## from: откуда смотрит камера игры (hero это место героя, иначе x:z); top=0 не снимать сверху; men=0 без фигур; t: сколько секунд боя прошло (ловушки едут); zoom=0.5 вдвое ближе
 var map := "divide"; var out := "/tmp/shots"; var from := "hero"; var top := true; var men := true; var t := 1.0; var tag := ""; var zoom := 1.0
-var arena: Arena; var cam := Camera3D.new()
+var arena: Place; var cam := Camera3D.new()
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args():
 		var kv := s.split("=")

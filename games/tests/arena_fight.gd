@@ -3,7 +3,7 @@ extends Node3D
 ## godot --headless --fixed-fps 60 --path . res://tests/arena_fight.tscn -- map=divide n=4 knights=3 mage=2 school=0 seed=1
 ## hero=ai: за героя дерётся тот же мозг, что у врага (только против одного мага). trace=1: где кто стоял каждую секунду первого боя
 var map := "divide"; var n := 4; var many := 3; var lv := 0; var school := 0; var seed_ := 1; var limit := 90.0; var trace := false; var who := "bot"; var rlv := 2
-var arena: Arena; var hero: Mage; var foe: Mage; var knights: Array[Knight] = []; var squad := Squad.new(); var bot := CrowdBot.new()
+var arena: Place; var hero: Mage; var foe: Mage; var knights: Array[Knight] = []; var squad := Squad.new(); var bot := CrowdBot.new()
 var t := 0.0; var round_ := 0; var res := []; var was := {}; var stuck := {}; var stuck_sum := 0.0; var lava := {}; var inside := 0.0; var where := {}; var pain := {}; var mine := {}; var blind := 0.0; var alive_sum := 0.0; var walked := 0.0
 func _ready() -> void:
 	Rules.use("new")
@@ -68,7 +68,7 @@ func _physics_process(dt: float) -> void:
 		if not f.alive(): continue
 		if b:
 			if b.heat(f.global_position) < 0.0: lava[f.name] = lava.get(f.name, 0.0) + dt
-			if b.room(f.global_position) < 0.1: inside += dt; _spot("в камне", f)
+			if b.space(f.global_position) < 0.1: inside += dt; _spot("в камне", f)
 		if f == hero: continue
 		alive_sum += dt; walked += f.velocity.length() * dt
 		if f is Mage and Combat.wall_between(f, f.chest(), hero.chest()): blind += dt

@@ -217,11 +217,11 @@ func _draw_foe(foe: Fighter) -> void:
 	var m := foe as Mage
 	var cam := duel.camera
 	var at := foe.get_global_transform_interpolated().origin
-	var head := at + Vector3.UP * 2.0
+	var head := at + Vector3.UP * 2.0 * foe.tall()
 	var p := cam.unproject_position(head)
 	var seen := Rect2(Vector2(20, 10), size - Vector2(40, 30)).has_point(cam.unproject_position(at + Vector3.UP))
 	if seen:
-		var w := 150.0 if m else 86.0
+		var w := 150.0 if m else 86.0 * sqrt(foe.hp_max / Balance.KNIGHT_HP)      # у кого здоровья больше, у того и полоска длиннее
 		# у края экрана полоски прижимаются к нему, но не пропадают
 		p = p.clamp(Vector2(w * 0.5 + 12, 58), size - Vector2(w * 0.5 + 12, 30))
 		p += Vector2(sin(_t * 80.0) * 5.0 * _shaken[foe], -14)

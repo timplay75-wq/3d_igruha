@@ -40,11 +40,14 @@ var _mine := 0.0                      ## насколько главное зн�
 var _mine_for := 0.0                  ## сколько секунд оно его целиком
 var _throne: Node3D
 var _throne_at := 0.0
+var _sat := 0.0                       ## сидел ли на нём маг в прошлый тик
 
 func _ready() -> void:
 	posted = true
+	title = "Аванпост"
 	hero_at = _spot("At_Hero")
 	foe_at = Vector3(hero_at.x, 0, hero_at.z - 5.0)
+	stage = Vector3(0, 0, 18.0)
 	banner_at = _spot("At_Banner") + Vector3(0, 0, 0.3)
 	rest_at = _spot("At_Rest")
 	_throne = find_child("Chair_mage", true, false) as Node3D
@@ -79,7 +82,10 @@ func paint(k: float) -> void:
 	if k > 0.0: return
 	for id: String in _cloth: _dye(id, 0.0)
 func _dye(id: String, k: float) -> void: (_cloth[id] as ShaderMaterial).set_shader_parameter("mine", k)
-func chair(k: float) -> void: _throne.position.z = _throne_at - 0.6 * (1.0 - smoothstep(0.0, 1.0, k))
+func chair(k: float) -> void:
+	if k < _sat and _sat == 1.0 and hero and hero.is_inside_tree(): Sfx.play("chair", _throne.global_position)
+	_sat = k
+	_throne.position.z = _throne_at - 0.6 * (1.0 - smoothstep(0.0, 1.0, k))
 
 # ------------------------------------------------------------ вещи
 ## У вещей коллайдеров в модели нет: ставим коробку по сетке.
@@ -326,7 +332,8 @@ func _dress() -> void:
 		var m := n as MeshInstance3D
 		var id := str(m.name)
 		if id.begins_with("Banner") or id.begins_with("Top_Banner"):
-			_cloth[id] = Fx.mat(SH_BANNER)
+			var cut := m.mesh.get_aabb().size
+			_cloth[id] = Fx.mat(SH_BANNER, {size = Vector2(cut.x, cut.y)})
 			m.material_override = _cloth[id]
 			if id.begins_with("Top"): _tops[id] = [_cloth[id], 0.0, m]
 		elif id.begins_with("Top_"):

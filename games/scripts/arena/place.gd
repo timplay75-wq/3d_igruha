@@ -7,9 +7,11 @@ const SH_STONE := preload("res://assets/shaders/stone.gdshader")
 
 static var now: Place                 ## карта, на которой сейчас бой
 
+var title := "Арена"
 var covers: Array[Vector3] = []       ## столбы, за которыми можно укрыться: x, z центр, y радиус
 var hero_at := Vector3.ZERO           ## где герой начинает бой
 var foe_at := Vector3.ZERO            ## и куда он при этом смотрит
+var stage := Vector3.ZERO             ## где все стоят на заставке
 var _fires: Array[OmniLight3D] = []
 var _t := 0.0
 

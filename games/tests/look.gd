@@ -9,7 +9,7 @@ const KNIGHT := preload("res://scenes/knight.tscn")
 
 func _ready() -> void:
 	get_viewport().scaling_3d_scale = 0.6
-	var o := {"map": "outpost", "out": "/tmp/look", "knights": "4", "mages": "1", "posts": "0", "sit": "1", "zoom": "1", "top": "0", "eye": ""}
+	var o := {"map": "outpost", "out": "/tmp/look", "knights": "4", "mages": "1", "posts": "0", "sit": "1", "zoom": "1", "top": "0", "eye": "", "mine": "0"}
 	var spots: Array[Vector3] = []
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
@@ -34,6 +34,7 @@ func _ready() -> void:
 		var k := KNIGHT.instantiate() as Knight; add_child(k)
 		var p := place.spot(i, int(o.knights), false)
 		k.reset(p, place.watch(p))
+	if o.mine == "1": place.paint(1.0)
 	var cam := CameraRig.new(); cam.target = hero; cam.zoom = float(o.zoom); add_child(cam); cam.make_current()
 	for i in spots.size():
 		hero.reset(spots[i], spots[i] + Vector3(0, 0, -5))

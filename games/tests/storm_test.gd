@@ -8,7 +8,7 @@ func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("only="): only = s.trim_prefix("only=").split(",")
 	await open(Kit.WIND)
 	take_hands()
-	for part: String in ["sweep", "rift", "wave", "temper", "hurricane", "fan"]:
+	for part: String in ["sweep", "rift", "wave", "temper", "hurricane", "fan", "step"]:
 		if only.is_empty() or part in only: await call("_" + part)
 	finish()
 ## Удар по мне посреди моего каста.
@@ -152,3 +152,36 @@ func _fan() -> void:
 	await fresh(5.0); var wall := Slab.new(); wall.place(f, "", Vector3(0, 0, 1.0)); await wait(0.05); await cast("blade_fan"); await wait(0.6)
 	check("пять разрезов в одну стену: ей %.1f, врагу за ней %.0f" % [wall.took, blade()], near(wall.took, full, 0.1) and blade() == 0.0); wall.queue_free()
 	await wait(0.4); check("веер всё за собой убрал", get_tree().get_nodes_in_group("projectiles").is_empty())
+# ------------------------------------------------------------ шаг ветра
+## Герой в точке from, враг в точке at. Шаг идёт туда, куда go. Возвращает, где герой оказался.
+var go := Vector2.ZERO
+func _leap(from: Vector3, at: Vector3, sec := 0.7) -> Vector3:
+	h.global_position = from; f.global_position = at; for m: Mage in [h, f]: m.reset_physics_interpolation()
+	await wait(0.1); await cast("wind_step", 0.04); await wait(sec); return h.global_position
+func _whole() -> bool:
+	if not h.visual().visible or h.collision_mask != (Combat.LAYER_WORLD | Combat.LAYER_BODY) or h.casting != null: print("    не цел: видно %s, маска %d, каст %s, t %.2f" % [h.visual().visible, h.collision_mask, h.casting, h.act_time]); return false
+	return true
+func _step() -> void:
+	Kit.slots[0] = "wind_step"; var hands: Callable = h.brain.does
+	h.brain.does = func(it: Intent) -> void: hands.call(it); it.move = go
+	# направление нажато только в начале замаха: шаг его запомнил
+	await fresh(5.0); go = Vector2(1, 0); h.global_position = Vector3(-4, 0, 2); f.global_position = Vector3(0, 0, -6); var from := h.global_position; act = "wind_step"; await wait(0.05); act = ""; go = Vector2.ZERO; await wait(0.03); var m0 := h.mana; await wait(0.12); var hidden := not h.visual().visible; await wait(0.3)
+	check("шаг ветра: пронёс на %.1f м туда, куда шёл, маны ушло %.0f, рывков осталось %.0f, в полёте тела не видно %s" % [h.global_position.distance_to(from), 101.0 - m0, h.dash_charges, hidden], near(h.global_position.x - from.x, 8.0, 0.4) and near(m0, 81.0, 1.0) and h.dash_charges == 2.0 and hidden and _whole())
+	await fresh(9.0); var at := await _leap(Vector3(0, 0, 6), Vector3(0, 0, -7)); check("стоял на месте: понесло туда, куда смотрел, %s" % at, near(at.z, -2.0, 0.4) and near(at.x, 0.0, 0.2))
+	Rules.pick("wind_step_way", 1); go = Vector2(1, 0); await fresh(9.0); at = await _leap(Vector3(0, 0, 6), Vector3(0, 0, -7), 0.35); check("правило «куда целишься»: %s" % at, at.z < -1.0); Rules.use("new")
+	go = Vector2(0, -1); await fresh(5.0); duel.score.clear(); at = await _leap(Vector3(0, 0, 4), Vector3(0.3, 0, 0), 0.38); var side := f.global_position.x - 0.3; var slid := absf(f.global_position.z)
+	check("враг на пути: урон %.0f, отлетел вбок на %.1f м, вдоль на %.1f, герой прошёл сквозь (z %.1f), в счёте %s" % [got(Hit.Kind.GUST), side, slid, at.z, duel.score.words("wind_step")], near(got(Hit.Kind.GUST), 6.0, 0.1) and side > 1.0 and slid < 0.4 and at.z < -2.8 and own == 0.0 and duel.score.words("wind_step") == "1 из 1" and _whole())
+	for q: Array in [[Vector3(1.6, 0, 0), "в стороне на 1,6 м"], [Vector3(0, 0, 5.0), "за спиной"]]:
+		await fresh(5.0); await _leap(Vector3(0, 0, 4), q[0], 0.4); check("враг %s цел: %.0f" % [q[1], got(Hit.Kind.GUST)], got(Hit.Kind.GUST) == 0.0)
+	await fresh(5.0); var two := dummy(Vector3(-0.4, 0, -1.0)); duel.score.watch(two); duel.score.clear(); await _leap(Vector3(0, 0, 4), Vector3(0.3, 0, 1.0), 0.4)
+	check("двое на пути: %.0f и %.0f, разлетелись в стороны %.1f и %.1f, в счёте %s" % [got(Hit.Kind.GUST), 100.0 - two.hp, f.global_position.x, two.global_position.x, duel.score.words("wind_step")], got(Hit.Kind.GUST) == 6.0 and two.hp == 94.0 and f.global_position.x > 1.0 and two.global_position.x < -1.0 and duel.score.words("wind_step") == "1 из 1"); two.queue_free()
+	go = Vector2(0, -1); await fresh(5.0); at = await _leap(Vector3(-5.7, 0, -0.6), Vector3(4, 0, 4), 0.2); check("колонна остановила в %.1f м от своей середины" % at.distance_to(Vector3(-5.7, 0, -3.9)), at.z > -3.9 + 0.9 and at.z < -2.4 and _whole())
+	await fresh(5.0); h.bound_left = 1.0; m0 = h.mana; at = await _leap(Vector3(0, 0, 4), Vector3(4, 0, 0), 0.3); check("с примёрзшими ногами нельзя: сдвинулся на %.1f, маны ушло %.0f" % [at.distance_to(Vector3(0, 0, 4)), 100.0 - h.mana], near(at.z, 4.0, 0.1) and h.mana > 99.0)
+	await fresh(5.0); h.global_position = Vector3(0, 0, 6); f.global_position = Vector3(4, 0, 0); act = "wind_step"; await wait(0.2); act = ""; go = Vector2.ZERO; poke(Hit.Kind.BOLT, 9.0); await wait(0.3); check("удар по дороге сбивает: урон мне %.0f, остановился на z %.1f" % [own, h.global_position.z], own == 9.0 and h.global_position.z > 0.5 and _whole())
+	go = Vector2(0, -1); await fresh(5.0); act = "wind_step"; await wait(0.2); act = ""; poke(Hit.Kind.BLADE, 200.0); await wait(0.1); check("убили по дороге: тело видно, сквозь него можно пройти", h.visual().visible and h.collision_mask == Combat.LAYER_WORLD and not h.alive()); await wait(0.2)
+	for mode in [1, 2]:
+		await fresh(5.0); h.set_mode(mode as Mage.Mode); await _leap(Vector3(0, 0, 4), Vector3(0.3, 0, 0), 0.4); check("шаг, режим %d: горит %s, холод %.2f" % [mode, f.burn_left > 0.0, f.chill], (f.burn_left > 0.0) == (mode == 1) and near(f.chill, Balance.WIND_STEP_CHILL * Balance.MODE_STRONG if mode == 2 else 0.0, 0.03))
+	for ice: bool in [false, true]:
+		await fresh(5.0); patch(ice, 2.4); await _leap(Vector3(0, 0, 4), Vector3(0.3, 0, -1.0), 0.4); check("шаг сквозь %s: горит %s, холод %.2f" % ["лёд" if ice else "огонь", f.burn_left > 0.0, f.chill], (f.burn_left > 0.0) == not ice and near(f.chill, Balance.WIND_STEP_CHILL if ice else 0.0, 0.03))
+	go = Vector2.ZERO; await fresh(5.0); await wait(1.5); var before := Fx.world.get_child_count(); var kids := h.get_child_count(); await _leap(Vector3(0, 0, 4), Vector3(0.3, 0, 0), 1.6); check("шаг всё за собой убрал: %d, на маге %d" % [Fx.world.get_child_count() - before, h.get_child_count() - kids], Fx.world.get_child_count() <= before and h.get_child_count() == kids)
+	h.brain.does = hands

@@ -296,6 +296,17 @@ const BLADE_FAN_ANGLE := 72.0     ## от крайнего до крайнего
 const BLADE_FAN_RANGE := 6.0
 const BLADE_FAN_DUE: Array[float] = [1.0, 0.5, 0.0]   ## сколько одна цель получает от первого, второго и всех остальных
 
+const WIND_STEP_COST := 20.0      ## шаг ветра: дальше рывка вдвое, зарядов не тратит, но стоит маны
+const WIND_STEP_WINDUP := 0.08
+const WIND_STEP_FAR := 8.0        ## пронесёт на столько метров, если не упрётся в камень
+const WIND_STEP_TIME := 0.28
+const WIND_STEP_WIDE := 0.70      ## сбивает всех, кто к его пути ближе этого, не считая ширины их тела
+const WIND_STEP_DAMAGE := 6.0
+const WIND_STEP_PUSH := 14.0      ## вбок, м/с
+const WIND_STEP_STUN := 0.25
+const WIND_STEP_CHILL := 0.40     ## ледяной
+static var WIND_STEP_AIMED := false ## летит туда, куда целится, а не туда, куда идёт
+
 # ========== режимы: цена и время ==========
 
 # ---------- горение ----------

@@ -5,6 +5,7 @@ const SH_SLIT := preload("res://assets/shaders/slit.gdshader")
 const SH_SHADE := preload("res://assets/shaders/shade.gdshader")
 const SH_STORM := preload("res://assets/shaders/storm.gdshader")
 const SH_STORM_FLOOR := preload("res://assets/shaders/storm_floor.gdshader")
+const SH_WISP := preload("res://assets/shaders/wisp.gdshader")
 
 # ------------------------------------------------------------ разрез воздуха
 ## Черта в воздухе вдоль along: ей рисуется и рассечение, и след на том, кого рассекло. params: поля шейдера slit.
@@ -124,8 +125,7 @@ static func cut(m: Fighter, along: Vector3, c: Color, lit: bool) -> void:
 
 # ------------------------------------------------------------ волна
 ## Цвет ветра в руках: свой, а в огненном и ледяном режиме огненный и ледяной. Разрез и волна берут стихию режима всегда, остальные по правилу.
-static func hue(m: Mage) -> Color:
-	return tint(m, 1 if m.mode == Mage.Mode.FIRE and Balance.WIND_FEEDS_FIRE else -1 if m.mode == Mage.Mode.ICE and Balance.WIND_TAKES_ICE else 0)
+static func hue(m: Mage) -> Color: return tint(m, m.gale(true))
 
 ## Дуга, как у разреза: остриём вперёд (-Z), половина ширины единица.
 static func arc(c: Color, energy: float, at := Vector3.ZERO) -> MeshInstance3D:
@@ -459,3 +459,131 @@ static func fan(m: Mage, all: Array[Projectile]) -> void:
 	Fx.dust(m.global_position + m.facing() * 0.5 + Vector3.UP * 0.1, m.facing(), 12, 5.0, 1.1, 0.5)
 	Fx.add_shake(0.14)
 	Sfx.play("blade_fan", m.chest(), 0.0, 1.0 if m.is_player else 0.92)
+
+# ------------------------------------------------------------ шаг ветра
+## Струи ветра, которые вьются вокруг прямой, вперёд это -Z. params: поля шейдера wisp.
+static func wisps(params: Dictionary) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = Fx.shared("wisps", func() -> ArrayMesh:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 11
+		var n := 48
+		for i in 8:
+			var own := Vector2((i + rng.randf_range(-0.25, 0.25)) / 8.0, rng.randf())
+			for k in n + 1:
+				for side in 2: st.set_uv(Vector2(float(k) / n, side)); st.set_uv2(own); st.add_vertex(Vector3.ZERO)
+			for k in n:
+				var b := i * (n + 1) * 2 + k * 2
+				for q: int in [b, b + 2, b + 1, b + 1, b + 2, b + 3]: st.add_index(q)
+		return st.commit())
+	m.material_override = Fx.mat(SH_WISP, params)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.custom_aabb = AABB(Vector3(-2, -2, -Balance.WIND_STEP_FAR - 1.0), Vector3(4, 4, Balance.WIND_STEP_FAR + 2.0))
+	return m
+
+## Маг становится ветром: тела не видно, вперёд рвётся витое остриё с дугами, до самого старта тянется спираль, а на месте старта хлопает воздух.
+static func step(q: WindStep) -> void:
+	var m := q.mage
+	var body := m.visual()
+	var start := m.global_position
+	var c := tint(m, q.with)
+	var ahead := Basis.looking_at(q.way)
+	# старт: воздух хлопает туда, где только что стоял маг, и на миг остаётся его силуэт
+	Fx.ring(start, 1.6, c, 0.30, 2.4)
+	Fx.dust(start + Vector3.UP * 0.15, -q.way, 14, 5.5, 1.2, 0.55)
+	Fx.sparks(start + Vector3.UP * 1.1, -q.way, c, 18, 9.0, 60.0, 1.1, 0.32, 1.0)
+	_ghost(body, q.way, c)
+	Fx.add_shake(0.10)
+	Sfx.play("wind_step", start, 0.0, 1.0 if m.is_player else 0.93)
+	body.visible = false
+	# остриё летит вместе с телом
+	var head := Node3D.new()
+	head.basis = ahead
+	head.position = Vector3.UP * 1.05
+	var parts: Array[MeshInstance3D] = [
+		Fx.twist({color = c, far = 3.0, wide = 0.66, nose = 1.0, turns = 0.7, spin = 7.0, torn = 0.4, energy = 2.4}),
+		Fx.twist({color = c, far = 2.4, wide = 0.34, nose = 1.0, turns = 1.0, spin = 9.0, torn = 0.2, energy = 3.2})]
+	parts[0].position.z = 1.7; parts[1].position.z = 1.2
+	var rotor := Node3D.new()
+	for k in 3:
+		var a := arc(c, 4.0, Vector3(0, 0, -0.35))
+		a.scale = Vector3(0.85, 1.0, 0.85)
+		var spoke := Node3D.new()
+		spoke.rotation.z = PI * k / 3.0
+		spoke.add_child(a)
+		rotor.add_child(spoke)
+		parts.append(a)
+	for n: Node3D in [parts[0], parts[1], rotor]: head.add_child(n)
+	var l := OmniLight3D.new()
+	l.light_color = c; l.light_energy = 3.2; l.omni_range = 5.5
+	head.add_child(l)
+	m.add_child(head)
+	head.reset_physics_interpolation()
+	# след: струи вьются от старта до острия, потом расплетаются и тают с начала
+	var tail := wisps({color = c, far = 0.05, wide = 0.62})
+	tail.basis = ahead
+	Fx._add(tail, start + Vector3.UP * 1.05)
+	var look := [q.with, c]              # что горит или леденеет сейчас и какого оно цвета
+	var shed_ := [0]                     # сколько раз по дороге уже сыпалось
+	var tick := Fx.Ticker.new()
+	tick.each = func(dt: float) -> void:
+		var here := m.get_global_transform_interpolated().origin
+		var far := Field.flat(here - start).length()
+		if q.with != look[0]:
+			look[0] = q.with; look[1] = tint(m, q.with)
+			l.light_color = look[1]
+			for p in parts + ([tail] as Array[MeshInstance3D]): (p.material_override as ShaderMaterial).set_shader_parameter("color", look[1])
+		(tail.material_override as ShaderMaterial).set_shader_parameter("far", maxf(0.05, far))
+		rotor.rotation.z -= dt * 26.0
+		if far < 1.1 * (shed_[0] + 1): return
+		shed_[0] += 1
+		Fx.dust(Vector3(here.x, 0.12, here.z), -q.way, 4, 2.4, 0.9, 0.5)
+		shed(here + Vector3.UP * 1.0, -q.way, m, q.with, 5)
+	head.add_child(tick)
+	var hits := func(t: Fighter, side: Vector3) -> void:
+		_spent(t.chest(), side, 0.75, look[1])
+		Fx.sparks(t.chest(), side, look[1], 24, 13.0, 34.0, 1.2, 0.34, 2.0)
+		Fx.dust(t.global_position + Vector3.UP * 0.1, side, 6, 4.0, 1.0, 0.5)
+		if q.with > 0: Fx.fire_burst(t.chest(), 0.5, 9, 3.0, 0.45)
+		Fx.add_shake(0.24)
+		Fx.hit_stop(0.04)
+		Sfx.play("gust", t.chest(), 1.0, 1.5)
+	q.struck.connect(hits)
+	q.landed.connect(func(stone: bool) -> void:
+		q.struck.disconnect(hits)
+		body.visible = true
+		var at := m.global_position
+		head.queue_free()
+		_spent(at + Vector3.UP * 1.05 + q.way * 0.3, q.way, 0.7, look[1])
+		Fx.ring(at, 1.1, look[1], 0.22, 1.8)
+		Fx.glow(m.chest(), look[1], 1.7, 0.16, 2.2)
+		if stone:
+			var w := Combat.ray(m, m.chest(), m.chest() + q.way * 1.6)
+			if not w.is_empty(): _scrape(w, q.way, look[1]); Fx.dust(w.position, w.normal, 10, 3.0, 1.0, 0.6)
+			Fx.add_shake(0.3)
+			Sfx.play("bolt_wall", at, 0.0, 0.7)
+		var mt := tail.material_override as ShaderMaterial
+		mt.set_shader_parameter("far", maxf(0.05, Field.flat(at - start).length()))
+		var tw := tail.create_tween().set_parallel()
+		tw.tween_method(_dial(tail, "loose"), 0.0, 1.0, 0.55).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_method(_dial(tail, "gone"), 0.0, 1.0, 0.55)
+		tw.tween_method(_dial(tail, "fade"), 1.0, 0.0, 0.55).set_ease(Tween.EASE_IN)
+		tw.chain().tween_callback(tail.queue_free), CONNECT_ONE_SHOT)
+
+## Силуэт мага на месте старта: ветер стягивает его вперёд, и он тает.
+static func _ghost(v: MageVisual, way: Vector3, c: Color) -> void:
+	if DisplayServer.get_name() == "headless": return
+	var g := MeshInstance3D.new()
+	g.mesh = v.body.bake_mesh_from_current_skeleton_pose()
+	var gm := Fx.mat(Fx.SH_GHOST, {color = c, a = 0.9})
+	g.material_override = gm
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	Fx.world.add_child(g)
+	g.global_transform = v.body.get_global_transform_interpolated()
+	var tw := g.create_tween().set_parallel()
+	tw.tween_property(g, "global_position", g.global_position + way * 1.1, 0.24).set_ease(Tween.EASE_IN)
+	tw.tween_method(func(k: float) -> void: gm.set_shader_parameter("a", k), 0.9, 0.0, 0.24)
+	tw.chain().tween_callback(g.queue_free)

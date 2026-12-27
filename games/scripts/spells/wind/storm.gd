@@ -79,8 +79,9 @@ func _bite(m: Fighter, h: Hit, part: float) -> void:
 func _gather(dt: float) -> void:
 	heat = maxf(0.0, heat - Balance.HURRICANE_COOLS * dt)
 	frost = maxf(0.0, frost - Balance.HURRICANE_COOLS * dt)
-	if source.mode == Mage.Mode.FIRE: warm(2.0, source)
-	elif source.mode == Mage.Mode.ICE: cool(2.0, source)
+	match source.gale(true):
+		1: warm(2.0, source)
+		-1: cool(2.0, source)
 	var far := radius() * 0.8
 	for p in get_tree().get_nodes_in_group("pillars"):
 		if (p as FirePillar).burning() and flat((p as FirePillar).global_position - global_position).length() < Balance.PILLAR_RADIUS + far: warm(Balance.HURRICANE_TAKES * dt, source)

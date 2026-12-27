@@ -20,8 +20,9 @@ void vertex() { local = VERTEX; }
 void fragment() {
 	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));   // грани плоские, поэтому нормаль берём прямо из них: на изнанке ткани записанная врёт
 	n *= dot(n, VIEW) < 0.0 ? -1.0 : 1.0;
+	// на краю треугольника сглаживание берёт цвет чуть за его пределами, а степень отрицательного числа даёт белый шар на пол-экрана
 	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
-	float e = 1.0 - COLOR.a;
+	float e = clamp(1.0 - COLOR.a, 0.0, 1.0);
 	c = mix(c, vec3(min(c.g, c.b), c.r * 0.72, c.r * 0.60), mix(windy, windy_trim, step(0.5, e)));
 	c *= mix(tint, trim_tint, step(0.5, e));
 	float noise = texture(noise_tex, local.xy * 1.3 + local.zx * 0.7).r;

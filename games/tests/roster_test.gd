@@ -39,13 +39,19 @@ func _crowd() -> void:
 	check("у каждого мага своё: %s" % ", ".join(duel.mages.map(func(m: Mage) -> String: return duel.ai(m).lvl.title)), duel.ai(duel.mages[1]).lvl.school == 1 and duel.ai(duel.mages[2]).lvl.temper == 1)
 	h.endless_hp = true; var acts := {}; for m in duel.mages: m.act_started.connect(func(_a: int) -> void: acts[m] = acts.get(m, 0) + 1)
 	var apart := []; var guards := []
-	for i in 80: await wait(0.1); apart.append(closest(duel.mages)); guards.append(duel.knights.filter(func(k: Knight) -> bool: return Squad.head(k).role == KnightBrain.Role.GUARD and Squad.head(k).ward == duel.mages[2]).size())
+	for i in 80: await wait(0.1); apart.append(closest(duel.mages)); guards.append(duel.knights.filter(func(k: Knight) -> bool: return k.alive() and Squad.head(k).role == KnightBrain.Role.GUARD and Squad.head(k).ward == duel.mages[2]).size())
 	apart.sort(); guards.sort()
 	check("за 8 с колдовали все трое %s, обычно между ними %.1f м" % [acts.values(), apart[40]], acts.size() == 3 and apart[40] > 2.5)
 	check("осторожного мага прикрывают двое: обычно %d" % guards[40], guards[40] == 2)
 	await kill(duel.mages[0]); check("первый маг пал, бой идёт", duel.state == S.FIGHT)
 	for m: Fighter in duel.enemies().duplicate(): await kill(m)
 	check("победа, когда упали все: %s" % duel.summary("победа"), duel.state == S.WON and duel.summary("победа").contains("маг 3:") and duel.summary("победа").contains("рыцарей 0"))
+	# магов несколько: своих они ранят вполсилы, один маг как прежде
+	var lost := []
+	for q: Array in [[mage(), mage()], [mage()]]:
+		h.endless_hp = false; crew_of(q + men("sword", 1)); duel.start(); await wait(1.7)
+		var k := duel.knights[0]; k.hp = k.hp_max; k.take_hit(Hit.make(Hit.Kind.BOLT, 10.0, duel.mages[0], k.chest())); lost.append(k.hp_max - k.hp)
+	check("двое магов ранят своего на %.0f из 10, один на %.0f" % lost, lost == [5.0, 10.0])
 	# полное поле
 	h.endless_hp = false; crew_of([mage(2), mage(2), mage(2), mage(2), mage(2), mage(2)] + men("sword", 8) + men("archer", 2)); duel.start(); await wait(0.1)
 	check("16 врагов стоят порознь: ближе всех %.1f м, до героя %.1f м" % [closest(duel.enemies()), closest([h] + duel.enemies())], duel.enemies().size() == 16 and closest([h] + duel.enemies()) > 0.75)
@@ -76,6 +82,7 @@ func _maps() -> void:
 		Settings.map = id; crew_of([mage(2), mage(2, 1), mage(2, 0, 1)] + men("sword", 3) + men("shield", 2) + men("heavy", 1) + men("archer", 3)); duel.start(); await wait(0.1)
 		var all: Array = duel.enemies(); var bad_ := all.filter(func(m: Fighter) -> bool: return not Place.now.fits(m.global_position)).size(); var near := closest(all); var far := all.map(func(m: Fighter) -> float: return m.global_position.distance_to(h.global_position)); far.sort()
 		check("%s: 12 врагов, не на месте %d, ближе всех %.1f м, до героя %.1f м" % [duel.arena.title, bad_, near, far[0]], all.size() == 12 and bad_ == 0 and near > 0.8 and far[0] > 4.5)
-		await wait(1.0); duel.state = S.TITLE; duel.parade(); await wait(0.05); all = [h] + duel.enemies(); bad_ = all.filter(func(m: Fighter) -> bool: return not Place.now.fits(m.global_position)).size()
+		await wait(1.0); for m in duel.enemies(): m.control = false
+		duel.state = S.TITLE; duel.parade(); await wait(0.05); all = [h] + duel.enemies(); bad_ = all.filter(func(m: Fighter) -> bool: return not Place.now.fits(m.global_position)).size()
 		check("%s: на заставке не на месте %d, ближе всех %.1f м" % [duel.arena.title, bad_, closest(all)], bad_ == 0 and closest(all) > 0.8)
 	Settings.map = "arena"

@@ -54,7 +54,7 @@ func beside(p: Vector3, taken: Array[Vector3] = []) -> Vector3:
 	for ring in 22:
 		for i in maxi(1, ring * 6):
 			var q := flat(p) + Vector3.BACK.rotated(Vector3.UP, TAU * i / maxi(1, ring * 6)) * 0.45 * ring
-			if fits(q) and over(q, 0.5) <= 0.0 and taken.all(func(t: Vector3) -> bool: return t.distance_to(q) > 1.0): return q
+			if fits(q) and over(q, 0.2) <= 0.0 and taken.all(func(t: Vector3) -> bool: return t.distance_to(q) > 1.0): return q
 	return hold(p, 1.0)
 
 # ------------------------------------------------------------ вещи и следы
@@ -102,6 +102,32 @@ func fits(p: Vector3) -> bool:
 	return over(p, 0.1) <= 0.0 and covers.all(func(c: Vector3) -> bool: return Vector2(p.x - c.x, p.z - c.z).length() > c.y + 0.5)
 ## Готовые места для n врагов, первое главное. Пусто: своих мест у карты нет, их считает spot.
 func places(_n: int) -> Array[Vector3]: return []
+## Кому из списка (строки как в Roster.list) где стоять: куда поставили руками, а кого не ставили, тому место выбирает карта.
+## Маги берут главные места, лучники самые дальние от героя.
+func posts(crew: Array[Dictionary]) -> Array[Vector3]:
+	var mages := Roster.count(Roster.MAGE, crew)
+	var ready := places(crew.size())
+	var main := ready.slice(0, mages)
+	var rest := ready.slice(mages)
+	rest.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(hero_at) < b.distance_squared_to(hero_at))
+	var out: Array[Vector3] = []
+	var m := 0                                                        # сколько магов и остальных уже прошли
+	var k := 0
+	for q in crew:
+		var mage: bool = q.kind == Roster.MAGE
+		if mage: m += 1
+		else: k += 1
+		if q.at != null: out.append(q.at if fits(q.at) else hold(q.at, 0.6))
+		elif not ready.is_empty(): out.append(main.pop_front() if mage else rest.pop_back() if q.kind == "archer" else rest.pop_front())
+		else:
+			var p := spot(m - 1, mages, true) if mage else spot(k - 1, crew.size() - mages, false)
+			var away := flat(p - hero_at).normalized()
+			if posted: out.append(p); continue
+			# маг за спинами рыцарей, лучник за спинами мечников
+			if mage and crew.size() > mages: p += away * 1.4
+			elif q.kind == "archer": p += away * 1.8
+			out.append(beside(p, out))
+	return out
 ## Появилось препятствие (ледяная стена): пусть враги идут в обход. id любой, по нему же убрать.
 func block_way(_id: Variant, _a: Vector3, _b: Vector3, _thick := 0.6) -> void: pass
 func free_way(_id: Variant) -> void: pass

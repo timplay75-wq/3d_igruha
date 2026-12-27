@@ -92,6 +92,10 @@ const TABLE: Array[Array] = [
 	["foe_gait", FOES, "Повадки", [
 		["одинаковые", {FOE_GAIT = false}],
 		["у стихий разные", {FOE_GAIT = true}]], 1],
+	["foe_mates", FOES, "По своим, если их много", [
+		["вполсилы", {FOE_MATES = 0.5}],
+		["в полную", {FOE_MATES = 1.0}],
+		["не ранят", {FOE_MATES = 0.0}]], 0],
 	["mage_look", FOES, "Облик", [
 		["прежний", {MAGE_MEN = false}],
 		["новый, мужчины", {MAGE_MEN = true}]], 1],

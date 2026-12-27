@@ -33,7 +33,7 @@ float star(vec2 p) {
 	return max(min(a, r - 0.13), min(ring, 0.30 - 1.6 * min(q.x, q.y) + r - 0.40));
 }
 void vertex() {
-	vec3 c = pow(COLOR.rgb, vec3(1.0 / 2.2));
+	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(1.0 / 2.2));
 	shade = c.g * 2.0;
 	down = c.b;
 	at = vec2(VERTEX.x, -VERTEX.y);

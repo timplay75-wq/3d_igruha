@@ -20,6 +20,7 @@ var endless_hp := false               ## тренировка: не умирае
 var hp := Balance.HP
 var hp_max := Balance.HP
 var swift := 1.0                      ## во сколько раз быстрее ходит
+var mercy := 1.0                      ## какую долю его урона получают свои, если он их задел
 var heft := 1.0                       ## вес: во столько раз слабее его двигает любой толчок
 var drawn := 1.0                      ## во сколько раз сильнее его тянет вихрь
 var burn_left := 0.0
@@ -127,6 +128,7 @@ func take_hit(h: Hit) -> void:
 		dmg += Balance.FAN_DAMAGE
 		h.burns = true
 		h.fanned = true
+	if h.source and h.source != self and not h.source.against(self): dmg *= h.source.mercy
 	hp -= dmg
 	_hurt_at = clock
 	if endless_hp: hp = maxf(hp, 1.0)

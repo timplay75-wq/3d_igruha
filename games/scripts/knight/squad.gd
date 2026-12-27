@@ -76,8 +76,9 @@ func _share() -> void:
 	if sum.length() > 0.1: front = atan2(sum.x, sum.z)
 	var runs := _run.length() > Balance.SPEED * 0.55
 	if runs: front = atan2(_run.x, _run.z)
-	var free: Array = AHEAD.duplicate() if runs else SIDES.duplicate()
+	var free: Array = (AHEAD if runs else SIDES).slice(0, maxi(5, rest.size()))       # дальние места только для большого отряда
 	for k in rest:
+		if free.is_empty(): head(k).take_role(KnightBrain.Role.FLANK, 0); continue
 		var off := _off(k)
 		var at := rad_to_deg(wrapf(atan2(off.x, off.z) - front, -PI, PI))
 		free.sort_custom(func(a: float, b: float) -> bool: return absf(wrapf(a - at, -180.0, 180.0)) < absf(wrapf(b - at, -180.0, 180.0)))

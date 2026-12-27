@@ -188,10 +188,10 @@ func _goal() -> Array:
 	var off := -_off()
 	var at := squad.ahead(clampf((off.length() - 1.2) / (Balance.SPEED * me.swift) * 0.7, 0.0, 1.3))
 	var way := off.normalized() if off.length() > 0.05 else Vector3.BACK
-	if role == Role.GUARD: return [squad.guard_post(post), 0.25]
-	if role == Role.FLANK: return [_inside(at + Vector3(sin(slot), 0, cos(slot)) * Squad.FAR), 0.5]
-	if mood == Mood.WALK: return [_inside(at + way.rotated(Vector3.UP, 0.5 * _side) * 3.2), 0.4]
-	if _rest > 0.25: return [_inside(at + way.rotated(Vector3.UP, 0.45 * _side) * 2.7), 0.3]
+	if role == Role.GUARD: return [Arena.beside(squad.mage.global_position, squad.guard_post(post), 0.0), 0.25]
+	if role == Role.FLANK: return [Arena.beside(at, at + Vector3(sin(slot), 0, cos(slot)) * Squad.FAR), 0.5]
+	if mood == Mood.WALK: return [Arena.beside(at, at + way.rotated(Vector3.UP, 0.5 * _side) * 3.2), 0.4]
+	if _rest > 0.25: return [Arena.beside(at, at + way.rotated(Vector3.UP, 0.45 * _side) * 2.7), 0.3]
 	# двое подходят с разных сторон, а не плечом к плечу
 	if off.length() > 2.2:
 		for q in squad.members:
@@ -199,14 +199,14 @@ func _goal() -> Array:
 			var his := _flat(q.global_position - foe.global_position)
 			var apart := rad_to_deg(his.signed_angle_to(off, Vector3.UP))
 			if his.length() < off.length() + 1.0 and absf(apart) < 70.0:
-				return [at + way.rotated(Vector3.UP, deg_to_rad(70.0 - absf(apart)) * (1.0 if apart >= 0.0 else -1.0)) * 1.9, 0.3]
+				return [Arena.beside(at, at + way.rotated(Vector3.UP, deg_to_rad(70.0 - absf(apart)) * (1.0 if apart >= 0.0 else -1.0)) * 1.9, 0.0), 0.3]
 	return [at, 1.15 + foe.hit_radius()]
-
-func _inside(p: Vector3) -> Vector3: return _flat(p).limit_length(Combat.ARENA_RADIUS - 1.0)
 
 ## Если прямой путь закрыт колонной, сначала к её краю.
 func _around(goal: Vector3) -> Vector3:
 	var from := _flat(me.global_position)
+	var step := Arena.way(from, goal)
+	if step != Vector3.INF: return step
 	var best := INF
 	var out := goal
 	for c in covers:
@@ -237,11 +237,11 @@ func _steer() -> Vector3:
 			dir = Vector3(sin(a), 0, cos(a))
 		var s := dir.dot(want) * 1.7 + dir.dot(_move) * 0.3 + _rng.randf() * 0.1
 		if there and i < DIRS: s -= 0.7
-		var p := at + dir * speed * 0.45
+		var p := at + dir * (Arena.walk(at, dir, speed * 0.45) if i < DIRS else 0.0)
 		if i < DIRS:
-			var free := Combat.free_distance(me, me.chest(), dir, 1.3)
+			var free := minf(Combat.free_distance(me, me.chest(), dir, 1.3), Arena.walk(at, dir, 1.3))
 			if free < 1.3: s -= (1.3 - free) * 2.2
-		s -= maxf(0.0, p.length() - (Combat.ARENA_RADIUS - 0.6)) * 2.0
+		s -= Arena.past(p, 0.6) * 2.0
 		for q in Combat.fighters(me):
 			if q == me or not q.alive() or me.against(q): continue
 			var near := _flat(q.global_position).distance_to(p)
@@ -282,7 +282,7 @@ func _danger(vel: Vector3) -> float:
 		var off := _flat(at + vel * 0.4 - m.global_position)
 		var ang := rad_to_deg(m.facing().angle_to(off))
 		if ang < 30.0: sum += (1.0 - ang / 30.0) * 2.0 * (0.3 if _brave else 1.0)
-	return sum
+	return sum + Arena.danger(at, vel)
 
 ## Снаряд рыцарь замечает не сразу, и отходит не от каждого.
 func _notice() -> void:

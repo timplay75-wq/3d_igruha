@@ -3,6 +3,7 @@ class_name Combat
 
 const LAYER_WORLD := 1
 const LAYER_BODY := 2
+const LAYER_LOW := 4                ## край пропасти, низкая ограда: не пройти, но снаряды летят
 const ARENA_RADIUS := 13.35       ## дальше этого от центра стоять нельзя
 
 ## Все, кто на поле: герой, маг, рыцари. И живые, и мёртвые.
@@ -76,8 +77,7 @@ static func burns_bolt(n: Node, a: Vector3, b: Vector3) -> bool:
 	return Balance.FIRE_STOPS_BOLTS and fire_on_way(n, a, b) > Balance.PILLAR_RADIUS
 
 static func clamp_to_arena(p: Vector3) -> Vector3:
-	var f := Vector3(p.x, 0, p.z)
-	return f.limit_length(ARENA_RADIUS)
+	return Arena.keep(p)
 
 ## Взрыв. Бьёт всех вокруг, хозяина тоже. direct получает полный урон, остальные долю по расстоянию.
 static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: Hit.Kind, src: Fighter, direct: Fighter, push: float, stagger: float, middle := Balance.FIREBALL_SPLASH, edge := Balance.FIREBALL_SPLASH_EDGE, heavy := false) -> void:

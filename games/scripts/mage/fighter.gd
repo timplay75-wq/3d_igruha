@@ -58,7 +58,7 @@ func appear(on: bool) -> void:
 
 func _solid(on: bool) -> void:
 	collision_layer = Combat.LAYER_BODY if on else 0
-	collision_mask = Combat.LAYER_WORLD | (Combat.LAYER_BODY if on else 0)
+	collision_mask = Combat.LAYER_WORLD | Combat.LAYER_LOW | (Combat.LAYER_BODY if on else 0)
 
 func reset(at: Vector3, look: Vector3) -> void:
 	hp = hp_max
@@ -182,7 +182,7 @@ func _slide(dt: float) -> void:
 func _slam() -> void:
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
-		if c.get_collider() is Fighter: continue
+		if c.get_collider() is Fighter or (c.get_collider() as CollisionObject3D).collision_layer & Combat.LAYER_LOW: continue   # о край пропасти не бьются
 		var n := Vector3(c.get_normal().x, 0, c.get_normal().z).normalized()
 		var over := -_push.dot(n) - Balance.SLAM_AT
 		if over < 0.0: continue

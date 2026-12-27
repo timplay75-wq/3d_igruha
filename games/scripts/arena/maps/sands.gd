@@ -46,7 +46,8 @@ func build() -> void:
 	kit.fire(Vector3(-15.0, 0.12, 10.9))
 	brazier(Vector2(-14.0, -8.6))
 	if kit.on: _ground(); _dress()
-	kit.rng.seed = 20                 # с этим числом россыпь камней за краем не падает на палатки и костёр
+	# за краем лагерь и отвал: россыпь камней мимо них
+	kit.off.assign([Vector3(-18.4, 2.8, 7.6), Vector3(-12.6, 2.6, 13.6), Vector3(-15.0, 1.6, 10.9), Vector3(-18.4, 1.9, 1.8), Vector3(5.8, 3.2, 15.6), Vector3(1.0, 1.7, 14.8)])
 
 func mood() -> Dictionary:
 	return {sky = Color(0.42, 0.35, 0.28), ambient = Color(0.58, 0.60, 0.72), ambient_energy = 0.55, fog = Color(0.42, 0.35, 0.28), fog_density = 0.010, moon = Color(1.0, 0.88, 0.73), moon_energy = 1.22, moon_from = Vector2(-36, 58)}

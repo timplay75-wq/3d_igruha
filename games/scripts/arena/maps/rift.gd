@@ -14,14 +14,8 @@ const SKEW := 4.0                     ## дощатый стоит чуть на
 
 var _gap := PackedVector2Array()      ## вся пропасть, как её видно
 
-## Кладёт по краю пропасти обломки, а не бордюр, и ничего не сыплет в воздух над ней.
+## Кладёт по краю пропасти обломки, а не бордюр.
 class Wild extends MapKit:
-	func _air(at: Vector3) -> bool: return at.y > -0.4 and _hole(Vector2(at.x, at.z), 0.0)
-	func rock(at: Vector3, rad: float, color: Variant = null, flat_ := 0.7) -> void: if not _air(at): super(at, rad, color, flat_)
-	func tuft(at: Vector3, k := 1.0) -> void: if not _air(at): super(at, k)
-	func tree(at: Vector3, k := 1.0) -> void: if not _air(at): super(at, k)
-	## У обрыва земля ровная, иначе между ней и холмом видна щель.
-	func ground_at(p: Vector2) -> float: return lerpf(-0.085, super(p), smoothstep(3.0, 7.0, BuiltArena._to_poly(p, arena.pits[0])))
 	func kerb(shape: PackedVector2Array, _outside := true, _color: Variant = null, _wild := false) -> void:
 		for i in shape.size():
 			var a := shape[i]
@@ -35,16 +29,6 @@ class Wild extends MapKit:
 				if BuiltArena._to_poly(p, arena.outline) > 9.0 or p.distance_to(BRIDGE) < 2.6 or p.distance_to(PLANKS) < 2.6: continue
 				rock(Vector3(p.x, s * 0.2, p.y), s)
 				if rng.randf() < 0.25: tuft(Vector3(p.x, -0.02, p.y) + Vector3(side.x, 0, side.y) * 0.3, r(0.9, 1.5))
-	## MapKit.plate теряет верх у плиты, где фаска не влезает: короткий край, узкая шейка, игла. Такие кладём без фаски, а точки посреди прямой убираем.
-	func plate(shape: PackedVector2Array, y := 0.0, color: Variant = null, bevel := 0.03, deep := 0.16) -> void:
-		var ok := PackedVector2Array()
-		var fits := Geometry2D.offset_polygon(shape, -bevel * 1.2).size() == 1
-		for i in shape.size():
-			var was := shape[i] - shape[i - 1]
-			var turn := absf(was.angle_to(shape[(i + 1) % shape.size()] - shape[i]))
-			if turn > 0.02: ok.append(shape[i])
-			fits = fits and turn < 2.7 and was.length() > bevel * 3.0
-		super(ok, y, color, bevel if fits else 0.0, deep)
 
 func _init() -> void: kit = Wild.new()
 

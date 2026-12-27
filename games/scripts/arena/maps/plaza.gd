@@ -13,20 +13,6 @@ const CREST := "6f2a24"
 const PLASTER := "79726a"
 const CLOTH := "78736a"
 
-## MapKit.plate теряет верх у плиты, где фаска не влезает: короткий край, узкая шейка, игла. Такие кладём без фаски, а точки посреди прямой убираем.
-class Tidy extends MapKit:
-	func plate(shape: PackedVector2Array, y := 0.0, color: Variant = null, bevel := 0.03, deep := 0.16) -> void:
-		var ok := PackedVector2Array()
-		var fits := Geometry2D.offset_polygon(shape, -bevel * 1.2).size() == 1
-		for i in shape.size():
-			var was := shape[i] - shape[i - 1]
-			var turn := absf(was.angle_to(shape[(i + 1) % shape.size()] - shape[i]))
-			if turn > 0.02: ok.append(shape[i])
-			fits = fits and turn < 2.7 and was.length() > bevel * 3.0
-		super(ok, y, color, bevel if fits else 0.0, deep)
-
-func _init() -> void: kit = Tidy.new()
-
 func build() -> void:
 	kit.look("pale")
 	kit.stones.assign(kit.stones.map(func(c: Color) -> Color: return c.darkened(0.24)))

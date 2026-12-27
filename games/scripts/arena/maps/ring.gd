@@ -29,17 +29,6 @@ void fragment() {
 	ALPHA = clamp(n * opacity + halo * 0.30, 0.0, 1.0) * (1.0 - smoothstep(22.0, 42.0, r));
 }"
 
-## У плиты, обрезанной узором, бывает край короче фаски, и тогда MapKit.plate теряет её верх. Такие точки и острые иглы убираем.
-class Tidy extends MapKit:
-	func plate(shape: PackedVector2Array, y := 0.0, color: Variant = null, bevel := 0.03, deep := 0.16) -> void:
-		var ok := PackedVector2Array()
-		for i in shape.size():
-			var was := shape[i] - shape[i - 1]
-			if was.length() > bevel * 3.0 and absf(was.angle_to(shape[(i + 1) % shape.size()] - shape[i])) < 3.0: ok.append(shape[i])
-		super(ok, y, color, bevel, deep)
-
-func _init() -> void: kit = Tidy.new()
-
 func mood() -> Dictionary:
 	return {sky = Color(0.03, 0.045, 0.075), ambient = Color(0.52, 0.64, 0.86), ambient_energy = 0.60, fog = Color(0.09, 0.145, 0.22), fog_density = 0.014, moon = Color(0.84, 0.91, 1.0), moon_energy = 1.3, moon_from = Vector2(-50, 38)}
 

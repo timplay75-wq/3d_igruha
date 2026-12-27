@@ -17,17 +17,6 @@ void fragment() {
 
 var _steps: Array = []                ## камни через траву к лавкам: [откуда, куда]
 
-## MapKit.plate теряет верх у плиты, где фаска не влезает: узкая, с коротким краем или иглой. Такие кладём без фаски.
-class Tidy extends MapKit:
-	func plate(shape: PackedVector2Array, y := 0.0, color: Variant = null, bevel := 0.03, deep := 0.16) -> void:
-		if Geometry2D.offset_polygon(shape, -bevel * 1.2).size() != 1: bevel = 0.0
-		for i in shape.size():
-			var way := shape[i] - shape[i - 1]
-			if way.length() < bevel * 4.0 or absf(way.angle_to(shape[(i + 1) % shape.size()] - shape[i])) > 2.5: bevel = 0.0
-		super(shape, y, color, bevel, deep)
-
-func _init() -> void: kit = Tidy.new()
-
 func mood() -> Dictionary:
 	return {sky = Color(0.26, 0.24, 0.25), ambient = Color(0.58, 0.64, 0.78), ambient_energy = 0.7, fog = Color(0.32, 0.29, 0.27), fog_density = 0.007,
 		moon = Color(1.0, 0.82, 0.60), moon_energy = 1.75, moon_from = Vector2(-36, -60)}

@@ -40,6 +40,8 @@ var missing := 0.05                   ## доля выпавших
 var around := "earth"                 ## earth земля с холмами, abyss пропасть, lava море лавы, none
 var hills := 1.0                      ## высота холмов за стеной
 var trees := 14                       ## мёртвых деревьев за стеной
+var rocks := 70                       ## камней на земле за стеной
+var off: Array[Vector3] = []          ## x, z место, y радиус: сюда не сыпать камни, траву и деревья, тут стоит своё
 var tufts := 0.5                      ## сколько травы, 0..1
 var rubble := 0.6                     ## сколько обломков у стен, 0..1
 var bare: Array[PackedVector2Array] = []   ## тут плиты не класть: там свой пол
@@ -130,9 +132,18 @@ func stone(at: Transform3D, size: Vector3, color: Variant = null, bevel := 0.045
 		_quad(b, side[i], side[k], top[k], top[i], out + at.basis.y * 0.3, c * 1.04)
 	for i in range(1, 7): _tri(b, top[0], top[i], top[i + 1], at.basis.y, c)
 
-## Плоская плита по контуру, верх на высоте y.
-func plate(shape: PackedVector2Array, y := 0.0, color: Variant = null, bevel := 0.03, deep := 0.16) -> void:
-	if not on or shape.size() < 3: return
+## Плоская плита по контуру, верх на высоте y. Где фаска не влезает (короткий край, узкая шейка, игла), её нет: иначе у плиты пропал бы верх.
+func plate(contour: PackedVector2Array, y := 0.0, color: Variant = null, bevel := 0.03, deep := 0.16) -> void:
+	if not on or contour.size() < 3: return
+	var shape := PackedVector2Array()
+	var fits := Geometry2D.offset_polygon(contour, -bevel * 1.2).size() == 1
+	for i in contour.size():
+		var was := contour[i] - contour[i - 1]
+		var bend := absf(was.angle_to(contour[(i + 1) % contour.size()] - contour[i]))
+		if bend > 0.02: shape.append(contour[i])                      # точка посреди прямой не нужна
+		fits = fits and bend < 2.7 and was.length() > bevel * 3.0
+	if shape.size() < 3: return
+	if not fits: bevel = 0.0
 	var mid := Vector2.ZERO
 	for p in shape: mid += p
 	mid /= shape.size()
@@ -433,8 +444,7 @@ func _crack(q: PackedVector2Array) -> Array[PackedVector2Array]:
 func _floor() -> void:
 	if floor_kind == "none": return
 	if floor_kind == "rings": _rings(); return
-	var box := Rect2(arena.outline[0], Vector2.ZERO)
-	for p in arena.outline: box = box.expand(p)
+	var box := _frame()
 	var mid := box.get_center()
 	var far := box.size.length() * 0.5
 	var turn := deg_to_rad(floor_turn)
@@ -484,13 +494,21 @@ func _wild(mid: Vector2, far: float, turn: float) -> void:
 			if BuiltArena._to_poly(q[0].lerp(q[2], 0.5), arena.outline) < slab: _lay(q)
 
 # ================================================================ земля, обрывы, обломки
-## Высота земли вокруг: под плитами ровно, за стеной холмы, у камеры вниз.
+## Прямоугольник, в который влезает арена. holes: вместе с ямами, они бывают и за её краем.
+func _frame(holes := false) -> Rect2:
+	var box := Rect2(arena.outline[0], Vector2.ZERO)
+	for p in arena.outline: box = box.expand(p)
+	if holes: for q in arena.pits: for p in q: box = box.expand(p)
+	return box
+
+## Высота земли вокруг: под плитами и у обрывов ровно, за стеной холмы, у камеры вниз.
 func ground_at(p: Vector2) -> float:
 	var o := maxf(0.0, BuiltArena._to_poly(p, arena.outline) - 1.6)
-	var y := -0.085 + 0.03 * _noise.get_noise_2d(p.x * 2.4, p.y * 2.4)
-	var south := p.y > _south - 5.0
-	return y + minf(o * 0.16, 3.2) * (0.6 + 0.9 * _noise.get_noise_2d(p.x * 0.36 + 70.0, p.y * 0.36)) * (-0.35 if south else 1.0) * hills
-var _south := 0.0
+	var y := 0.03 * _noise.get_noise_2d(p.x * 2.4, p.y * 2.4)
+	var south := p.y > _frame().end.y - 5.0
+	y += minf(o * 0.16, 3.2) * (0.6 + 0.9 * _noise.get_noise_2d(p.x * 0.36 + 70.0, p.y * 0.36)) * (-0.35 if south else 1.0) * hills
+	for q in arena.pits + arena.pools: y *= smoothstep(3.0, 7.0, BuiltArena._to_poly(p, q))
+	return y - 0.085
 
 ## Цвет земли: пятнами от голой до травы, под плитами темнее.
 func _soil(p: Vector2) -> Color:
@@ -500,10 +518,7 @@ func _soil(p: Vector2) -> Color:
 
 func _earth(only_inside: bool) -> void:
 	const STEP := 1.8
-	var box := Rect2(arena.outline[0], Vector2.ZERO)
-	for p in arena.outline: box = box.expand(p)
-	_south = box.end.y
-	box = box.grow(1.5 if only_inside else 26.0)
+	var box := _frame().grow(1.5 if only_inside else 26.0)
 	var nx := ceili(box.size.x / STEP)
 	var ny := ceili(box.size.y / STEP)
 	# узлы сдвинуты кто куда, чтобы земля не была в клетку
@@ -606,15 +621,14 @@ func _scatter() -> void:
 			var p := a.lerp(b, rng.randf()) + way.orthogonal() * ((q[2] as float) * 0.5 + absf(rng.randfn(0.1, 0.45))) * (1.0 if rng.randf() < 0.5 else -1.0)
 			if not _hole(p, 0.25): tuft(Vector3(p.x, -0.02, p.y), r(0.8, 1.5))
 	if around != "earth": return
-	var box := Rect2(arena.outline[0], Vector2.ZERO)
-	for p in arena.outline: box = box.expand(p)
+	var box := _frame()
 	var spot := func(lo: float, hi: float) -> Vector2:
 		for i in 20:
 			var p := box.get_center() + Vector2(r(-1, 1), r(-1, 1)) * (box.size * 0.5 + Vector2.ONE * hi)
 			var d := BuiltArena._to_poly(p, arena.outline)
-			if d > lo and d < hi: return p
+			if d > lo and d < hi and not _hole(p, 0.6) and off.all(func(q: Vector3) -> bool: return p.distance_to(Vector2(q.x, q.z)) > q.y): return p
 		return Vector2.INF
-	for i in 70:
+	for i in rocks:
 		var p: Vector2 = spot.call(1.4, 11.0)
 		if p != Vector2.INF: var s := r(0.2, 0.9); rock(Vector3(p.x, ground_at(p) + s * 0.15, p.y), s)
 	for i in int(260 * tufts):
@@ -657,8 +671,7 @@ func finish() -> void:
 
 ## Дно: море лавы или чернота.
 func _bottom() -> void:
-	var box := Rect2(arena.outline[0], Vector2.ZERO)
-	for p in arena.outline: box = box.expand(p)
+	var box := _frame(true)
 	var q := PlaneMesh.new()
 	q.size = box.size + Vector2.ONE * (90.0 if around != "earth" else 2.0)
 	var i := MeshInstance3D.new()

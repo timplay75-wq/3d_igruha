@@ -10,17 +10,6 @@ const SOUTH: Array[Vector3] = [Vector3(7.0, 6.0, 2.2), Vector3(0.0, 2.6, 0.0), V
 
 var _wicks: Array[Vector3] = []       ## где горят свечи
 
-## MapKit.plate теряет верх у плиты, где фаска не влезает: узкая, с коротким краем или иглой. Такие кладём без фаски.
-class Tidy extends MapKit:
-	func plate(shape: PackedVector2Array, y := 0.0, color: Variant = null, bevel := 0.03, deep := 0.16) -> void:
-		if Geometry2D.offset_polygon(shape, -bevel * 1.2).size() != 1: bevel = 0.0
-		for i in shape.size():
-			var way := shape[i] - shape[i - 1]
-			if way.length() < bevel * 4.0 or absf(way.angle_to(shape[(i + 1) % shape.size()] - shape[i])) > 2.5: bevel = 0.0
-		super(shape, y, color, bevel, deep)
-
-func _init() -> void: kit = Tidy.new()
-
 func mood() -> Dictionary:
 	return {sky = Color(0.03, 0.045, 0.05), ambient = Color(0.47, 0.59, 0.68), ambient_energy = 0.5, fog = Color(0.07, 0.11, 0.12), fog_density = 0.012,
 		moon = Color(0.74, 0.90, 0.96), moon_energy = 1.1, moon_from = Vector2(-56, 34)}

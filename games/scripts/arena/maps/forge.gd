@@ -12,17 +12,6 @@ const COPPER := "7a4a2c"
 const WATER := "254c5b"
 const HEARTH := Vector2(-3.5, -12.0)  ## середина горна на северной стене
 
-## У плиты, обрезанной лавой, бывает край короче фаски, и тогда MapKit.plate теряет её верх. Такие точки и острые иглы убираем.
-class Tidy extends MapKit:
-	func plate(shape: PackedVector2Array, y := 0.0, color: Variant = null, bevel := 0.03, deep := 0.16) -> void:
-		var ok := PackedVector2Array()
-		for i in shape.size():
-			var was := shape[i] - shape[i - 1]
-			if was.length() > bevel * 3.0 and absf(was.angle_to(shape[(i + 1) % shape.size()] - shape[i])) < 3.0: ok.append(shape[i])
-		super(ok, y, color, bevel, deep)
-
-func _init() -> void: kit = Tidy.new()
-
 func mood() -> Dictionary:
 	return {sky = Color(0.045, 0.034, 0.032), ambient = Color(0.74, 0.66, 0.64), ambient_energy = 0.62, fog = Color(0.13, 0.08, 0.062), fog_density = 0.012, moon = Color(1.0, 0.88, 0.78), moon_energy = 1.2, moon_from = Vector2(-56, -32)}
 
@@ -330,7 +319,6 @@ func _crane(at: Vector2, to: Vector2) -> void:
 ## Гора вокруг: скалы вплотную к стенам и поток лавы, что стекает к западным мосткам.
 func _mountain() -> void:
 	if not kit.on: return
-	kit._south = 12.0
 	var line: Array[Vector2] = [Vector2(-15.4, -3.8), Vector2(-17.2, -4.4), Vector2(-19.0, -5.8), Vector2(-20.6, -6.4), Vector2(-22.6, -8.4), Vector2(-25.0, -9.4), Vector2(-28.0, -12.4)]
 	for i in outline.size():
 		var a := outline[i]

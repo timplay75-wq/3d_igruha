@@ -51,7 +51,8 @@ func build() -> void:
 	for p: Vector2 in [Vector2(-11.9, -4.6), Vector2(7.4, -10.6), Vector2(12.2, 4.9), Vector2(-6.2, 12.2)]: brazier(p)
 	kit.fire(Vector3(12.2, 0.5, -11.6))   # горн за стеной подсвечивает маховое колесо
 	if kit.on: _dress()
-	kit.rng.seed = 11                     # с этим числом камни и деревья за стенами не падают на колесо и шестерню
+	# за стенами стоят колесо, руда, шестерня, жёрнов и брёвна: камни и деревья мимо них
+	kit.off.assign([Vector3(10.8, 3.8, -10.8), Vector3(13.0, 2.0, -12.4), Vector3(19.0, 3.4, 2.3), Vector3(15.8, 1.6, 1.8), Vector3(-17.2, 2.4, -2.4), Vector3(6.6, 1.8, 15.8), Vector3(-16.3, 2.6, 4.6), Vector3(-11.4, 3.6, 11.0)])
 
 func mood() -> Dictionary:
 	return {sky = Color(0.26, 0.24, 0.225), ambient = Color(0.60, 0.60, 0.66), ambient_energy = 0.55, fog = Color(0.20, 0.18, 0.16), fog_density = 0.012, moon = Color(0.96, 0.95, 0.94), moon_energy = 1.15, moon_from = Vector2(-48, -32)}

@@ -1,11 +1,13 @@
 extends Node
-## Снимки для показа: каждый враг крупно, его удары, стрелы против магии, бои группой. Нужен только разработчику.
+## Снимки для показа: каждый враг крупно, его удары, стрелы против магии, бои группой и бой на любой карте. Нужен только разработчику.
 ## godot --fixed-fps 30 --path . res://tests/shots.tscn -- window out=/tmp/shots only=row,meet
+## Бой на карте, снимки через столько секунд: only=forge:mage/heavy/archer/archer at=2,3.5,5
 class Acts extends Brain:
 	var f: Callable
 	func think(it: Intent, _dt: float) -> void: f.call(it)
 
 const ALL := ["poster", "row", "row_back", "archer", "archer_aim", "shield", "shield_guard", "heavy", "heavy_up", "aim", "aim_white", "fly", "meet", "burn", "gust", "vortex", "block", "flame", "open", "bash", "chop", "swing", "steady", "brawl_1", "brawl_2", "brawl_3", "bows_1", "bows_2", "wall_1", "wall_2"]
+const FOES := "mage/shield/heavy/sword/archer/archer"      ## с кем бой на карте, если не сказано
 const DRAFT := 0.3                    ## пока миг снимка не настал, рисуем во столько раз мельче
 const TICK := 1.0 / 120.0
 
@@ -17,6 +19,8 @@ var men: Array[Knight] = []
 var t := 0.0
 var ripe := false                     ## миг настал
 var draft := false                    ## всё мельче и быстрее: проверить, что в кадре
+var moments: Array[float] = [2.0, 3.5, 5.0]
+var luck := 7
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -26,7 +30,9 @@ func _ready() -> void:
 			"out": out = kv[1]
 			"only": only.assign(Array(kv[1].split(",")))
 			"draft": draft = kv[1] == "1"
-	seed(7)
+			"at": moments.assign(Array(kv[1].split(",")).map(func(x: String) -> float: return float(x)))
+			"seed": luck = int(kv[1])
+	seed(luck)
 	DirAccess.make_dir_recursive_absolute(out)
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	get_viewport().scaling_3d_scale = DRAFT
@@ -34,48 +40,56 @@ func _ready() -> void:
 	add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
 	duel.menu.close()
-	duel.pack = 0
-	duel.start(1)
-	duel._go()
 	hero = duel.hero
-	duel.foe.appear(false)
-	duel.level = 0
 	# огонь, которым игра при запуске готовила видеокарту, ещё не догорел
 	for p: GPUParticles3D in hero.find_children("*", "GPUParticles3D", true, false): p.restart(); p.emitting = false
 	print("готов за ", Time.get_ticks_msec() / 1000)
-	for n: String in ALL if only.is_empty() else only: await _shoot(n)
+	for n: String in ALL if only.is_empty() else only:
+		var map := n.get_slice(":", 0)
+		if not Maps.has(map): await _shoot(n, call("_" + n)); continue
+		var s := _fight(Array((n.get_slice(":", 1) if n.contains(":") else FOES).split("/")), moments[0], luck, map)
+		for i in moments.size():
+			s.at = moments[i]
+			s.draw = maxf(moments[i] - 0.45, 0.0)
+			await _shoot("%s_%d" % [map, i + 1], s, i > 0)
 	get_tree().quit()
 
 # ------------------------------------------------------------ расстановка
+## Новый бой: такие враги вышли на такую карту. Знак тревоги на аванпосте уже подан.
+func _call(kinds: Array, map: String) -> void:
+	Settings.map = map
+	Settings.posts = 0
+	Roster.list = Roster.clean(kinds.map(func(k: String) -> Dictionary: return {kind = k.get_slice("+", 0), level = 2, school = 1 if k.ends_with("+ветер") else 0}))
+	duel.training = false
+	# кто в прошлый раз действовал по указке, снова думает сам
+	for kind: String in duel._pool: for f: Fighter in duel._pool[kind]: if f.brain is Acts: _wise(f)
+	duel._begin()
+	duel._go()
+	duel.said.emit("", "", 0.0)
+	hero.visible = true
+	men = duel.knights
+
+func _wise(f: Fighter) -> void:
+	f.set_brain(AIBrain.new() if f is Mage else ArcherBrain.new() if f is Archer else KnightBrain.new())
+	duel._brief(f)
+
 ## who: [вид, где стоит, что делает]. Без «что делает» стоит и смотрит на героя.
 func _stage(at: Vector3, look: Vector3, does: Callable, who: Array) -> void:
-	duel.knights = []
-	duel.band = 0
-	for k in men:
-		for d: Dictionary in [duel.hud._hp_old, duel.hud._hp_wait, duel.hud._shaken]: d.erase(k)
-		k.queue_free()
-	men.clear()
-	for g: String in ["projectiles", "pillars", "vortexes", "rifts"]: for x in get_tree().get_nodes_in_group(g): x.queue_free()
-	Fx.clear()
-	duel.said.emit("", "", 0.0)
+	_call(who.map(func(w: Array) -> String: return w[0]), "arena")
+	duel.squad.gather([] as Array[Knight], hero, [] as Array[Mage])
 	hero.reset(at, look)
-	hero.visual().reset()
-	hero.control = true
-	hero.visible = true
+	if hero.hurt.is_connected(_spare): hero.hurt.disconnect(_spare)
 	var b := Acts.new()
 	b.f = does if does.is_valid() else func(it: Intent) -> void: it.aim = look + Vector3.UP * Balance.CHEST
 	hero.set_brain(b)
-	for w: Array in who:
-		var k := Foes.make(w[0])
-		duel.add_child(k)
+	for i in who.size():
+		var k := men[i]
 		var kb := Acts.new()
-		var act: Callable = w[2] if w.size() > 2 else Callable()
+		var act: Callable = who[i][2] if who[i].size() > 2 else Callable()
 		kb.f = func(it: Intent) -> void: it.aim = hero.chest(); if act.is_valid(): act.call(it, k)
 		k.set_brain(kb)
-		k.reset(w[1], at)
+		k.reset(who[i][1], at)
 		k.visual().reset()
-		k.control = true
-		men.append(k)
 
 func _now() -> void: ripe = true
 func _on(s: Signal, args := 0) -> void: s.connect((func() -> void: _now()) if args == 0 else _now.unbind(args), CONNECT_ONE_SHOT)
@@ -88,15 +102,14 @@ func _near(m: Node3D, yaw: float, turn: float, far: float, up: float, to := 1.05
 	return {eye = m.global_position + way * far + Vector3.UP * up, to = m.global_position + Vector3.UP * to, fov = fov}
 
 # ------------------------------------------------------------ снимок
-func _shoot(n: String) -> void:
+func _shoot(n: String, s: Dictionary, goes_on := false) -> void:
 	var view := get_viewport()
 	var ui := duel.get_node("Interface") as CanvasLayer
-	t = 0.0
+	if not goes_on: t = 0.0
 	ripe = false
 	# до самого мига двор не рисуем вовсе, потом мелко, и только сам снимок в полном качестве: видеокарты на сборочной машине нет
 	view.scaling_3d_scale = DRAFT
 	_shade(false)
-	var s: Dictionary = call("_" + n)
 	ui.visible = s.get("ui", false)
 	duel.camera.set_process(not s.has("eye"))
 	duel.camera.zoom = s.get("zoom", 0.8)
@@ -111,7 +124,7 @@ func _shoot(n: String) -> void:
 		if s.has("eye"):
 			duel.camera.fov = s.fov
 			duel.camera.look_at_from_position(s.eye, s.to)
-		if t > 25.0: print(n, ": не дождался"); break
+		if t > 60.0: print(n, ": не дождался"); break
 	var was := Time.get_ticks_msec()
 	view.disable_3d = false
 	get_tree().paused = true
@@ -211,27 +224,18 @@ func _steady() -> Dictionary:
 	return {after = 0.03}.merged(_side(5.0))
 
 # ------------------------------------------------------------ бои: враги и герой дерутся сами
-func _fight(who: Array, at: float, seed_ := 7) -> Dictionary:
+func _fight(who: Array, at: float, seed_ := 7, map := "arena") -> Dictionary:
 	seed(seed_)
-	var list := []
-	for i in who.size(): list.append([who[i], Squad.start_at(i, who.size(), Vector3(0, 0, 4.0), 9.6 if who[i] == "archer" else 7.6)])
-	_stage(Vector3(0, 0, 4.0), Vector3.ZERO, Callable(), list)
+	_call(who, map)
 	var g := CrowdBot.new()
 	hero.set_brain(g)
 	g.covers = duel.arena.covers
-	var all: Array[Fighter] = []
-	for i in men.size():
-		var b: KnightBrain = ArcherBrain.new() if who[i] == "archer" else KnightBrain.new()
-		men[i].set_brain(b)
-		b.covers = duel.arena.covers
-		b.view = duel.camera.outside
-		all.append(men[i])
-		for d: Dictionary in [duel.hud._hp_old, duel.hud._hp_wait, duel.hud._shaken]: d[men[i]] = men[i].hp if d == duel.hud._hp_old else 0.0
-	g.foes = all
-	duel.knights = men.duplicate()
-	duel.band = men.size()
-	duel.squad.gather(men, hero, null)
+	g.foes = duel.enemies()
+	if not hero.hurt.is_connected(_spare): hero.hurt.connect(_spare)
+	if duel.siege.on: duel.siege.garrison.wake()
 	return {at = at, draw = at - 0.45, ui = true, zoom = 0.85}
+## До снимка герой не погибает.
+func _spare(_h: Hit, _d: float) -> void: hero.hp = maxf(hero.hp, 48.0)
 func _brawl_1() -> Dictionary: return _fight(["archer", "shield", "heavy", "sword"], 2.6)
 func _brawl_2() -> Dictionary: return _fight(["archer", "shield", "heavy", "sword"], 5.2)
 func _brawl_3() -> Dictionary: return _fight(["sword", "heavy", "shield", "archer"], 3.8, 21)

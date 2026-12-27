@@ -39,13 +39,19 @@ func _crowd() -> void:
 	check("у каждого мага своё: %s" % ", ".join(duel.mages.map(func(m: Mage) -> String: return duel.ai(m).lvl.title)), duel.ai(duel.mages[1]).lvl.school == 1 and duel.ai(duel.mages[2]).lvl.temper == 1)
 	h.endless_hp = true; var acts := {}; for m in duel.mages: m.act_started.connect(func(_a: int) -> void: acts[m] = acts.get(m, 0) + 1)
 	var apart := []; var guards := []
-	for i in 80: await wait(0.1); apart.append(closest(duel.mages)); guards.append(duel.knights.filter(func(k: Knight) -> bool: return Squad.head(k).role == KnightBrain.Role.GUARD and Squad.head(k).ward == duel.mages[2]).size())
+	for i in 80: await wait(0.1); apart.append(closest(duel.mages)); guards.append(duel.knights.filter(func(k: Knight) -> bool: return k.alive() and Squad.head(k).role == KnightBrain.Role.GUARD and Squad.head(k).ward == duel.mages[2]).size())
 	apart.sort(); guards.sort()
 	check("за 8 с колдовали все трое %s, обычно между ними %.1f м" % [acts.values(), apart[40]], acts.size() == 3 and apart[40] > 2.5)
 	check("осторожного мага прикрывают двое: обычно %d" % guards[40], guards[40] == 2)
 	await kill(duel.mages[0]); check("первый маг пал, бой идёт", duel.state == S.FIGHT)
 	for m: Fighter in duel.enemies().duplicate(): await kill(m)
 	check("победа, когда упали все: %s" % duel.summary("победа"), duel.state == S.WON and duel.summary("победа").contains("маг 3:") and duel.summary("победа").contains("рыцарей 0"))
+	# магов несколько: своих они ранят вполсилы, один маг как прежде
+	var lost := []
+	for q: Array in [[mage(), mage()], [mage()]]:
+		h.endless_hp = false; crew_of(q + men("sword", 1)); duel.start(); await wait(1.7)
+		var k := duel.knights[0]; k.hp = k.hp_max; k.take_hit(Hit.make(Hit.Kind.BOLT, 10.0, duel.mages[0], k.chest())); lost.append(k.hp_max - k.hp)
+	check("двое магов ранят своего на %.0f из 10, один на %.0f" % lost, lost == [5.0, 10.0])
 	# полное поле
 	h.endless_hp = false; crew_of([mage(2), mage(2), mage(2), mage(2), mage(2), mage(2)] + men("sword", 8) + men("archer", 2)); duel.start(); await wait(0.1)
 	check("16 врагов стоят порознь: ближе всех %.1f м, до героя %.1f м" % [closest(duel.enemies()), closest([h] + duel.enemies())], duel.enemies().size() == 16 and closest([h] + duel.enemies()) > 0.75)

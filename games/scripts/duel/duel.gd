@@ -309,6 +309,7 @@ func _set_up() -> void:
 		f.endless_hp = training and endless_hp
 		if f is Mage:
 			(f as Mage).endless_mana = training and endless_mana
+			f.mercy = Balance.FOE_MATES if mages.size() > 1 else 1.0
 			f.visual().dress(level_of(i))
 			if not f.brain is AIBrain: continue
 			ai(f as Mage).fight(hero, level_of(i))

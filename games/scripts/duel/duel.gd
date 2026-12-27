@@ -264,10 +264,15 @@ func _warm_up() -> void:
 		Fx.vortex(v)
 		Fx.gust(hero, at, Vector3.RIGHT, [] as Array[Vector3])
 		Fx.sweep(hero, [] as Array[Fighter], false, 1.0)
-		var r := Rift.spawn(hero, Vector3(-1, 0, 0))
-		r.set_physics_process(false)
-		Fx.rift(r)
-		r.struck.emit([] as Array[Fighter])
+		# все виды рассечения: переключить их можно и посреди боя
+		var look := Balance.RIFT_LOOK
+		for i in 3:
+			Balance.RIFT_LOOK = i
+			var r := Rift.spawn(hero, Vector3(-1, 0, 0))
+			r.set_physics_process(false)
+			Fx.rift(r)
+			r.struck.emit([] as Array[Fighter])
+		Balance.RIFT_LOOK = look
 		Fx.explosion(at, 2.0, 1.0)
 		Fx.fizzle(at, Fx.FIRE, 1.0)
 		Fx.punch_hit(at, Vector3.RIGHT, true)

@@ -13,6 +13,8 @@ const INTRO := 1.5
 const MAGE := preload("res://scenes/mage_enemy.tscn")
 const LITTER: Array[String] = ["projectiles", "pillars", "vortexes", "rifts"]   ## что остаётся от прошлого боя
 
+static var hurry := false             ## съёмка для проверок: без прогрева эффектов, он там занимает полминуты
+
 @onready var hero: Mage = $Hero
 @onready var camera: CameraRig = $Camera
 @onready var ears: AudioListener3D = $Ears
@@ -222,7 +224,7 @@ func parade() -> void:
 ## Первый показ каждого эффекта заставляет видеокарту собрать шейдер, это рывок на долю секунды.
 ## Поэтому показываем всё сразу под чёрным экраном, до заставки.
 func _warm_up() -> void:
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and not hurry:
 		var black := _curtain("Готовлю эффекты…")
 		# сначала надпись, потом работа для видеокарты: при первом запуске она занимает несколько секунд
 		get_viewport().disable_3d = true
@@ -336,6 +338,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif e.is_action("rules") and not (e is InputEventKey and (e as InputEventKey).alt_pressed):
 		pause(menu.last)
+		get_viewport().set_input_as_handled()
+	elif e.is_action("tree") or e.is_action("hero"):
+		pause("tree" if e.is_action("tree") else "hero")
 		get_viewport().set_input_as_handled()
 	elif _asks_next(e): next()
 

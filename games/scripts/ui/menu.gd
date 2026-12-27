@@ -177,7 +177,7 @@ func _pause() -> void:
 	if duel.training: v.add_child(_pair(["В бой", _fight], ["Сбросить счёт", func() -> void: duel.reset_score(); close()], false))
 	else: v.add_child(_pair(["Начать бой заново", _fight], ["Тренировка", _train], false))
 	_list(v)
-	if not duel.training: v.add_child(Ui.note("Карта и противники сменятся со следующего боя, магия и правила сразу."))
+	if not duel.training: v.add_child(Ui.note("Карта и противники сменятся со следующего боя, магия сразу."))
 
 ## Левая колонка заставки и паузы. Справа всегда видно, на какой клавише что.
 func _left() -> VBoxContainer:

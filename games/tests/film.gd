@@ -34,6 +34,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if Settings.map != "arena" and not Array(OS.get_cmdline_user_args()).any(func(q: String) -> bool: return q.begins_with("map=")): Settings.map = "arena"
+	Duel.hurry = true
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
@@ -118,7 +119,7 @@ func _foe(it: Intent) -> void:
 func _physics_process(dt: float) -> void:
 	if duel.state == Duel.State.FIGHT and t < 0.0:
 		t = 0.0
-		if what != "fight" and what != "hud" and what != "train": duel.foe.global_position = duel.hero.global_position + Vector3(1.2, 0, -near); duel.foe.reset_physics_interpolation()
+		if not what in ["fight", "hud", "train", "menu"]: duel.foe.global_position = duel.hero.global_position + Vector3(1.2, 0, -near); duel.foe.reset_physics_interpolation()
 		if what.begins_with("k_"):
 			duel.foe.global_position = Vector3(-7, 0, -7)
 			knight = Foes.make(kind)

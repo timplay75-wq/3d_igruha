@@ -103,9 +103,9 @@ func _off(k: Knight) -> Vector3:
 	var v := k.global_position - foe.global_position
 	return Vector3(v.x, 0, v.z)
 
-## Кто уже стоит на посту, того не меняют на соседа, который на шаг ближе.
+## Кто уже стоит на посту, того не меняют на соседа, который на шаг ближе. А со щитом прикрывать лучше всего.
 func _cost(k: Knight, post: Vector3) -> float:
-	return k.global_position.distance_to(post) - (2.0 if head(k).role == KnightBrain.Role.GUARD else 0.0)
+	return k.global_position.distance_to(post) - (2.0 if head(k).role == KnightBrain.Role.GUARD else 0.0) - (4.0 if k is ShieldKnight else 0.0)
 
 func _eager(k: Knight, waiting: bool) -> float:
 	var h := head(k)

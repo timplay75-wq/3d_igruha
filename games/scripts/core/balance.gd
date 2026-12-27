@@ -267,7 +267,7 @@ const LUNGE_FAR := 6.0            ## рывок не дальше этого, а
 static var BLOWS_OF := {
 	shield = {
 		swing = {damage = 12.0, windup = 0.45, time = 1.05},
-		bash = {damage = 8.0, windup = 0.38, lasts = 0.12, time = 0.95, reach = 1.45, angle = 50.0, lock = 0.08, turn = 5.0, walk = 0.8, step = 5.5, push = 9.0, stagger = 0.45},
+		bash = {damage = 8.0, windup = 0.38, lasts = 0.12, time = 0.95, reach = 1.45, angle = 50.0, lock = 0.08, turn = 5.0, walk = 0.8, step = 5.5, push = 9.0, stagger = 0.35},
 		lunge = {damage = 12.0, windup = 0.55},
 	},
 	heavy = {
@@ -286,6 +286,8 @@ const BUCKLER_ANGLE := 75.0       ## градусов в каждую сторо
 static var BUCKLER_LETS := 0.3    ## доля урона от магии, которая проходит сквозь щит
 const BUCKLER_LETS_MELEE := 0.1   ## и от ударов вблизи
 const BUCKLER_BREAK_AT := 38.0    ## удар сильнее отбрасывает щит в сторону, порыв и сверло тоже
+const BUCKLER_LEAK := 0.5         ## от такого удара проходит столько
+const BUCKLER_REEL := 0.6         ## на столько его оглушает
 const BUCKLER_OPEN := 1.6         ## и столько он открыт
 
 # сильный рыцарь: больше, медленнее, меч тяжёлый и достаёт дальше

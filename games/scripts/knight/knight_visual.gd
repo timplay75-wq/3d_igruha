@@ -150,6 +150,9 @@ func _hold(a: CastPose.Arm, blade: Vector3, along: Vector3) -> void:
 	a.dir = f.normalized()
 	a.palm = blade.cross(a.dir) if a.side < 0.0 else a.dir.cross(blade)
 
+## Где блеснёт перед ударом.
+func _glint_at() -> Vector3: return tip(0.8)
+
 ## Точка на клинке в мире: 0 у кулака, 1 остриё.
 func tip(k := 1.0) -> Vector3:
 	return tilt.global_transform * (pose.right.hand + _now.blade * (0.10 + long * k))
@@ -177,7 +180,7 @@ func _process(dt: float) -> void:
 	if knight.winding() and knight.locked() and not _glinted:
 		_glinted = true
 		var heavy := knight.act == Knight.Act.CHOP
-		Fx.glint(tip(0.8), heavy)
+		Fx.glint(_glint_at(), heavy)
 
 func reset() -> void:
 	super()

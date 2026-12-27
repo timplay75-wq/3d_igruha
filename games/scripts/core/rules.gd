@@ -180,6 +180,10 @@ const TABLE: Array[Array] = [
 	["kn_own", KNIGHTS, "Меч задевает своих", [
 		["да", {KNIGHT_HITS_OWN = true}],
 		["нет", {KNIGHT_HITS_OWN = false}]], 0],
+	["bk_lets", KNIGHTS, "Щит рыцаря пропускает", [
+		["треть урона", {BUCKLER_LETS = 0.3}],
+		["ничего", {BUCKLER_LETS = 0.0}],
+		["половину", {BUCKLER_LETS = 0.5}]], 0],
 	["br_hp", KNIGHTS, "Снарядов на сильного", [
 		["12", {BRUTE_HP = 108.0}],
 		["9", {BRUTE_HP = 81.0}],

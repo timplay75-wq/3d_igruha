@@ -17,15 +17,22 @@ func _ready() -> void:
 	knight.act_started.connect(func(a: Knight.Act) -> void:
 		_rang = false
 		if a == Knight.Act.CHOP: _here("armor", 0.0, 0.85)
-		elif a == Knight.Act.LUNGE: _here("armor", -2.0, 1.1))
+		elif a == Knight.Act.LUNGE or a == Knight.Act.BASH: _here("armor", -2.0, 1.1))
 	knight.blow_fell.connect(func(a: Knight.Act) -> void:
+		if a == Knight.Act.BASH: _here("sword_heavy", -4.0, 0.8); return
 		_here("sword_heavy" if a == Knight.Act.CHOP else "sword", 0.0, 1.12 if a == Knight.Act.LUNGE else 1.0)
 		if a == Knight.Act.CHOP: get_tree().create_timer(knight.blow(a).lasts, false).timeout.connect(func() -> void: Sfx.play("sword_ground", global_position + knight.facing() * 1.6)))
-	knight.blow_landed.connect(func(m: Fighter, a: Knight.Act) -> void: Sfx.play("sword_hit", m.chest(), 3.0 if a == Knight.Act.CHOP else -1.0, 0.85 if a == Knight.Act.CHOP else 1.0))
+	knight.blow_landed.connect(func(m: Fighter, a: Knight.Act) -> void:
+		if a == Knight.Act.BASH: Sfx.play("bash", m.chest()); return
+		Sfx.play("sword_hit", m.chest(), 3.0 if a == Knight.Act.CHOP else -1.0, 0.85 if a == Knight.Act.CHOP else 1.0))
 	knight.blow_broken.connect(func(_a: Knight.Act) -> void: _here("sword_broken"))
-	knight.hurt.connect(func(h: Hit, _d: float) -> void: if h.kind != Hit.Kind.BURN and h.kind != Hit.Kind.FLAME and h.kind != Hit.Kind.VORTEX: _here("armor_hit"))
+	knight.hurt.connect(func(h: Hit, _d: float) -> void: if not h.held and h.kind != Hit.Kind.BURN and h.kind != Hit.Kind.FLAME and h.kind != Hit.Kind.VORTEX: _here("armor_hit"))
 	knight.slammed.connect(func(at: Vector3, _n: Vector3) -> void: Sfx.play("punch_strong", at, 1.0, 0.8))
 	knight.died.connect(func(_h: Hit) -> void: _here("knight_death"))
+	var man := knight as ShieldKnight
+	if man == null: return
+	man.blocked.connect(func(h: Hit) -> void: if h.kind != Hit.Kind.FLAME: _here("guard"))
+	man.opened.connect(func(_h: Hit) -> void: _here("guard_open"))
 
 func _here(n: String, vol := 0.0, pitch := 1.0) -> void: Sfx.play(n, global_position, vol, pitch * deep)
 

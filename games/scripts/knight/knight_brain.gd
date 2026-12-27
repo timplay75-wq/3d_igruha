@@ -122,7 +122,7 @@ func _strike(it: Intent) -> void:
 	var a := _next
 	var m := foe as Mage
 	if m and m.act == Mage.Act.CHARGE: a = Knight.Act.SWING           # успеть сбить заряд
-	elif foe.shielded(): a = me.hard_blow()                             # щит быстрым ударом не возьмёшь
+	elif foe.shielded() and me.hard_blow() == Knight.Act.CHOP: a = Knight.Act.CHOP   # мана-щит быстрым ударом не возьмёшь
 	# от бегущего меч отстаёт, такого достанет только выпад
 	var flees := _flat(foe.velocity).dot(_off().normalized()) > 2.0
 	if me.reaches(foe, a, 0.25) and not (flees and _gap() > 1.05):

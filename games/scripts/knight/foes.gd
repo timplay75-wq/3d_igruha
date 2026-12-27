@@ -3,6 +3,7 @@ class_name Foes
 
 const LIST := {
 	sword = {title = "Рыцарь", note = "Меч, три удара. Ходят группой и бьют по двое", scene = "res://scenes/knight.tscn"},
+	shield = {title = "Рыцарь со щитом", note = "Спереди закрыт щитом, магия проходит слабо. Обойди сбоку или отбрось щит", scene = "res://scenes/knight_shield.tscn"},
 	heavy = {title = "Сильный рыцарь", note = "Больше и медленнее, слабые попадания его не сбивают", scene = "res://scenes/knight_heavy.tscn"},
 }
 

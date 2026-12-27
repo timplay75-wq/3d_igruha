@@ -39,6 +39,7 @@ func _ready() -> void:
 	h.set_brain(hh)
 	h.hurt.connect(func(_x: Hit, d: float) -> void: own += d)
 	if part in ["", "heavy"]: await _heavy()
+	if part in ["", "shield"]: await _shield()
 	finish()
 func _heavy() -> void:
 	call_out("heavy")
@@ -56,3 +57,31 @@ func _heavy() -> void:
 	await place(3.0); var z0 := k.global_position.z; h._blow(); await wait(0.9); var went := z0 - k.global_position.z
 	call_out("sword"); await place(3.0); z0 = k.global_position.z; h._blow(); await wait(0.9)
 	check("порыв двигает его слабее обычного: %.1f м против %.1f" % [went, z0 - k.global_position.z], went > 0.8 and went < (z0 - k.global_position.z) * 0.8)
+func _shield() -> void:
+	call_out("shield"); var sk := k as ShieldKnight; var held := [0, 0]
+	sk.blocked.connect(func(_h: Hit) -> void: held[0] += 1); sk.opened.connect(func(_h: Hit) -> void: held[1] += 1)
+	await place(4.0); var n := 0
+	while k.alive() and n < 30: shoot(Projectile.Kind.BOLT); n += 1; await wait(0.35)
+	check("щит держит снаряды спереди: их надо %d, в щит пришлось %d" % [n, held[0]], n == 17 and held[0] == n)
+	await place(4.0); k.set_brain(Brain.new()); k.yaw = PI; await wait(0.02); n = 0
+	while k.alive() and n < 30: shoot(Projectile.Kind.BOLT); n += 1; k.yaw = PI; k._push = Vector3.ZERO; await wait(0.35)
+	check("в спину %d" % n, n == 5)
+	call_out("shield"); sk = k as ShieldKnight
+	await place(1.3); act = "punch"; await wait(0.9); act = ""; check("три кулака в щит: урон %.1f, стоит %s" % [pain, k.act == A.NONE], pain < 2.5 and pain > 0.5 and k.act == A.NONE)
+	await place(5.0); shoot(Projectile.Kind.FIREBALL, 1.0); await wait(0.8); var first := pain; var was := sk.flung(); shoot(Projectile.Kind.BOLT); await wait(0.4)
+	check("полный фаербол отбрасывает щит: урон %.0f, следом снаряд ещё %.0f" % [first, pain - first], was and near(first, 36.0, 1.5) and pain - first > 8.9)
+	await place(5.0); k.take_hit(Hit.make(Hit.Kind.GUST, 0.0, h, h.chest())); await wait(0.1); was = sk.flung(); await wait(1.7); pain = 0.0; shoot(Projectile.Kind.BOLT); await wait(0.4); check("щит отбросило, через полторы секунды он снова перед ним: снаряд %.1f" % pain, was and near(pain, 2.7, 0.1))
+	await place(4.0); shoot(Projectile.Kind.FIREBALL, 0.25); await wait(0.6); check("слабый фаербол щит держит: урон %.0f, горит %s" % [pain, k.burn_left > 0.0], pain < 12.0 and not sk.flung() and k.burn_left <= 0.0)
+	await place(3.0); h._blow(); await wait(0.3); check("порыв отбрасывает щит", sk.flung())
+	await place(4.0); h.mana = 100.0; shoot(Projectile.Kind.DRILL, 1.0); await wait(0.4); check("сверло отбрасывает щит: урон %.0f" % pain, sk.flung() and pain > 10.0)
+	await place(3.0); act = "flame"; await wait(1.3); act = ""; await wait(0.1); var fire := pain; var lit := k.burn_left > 0.0
+	k.set_brain(Brain.new()); await place(3.0); k.yaw = PI; act = "flame"; await wait(1.3); act = ""; await wait(0.1)
+	check("огнемёт в щит %.0f и не поджёг, в спину %.0f" % [fire, pain], fire > 2.0 and fire < pain * 0.45 and not lit and k.burn_left > 0.0)
+	call_out("shield"); sk = k as ShieldKnight
+	await place(4.5); var pil := FirePillar.spawn(h, Vector3(0, 0, -2)); pil.age = Balance.PILLAR_DELAY - 0.1; await wait(0.3); check("столб под ногами щит не держит: %.0f" % pain, pain > 15.0)
+	var gone: bool = await swing_and("swing", 0.15, func() -> void: shoot(Projectile.Kind.BOLT)); check("на взмахе он открыт: снаряд сбивает %s, урон %.0f" % [gone, pain], gone and near(pain, 9.0))
+	gone = await swing_and("lunge", 0.2, func() -> void: shoot(Projectile.Kind.BOLT), 4.0); check("рывок за щитом снарядом не сбить: ему %.1f, мне %.0f" % [pain, own], not gone and near(pain, 2.7, 0.1) and near(own, 12.0))
+	await place(1.7); act = "fireball"; await wait(0.3); var from := h.global_position; await strike("bash"); await wait(0.45); act = ""; var cast := h.act; await wait(0.6)
+	check("удар щитом: урон %.0f, отбросил на %.1f м, каст сбит %s" % [own, from.distance_to(h.global_position), cast != Mage.Act.CHARGE], near(own, 8.0) and from.distance_to(h.global_position) > 0.8 and cast == Mage.Act.STAGGER)
+	await place(1.8); h.global_position = k.global_position + Vector3(1.6, 0, -0.9); await wait(0.1); pain = 0.0; shoot(Projectile.Kind.BOLT); await wait(0.15); var flank := pain; await wait(0.9); pain = 0.0; shoot(Projectile.Kind.BOLT); await wait(0.3)
+	check("забежал сбоку: снаряд %.0f, через секунду он повернулся, %.1f" % [flank, pain], near(flank, 9.0) and near(pain, 2.7, 0.1))

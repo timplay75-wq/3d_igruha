@@ -17,7 +17,7 @@ const KNIGHT := preload("res://scenes/knight.tscn")
 @onready var hero: Mage = $Hero
 @onready var foe: Mage = $Enemy
 @onready var camera: CameraRig = $Camera
-@onready var arena: Arena = $Arena
+@onready var arena: Place = $Arena
 @onready var ears: AudioListener3D = $Ears
 @onready var hud: Hud = $Interface/Hud
 @onready var menu: Menu = $Interface/Menu
@@ -29,6 +29,7 @@ var band := 0                         ## сколько рыцарей в это
 var pack := 0                         ## и сколько выбрали на следующий
 var knights: Array[Knight] = []       ## все, кто может выйти; в бою первые band
 var squad := Squad.new()
+var siege := Siege.new()
 var school := AILevel.School.FIRE       ## его стихия в этом бою; выбранная в меню лежит в Settings
 var time := 0.0                       ## сколько идёт текущее состояние
 var fight_time := 0.0
@@ -44,6 +45,11 @@ var _rules_were := ""
 
 func _ready() -> void:
 	Fx.world = $Effects
+	if OS.get_cmdline_user_args().has("map=outpost"):
+		arena.free()
+		arena = Place.make("outpost")
+		add_child(arena)
+		(arena as Outpost).hero = hero
 	level = Settings.level
 	school = Settings.school
 	pick = level
@@ -55,7 +61,7 @@ func _ready() -> void:
 	var ab := AIBrain.new()
 	foe.set_brain(ab)
 	ab.covers = arena.covers
-	ab.view = camera.outside
+	ab.view = _unseen
 	camera.target = hero
 	hero.died.connect(func(_h: Hit) -> void: _finish(State.LOST))
 	score = Score.new(hero)
@@ -67,7 +73,7 @@ func _ready() -> void:
 		var kb := KnightBrain.new()
 		k.set_brain(kb)
 		kb.covers = arena.covers
-		kb.view = camera.outside
+		kb.view = _unseen
 		squad.count(k)
 		k.appear(false)
 		knights.append(k)
@@ -77,27 +83,36 @@ func _ready() -> void:
 	foe_score = Score.new(foe)
 	foe_score.watch(hero)
 	hud.setup(self)
+	add_child(siege)
+	siege.setup(self, $Interface, menu)
 	menu.setup(self)
 	menu.closed.connect(_resume)
 	get_window().focus_exited.connect(func() -> void: if state == State.FIGHT or state == State.INTRO: pause())
 	_place()
 	parade()
+	camera.stage = arena.stage
 	camera.cinema = true
 	_warm_up()
 
 ## На заставке все стоят ближе друг к другу, камера облетает двор. Кого выбрали в меню, тот и вышел.
 func parade() -> void:
+	siege.garrison.stop()
 	level = pick
 	band = pack
 	_muster()
-	hero.reset(Vector3(0.3, 0, 2.2), Vector3(0, 0, -5))
+	var o := arena.stage
+	hero.reset(o + Vector3(0.3, 0, 2.2), o + Vector3(0, 0, -5))
 	if level > 0:
 		foe.visual().dress(AILevel.get_level(level, Settings.school))
-		foe.reset(Vector3(0.1, 0, -2.3), Vector3(0, 0, 5))
+		foe.reset(o + Vector3(0.1, 0, -2.3), o + Vector3(0, 0, 5))
 	var spots: Array = [Vector3(1.9, 0, -2.6), Vector3(-1.5, 0, -2.9), Vector3(3.6, 0, -3.5), Vector3(-3.0, 0, -3.9)]
 	if level == 0: spots[0] = Vector3(0.6, 0, -2.2); spots[1] = Vector3(-1.4, 0, -2.8)
-	for i in band: knights[i].reset(spots[i], Vector3(0, 0, 4))
+	for i in band: knights[i].reset(o + spots[i], o + Vector3(0, 0, 4))
 	for m in enemies(): m.visual().reset()
+
+## На сколько метров точка за краем экрана. Кого не видно под крышей, тот тоже за краем.
+func _unseen(p: Vector3) -> float: return maxf(camera.outside(p), 3.0 if arena.hidden(p) else 0.0)
+func shown(m: Fighter) -> bool: return not arena.hidden(m.global_position) and not (siege.on and siege.garrison.calm(m))
 
 ## Кто из врагов на поле. Остальных как будто нет вовсе.
 func enemies() -> Array[Fighter]:
@@ -198,14 +213,19 @@ func _place() -> void:
 	for k in knights: k.control = false
 	_muster()
 	_set_up()
-	hero.reset(HERO_AT, FOE_AT)
+	var posted := arena.posted
+	hero.reset(arena.hero_at if posted else HERO_AT, arena.foe_at if posted else FOE_AT)
 	hero.visual().reset()
 	if level > 0:
-		foe.reset(FOE_AT if band == 0 else FOE_AT + Vector3.FORWARD * 1.4, HERO_AT)
+		var p := arena.spot(0, 1, true) if posted else FOE_AT if band == 0 else FOE_AT + Vector3.FORWARD * 1.4
+		foe.reset(p, arena.watch(p) if posted else HERO_AT)
 		ai().restart()
-	for i in band: knights[i].reset(Squad.start_at(i, band, HERO_AT, 8.6 if level == 0 else 7.4), HERO_AT)
+	for i in band:
+		var p := arena.spot(i, band, false) if posted else Squad.start_at(i, band, HERO_AT, 8.6 if level == 0 else 7.4)
+		knights[i].reset(p, arena.watch(p) if posted else HERO_AT)
 	for m in enemies(): m.visual().reset()
 	squad.gather(knights.slice(0, band), hero, foe if level > 0 else null)
+	siege.begin()
 
 ## Противник и условия. На тренировке их меняют на ходу, поэтому отдельно от расстановки.
 func _set_up() -> void:
@@ -241,7 +261,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action("rules") and not (e is InputEventKey and (e as InputEventKey).alt_pressed):
 		pause("rules")
 		get_viewport().set_input_as_handled()
-	elif (state == State.WON or state == State.LOST) and time > (2.2 if state == State.WON else 1.5) and (e is InputEventKey or (e is InputEventMouseButton and (e as InputEventMouseButton).button_index <= 2)):
+	elif (state == State.WON or state == State.LOST) and time > (2.2 if state == State.WON else 1.5) and (not siege.on or state == State.WON and e is InputEventKey and (e as InputEventKey).physical_keycode in [KEY_ENTER, KEY_KP_ENTER]) and (e is InputEventKey or (e is InputEventMouseButton and (e as InputEventMouseButton).button_index <= 2)):
 		next()
 
 func _set_state(s: State) -> void:
@@ -261,6 +281,7 @@ func start(lv := -1) -> void:
 	tries += 1
 	training = false
 	_begin()
+	if siege.on: _go(); Sfx.music(0.45); siege.hello(); return
 	_set_state(State.INTRO)
 	Sfx.flat("fight")
 	Sfx.music(1.0)
@@ -341,6 +362,7 @@ func _finish(s: State) -> void:
 		if training and state == State.FIGHT: _place(); _go()
 		return
 	_write("победа" if s == State.WON else "поражение")
+	if siege.on and s == State.WON: siege.cleared(); Sfx.music(0.25); Sfx.heart(0.0); return
 	hero.control = hero.alive()
 	for m in enemies(): m.control = false
 	hero.intent.clear()
@@ -350,6 +372,7 @@ func _finish(s: State) -> void:
 	_set_state(s)
 	Sfx.music(0.25)
 	Sfx.heart(0.0)
+	if siege.on: siege.fell(); return
 	await get_tree().create_timer(0.9, false).timeout
 	if state != s: return
 	if s == State.WON:
@@ -362,6 +385,20 @@ func _finish(s: State) -> void:
 		Sfx.flat("lose")
 		said.emit("Ты погиб", "Нажми любую клавишу, чтобы попробовать ещё раз", 999.0)
 
+## Герой погиб на карте со стражей: та же расстановка с начала, без вопросов.
+func again() -> void:
+	tries += 1
+	_begin()
+	_go()
+	Sfx.music(0.45)
+
+## Знамя взято: победа, но герой волен ходить дальше.
+func captured() -> void:
+	Settings.best = maxi(Settings.best, level)
+	Settings.save()
+	_set_state(State.WON)
+	Sfx.flat("win")
+
 ## Кто следующий (маг, рыцарей): выбранные в меню, иначе после победы на шаг труднее, после смерти те же.
 ## Без мага растёт число рыцарей, с магом сам маг.
 func _after(s: State) -> Vector2i:
@@ -369,6 +406,7 @@ func _after(s: State) -> Vector2i:
 	return Vector2i(mini(level + 1, 3), band) if level > 0 else Vector2i(0, mini(band + 1, MOST))
 
 func next() -> void:
+	if siege.on: start(pick); return
 	var n := _after(state)
 	pack = n.y
 	start(n.x)

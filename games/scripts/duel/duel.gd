@@ -112,6 +112,7 @@ func _curtain(text: String) -> ColorRect:
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	black.add_child(note)
 	$Interface.add_child(black)
+	$Interface.move_child(black, menu.get_index())      # открытое меню остаётся на виду
 	return black
 
 func _lift(black: ColorRect, sec: float) -> void:
@@ -334,7 +335,7 @@ func _set_up() -> void:
 	hero.endless_mana = training and endless_mana
 
 # ================================================================ ход боя
-## Esc или потеря окна: всё замирает, открывается меню. Отдельная клавиша сразу открывает правила.
+## Esc или потеря окна: всё замирает, открывается меню. Отдельная клавиша ведёт прямо в настройки боя.
 func pause(page := "pause") -> void:
 	if menu.is_open() or state == State.TITLE or not get_window().is_inside_tree(): return
 	get_tree().paused = true
@@ -353,7 +354,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		pause()
 		get_viewport().set_input_as_handled()
 	elif e.is_action("rules") and not (e is InputEventKey and (e as InputEventKey).alt_pressed):
-		pause("rules")
+		pause(menu.last)
 		get_viewport().set_input_as_handled()
 	elif e.is_action("tree") or e.is_action("hero"):
 		pause("tree" if e.is_action("tree") else "hero")
@@ -403,7 +404,7 @@ func train() -> void:
 	_begin()
 	_go()
 	Sfx.music(0.6)
-	said.emit("Тренировка", "%s открывает правила, противников и скиллы" % Settings.hint("rules"), 4.0)
+	said.emit("Тренировка", "%s открывает правила, противников и магию" % Settings.hint("rules"), 4.0)
 
 ## Совсем без врагов боя не бывает.
 func _choose() -> void:

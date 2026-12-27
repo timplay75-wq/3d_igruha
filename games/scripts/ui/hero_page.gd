@@ -16,12 +16,11 @@ var _side: VBoxContainer
 var _turning := false
 var _idle := 0.0                      ## сколько героя не трогали
 
-func setup(d: Duel) -> void:
-	duel = d
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	theme = Look.theme()
+func setup(d: Duel) -> void: duel = d
 
 func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	theme = Look.theme()
 	var back_ := ColorRect.new()
 	back_.color = Look.INK
 	back_.set_anchors_preset(Control.PRESET_FULL_RECT)

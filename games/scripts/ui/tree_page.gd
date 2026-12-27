@@ -29,14 +29,13 @@ var _save := Timer.new()
 var _dirty := false
 var _shown := 0                       ## о какой ячейке рассказываем в пробе
 
-func setup(d: Duel) -> void:
-	duel = d
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+func setup(d: Duel) -> void: duel = d
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Look.theme()
 	tree.load_file()
 	canvas.tree = tree
-
-func _ready() -> void:
 	var back_ := ColorRect.new()
 	back_.color = Look.INK
 	back_.set_anchors_preset(Control.PRESET_FULL_RECT)

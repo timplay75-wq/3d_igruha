@@ -109,7 +109,7 @@ func _run() -> void:
 	# правила и тренировка
 	await wait(1.6)
 	await tap(KEY_TAB)
-	check("Tab в бою открывает правила, бой стоит", duel.menu.visible and duel.menu._page == "rules" and get_tree().paused)
+	check("Tab в бою открывает правила, бой стоит", duel.menu.visible and duel.menu.page == "rules" and get_tree().paused)
 	press("1,5 с"); press("5 с")
 	check("нажал варианты: заряд %.1f с, земля горит %.1f с, набор «%s»" % [Balance.FIREBALL_CHARGE, Balance.PILLAR_BURN_TIME, Rules.current()], Balance.FIREBALL_CHARGE == 1.5 and Balance.PILLAR_BURN_TIME == 5.0 and Rules.current() == "mine")
 	press("Как было")
@@ -123,7 +123,7 @@ func _run() -> void:
 	check("Tab ещё раз: бой идёт дальше", not duel.menu.visible and not get_tree().paused and Rules.current() == "new")
 	duel.train(); await wait(0.3)
 	check("тренировка началась сразу", duel.training and duel.state == Duel.State.FIGHT and h.control)
-	await tap(KEY_TAB); press("стоит"); press("архимаг"); await tap(KEY_TAB); await wait(0.1)
+	await tap(KEY_TAB); press("Противники"); await wait(0.05); press("стоит"); press("архимаг"); await tap(KEY_TAB); await wait(0.1)
 	check("маг на тренировке: стоит, %s" % duel.foe_level().title, duel.ai().drill == AIBrain.Drill.STAND and duel.level == 3)
 	h.global_position = duel.foe.global_position + Vector3(0, 0, 5); h.yaw = PI
 	point(cam.unproject_position(duel.foe.chest())); await wait(0.5); point(cam.unproject_position(duel.foe.chest())); await wait(0.2)
@@ -133,7 +133,9 @@ func _run() -> void:
 	check("бессмертный маг на тренировке жив (%.0f)" % duel.foe.hp, duel.foe.alive() and duel.state == Duel.State.FIGHT)
 	await wait(3.0)
 	check("и сам лечится (%.0f)" % duel.foe.hp, duel.foe.hp > 95.0)
-	await tap(KEY_TAB); press("под щитом"); await tap(KEY_TAB); await wait(0.5)
+	await tap(KEY_TAB)
+	check("Tab ведёт туда, где был в прошлый раз", duel.menu.page == "foes")
+	press("под щитом"); await tap(KEY_TAB); await wait(0.5)
 	check("маг под щитом", duel.foe.shield)
 	h.mana = 100.0; point(cam.unproject_position(duel.foe.global_position)); await wait(0.1); await tap(KEY_Z); await wait(Balance.PILLAR_CAST + Balance.PILLAR_DELAY + 0.15)
 	check("столб ломает щит (набор «новые»)", not duel.foe.shield and duel.score.hit.pillar == 1.0)

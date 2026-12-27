@@ -58,6 +58,7 @@ func _ready() -> void:
 	while duel.get_node("Interface").get_children().any(func(n: Node) -> bool: return n is ColorRect): await get_tree().process_frame     # занавес перехватывает мышь
 	await frames()                                                     # меню раскладывает кнопки только к следующему кадру
 	await shot("title")
+	if out != "": duel.menu.open("keys"); await shot("keys"); duel.menu.open("title"); await frames()
 	get_viewport().disable_3d = true                                  # страницы непрозрачные, а поле боя под ними рисуется долго
 	_data()
 	await _build()
@@ -153,7 +154,7 @@ func _build() -> void:
 	await press("Собираю")
 	var now := tree.to_json()
 	await key(KEY_ESCAPE)
-	check("Esc возвращает на заставку", duel.menu._page == "title" and duel.menu.visible)
+	check("Esc возвращает на заставку", duel.menu.page == "title" and duel.menu.visible)
 	await press("Древо навыков"); await frames()
 	check("открыл снова: всё на месте", tree.to_json() == now)
 	await press("Очистить"); check("одно нажатие ничего не стирает", tree.cells.size() == 5)
@@ -198,15 +199,15 @@ func _hero() -> void:
 	check("«Ничего» снимает вещь", not Wardrobe.worn.has("back"))
 	for id: String in worn.values(): Wardrobe.put(id)
 	await key(KEY_ESCAPE); check("Esc сначала закрывает место", duel.menu._root == h and h._place == "")
-	await key(KEY_ESCAPE); check("потом страницу", duel.menu._page == "title")
+	await key(KEY_ESCAPE); check("потом страницу", duel.menu.page == "title")
 
 func _fight() -> void:
 	duel.menu.close(); duel.start(); await get_tree().create_timer(1.8).timeout
 	check("бой идёт", duel.state == Duel.State.FIGHT)
 	for q: Array in [[KEY_K, "tree"], [KEY_I, "hero"]]:
 		await key(q[0]); await frames()
-		check("%s: страница открылась, бой стоит" % q[1], duel.menu._page == q[1] and get_tree().paused)
+		check("%s: страница открылась, бой стоит" % q[1], duel.menu.page == q[1] and get_tree().paused)
 		await key(q[0]); await frames()
 		check("та же клавиша возвращает в бой", not duel.menu.visible and not get_tree().paused)
 	await key(KEY_ESCAPE); await press("Персонаж"); await key(KEY_ESCAPE)
-	check("из паузы назад в паузу", duel.menu._page == "pause" and get_tree().paused)
+	check("из паузы назад в паузу", duel.menu.page == "pause" and get_tree().paused)

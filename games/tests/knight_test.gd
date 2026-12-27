@@ -124,7 +124,7 @@ func _duels() -> void:
 	var gap := 9.0; var who := {}
 	for i in lands.size(): who[lands[i][1]] = who.get(lands[i][1], 0) + 1; if i > 0 and lands[i][1] != lands[i - 1][1]: gap = minf(gap, lands[i][0] - lands[i - 1][0])
 	check("за 20 с ударов %d (%s), разом замахивались %d, самый частый промежуток %.2f с" % [lands.size(), who, most, gap], most <= 2 and gap > 0.3 and who.size() == 4 and lands.size() > 12)
-	var said := duel.summary("поражение"); check("итоги боя словами: %s" % said, said.contains("4 рыцаря") and said.contains("рыцари: взмах") and said.ends_with("рыцарей 4") and not said.contains("маг"))
+	var said := duel.summary("поражение"); check("итоги боя словами: %s" % said, said.contains("4 рыцаря") and said.contains("рыцари: взмах") and said.ends_with("рыцарей %d" % duel.knights.filter(func(x: Knight) -> bool: return x.alive()).size()) and not said.contains("маг"))
 	h.endless_hp = false
 	# тренировка
 	for d: Array in [[AIBrain.Drill.STAND, "стоят"], [AIBrain.Drill.DODGE, "ходят"]]:

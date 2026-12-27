@@ -490,18 +490,19 @@ func restart() -> void:
 	for id: Variant in _guests.keys(): free_way(id)
 	for t in traps: t.restart()
 
-## Места для n врагов: сначала готовые точки арены, потом свободные вокруг первого.
+## Места для n врагов: сначала готовые точки арены, потом свободные вокруг главной, сперва просторно, не хватило, так плотнее.
 func places(n: int) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for s in spots: if out.size() < n: out.append(s)
-	var ring := 1
-	while out.size() < n and ring < 14:
-		for i in 6 * ring:
-			if out.size() >= n: break
-			var a := TAU * i / (6.0 * ring)
-			var p := foe_at + Vector3(sin(a), 0, -cos(a)) * 1.6 * ring
-			if fits(p) and p.distance_to(hero_at) > 5.0 and out.all(func(q: Vector3) -> bool: return q.distance_to(p) > 1.2): out.append(p)
-		ring += 1
+	for apart: float in [2.4, 1.9, 1.5, 1.2]:
+		for ring in range(1, 18):
+			for i in 6 * ring:
+				if out.size() >= n: return out
+				var a := TAU * i / (6.0 * ring)
+				var p := foe_at + Vector3(sin(a), 0, -cos(a)) * 0.9 * ring
+				# только на своей половине, то есть ближе к главному врагу, чем к герою, и не в ловушке
+				if p.distance_to(hero_at) < maxf(6.0, p.distance_to(foe_at)) or not fits(p) or _dear(v2(p)) > 1.0: continue
+				if out.all(func(q: Vector3) -> bool: return q.distance_to(p) > apart): out.append(p)
 	while out.size() < n: out.append(foe_at)
 	return out
 

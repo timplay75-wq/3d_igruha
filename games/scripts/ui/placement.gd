@@ -63,6 +63,7 @@ func setup(d: Duel) -> void:
 	cam.fov = FOV
 	cam.far = 200.0
 	cam.process_mode = PROCESS_MODE_ALWAYS
+	cam.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF      # иначе метки отстают от карты на кадр
 	duel.add_child(cam)
 	cam.current = true
 	_new_map()

@@ -23,6 +23,7 @@ func _ready() -> void:
 			"kind": kind = kv[1]
 			"school": school = int(kv[1])
 			"map": Settings.map = kv[1]
+			"worn": Wardrobe.worn = {look = "guy"}; for id in kv[1].split(",", false): Wardrobe.worn[Wardrobe.THINGS[id].place] = id
 			"who": who = kv[1]   # кто против героя: mage:3:1:2 (сила, стихия, характер), sword, archer…
 			"kit": Kit.slots.assign(Kit.READY[int(kv[1])][1])
 			"scale": get_viewport().scaling_3d_scale = float(kv[1])     # мир погрубее: страницам меню он почти не нужен

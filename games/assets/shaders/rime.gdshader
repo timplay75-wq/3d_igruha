@@ -11,6 +11,7 @@ uniform float fade = 1.0;        // тает: от краёв и пятнами
 uniform float solid = 0.8;        // насколько закрывает камень
 uniform float energy = 1.0;
 uniform float near_k = 1.0;       // полоса: ширина в начале, доля от конечной
+uniform float pad = 0.0;          // полоса: на сколько метров плоскость длиннее самой наледи с каждого конца
 varying vec2 pos;
 varying vec2 uv;
 vec2 rnd2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -29,16 +30,21 @@ void fragment() {
 		float d = dot(r, r);
 		if (d < d1) { d2 = d1; d1 = d; id = rnd2(cell + g + 7.3); to = r; } else if (d < d2) d2 = d;
 	}
-	float rib = 1.0 - smoothstep(0.02, 0.10, sqrt(d2) - sqrt(d1));
 	float n = texture(noise_tex, pos * 0.22).r;
 	float fine = texture(noise_tex, pos * 1.3 + 0.4).g;
+	// рёбра между гранями: где-то чёткие, где-то занесены
+	float rib = (1.0 - smoothstep(0.02, 0.09, sqrt(d2) - sqrt(d1))) * smoothstep(0.30, 0.62, texture(noise_tex, pos * 0.55 + 0.2).r);
 	// где иней есть
 	float edge;
 	if (shape < 0.5) edge = 1.0 - length(uv);
 	else {
-		float along = (1.0 - uv.y) * 0.5;
-		float wide = mix(near_k, 1.0, sqrt(clamp(along, 0.0, 1.0)));
-		edge = min(1.0 - abs(uv.x) / wide, min((grow - along) * half.y * 2.0, along * half.y * 2.0 + 0.15) / half.x);
+		// в метрах: сколько от этого места до края, углы скруглены
+		float all = (half.y - pad) * 2.0;
+		float y = (1.0 - uv.y) * half.y - pad;
+		float w = half.x * mix(near_k, 1.0, clamp(y / all, 0.0, 1.0));
+		float r = w * 0.7;
+		vec2 q = vec2(abs(uv.x) * half.x - (w - r), r - min(y, grow * all - y));
+		edge = (r - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0)) / half.x;
 	}
 	float have = shape < 0.5 ? edge - (1.0 - grow) : edge;
 	have += (n - 0.5) * 0.45 + (fine - 0.5) * 0.16 - (1.0 - fade) * 1.3;
@@ -46,10 +52,10 @@ void fragment() {
 	float lip = smoothstep(0.02, 0.10, have) * (1.0 - smoothstep(0.10, 0.34, have));
 	// иголки инея расходятся от рёбер граней
 	float needle = 1.0 - smoothstep(0.0, 0.07, abs(texture(noise_tex, vec2(dot(pos, vec2(0.9, 0.5)), dot(pos, vec2(-0.5, 0.9))) * 0.9 + id * 0.7).r - 0.5));
-	float white = clamp(0.30 + 0.45 * id.x + 0.5 * rib + 0.35 * needle * fine + 0.5 * lip, 0.0, 1.0);
+	float white = clamp(0.12 + 0.62 * id.x + 0.45 * rib + 0.55 * needle * fine + 0.5 * lip, 0.0, 1.0);
 	vec3 tilt = normalize(vec3((id - 0.5) * 0.9 + to * 0.25, 1.0).xzy);
 	NORMAL = normalize((VIEW_MATRIX * vec4(tilt, 0.0)).xyz);
-	ALBEDO = mix(color * 0.42, vec3(0.80, 0.90, 0.98), white);
+	ALBEDO = mix(color * vec3(0.30, 0.42, 0.50), vec3(0.76, 0.92, 1.0), white);
 	ROUGHNESS = 0.35;
 	SPECULAR = 0.6;
 	EMISSION = mix(color, vec3(1.0), 0.25) * (0.03 + 0.14 * rib + 0.16 * lip) * energy;

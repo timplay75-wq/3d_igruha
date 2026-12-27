@@ -6,6 +6,9 @@ uniform vec3 color : source_color = vec3(0.45, 0.80, 1.0);
 uniform vec3 deep : source_color = vec3(0.05, 0.16, 0.34);
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform float grow = 1.0;        // 0 ещё под землёй, 1 стоит целиком
+uniform float wave = 0.65;       // какую долю всей волны растёт один кристалл
+uniform float stay = 1.0;        // какую долю роста он сохранит, когда волна прошла
+uniform float last = 9.0;        // волна дальше не дошла: остального нет
 uniform float cracks = 0.0;      // 0 цела, 1 вся в трещинах
 uniform float wet = 0.0;         // подтаяла: ниже, светлее, блестит
 uniform float sink = 0.0;        // тает сама и оседает
@@ -23,11 +26,12 @@ void vertex() {
 	vec3 mid = CUSTOM1.xyz;
 	rnd = CUSTOM0.w;
 	local = VERTEX;
-	float g = clamp((grow * 1.65 - CUSTOM1.w) / 0.65, 0.0, 1.0);
+	float ran = grow * (1.0 + wave) - CUSTOM1.w;
+	float g = CUSTOM1.w > last ? 0.0 : clamp(ran / wave, 0.0, 1.0);
 	float q = g - 1.0;
-	float up = (1.0 + 2.4 * q * q * q + 1.4 * q * q) * (1.0 - wet * (0.10 + 0.22 * rnd)) * (1.0 - sink * (0.75 + 0.25 * rnd));
+	float up = (1.0 + 2.4 * q * q * q + 1.4 * q * q) * (1.0 - wet * (0.10 + 0.22 * rnd)) * (1.0 - sink * (0.75 + 0.25 * rnd)) * mix(1.0, stay, smoothstep(0.0, 0.2, ran - wave));
 	vec2 thin = vec2(mix(0.45, 1.0, g) * (1.0 - 0.14 * wet));
-	VERTEX.y = root.y + (VERTEX.y - root.y) * up - 0.4 * step(g, 0.0);
+	VERTEX.y = root.y + (VERTEX.y - root.y) * up - 0.4 * step(up * g, 0.001);
 	VERTEX.xz = root.xz + (VERTEX.xz - root.xz) * thin;
 	if (burst >= 0.0) {
 		vec3 r = fract(sin(mid.xyz * vec3(127.1, 311.7, 74.7) + rnd * vec3(43.3, 91.7, 17.9)) * 4375.85) - 0.5;

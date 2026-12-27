@@ -299,3 +299,140 @@ static func warm_wall(who: Mage) -> void:
 	w.struck_at.emit(w.global_position + Vector3.UP, Spells.School.WIND, 0.5)
 	wall_mark(who)
 	steam(w.global_position + Vector3.UP)
+
+# ------------------------------------------------------------ мороз по земле
+## Наледь на всю длину: spikes гребень шипов по всей ширине, иначе мелкие кристаллы по краям, которые остаются.
+static func _frost_mesh(spikes: bool) -> ArrayMesh:
+	return Fx.shared("frost_%s" % spikes, func() -> ArrayMesh:
+		var d := Druse.new()
+		var g := d.rng
+		g.seed = 71
+		var long := Balance.FROST_LONG
+		var half := func(u: float) -> float: return lerpf(Balance.FROST_NARROW, Balance.FROST_WIDE, u) * 0.5
+		if spikes:
+			for r in 17:
+				var n := 4 + r / 5
+				for i in n:
+					var u := clampf((r + g.randf_range(0.1, 0.9)) / 17.0, 0.0, 1.0)
+					var x := 2.0 * (i + g.randf_range(0.2, 0.8)) / n - 1.0
+					var h := g.randf_range(0.75, 1.15) * lerpf(1.0, 0.55, x * x) * lerpf(0.75, 1.1, u)
+					d.crystal(Vector3(x * half.call(u) * 0.86, 0, -u * long), h, g.randf_range(0.10, 0.17), Vector3(x * h * 0.30, 0, -h * g.randf_range(0.30, 0.55)), u)
+		else:
+			for i in 58:
+				var u := clampf((i / 2 + g.randf()) / 29.0, 0.0, 1.0)
+				var s := 1.0 if i % 2 == 0 else -1.0
+				var h := g.randf_range(0.12, 0.34) * lerpf(0.8, 1.2, u)
+				d.crystal(Vector3(s * half.call(u) * g.randf_range(0.80, 0.97), 0, -u * long), h, g.randf_range(0.05, 0.10), Vector3(s * h * g.randf_range(0.2, 0.8), 0, -h * g.randf_range(0.0, 0.5)), u)
+			for i in 20:
+				var u := g.randf()
+				d.crystal(Vector3(g.randf_range(-0.7, 0.7) * half.call(u), 0, -u * long), g.randf_range(0.06, 0.14), g.randf_range(0.05, 0.09), Vector3(g.randf_range(-0.05, 0.05), 0, -0.04), u)
+		return d.mesh()) as ArrayMesh
+
+static func frost(f: FrostStrip) -> void:
+	var c := IceFx.of(f.source)
+	var k := f.full / Balance.FROST_LONG
+	var last := f.long / f.full
+	var crust := rime(Vector2(f.wide.y + 0.15, f.full * 0.5 + 0.3), c, {shape = 1.0, grow = 0.0, near_k = (f.wide.x + 0.15) / (f.wide.y + 0.15), solid = 0.85, pad = 0.3})
+	crust.position = Vector3(0, 0.035, -f.full * 0.5)
+	f.add_child(crust)
+	var cm := crust.material_override as ShaderMaterial
+	var set_up := {color = c, deep = IceFx.DEEP.lerp(c, 0.06), high = 1.0, last = last, grow = 0.0}
+	var em := Fx.mat(SH_WALL, set_up)
+	em.set_shader_parameter("wave", 0.05)
+	var sm := Fx.mat(SH_WALL, set_up)
+	sm.set_shader_parameter("wave", 0.10)
+	sm.set_shader_parameter("stay", 0.0)
+	var edge := _node(_frost_mesh(false), em)
+	var crest := _node(_frost_mesh(true), sm, true)
+	for n: MeshInstance3D in [edge, crest]:
+		n.scale = Vector3(k, 1.0, k)
+		n.extra_cull_margin = 3.0
+		f.add_child(n)
+	var l := OmniLight3D.new()
+	l.light_color = c
+	l.omni_range = 4.5
+	f.add_child(l)
+	var ran := [0.0, 0.0, 1.0]            # докуда дошла волна, когда бросить следующую крошку, сколько ещё видно
+	var tick := Fx.Ticker.new()
+	tick.each = func(dt: float) -> void:
+		ran[0] = f.done / f.full if f.done < f.long else ran[0] + dt * Balance.FROST_SPEED / f.full
+		em.set_shader_parameter("grow", ran[0] / 1.05)
+		sm.set_shader_parameter("grow", ran[0] / 1.10)
+		cm.set_shader_parameter("grow", f.done / f.full + 0.03)
+		sm.set_shader_parameter("flash", 0.12 * float(f.done < f.long))
+		ran[2] = move_toward(ran[2], clampf(f.life / 1.3, 0.0, 1.0), dt * 2.0)
+		cm.set_shader_parameter("fade", ran[2])
+		em.set_shader_parameter("sink", (1.0 - ran[2]) * 1.2)
+		l.position = Vector3(0, 0.7, -f.done)
+		l.light_energy = move_toward(l.light_energy, 2.2 if f.done < f.long else 0.0, dt * (40.0 if f.done < f.long else 9.0))
+		if f.done < f.long and f.age >= ran[1]:
+			ran[1] = f.age + 0.07
+			IceFx.shards(f.head() + Vector3.UP * 0.25, f.way + Vector3.UP * 0.8, c, 8, 6.5, 50.0, 0.18, 0.5)
+			IceFx.mist(f.head() + Vector3.UP * 0.15, f.half(f.done) * 0.6, 3, 0.8, c, 0.15)
+	tick.each.call(0.0)
+	f.add_child(tick)
+	Fx.add_shake(0.18)
+	Fx.glow(f.global_position + Vector3.UP * 0.2, c, 1.6, 0.18, 2.4)
+	Sfx.play("frost_run", f.global_position + f.way * 2.0 + Vector3.UP * 0.5)
+	f.bitten.connect(func(m: Fighter) -> void:
+		IceFx.shards(m.chest(), f.way + Vector3.UP * 0.5, c, 14, 6.5, 60.0, 0.26, 0.6)
+		Fx.glow(m.chest(), c, 1.5, 0.16, 2.6)
+		Sfx.play("ice_wall_hit", m.chest(), 0.0, 1.3)
+		Fx.add_shake(0.16))
+	var hiss := [0.0]
+	f.melted.connect(func(heat: float) -> void:
+		if f.age < hiss[0] and heat < 0.3: return
+		hiss[0] = f.age + 0.3
+		var mid := f.global_position + f.way * f.done * 0.5
+		steam(mid + Vector3.UP * 0.2, 0.7, int(5 + 14 * minf(1.0, heat)), 1.0, SNOW, Vector3(f.half(f.done * 0.5) * 0.8, 0.05, f.done * 0.45), f.global_basis)
+		Sfx.play("ice_steam", mid, linear_to_db(clampf(0.35 + heat, 0.0, 1.0))))
+	f.blown.connect(func(dir: Vector3) -> void:
+		for i in 4:
+			var at := f.global_position + f.way * f.done * (i + 0.5) / 4.0 + Vector3.UP * 0.35
+			IceFx.shards(at, dir + Vector3.UP * 0.12, c, 20, 15.0, 15.0, 0.30, 0.55)
+			IceFx.mist(at + dir * 0.8, 0.8, 5, 0.6, c, 0.24)
+		Sfx.play("frost_crumbs", f.global_position + f.way * f.done * 0.5))
+	f.ended.connect(func(spiked: bool) -> void:
+		tick.queue_free()
+		var tw := f.create_tween().set_parallel()
+		tw.tween_property(l, "light_energy", 0.0, 0.3)
+		if not spiked:
+			tw.tween_method(_to(cm, "fade"), ran[2], 0.0, 0.8)
+			tw.tween_method(_to(em, "sink"), (1.0 - ran[2]) * 1.2, 1.3, 0.7)
+			return
+		_spikes(f, sm, em, cm, l, c))
+
+## Раскол: из наледи разом выстреливают шипы, миг стоят и разлетаются.
+static func _spikes(f: FrostStrip, sm: ShaderMaterial, em: ShaderMaterial, cm: ShaderMaterial, l: OmniLight3D, c: Color) -> void:
+	sm.set_shader_parameter("grow", 3.0)
+	sm.set_shader_parameter("over", 0.8)
+	var up := f.create_tween()
+	up.tween_method(_to(sm, "stay"), 0.0, 1.55, 0.07).set_ease(Tween.EASE_OUT)
+	up.tween_interval(0.16)
+	up.tween_callback(sm.set_shader_parameter.bind("blow", Vector3(0, 1.5, 0)))
+	up.tween_method(_to(sm, "burst"), 0.0, 0.8, 0.8)
+	var tw := f.create_tween().set_parallel()
+	tw.tween_method(_to(sm, "flash"), 0.9, 0.0, 0.3)
+	tw.tween_method(_to(em, "sink"), 0.0, 1.3, 0.3)
+	tw.tween_method(_to(cm, "fade"), 1.0, 0.0, 0.9).set_delay(0.25)
+	l.position = Vector3(0, 1.0, -f.done * 0.5)
+	l.omni_range = f.done * 0.6 + 2.0
+	l.light_energy = 6.0
+	tw.tween_property(l, "light_energy", 0.0, 0.45)
+	for i in 4:
+		var at := f.global_position + f.way * f.done * (i + 0.5) / 4.0
+		IceFx.shards(at + Vector3.UP * 0.5, Vector3.UP, c, 14, 8.0, 45.0, 0.28, 0.75)
+		IceFx.mist(at + Vector3.UP * 0.3, 0.8, 4, 0.9, c, 0.18)
+	Sfx.play("frost_spikes", f.global_position + f.way * f.done * 0.5 + Vector3.UP * 0.5)
+	Fx.add_shake(0.42)
+	Fx.hit_stop(0.05)
+
+static func warm_frost(who: Mage) -> void:
+	for i in 2:
+		var f := FrostStrip.run(who, "frost")
+		f.done = f.long
+		f.set_physics_process(false)
+		frost(f)
+		f.blown.emit(f.way)
+		f.melted.emit(0.5)
+		if i == 0: f.ended.emit(true)

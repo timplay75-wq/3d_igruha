@@ -278,6 +278,27 @@ const WALL_SHARD_FAR := 8.0
 const WALL_FAN := 26.0            ## градусов в каждую сторону
 const KNIGHT_HACKS := 20.0        ## столько прочности в секунду рыцарь рассчитывает снять мечом: дольше обходить, рубит
 
+const FROST_COST := 22.0
+const FROST_CAST := 0.30
+const FROST_RECOVER := 0.18
+const FROST_MOVE := 0.4
+const FROST_LONG := 8.0
+const FROST_FROM := 0.6           ## начинается чуть впереди ног: сам маг на своей наледи не стоит, пока не зайдёт
+const FROST_NARROW := 1.4         ## ширина у ног
+const FROST_WIDE := 2.6           ## и в конце полного пути
+const FROST_SPEED := 14.0
+const FROST_DAMAGE := 8.0         ## кого накрыло фронтом
+const FROST_CHILL := 0.35
+static var FROST_LIFE := 5.0      ## столько лежит
+const FROST_HOLDS := 0.6          ## пока стоишь на ней, холод подтягивается до этого и не уходит
+const FROST_GRIP := 1.6           ## так быстро, за секунду
+const FROST_MELTS := 5.0          ## жар силой 1 (полный фаербол) отнимает столько секунд
+const FROST_GUST_DAMAGE := 6.0    ## порыв сдувает с неё ледяную крошку
+const FROST_GUST_CHILL := 0.3
+const FROST_GUST_FAR := 3.0       ## и несёт её на столько дальше края
+const FROST_GUST_EATS := 1.0      ## а сама наледь от этого тоньше: на столько секунд меньше
+const FROST_SPIKES := 14.0        ## раскол: шипы разом бьют всех, кто на ней
+
 # ========== огонь: стена, метеор, кольцо, феникс ==========
 
 # ========== ветер: ураган, веер, шаг ==========

@@ -21,6 +21,7 @@ func _ready() -> void:
 	take_hands()
 	if only in ["", "wall"]: await _wall()
 	if only in ["", "wall", "ai"]: await _wall_ai()
+	if only in ["", "frost"]: await _frost()
 	finish()
 
 # ------------------------------------------------------------ стена
@@ -111,5 +112,58 @@ func _wall_ai() -> void:
 		times.append(snappedf(worst / 120.0, 0.1))
 	check("маг за стеной не теряется, дольше всего не видел меня, секунд: %s" % [times], times.max() < 6.5)
 
+## Снова одни маги, враг стоит, руки героя водит сценарий.
+func _calm() -> void:
+	f.set_brain(AIBrain.new()); await _go(1, 0); f.set_brain(Brain.new())
+	var b := Hands.new(); b.does = func(it: Intent) -> void:
+		it.aim = f.chest() + turn; it.ground = f.global_position + turn
+		if act != "": it.set(act, true)
+	h.set_brain(b)
 func _go(lv: int, men: int) -> void: duel.pack = men; duel.start(lv); await wait(1.7)
 func _knight_head() -> KnightBrain: var b := KnightBrain.new(); b.covers = duel.arena.covers; b.view = duel.camera.outside; return b
+
+# ------------------------------------------------------------ мороз по земле
+## Наледь от героя прямо к врагу, уже добежала.
+func strip(sec := 0.9) -> FrostStrip: var s := FrostStrip.run(h, "frost"); await wait(sec); return s
+
+func _frost() -> void:
+	await _calm()
+	await fresh(6.0); turn = Vector3.ZERO; var was := h.mana
+	act = "frost"; await wait(0.2); act = ""; check("пока рука не ударила, наледи нет", Combat.fields(self).is_empty() and h.act == Mage.Act.SPELL); await wait(0.15); var s := Combat.fields(self)[0] as FrostStrip
+	check("побежала, цена %.0f" % (was - h.mana), s != null and near(was - h.mana, Balance.FROST_COST - 0.35 * Balance.MANA_REGEN, 1.0)); await wait(0.15); check("за 0,2 с фронт прошёл %.1f м, врага в 6 м ещё не достал" % s.done, s.done > 1.5 and s.done < 3.5 and got(Hit.Kind.ICE) == 0.0)
+	await wait(0.4); check("накрыло: %.0f урона, холод %.2f, мне %.0f" % [got(Hit.Kind.ICE), f.chill, own], near(got(Hit.Kind.ICE), 8.0, 0.1) and f.chill > 0.3 and own == 0.0); check("дорожка %.1f м, ширина от %.1f до %.1f" % [s.done, s.half(0.0) * 2.0, s.half(s.full) * 2.0], near(s.done, 8.0, 0.1) and near(s.half(0.0) * 2.0, 1.4, 0.01) and near(s.half(s.full) * 2.0, 2.6, 0.01))
+	h.global_position = Vector3(0, 0, 2); await wait(2.0); check("стоит на ней: холод %.2f, держится и сам не замораживает" % f.chill, near(f.chill, Balance.FROST_HOLDS, 0.03) and not f.frozen() and near(got(Hit.Kind.ICE), 8.0, 0.1)); check("хозяин вязнет на своей: %.2f" % h.chill, near(h.chill, Balance.FROST_HOLDS, 0.03))
+	f.global_position = Vector3(4, 0, -2); await wait(Balance.CHILL_STAYS + 0.6 / Balance.CHILL_FADES + 0.1); check("сошёл, холод ушёл: %.2f" % f.chill, f.chill == 0.0)
+	await wait(0.3); check("через пять секунд растаяла", s.over and Combat.fields(self).is_empty()); await wait(1.7); check("узел убран", not is_instance_valid(s))
+	await fresh(6.0); f.shield = true; f.mana = 100.0; await strip(1.2); check("под щитом вязнет слабее: %.2f" % f.chill, f.chill < 0.3 and f.shield); f.shield = false
+	await fresh(6.0); f.burn_left = 3.0; f._burn_src = h; await strip(1.0); check("наледь погасила на нём огонь", f.burn_left == 0.0)
+	# сбоку и позади не задевает
+	await fresh(6.0); f.global_position = Vector3(2.4, 0, 0); await strip(); check("в стороне не достаёт: %.0f" % got(Hit.Kind.ICE), got(Hit.Kind.ICE) == 0.0)
+	# о камень останавливается
+	var c: Vector3 = duel.arena.covers[1]; await fresh(6.0); h.global_position = Vector3(c.x, 0, c.z + 3.6); h.yaw = PI; f.global_position = Vector3(c.x, 0, c.z - 1.6); s = await strip(); check("колонна остановила: %.1f м, за ней цел" % s.done, s.done < 2.6 and got(Hit.Kind.ICE) == 0.0)
+	await fresh(8.0); await put(Vector3(0, 0, 2)); s = await strip(); check("и ледяная стена тоже: %.1f м" % s.done, s.done < 3.4)
+	# огонь
+	await fresh(6.0); var z := fire_at(0.0); await wait(0.1); check("земля горит", z.burning()); s = await strip(0.6); check("наледь погасила её", not z.burning())
+	await fresh(6.0); s = await strip(); var left := s.life; Combat.heat(h, s.head(), s.head(), 1.0, 0.3, h); check("жар 0,3 отнял %.1f с" % (left - s.life), near(left - s.life, 1.5, 0.01)); Combat.explode(h, Vector3(0, 1.1, 0), 2.0, 70.0, Hit.Kind.FIREBALL, h, null, 1.0, 0.0); await wait(0.05); check("полный фаербол растопил всю", s.over)
+	await fresh(6.0); f.global_position = Vector3(8, 0, 0); s = await strip(); turn = Vector3(-8, 0, -2); act = "flame"; var n := 0
+	while not s.over and n < 400: await get_tree().physics_frame; n += 1
+	act = ""; turn = Vector3.ZERO; check("огнемёт топит за %.1f с" % (n / 120.0), n / 120.0 > 0.6 and n / 120.0 < 1.6)
+	# ветер
+	await fresh(6.0); s = await strip(); var b := shoot(Projectile.Kind.BLADE); await wait(0.1); check("разрез над ней стал ледяным", b.iced)
+	await fresh(6.0); s = await strip(); var v := Vortex.spawn(h, Vector3(0, 0, -1)); await wait(1.0); check("вихрь над ней леденеет: %.2f" % v.frost, v.frost > 0.3); v.spend()
+	for q: Array in [["на ней", 1.5, true], ["в 2 м за краем", -4.6, true], ["в 5 м за краем", -9.6, false], ["за спиной", 8.5, false]]:
+		await fresh(6.0); f.global_position = Vector3(5, 0, 0); s = await strip(0.8); h.global_position = Vector3(0, 0, 5.0); f.global_position = Vector3(0.2, 0, q[1]); hits.clear(); left = s.life; s.blow(Vector3(0, 0, -1), h)
+		check("порыв, враг %s: крошка %.0f, холод %.2f, наледи меньше на %.0f с" % [q[0], got(Hit.Kind.ICE), f.chill, left - s.life], near(got(Hit.Kind.ICE), 6.0 if q[2] else 0.0, 0.1) and near(left - s.life, 1.0, 0.01))
+	await fresh(6.0); h.global_position = Vector3(0, 0, 3.0); s = await strip(0.8); f.global_position = Vector3(0, 0, 1.0); hits.clear(); await cast("gust", 0.1); await wait(0.3); check("порыв скиллом: ветер %.0f и крошка %.0f" % [got(Hit.Kind.GUST), got(Hit.Kind.ICE)], got(Hit.Kind.GUST) > 0.0 and near(got(Hit.Kind.ICE), 6.0, 0.1))
+	# раскол
+	await fresh(6.0); s = await strip(); hits.clear(); own = 0.0; h.global_position = Vector3(0.3, 0, 3); s.crack(h); check("шипы: врагу %.0f, мне на ней %.0f" % [got(Hit.Kind.ICE), own], near(got(Hit.Kind.ICE), 14.0, 0.1) and near(own, 14.0, 0.1) and s.over)
+	await fresh(6.0); f.global_position = Vector3(2.5, 0, -1); s = await strip(); s.crack(h); check("кто рядом, а не на ней, цел: %.0f" % got(Hit.Kind.ICE), got(Hit.Kind.ICE) == 0.0)
+	# сбить и режимы
+	await fresh(6.0); act = "frost"; await wait(0.12); act = ""; var x := Hit.make(Hit.Kind.GUST, 5.0, f, h.chest()); x.stagger = 0.4; h.take_hit(x); await wait(0.6); check("удар сбил каст", Combat.fields(self).is_empty())
+	for q: Array in [[Mage.Mode.ICE, Balance.MODE_WIDE, Balance.MODE_STRONG, 1.0], [Mage.Mode.FIRE, Balance.MODE_NARROW, Balance.MODE_WEAK, Balance.MODE_SHORT]]:
+		await fresh(5.0); h.set_mode(q[0]); s = FrostStrip.run(h, "frost"); left = s.life; await wait(1.2); check("режим %s: длина %.1f, лежит %.1f с, урон %.1f, вязнут до %.2f" % [Mage.Mode.keys()[q[0]], s.done, left, got(Hit.Kind.ICE), f.chill], near(s.done, 8.0 * q[1], 0.1) and near(left, Balance.FROST_LIFE * q[3], 0.01) and near(got(Hit.Kind.ICE), 8.0 * q[2], 0.1) and near(f.chill, 0.6 * q[2], 0.03))
+	# враги её обходят, но не застревают
+	await fresh(6.0); s = FrostStrip.run(h, "frost"); await wait(0.1); check("опасность: на пути фронта %.1f, в стороне %.1f" % [s.danger(Vector3(0.2, 0, -1), Vector3.ZERO, 0.4), s.danger(Vector3(3, 0, -1), Vector3.ZERO, 0.4)], s.danger(Vector3(0.2, 0, -1), Vector3.ZERO, 0.4) > 2.0 and s.danger(Vector3(3, 0, -1), Vector3.ZERO, 0.4) == 0.0)
+	f.set_brain(AIBrain.new()); duel.knights[0].set_brain(_knight_head()); await _go(0, 1); h.set_brain(Brain.new()); h.global_position = Vector3(0, 0, 4); h.yaw = PI; duel.knights[0].global_position = Vector3(0, 0, -5); s = FrostStrip.run(h, "frost"); s.life = 1e6; n = 0; var hp := h.hp
+	while h.hp >= hp and n < 1200: await get_tree().physics_frame; n += 1
+	check("рыцарь дошёл по наледи и ударил через %.1f с" % (n / 120.0), n < 900)

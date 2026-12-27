@@ -5,7 +5,7 @@ extends Control
 signal done                           ## пора закрывать: «Назад» или Esc
 
 const LEFT: Array[String] = ["head", "shoulders", "body", "right"]
-const RIGHT: Array[String] = ["back", "wrists", "left"]
+const RIGHT: Array[String] = ["look", "back", "wrists", "left"]
 const TURN := 0.011                   ## радиан на точку экрана
 
 var duel: Duel
@@ -130,7 +130,7 @@ func _things() -> void:
 		_side.add_child(_label("Вещей для этого места пока нет.", 24))
 	else:
 		_side.add_child(_label("Пока только для вида, на бой не влияет.", 22))
-		for id: String in all + [""]:
+		for id: String in all + ([""] if _place != "look" else []):         # облик не снять, только сменить
 			var on: bool = Wardrobe.worn.get(_place, "") == id
 			var b := _button("", _wear.bind(id), Vector2(0, 86 if id != "" else 58))
 			b.add_theme_stylebox_override("normal", Look.box(Color(Look.MANA, 0.22) if on else Color(0.10, 0.13, 0.19), Look.MANA if on else Look.LINE, 2 if on else 1, 7))

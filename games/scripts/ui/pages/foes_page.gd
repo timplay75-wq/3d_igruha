@@ -24,7 +24,7 @@ func build() -> void:
 		many.text = "%d из %d" % [Roster.list.size(), Roster.MOST])
 	var cols := Ui.line(60)
 	var left := Ui.column(870, 6)
-	var right := Ui.column(810, 6)
+	var right := Ui.column(800, 6)
 	cols.add_child(left)
 	cols.add_child(right)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL

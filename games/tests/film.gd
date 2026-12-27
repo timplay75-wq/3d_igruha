@@ -49,11 +49,12 @@ func _ready() -> void:
 	if what == "menu":                  # page=title,foes,rules снимает страницы одну за другой, каждую в свой файл; tag=_fight посреди боя
 		duel.parade()
 		if tag != "": duel.menu.close(); duel.start(); duel.time = 9.0; await get_tree().create_timer(1.0).timeout; get_tree().paused = true
-		for p in page.split(","):
-			duel.menu.open(p)
-			for i in 4: await get_tree().process_frame
+		for p in page.split(","):         # hero:right откроет на странице персонажа вещи для правой руки
+			duel.menu.open(p.get_slice(":", 0))
+			if p.contains(":"): for n: HeroPage in duel.menu.find_children("*", "HeroPage", true, false): n._open(p.get_slice(":", 1))
+			for i in 4 if not p.begins_with("hero") else 12: await get_tree().process_frame
 			await RenderingServer.frame_post_draw
-			get_viewport().get_texture().get_image().save_png("%s/%s%s.png" % [out, p, tag])
+			get_viewport().get_texture().get_image().save_png("%s/%s%s.png" % [out, p.replace(":", "_"), tag])
 		get_tree().quit()
 		return
 	duel.menu.close()

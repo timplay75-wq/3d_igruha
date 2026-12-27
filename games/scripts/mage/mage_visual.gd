@@ -487,8 +487,8 @@ func _wield(act: Mage.Act, pos: Vector3, dir: Vector3) -> Array[Vector3]:
 	var at := Vector3(-0.31, 1.04 + sin(_t * 2.0) * 0.012, 0.26 - 0.06 * go)
 	var aim := Vector3(0.22, 0.42 - 0.12 * go, 0.88)
 	if staff:
-		at = Vector3(-0.37, 1.08 + sin(_t * 2.0) * 0.008, 0.22 - 0.06 * go)
-		aim = Vector3(0.05, 1.0, 0.10 - 0.30 * go)
+		at = Vector3(-0.42, 1.06 + sin(_t * 2.0) * 0.008, 0.18 - 0.06 * go)
+		aim = Vector3(-0.07, 1.0, 0.05 - 0.28 * go)
 	elif _right == "heavy":
 		at = Vector3(-0.24, 1.16, 0.24)                               # лежит на плече
 		aim = Vector3(-0.08, 0.70, -0.71)

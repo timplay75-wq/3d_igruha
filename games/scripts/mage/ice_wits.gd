@@ -29,11 +29,13 @@ var _looked := false                  ## уже решал, добивать л�
 func _init(brain: AIBrain, who: Mage) -> void:
 	b = brain
 	mage = who
-	mage.spell_cast.connect(func(id: String) -> void:
-		if not ID.has(b.plan) or ID[b.plan] != id: return
-		_fired = true
-		if id == "shackles": _bound_at = b._now
-		_shots -= 1)
+	mage.spell_cast.connect(_on_cast)      # не лямбда: она пережила бы голову, когда магу дают другую
+
+func _on_cast(id: String) -> void:
+	if not ID.has(b.plan) or ID[b.plan] != id: return
+	_fired = true
+	if id == "shackles": _bound_at = b._now
+	_shots -= 1
 
 static func skills(rank: int) -> Array:
 	return ID.keys() if Balance.FOE_ICE_ALL else KNOWS[clampi(rank, 1, 3) - 1]

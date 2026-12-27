@@ -54,7 +54,7 @@ func beside(p: Vector3, taken: Array[Vector3] = []) -> Vector3:
 	for ring in 22:
 		for i in maxi(1, ring * 6):
 			var q := flat(p) + Vector3.BACK.rotated(Vector3.UP, TAU * i / maxi(1, ring * 6)) * 0.45 * ring
-			if fits(q) and taken.all(func(t: Vector3) -> bool: return t.distance_to(q) > 1.0): return q
+			if fits(q) and over(q, 0.25) <= 0.0 and taken.all(func(t: Vector3) -> bool: return t.distance_to(q) > 1.0): return q
 	return hold(p, 1.0)
 
 # ------------------------------------------------------------ вещи и следы

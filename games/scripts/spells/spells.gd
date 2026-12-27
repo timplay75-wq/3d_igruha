@@ -26,6 +26,7 @@ const FILES := {
 	wind_step = "wind/wind_step",
 	ice_breath = "ice/ice_breath",
 	ice_spikes = "ice/ice_spikes",
+	fire_swarm = "fire/fire_swarm",
 }
 
 ## Стихия скилла по папке, где лежит его файл.

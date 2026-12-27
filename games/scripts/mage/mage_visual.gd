@@ -401,6 +401,7 @@ func _arms(dt: float) -> void:
 	var twist := 0.0
 	var bend := 0.0
 	var nod := 0.0
+	var sink := 0.0
 	var k := 14.0
 	var act := mage.act
 	var c := mage.charge
@@ -469,6 +470,7 @@ func _arms(dt: float) -> void:
 					pos = q.get("pos", pos); dir = q.get("dir", dir); palm = q.get("palm", palm); pole = q.get("pole", pole)
 					weight = q.get("weight", 1.0 if q.has("pos") else weight); curl = q.get("curl", curl)
 					twist += q.get("twist", 0.0); bend = q.get("bend", bend); nod = q.get("nod", nod); k = q.get("k", 24.0)
+					sink = q.get("sink", 0.0)
 			Mage.Act.DRILL:
 				# ладони ходят вокруг сверла: чем туже закручено, тем быстрее и ближе
 				var a2 := _wind + (0.0 if s > 0.0 else PI)
@@ -546,6 +548,7 @@ func _arms(dt: float) -> void:
 	pose.twist = lerpf(pose.twist, twist, e2)
 	pose.bend = lerpf(pose.bend, bend, e2)
 	pose.nod = lerpf(pose.nod, nod, e2)
+	pose.sink = lerpf(pose.sink, sink, e2)
 
 func _skin(dt: float) -> void:
 	super(dt)

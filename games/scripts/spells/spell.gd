@@ -37,7 +37,7 @@ func warm() -> void: pass             ## показать свои эффект�
 
 # ------------------------------------------------------------ вид
 ## Поза руки. s: 1 левая, -1 правая; mine: ведущая ли она сейчас. Ключи, какие нужны:
-## pos, dir, palm, pole (Vector3), weight, curl, k (скорость перехода), twist, bend, nod.
+## pos, dir, palm, pole (Vector3), weight, curl, k (скорость перехода), twist, bend, nod, sink (присел, метры).
 func pose(_s: float, _mine: bool) -> Dictionary: return {}
 func hands() -> Array: return [Fx.WIND, 1.5]               ## цвет и яркость ладоней
 func frame(_dt: float, _mid: Vector3) -> void: pass        ## каждый кадр во время каста; mid: точка между ладонями в мире

@@ -25,6 +25,7 @@ func _ready() -> void:
 			"map": Settings.map = kv[1]
 			"who": who = kv[1]   # кто против героя: mage:3:1:2 (сила, стихия, характер), sword, archer…
 			"kit": Kit.slots.assign(Kit.READY[int(kv[1])][1])
+			"scale": get_viewport().scaling_3d_scale = float(kv[1])     # мир погрубее: страницам меню он почти не нужен
 	seed(7)
 	# на сборочной машине нет видеокарты: сглаживание и тени попроще
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
@@ -43,10 +44,15 @@ func _ready() -> void:
 	if who != "":
 		Roster.list = Roster.clean(Array(who.split(",")).map(func(q: String) -> Dictionary:
 			var p := (q + ":0:0:0").split(":"); return {kind = p[0], level = int(p[1]), school = int(p[2]), temper = int(p[3])}))
-	if what == "menu":
+	if what == "menu":                  # page=title,foes,rules снимает страницы одну за другой, каждую в свой файл; tag=_fight посреди боя
 		duel.parade()
-		duel.menu.open(page)
-		t = 0.0
+		if tag != "": duel.menu.close(); duel.start(); duel.time = 9.0; await get_tree().create_timer(1.0).timeout; get_tree().paused = true
+		for p in page.split(","):
+			duel.menu.open(p)
+			for i in 4: await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/%s%s.png" % [out, p, tag])
+		get_tree().quit()
 		return
 	duel.menu.close()
 	if what == "train": duel.train()

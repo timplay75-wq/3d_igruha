@@ -220,4 +220,6 @@ func _bare(on: bool) -> void:
 	_floor.visible = on
 	_floor_mat.set_shader_parameter("k", 1.0 if on else 0.0)
 	for g in _palms: g.visible = on
-	for p: GPUParticles3D in _fire + _ice: p.emitting = on
+	for p: GPUParticles3D in _fire + _ice:
+		if not on: p.restart()              # летящие угольки и снежинки стереть: иначе их видно на заставке
+		p.emitting = on

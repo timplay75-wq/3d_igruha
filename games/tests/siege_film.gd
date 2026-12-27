@@ -21,11 +21,11 @@ func until(what: Callable, limit := 15.0) -> void:
 	var t := 0.0
 	while not what.call() and t < limit: await get_tree().process_frame; t += 0.1
 func _ready() -> void:
-	for a in OS.get_cmdline_user_args(): var kv := a.split("="); o[kv[0]] = kv[1]
+	for a in OS.get_cmdline_user_args(): var kv := (a + "=1").split("="); o[kv[0]] = kv[1]
 	Settings.map = "outpost"; Settings.posts = int(o.posts); Settings.knights = int(o.knights); Settings.level = int(o.mage)
 	Kit.slots.assign(["bolt", "fireball", "flame", "vortex", "shield"]); Rules.use("new")
+	Duel.hurry = true; get_viewport().scaling_3d_scale = 0.6
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
-	get_viewport().scaling_3d_scale = 0.6
 	while not duel.menu.visible: await get_tree().process_frame
 	h = duel.hero
 	duel.parade(); await frames(4); duel.menu.hide(); await shot("заставка"); duel.menu.show(); await shot("меню")
@@ -53,6 +53,10 @@ func _ready() -> void:
 		await until(func() -> bool: return gar.mood_of(duel.foe) != Garrison.Mood.CALM); await wait(0.4); await shot("встаёт"); await wait(2.5); await shot("маг дерётся")
 		duel.foe.take_hit(Hit.make(Hit.Kind.PILLAR, 999.0, h, duel.foe.chest())); await wait(1.0); await shot("победа")
 		await go([at(-3.0, -20.5), Place.now.banner_at + Vector3(-1.5, 0, 0.2)]); await wait(0.7); await shot("знамя"); await wait(2.4); await shot("знамя моё")
+		h.endless_hp = false; h.hp = 30.0; h.mana = 10.0; h.potions = 0; await go([at(-2.6, -19.0), Place.now.rest_at]); await wait(1.0); await shot("отдых")
+	if o.only == "знамя":                # только конец: мага нет, знамя рядом
+		h.global_position = at(0, -15.0); for f in duel.enemies(): f.take_hit(Hit.make(Hit.Kind.PILLAR, 999.0, h, f.chest()))
+		await wait(1.0); await shot("победа"); await go([at(-3.0, -20.5), Place.now.banner_at + Vector3(-1.5, 0, 0.2)]); await wait(0.7); await shot("знамя"); await wait(2.4); await shot("знамя моё")
 		h.endless_hp = false; h.hp = 30.0; h.mana = 10.0; h.potions = 0; await go([at(-2.6, -19.0), Place.now.rest_at]); await wait(1.0); await shot("отдых")
 	if o.only == "" or o.only == "смерть":
 		if duel.state != Duel.State.FIGHT: duel.next(); await wait(0.5)

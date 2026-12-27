@@ -28,7 +28,7 @@ class Raider extends CrowdBot:
 var duel: Duel; var o := {"n": "4", "knights": "4", "mage": "2", "posts": "0", "log": "0", "limit": "150"}
 var bot := Raider.new(); var t := 0.0; var res: Array = []; var _say := 0.0; var _still := {}; var worst := 0.0; var who := ""
 func _ready() -> void:
-	for a in OS.get_cmdline_user_args(): var kv := a.split("="); o[kv[0]] = kv[1]
+	for a in OS.get_cmdline_user_args(): var kv := (a + "=1").split("="); o[kv[0]] = kv[1]
 	Settings.map = "outpost"; Settings.posts = int(o.posts); Settings.knights = int(o.knights); Settings.level = int(o.mage)
 	Kit.slots.assign(["bolt", "fireball", "flame", "vortex", "shield"]); Rules.use("new")
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)

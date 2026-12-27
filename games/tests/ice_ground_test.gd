@@ -22,6 +22,7 @@ func _ready() -> void:
 	if only in ["", "wall"]: await _wall()
 	if only in ["", "wall", "ai"]: await _wall_ai()
 	if only in ["", "frost"]: await _frost()
+	if only in ["", "chill"]: await _chill()
 	finish()
 
 # ------------------------------------------------------------ стена
@@ -167,3 +168,51 @@ func _frost() -> void:
 	f.set_brain(AIBrain.new()); duel.knights[0].set_brain(_knight_head()); await _go(0, 1); h.set_brain(Brain.new()); h.global_position = Vector3(0, 0, 4); h.yaw = PI; duel.knights[0].global_position = Vector3(0, 0, -5); s = FrostStrip.run(h, "frost"); s.life = 1e6; n = 0; var hp := h.hp
 	while h.hp >= hp and n < 1200: await get_tree().physics_frame; n += 1
 	check("рыцарь дошёл по наледи и ударил через %.1f с" % (n / 120.0), n < 900)
+
+# ------------------------------------------------------------ холод вокруг
+func ring() -> ChillRing:
+	for q in Combat.fields(self): if q is ChillRing: return q as ChillRing
+	return null
+## Включён, враг в dist метрах, прошло sec секунд.
+func frosty(dist: float, sec: float) -> ChillRing: await fresh(dist); await cast("chill", 0.1); await wait(sec - 0.1); return ring()
+
+func _chill() -> void:
+	await _calm()
+	await fresh(2.2); var was := h.mana; act = "chill"; await wait(0.05); var r := ring()
+	check("включился сразу, руки свободны, ушло %.1f маны" % (was - h.mana), r != null and h.spell("chill").on() and h.act == Mage.Act.NONE and near(was - h.mana, Balance.CHILL_COST, 0.3)); await wait(0.5); act = ""
+	check("пока клавиша зажата, он не мигает", ring() == r and not r.over); await wait(0.45); check("за секунду рядом: урона %.1f, холод %.2f, мне %.1f" % [got(Hit.Kind.ICE), f.chill, own], near(got(Hit.Kind.ICE), 3.0, 0.8) and near(f.chill, 0.35, 0.09) and own == 0.0 and h.chill == 0.0)
+	var n := 0
+	while not f.frozen() and n < 600: await get_tree().physics_frame; n += 1
+	check("заморозил через %.1f с" % (1.0 + n / 120.0), 1.0 + n / 120.0 > 2.4 and 1.0 + n / 120.0 < 3.4); was = h.mana; await wait(1.0); check("мана почти стоит: %+.1f за секунду" % (h.mana - was), near(h.mana - was, Balance.MANA_REGEN - Balance.CHILL_DRAIN, 0.1))
+	var x := Hit.make(Hit.Kind.GUST, 5.0, f, h.chest()); x.stagger = 0.4; h.take_hit(x); await wait(0.6); check("ударом его не сбить", ring() == r and not r.over)
+	h.global_position += Vector3(1.5, 0, 0); await wait(0.05); check("ходит за магом", Field.flat(r.global_position - h.global_position).length() < 0.05)
+	await cast("chill", 0.05); check("второе нажатие выключает", r.over and ring() == null and not h.spell("chill").on()); await wait(1.6); check("узел убран", not is_instance_valid(r))
+	r = await frosty(9.0, 0.3); h.mana = 0.2; await wait(0.8); check("кончилась мана: выключился, маны %.1f" % h.mana, r.over and h.mana > 0.0)
+	await fresh(9.0); h.mana = 5.0; await cast("chill", 0.05); check("на включение не хватило: маны %.1f, круга нет" % h.mana, ring() == null and h.mana > 5.0)
+	for q: Array in [[3.1, true], [3.8, false]]: await frosty(q[0], 1.1); check("враг в %.1f м: урона %.1f" % [q[0], got(Hit.Kind.ICE)], (got(Hit.Kind.ICE) > 0.0) == q[1])
+	var c: Vector3 = duel.arena.covers[1]; await fresh(6.0); h.global_position = Vector3(c.x, 0, c.z + c.y + 0.55); f.global_position = Vector3(c.x, 0, c.z - c.y - 0.55); await cast("chill", 0.1); await wait(1.0); check("за колонной в %.1f м не достаёт: %.1f" % [h.global_position.distance_to(f.global_position), got(Hit.Kind.ICE)], got(Hit.Kind.ICE) == 0.0 and h.global_position.distance_to(f.global_position) < Balance.CHILL_RADIUS)
+	await fresh(2.2); f.shield = true; f.mana = 100.0; await cast("chill", 0.1); await wait(1.4); check("под щитом слабее: холод %.2f, щит стоит" % f.chill, f.shield and f.chill > 0.05 and f.chill < 0.25); f.shield = false
+	# огонь
+	await fresh(6.0); var z := fire_at(0.5); await wait(0.1); check("рядом горит земля", z.burning()); await cast("chill", 0.1); await wait(0.8); check("холод погасил её", not is_instance_valid(z) or not z.burning())
+	var hurt := []
+	for on: bool in [false, true]:
+		await fresh(8.0); if on: await cast("chill", 0.1); await wait(0.4)
+		own = 0.0; f.intent.aim = h.chest(); shoot(Projectile.Kind.FIREBALL, 0.8, f); await wait(1.2); hurt.append(own)
+	check("чужой фаербол 0,8 бьёт %.0f, а сквозь холод %.0f" % hurt, hurt[0] > 20.0 and hurt[1] < hurt[0] * 0.75 and hurt[1] > 0.0)
+	await fresh(8.0); await cast("chill", 0.1); await wait(0.4); var ball := shoot(Projectile.Kind.FIREBALL, 1.0); await wait(0.15); check("свой фаербол цел: заряд %.2f" % ball.charge, ball.charge == 1.0)
+	await wait(1.0); r = await frosty(2.2, 1.0); r.warm(0.5, f); var low := r.power; await wait(0.9); check("жар 0,5 прогнал холод до %.2f, за 0,9 с вернулся до %.2f" % [low, r.power], near(low, 0.4, 0.05) and near(r.power, 0.85, 0.05))
+	for i in 20: Combat.heat(h, f.global_position, h.global_position, 0.5, 0.1, f); await wait(0.1)
+	hits.clear(); await wait(0.1); for i in 5: Combat.heat(h, f.global_position, h.global_position, 0.5, 0.1, f); await wait(0.1)
+	check("под струёй огня холода почти нет: %.2f, урона %.1f" % [r.power, got(Hit.Kind.ICE)], r.power < 0.25 and got(Hit.Kind.ICE) < 0.4)
+	# ветер
+	await fresh(8.0); await cast("chill", 0.1); await wait(0.3); var b := shoot(Projectile.Kind.BLADE); await wait(0.1); check("разрез сквозь него стал ледяным", b.iced)
+	# режимы, смерть, новый бой
+	for q: Array in [[Mage.Mode.ICE, Balance.MODE_WIDE, Balance.MODE_STRONG], [Mage.Mode.FIRE, Balance.MODE_NARROW, Balance.MODE_WEAK]]:
+		await fresh(2.0); h.set_mode(q[0]); await cast("chill", 0.1); await wait(0.95); r = ring(); check("режим %s: круг %.2f м, урона %.1f, холод %.2f" % [Mage.Mode.keys()[q[0]], r.radius, got(Hit.Kind.ICE), f.chill], near(r.radius, 3.2 * q[1], 0.01) and near(got(Hit.Kind.ICE), 3.0 * q[2], 0.8) and near(f.chill, 0.35 * q[2], 0.1))
+	r = await frosty(9.0, 0.3); h.reset(Vector3(0, 0, 6), Vector3.ZERO); check("новый бой: выключен", r.over and not h.spell("chill").on())
+	r = await frosty(9.0, 0.3); check("опасность: рядом %.1f, у края %.1f, снаружи %.1f, хозяину %.1f" % [r.danger(h.global_position + Vector3(0.8, 0, 0), Vector3.ZERO, 0.4), r.danger(h.global_position + Vector3(3.2, 0, 0), Vector3.ZERO, 0.4), r.danger(h.global_position + Vector3(4, 0, 0), Vector3.ZERO, 0.4), r.danger(h.global_position, Vector3.ZERO, 0.4)], r.danger(h.global_position + Vector3(0.8, 0, 0), Vector3.ZERO, 0.4) > r.danger(h.global_position + Vector3(3.2, 0, 0), Vector3.ZERO, 0.4) and r.danger(h.global_position + Vector3(4, 0, 0), Vector3.ZERO, 0.4) == 0.0 and r.danger(h.global_position, Vector3.ZERO, 0.4) == 0.0)
+	# рыцаря он тормозит, но не отпугивает
+	f.set_brain(AIBrain.new()); duel.knights[0].set_brain(_knight_head()); await _go(0, 1); h.set_brain(Brain.new()); h.global_position = Vector3(0, 0, 4); h.yaw = PI; duel.knights[0].global_position = Vector3(0, 0, -5); h.spell("chill").press(); n = 0; var hp := h.hp
+	while h.hp >= hp and n < 1200: await get_tree().physics_frame; n += 1
+	check("рыцарь вошёл в холод и ударил через %.1f с, холод на нём %.2f" % [n / 120.0, duel.knights[0].chill], n < 900 and duel.knights[0].chill > 0.0)
+	r = ring(); h.hp = 1.0; x = Hit.make(Hit.Kind.GUST, 50.0, f, h.chest()); h.take_hit(x); await wait(0.1); check("хозяин погиб, круга нет", not h.alive() and (r == null or r.over))

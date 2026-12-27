@@ -3,6 +3,9 @@ class_name IceGroundFx
 
 const SH_WALL := preload("res://assets/shaders/ice_wall.gdshader")
 const SH_RIME := preload("res://assets/shaders/rime.gdshader")
+const SH_CHILL := preload("res://assets/shaders/chill.gdshader")
+const SH_FLAKE := preload("res://assets/shaders/snowflake.gdshader")
+const SH_STAR := preload("res://assets/shaders/frost_star.gdshader")
 const SNOW := Color(0.86, 0.95, 1.0)
 
 # ------------------------------------------------------------ общее
@@ -436,3 +439,117 @@ static func warm_frost(who: Mage) -> void:
 		f.blown.emit(f.way)
 		f.melted.emit(0.5)
 		if i == 0: f.ended.emit(true)
+
+# ------------------------------------------------------------ холод вокруг
+## Медленные хлопья в кольце от inner до outer, high: высота столба. Вертит их узел, в который они вложены.
+static func flakes(n: int, inner: float, outer: float, high: float, c: Color) -> GPUParticles3D:
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = outer
+	pm.emission_ring_inner_radius = inner
+	pm.emission_ring_height = high
+	pm.direction = Vector3.UP
+	pm.spread = 180.0
+	pm.initial_velocity_min = 0.05
+	pm.initial_velocity_max = 0.25
+	pm.gravity = Vector3(0, -0.12, 0)
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.scale_min = 0.13
+	pm.scale_max = 0.28
+	pm.color_ramp = Fx.shared("rm_flake", func() -> GradientTexture1D: return Fx.ramp({0.0: Color(1, 1, 1, 0), 0.25: Color.WHITE, 0.7: Color.WHITE, 1.0: Color(1, 1, 1, 0)})) as GradientTexture1D
+	var p := Fx.particles(n, 2.8, Fx.quad(Vector2.ONE), Fx.shared("flake%s" % c.to_html(), func() -> ShaderMaterial: return Fx.mat(SH_FLAKE, {color = c.lerp(Color.WHITE, 0.45)})) as Material, pm)
+	p.local_coords = true
+	p.preprocess = 0.6
+	return p
+
+static func chill(r: ChillRing) -> void:
+	var c := IceFx.of(r.source)
+	var dm := Fx.mat(SH_CHILL, {color = c, grow = 0.0, power = 0.0})
+	var disc := _node(_plane(), dm)
+	disc.position.y = 0.03
+	r.add_child(disc)
+	# хлопья и низкая позёмка ходят по кругу, у самого мага пусто: его видно
+	var swirl := Node3D.new()
+	r.add_child(swirl)
+	var snow := flakes(44, 1.1, Balance.CHILL_RADIUS * 0.97, 1.9, c)
+	snow.position.y = 1.0
+	swirl.add_child(snow)
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = Balance.CHILL_RADIUS * 0.95
+	pm.emission_ring_inner_radius = Balance.CHILL_RADIUS * 0.6
+	pm.emission_ring_height = 0.1
+	pm.gravity = Vector3(0, 0.10, 0)
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.scale_min = 0.7
+	pm.scale_max = 1.3
+	var low := Fx.particles(14, 1.7, Fx.quad(Vector2.ONE), IceFx.mist_mat(c, 0.20), pm)
+	low.local_coords = true
+	low.position.y = 0.22
+	swirl.add_child(low)
+	var l := OmniLight3D.new()
+	l.light_color = c
+	l.light_energy = 0.0
+	l.omni_range = Balance.CHILL_RADIUS * 1.5
+	l.position.y = 0.6
+	r.add_child(l)
+	var hum := Sfx.loop("chill_loop", r)
+	hum.position.y = 0.8
+	var s := [0.0, r.global_position, 1.0]                 # насколько раскрылся, где прошлый след, какой ногой
+	var tick := Fx.Ticker.new()
+	tick.each = func(dt: float) -> void:
+		s[0] = move_toward(s[0], float(not r.over), dt / (0.5 if r.over else 0.4))
+		var k: float = s[0]
+		disc.scale = Vector3.ONE * r.radius * 1.12
+		dm.set_shader_parameter("grow", 1.0 if r.over else 1.0 - pow(1.0 - k, 3.0))
+		dm.set_shader_parameter("power", r.power * k)
+		swirl.scale = Vector3.ONE * r.radius / Balance.CHILL_RADIUS
+		swirl.rotate_y(dt * 0.75)
+		for p: GPUParticles3D in [snow, low]:
+			p.emitting = not r.over
+			p.amount_ratio = clampf(r.power, 0.1, 1.0)
+		l.light_energy = 1.1 * r.power * k
+		hum.volume_db = linear_to_db(maxf(0.0001, k * (0.35 + 0.65 * r.power)))
+		var gone: Vector3 = Field.flat(r.global_position - s[1])
+		if r.over or gone.length() < 0.55: return
+		s[1] = r.global_position
+		s[2] = -s[2]
+		star(r.global_position + gone.normalized().cross(Vector3.UP) * 0.14 * s[2], randf_range(0.30, 0.40), c)
+	tick.each.call(0.0)
+	r.add_child(tick)
+	Fx.ring(r.global_position, r.radius * 1.15, c, 0.45, 1.8)
+	IceFx.mist(r.global_position + Vector3.UP * 0.2, 1.3, 10, 1.0, c, 0.15)
+	IceFx.shards(r.global_position + Vector3.UP * 0.3, Vector3.UP, c, 12, 4.5, 80.0, 0.14, 0.6)
+	Sfx.play("chill_on", r.global_position + Vector3.UP)
+	var hiss := [0.0]
+	r.steamed.connect(func(at: Vector3, k: float) -> void:
+		if r.age < hiss[0]: return
+		hiss[0] = r.age + 0.3
+		steam(at + Vector3.UP * 0.25, 0.45 + 0.4 * minf(1.0, k), int(4 + 8 * minf(1.0, k)), 0.9)
+		Sfx.play("ice_steam", at, linear_to_db(clampf(0.3 + k, 0.0, 1.0))))
+	r.touched.connect(func(m: Fighter) -> void: if randf() < 0.5: IceFx.mist(m.chest(), 0.4, 2, 0.8, c, 0.16))
+	r.ended.connect(func() -> void: Sfx.play("chill_off", r.global_position + Vector3.UP))
+
+## Там, где ступил маг, проступает звезда инея и тает.
+static func star(at: Vector3, radius: float, c: Color, stay := 0.5) -> void:
+	var m := Fx.mat(SH_STAR, {color = c, grow = 0.0})
+	var n := _node(_plane(), m)
+	n.basis = Basis(Vector3.UP, randf() * TAU) * Basis.from_scale(Vector3.ONE * radius)
+	Fx._add(n, Field.flat(at) + Vector3.UP * randf_range(0.040, 0.050))
+	var tw := n.create_tween()
+	tw.tween_method(_to(m, "grow"), 0.2, 1.1, 0.16).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(stay)
+	tw.tween_method(_to(m, "fade"), 1.0, 0.0, 1.1)
+	tw.tween_callback(n.queue_free)
+
+static func warm_chill(who: Mage) -> void:
+	var r := ChillRing.raise(who, "chill")
+	r.set_physics_process(false)
+	chill(r)
+	r.steamed.emit(r.global_position, 0.6)
+	r.touched.emit(who)
+	star(r.global_position, 0.4, IceFx.of(who))

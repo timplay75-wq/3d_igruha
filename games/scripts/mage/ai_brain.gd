@@ -242,7 +242,7 @@ func _notice() -> void:
 		if Combat.wall_between(mage, mage.chest(), pr.global_position): continue
 		var t := Threat.new()
 		t.node = pr
-		t.big = pr.kind == Projectile.Kind.FIREBALL or pr.kind == Projectile.Kind.WAVE
+		t.big = pr.kind == Projectile.Kind.FIREBALL or pr.kind == Projectile.Kind.WAVE or pr.heavy
 		# замах фаербола и волны маг видел заранее, поэтому к броску готов
 		var k := 0.55 if t.big else (0.8 if pr.cuts() else 1.0)
 		t.notice_at = _now + lvl.reaction * k * _rng.randf_range(0.8, 1.3)
@@ -836,7 +836,7 @@ func _dodge(it: Intent) -> void:
 				if mage.act == Mage.Act.CHARGE and mage.charge > 0.6 and c < 0.4: continue
 				_dash_from(it, pr)
 				return
-			elif t.big and can_shield and pr.charge < 0.55: _shield_need = _now + 0.6; _press_shield = true
+			elif t.big and can_shield and pr.charge < 0.55 and not pr.heavy: _shield_need = _now + 0.6; _press_shield = true
 		elif t.node is Rift:
 			var r := t.node as Rift
 			var left := r.time_to_burst()

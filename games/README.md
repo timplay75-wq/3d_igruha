@@ -218,6 +218,7 @@ godot --headless --fixed-fps 120 --path . res://tests/ice_ground_test.tscn
 godot --headless --fixed-fps 120 --path . res://tests/ice_maps_test.tscn
 godot --headless --fixed-fps 120 --path . res://tests/fire_test.tscn
 godot --headless --fixed-fps 120 --path . res://tests/storm_test.tscn
+godot --headless --fixed-fps 120 --path . res://tests/clash_test.tscn
 godot --headless --fixed-fps 120 --path . res://tests/lesson_test.tscn
 godot --headless --fixed-fps 120 --path . res://tests/ice_mage_test.tscn
 godot --headless --fixed-fps 120 --path . res://tests/knight_test.tscn

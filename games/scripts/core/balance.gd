@@ -58,6 +58,19 @@ const SLOW_TIME := 1.6
 const SLOW_MOVE := 0.55           ## во сколько раз медленнее идёт
 const BOLT_MOVE := 0.80           ## множитель скорости ходьбы во время каста
 
+# ---------- сила: чужие снаряды в воздухе гасят друг друга, и слабый отнимает у сильного столько, сколько в нём было ----------
+static var SHOTS_MEET := true     ## false: пролетают друг сквозь друга
+const SHOTS_GAP := 0.15           ## сталкиваются, пройдя друг от друга ближе этого, не считая размеров
+const SHOTS_EVEN := 0.03          ## почти равные пропадают оба
+const BOLT_MIGHT := 0.2           ## пять мана-снарядов гасят полный фаербол
+const BALL_MIGHT := 0.1           ## и сверху заряд
+const ICICLE_MIGHT := 0.3
+const CHIP_MIGHT := 0.12          ## осколки стены и оков
+const SHACKLES_MIGHT := Vector2(0.3, 0.9)
+const BLADE_MIGHT := 0.4
+const WAVE_MIGHT := 0.9
+const DRILL_MIGHT := Vector2(0.3, 1.2)
+
 # ---------- фаербол ----------
 static var FIREBALL_CHARGE := 1.5      ## секунд до полного заряда
 const FIREBALL_MIN := 0.30        ## быстрее этого не бросить
@@ -120,6 +133,7 @@ const BLADE_LIT := 1.5            ## пролетело сквозь огонь:
 # ---------- сильные разрезы: дорогие, снаряд о них гаснет, а они только слабеют ----------
 const CUT_WEAKENS := 0.3          ## столько силы отнимает каждый погашенный снаряд
 const CUT_LEAST := 0.4            ## слабее этого уже не станет
+static var CUTS_BREAK := true     ## взмах и рассечение ломают щит
 
 static var SWEEP_COST := 35.0     ## взмах: широкая дуга перед собой режет всё сразу, ничего не летит
 static var SWEEP_DAMAGE := 24.0
@@ -288,6 +302,12 @@ const SHACKLES_RADIUS := Vector2(0.30, 0.45)
 const SHACKLES_DAMAGE := Vector2(6.0, 14.0)
 const SHACKLES_CHILL := Vector2(0.25, 0.60)
 static var SHACKLES_BIND := Vector2(0.8, 2.4)   ## столько секунд ноги примёрзли: колдовать можно, идти и рваться нельзя
+static var SHACKLES_HEAVY_AT := 0.25   ## с такого заряда ломают щит
+const SHACKLES_SHARDS := 7         ## полные разбились о камень: столько осколков
+const SHACKLES_FAN := 65.0         ## градусов в каждую сторону
+const SHACKLES_SHARD_DAMAGE := 6.0
+const SHACKLES_SHARD_CHILL := 0.2
+const SHACKLES_SHARD_FAR := 6.0
 const HAIL_COST := 32.0
 const HAIL_CAST := 0.45
 const HAIL_RECOVER := 0.16
@@ -417,7 +437,8 @@ const FIRERING_EDGE := 12.0       ## у самого края
 const FIRERING_PUSH := 8.5        ## прижатого к камню ударит о камень
 const FIRERING_STUN := 0.25
 const FIRERING_HEAT := 1.0        ## жар для вихрей и льда: как полный фаербол
-static var FIRERING_BREAKS := false      ## ломает ли щит
+static var FIRERING_BREAKS := true ## ломает ли щит
+static var FIRERING_EATS := true  ## мана-снаряды и лёд сгорают в валу
 const PHOENIX_COST := 32.0        ## жар феникса: пронестись сквозь врагов
 const PHOENIX_CAST := 0.18        ## крылья раскрываются, в этот миг его ещё можно сбить
 const PHOENIX_TIME := 0.32        ## столько летит
@@ -427,6 +448,7 @@ const PHOENIX_DAMAGE := 20.0
 const PHOENIX_REACH := 0.55       ## на столько метров вбок достаёт крыльями
 const PHOENIX_PUSH := 5.0
 const PHOENIX_STUN := 0.25
+static var PHOENIX_BREAKS := true ## ломает ли щит
 const PHOENIX_HEAT := 0.6         ## жар для вихрей и льда на пути
 const PHOENIX_TRAIL := 2.5        ## столько горит след
 const PHOENIX_HALF := 0.45        ## половина его ширины
@@ -457,6 +479,7 @@ const HURRICANE_PULL := 2.0
 static var HURRICANE_THROW := 22.0 ## отпустил полностью раскрученный: так швыряет наружу, м/с. О камень больно
 const HURRICANE_SLAP := 4.0       ## и столько урона сам бросок
 const HURRICANE_STUN := 0.25
+static var HURRICANE_HEAVY_AT := 0.5 ## огненный, раскрученный хотя бы настолько, броском ломает щит
 const HURRICANE_CHILL := 0.35     ## ледяной: холода в секунду. Огненный бьёт как горящий разрез, BLADE_LIT
 const HURRICANE_TAKES := 2.0      ## набирает жар или холод от того, что внутри, за секунду
 const HURRICANE_COOLS := 0.25     ## и теряет, когда ушёл

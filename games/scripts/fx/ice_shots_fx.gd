@@ -60,6 +60,7 @@ static func spike(kind := 0) -> ArrayMesh:
 ## lamp: светит ли сама. Когда их летит сразу много, хватит одной.
 static func icicle(p: Projectile, lamp := true) -> void:
 	var way := p.vel.normalized()
+	Fx.meets(p)
 	var root := Node3D.new()
 	root.basis = Basis.looking_at(way)
 	p.add_child(root)
@@ -466,6 +467,7 @@ class Ring extends Node3D:
 		Sfx.play("icicle_hit", global_position, -2.0, 0.85)
 
 static func shackles(p: Projectile) -> void:
+	Fx.meets(p)
 	var r := Ring.make(IceFx.of(p.source))
 	r.build(1.0)
 	r.size = p.radius * 1.12

@@ -236,6 +236,10 @@ const TABLE: Array[Array] = [
 		["до 2,4 с", {SHACKLES_BIND = Vector2(0.8, 2.4)}],
 		["до 1,6 с", {SHACKLES_BIND = Vector2(0.6, 1.6)}],
 		["до 3,2 с", {SHACKLES_BIND = Vector2(1.0, 3.2)}]], 0],
+	["shackles_break", MORE, "Оковы ломают щит", [
+		["с четверти заряда", {SHACKLES_HEAVY_AT = 0.25}],
+		["полные", {SHACKLES_HEAVY_AT = 1.0}],
+		["нет", {SHACKLES_HEAVY_AT = 9.0}]], 0],
 	["shatter_eats", MORE, "Раскол съедает холод", [
 		["да", {SHATTER_EATS = true}],
 		["нет, можно повторить", {SHATTER_EATS = false}]], 0],
@@ -254,9 +258,14 @@ const TABLE: Array[Array] = [
 		["17 в секунду", {CHILL_DRAIN = 17.0}]], 0],
 	# === огонь ===
 	["fw_bolts", MORE, "Снаряд сквозь стену огня", [["сгорает", {FIREWALL_EATS = true}], ["пролетает", {FIREWALL_EATS = false}]], 0],
+	["shots_meet", MORE, "Чужие снаряды в воздухе", [
+		["гасят друг друга", {SHOTS_MEET = true, FIRERING_EATS = true}],
+		["пролетают", {SHOTS_MEET = false, FIRERING_EATS = false}]], 0],
 	["fw_burn", MORE, "Стена огня горит", [["4,5 секунды", {FIREWALL_BURN = 4.5}], ["3 секунды", {FIREWALL_BURN = 3.0}], ["7 секунд", {FIREWALL_BURN = 7.0}]], 0],
 	["mt_fall", MORE, "Метеор падает", [["0,85 секунды", {METEOR_FALL = 0.85}], ["1,1 секунды", {METEOR_FALL = 1.1}], ["0,7 секунды", {METEOR_FALL = 0.7}]], 0],
-	["fr_shield", MORE, "Щит против кольца огня", [["держит", {FIRERING_BREAKS = false}], ["ломается", {FIRERING_BREAKS = true}]], 0],
+	["shield_more", MORE, "Щит ломают ещё", [
+		["взмах, рассечение, кольцо, феникс", {CUTS_BREAK = true, FIRERING_BREAKS = true, PHOENIX_BREAKS = true}],
+		["нет, как было", {CUTS_BREAK = false, FIRERING_BREAKS = false, PHOENIX_BREAKS = false}]], 0],
 	["px_dash", MORE, "Жар феникса тратит рывок", [["нет", {PHOENIX_DASH = false}], ["да", {PHOENIX_DASH = true}]], 0],
 	# === ветер ===
 	["hurricane_eats", MORE, "Ураган и снаряды", [

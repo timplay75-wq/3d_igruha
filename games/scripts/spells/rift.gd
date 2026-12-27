@@ -55,5 +55,6 @@ func _strike() -> void:
 		var h := Hit.make(Hit.Kind.BLADE, Balance.RIFT_DAMAGE * power * (Balance.BLADE_LIT if lit else 1.0), source, m.chest())
 		h.push = along.cross(Vector3.UP) * (1.0 if along.cross(Vector3.UP).dot(m.global_position - global_position) > 0.0 else -1.0) * 4.0
 		h.burns = lit
+		h.heavy = Balance.CUTS_BREAK
 		h.chill = Balance.RIFT_CHILL if iced else 0.0
 		m.take_hit(h)

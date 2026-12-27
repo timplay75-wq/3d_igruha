@@ -118,6 +118,6 @@ class Wave extends Field:
 		for i in Balance.SHATTER_SPIKES:
 			var dir := way.rotated(Vector3.UP, TAU * i / Balance.SHATTER_SPIKES)
 			var p := Projectile.shard(source, "", {vel = dir * Balance.ICICLE_SPEED, radius = Balance.ICICLE_RADIUS * source.size(Spells.School.ICE), life = Balance.SHATTER_REACH / Balance.ICICLE_SPEED,
-				damage = Balance.ICICLE_DAMAGE, chill = Balance.ICICLE_CHILL, school = Spells.School.ICE, push = 1.6}, at + dir * 0.4)
+				force = Balance.ICICLE_MIGHT, damage = Balance.ICICLE_DAMAGE, chill = Balance.ICICLE_CHILL, school = Spells.School.ICE, push = 1.6}, at + dir * 0.4)
 			IceShotsFx.icicle(p, i == 0)
 			p.burst.connect(func(_at: Vector3, _n: Vector3, m: Fighter) -> void: if source.against(m) and not _counted: _counted = true; p.skill = skill)

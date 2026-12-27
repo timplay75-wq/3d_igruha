@@ -24,7 +24,7 @@ func throw() -> void:
 
 func _make() -> Projectile:
 	var p := Projectile.shard(mage, id, {vel = mage.facing() * Balance.ICICLE_SPEED, radius = Balance.ICICLE_RADIUS * mage.size(Spells.School.ICE),
-		life = Balance.ICICLE_RANGE / Balance.ICICLE_SPEED, damage = Balance.ICICLE_DAMAGE, chill = Balance.ICICLE_CHILL, school = Spells.School.ICE, push = 1.6})
+		life = Balance.ICICLE_RANGE / Balance.ICICLE_SPEED, force = Balance.ICICLE_MIGHT, damage = Balance.ICICLE_DAMAGE, chill = Balance.ICICLE_CHILL, school = Spells.School.ICE, push = 1.6})
 	IceShotsFx.icicle(p)
 	return p
 

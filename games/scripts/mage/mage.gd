@@ -476,6 +476,7 @@ func _sweep() -> void:
 		var h := Hit.make(Hit.Kind.BLADE, Balance.SWEEP_DAMAGE * power * (Balance.BLADE_LIT if lit else 1.0), self, m.chest() - to.normalized() * m.hit_radius())
 		h.push = to.normalized() * Balance.SWEEP_PUSH
 		h.burns = lit
+		h.heavy = Balance.CUTS_BREAK
 		h.chill = Balance.SWEEP_CHILL if swept_with < 0 else 0.0
 		m.take_hit(h)
 
@@ -559,6 +560,7 @@ func _guard(h: Hit) -> float:
 	# щит не выдержал: часть урона проходит, мана улетает
 	if heavy:
 		dmg *= Balance.SHIELD_LEAK
+		h.bind = 0.0                                              # оковы сомкнулись на щите, а не на ногах
 		mana = maxf(0.0, mana - Balance.SHIELD_BREAK_MANA)
 	else:
 		dmg -= mana / Balance.SHIELD_PER_DAMAGE

@@ -43,8 +43,9 @@ func _physics_process(dt: float) -> void:
 	life -= dt
 	var to := from + step * minf(best, 1.0)
 	var v := Combat.vortex_on_way(self, from, to)
-	burnt = _in_fire(from, to) or v != null and v.heat > 0.3
-	eaten = v != null and not burnt
+	var by := Combat.eaten_by(self, from, to, radius, Kind.BOLT, Spells.School.MANA)
+	burnt = _in_fire(from, to) or v != null and v.heat > 0.3 or by != null and by.hot()
+	eaten = (v != null or by != null) and not burnt
 	if burnt or eaten or _meets(from, step, dt): best = minf(best, 0.5); target = null; normal = Vector3.UP
 	global_position = from + step * minf(best, 1.0)
 	if best <= 1.0: _burst(normal, target)

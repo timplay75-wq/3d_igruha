@@ -256,7 +256,9 @@ func _draw_score() -> void:
 	# показываем то, что взято в бой, и то, чем уже били: набор могли сменить посреди тренировки
 	var rows := Score.ROWS.filter(func(r: Array) -> bool: return r[0] == "punch" or Kit.slots.has(r[0]) or sc.used[r[0]] > 0.0)
 	var at := Vector2(36, 34)
-	var w := 410.0
+	var col := 130.0                    # столбец с числами встаёт правее самого длинного названия
+	for r: Array in rows: col = maxf(col, Look.BOLD.get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x + 18.0)
+	var w := col + 280.0
 	if _score_box == null: _score_box = Look.box(Color(0.04, 0.055, 0.085, 0.72), Color(Look.LINE, 0.35), 1, 8)
 	draw_style_box(_score_box, Rect2(at, Vector2(w, 104 + rows.size() * 34 + 36)))
 	at += Vector2(20, 40)
@@ -271,8 +273,8 @@ func _draw_score() -> void:
 		var id: String = r[0]
 		var some: bool = sc.used[id] > 0.0
 		_text(Look.BOLD, at, r[1], 23, Look.PALE if some else Color(Look.DIM, 0.6))
-		_text(Look.TEXT, at + Vector2(130, 0), sc.words(id) if some else "нет", 22, Look.PALE if some else Color(Look.DIM, 0.6))
-		if some: _text(Look.BOLD, at, "%d%%" % roundi(sc.part(id) * 100.0), 23, Look.FIRE, HORIZONTAL_ALIGNMENT_RIGHT, w - 40)
+		_text(Look.TEXT, at + Vector2(col, 0), sc.words(id) if some else "нет", 22, Look.PALE if some else Color(Look.DIM, 0.6))
+		if some and sc.aims(id): _text(Look.BOLD, at, "%d%%" % roundi(sc.part(id) * 100.0), 23, Look.FIRE, HORIZONTAL_ALIGNMENT_RIGHT, w - 40)
 		at.y += 34
 	_text(Look.TEXT, at, "Урон %d, время %d с" % [sc.damage, duel.fight_time], 21, Look.DIM)
 

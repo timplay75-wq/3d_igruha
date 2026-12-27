@@ -5,6 +5,9 @@ extends RefCounted
 
 static var ROWS: Array[Array] = [["bolt", "Снаряд"], ["fireball", "Фаербол"], ["pillar", "Столб огня"], ["flame", "Огнемёт"], ["blade", "Разрез"], ["vortex", "Вихрь"], ["gust", "Порыв"], ["drill", "Сверло"], ["sweep", "Взмах"], ["rift", "Рассечение"], ["wave", "Волна"], ["punch", "Кулаки"]]
 
+## Эти сами никого не ранят: попаданий у них не считаем, только сколько раз пригодились.
+const HELPERS: Array[String] = ["ice_wall", "ice_mode", "fire_mode"]
+
 static func _static_init() -> void:
 	for id: String in Spells.FILES: ROWS.insert(ROWS.size() - 1, [id, Kit.SKILLS[id][Kit.TITLE]])
 
@@ -81,8 +84,13 @@ func empty() -> bool: return used.values().all(func(x: float) -> bool: return x 
 
 func part(id: String) -> float: return clampf(hit[id] / used[id], 0.0, 1.0) if used[id] > 0.0 else 0.0
 
+func aims(id: String) -> bool: return not id in HELPERS or hit[id] > 0.0
+
 func words(id: String) -> String:
 	if used[id] <= 0.0: return "0"
+	if not aims(id):
+		var n := int(used[id])
+		return "%d раз%s" % [n, "а" if n % 10 in [2, 3, 4] and not n % 100 in [12, 13, 14] else ""]
 	if id == "flame": return ("%.1f из %.1f с" % [minf(hit.flame, used.flame), used.flame]).replace(".", ",")
 	return "%d из %d" % [hit[id], used[id]]
 

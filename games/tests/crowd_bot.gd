@@ -62,7 +62,7 @@ func _clear(f: Fighter) -> bool: return not Combat.wall_between(mage, mage.chest
 func _open(dir: Vector3) -> Vector3:
 	for a: float in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
 		var q := dir.rotated(Vector3.UP, a)
-		if Combat.free_distance(mage, mage.chest(), q, 2.6) >= 2.6 and (_flat(mage.global_position) + q * 2.4).length() < 12.8: return q
+		if Combat.free_distance(mage, mage.chest(), q, 2.6) >= 2.6 and Place.now.over(mage.global_position + q * 2.4, 0.55) <= 0.0: return q
 	return dir
 func _steer(at: Vector3, live: Array[Fighter]) -> Vector3:
 	var best := -1e9; var out := Vector3.ZERO
@@ -71,9 +71,9 @@ func _steer(at: Vector3, live: Array[Fighter]) -> Vector3:
 		for f in live:
 			var far := _flat(f.global_position).distance_to(p)
 			s -= 5.0 / maxf(0.6, far) if f is Knight else maxf(0.0, 5.0 - far) * 0.3
-		s += dir.dot(at.normalized().cross(Vector3.UP)) * _side * 0.6
-		s -= maxf(0.0, p.length() - 9.5) * 0.9
-		s -= (1.8 - Combat.free_distance(mage, mage.chest(), dir, 1.8)) * 1.6
+		if Place.now is Arena: s += dir.dot(at.normalized().cross(Vector3.UP)) * _side * 0.6
+		s -= Place.now.over(p, 3.85 if Place.now is Arena else 1.2) * 0.9
+		s -= (1.8 - Place.now.room(mage, dir, 1.8)) * 1.6
 		for z in get_tree().get_nodes_in_group("pillars"): s -= Danger.fire(z as FirePillar, at, dir * Balance.SPEED, 1.0)
 		if s > best: best = s; out = dir
 	return out

@@ -316,7 +316,7 @@ func _choose() -> void:
 		u[Plan.PILLAR] = (0.34 if d > 2.4 and d < 12.5 else 0.05) + foe_slow * 0.32 * lvl.punish + (0.35 if not los else 0.0) + foe_shield * (0.35 if Balance.PILLAR_BREAKS_SHIELD else 0.08) + (closing * 0.35 * lvl.punish if d > 2.6 and d < 7.5 else 0.0)
 		# пока мага не видно, столб взялся бы для игрока из ниоткуда
 		if not _shown: u.erase(Plan.PILLAR)
-		var cornered := 0.2 if _flat(_last_pos).length() > 10.8 else 0.0
+		var cornered := 0.2 if Place.now.over(_last_pos, 2.55) > 0.0 else 0.0
 		u[Plan.FLAME] = ((0.62 if d < reach - 1.2 else 0.36) if d < reach + 2.6 and los else 0.0) * (0.45 + 0.85 * push) + cornered + boost * 0.25 + foe_shield * 0.22
 		u[Plan.MELEE] = (0.85 if d < 2.2 else (0.36 if d < 7.0 else 0.08)) * (0.4 + 0.8 * push) + busy * 0.55 * lvl.punish * (1.0 if d < 3.0 or d < 7.0 and mage.dash_charges >= 1.0 else 0.0) + (0.30 if m < 24.0 and foe_dry > 0.0 else 0.0) - (0.5 if _seen.act == Mage.Act.FLAME and d > 2.5 else 0.0)
 	if los:
@@ -641,9 +641,9 @@ func _steer() -> Vector3:
 		if i == DIRS: s -= 0.35                                       # стоять на месте человеку скучно
 		# стены и край
 		if i < DIRS:
-			var free := Combat.free_distance(mage, mage.chest(), dir, 1.7)
+			var free := Place.now.room(mage, dir, 1.7)
 			if free < 1.7: s -= (1.7 - free) * 1.8
-		s -= maxf(0.0, _flat(p).length() - 11.6) * 1.4
+		s -= Place.now.over(p, 1.75) * 1.4
 		if view.is_valid(): s -= minf(view.call(p), 4.0) * 1.1
 		# укрытие
 		if hide_at != Vector3.INF:
@@ -703,7 +703,7 @@ func _cover_spot() -> Vector3:
 		var at := Vector3(c.x, 0, c.z)
 		var away := _flat(at - _last_pos).normalized()
 		var spot := at + away * (c.y + 0.95)
-		if _flat(spot).length() > 12.6: continue
+		if Place.now.over(spot, 0.75) > 0.0: continue
 		var dist := _flat(spot - mage.global_position).length()
 		if _flat(spot - _last_pos).length() < 4.0: continue
 		if dist < bd: bd = dist; best = spot
@@ -844,7 +844,7 @@ func _open_dir(dir: Vector3) -> Vector3:
 	var far := Balance.DASH_DISTANCE
 	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, PI]:
 		var v := dir.rotated(Vector3.UP, a)
-		if Combat.free_distance(mage, mage.chest(), v, far * 0.85) < far * 0.75 or _flat(mage.global_position + v * far * 0.9).length() > 12.9: continue
+		if Place.now.room(mage, v, far * 0.85) < far * 0.75 or Place.now.over(mage.global_position + v * far * 0.9, 0.45) > 0.0: continue
 		if not _lands_in_fire(v): return v
 		if out == dir: out = v
 	return out

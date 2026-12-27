@@ -38,7 +38,7 @@ func _ready() -> void:
 				elif kv[0].begins_with("A.") or kv[0].begins_with("B."): tune[kv[0]] = float(kv[1])   # поправить голову: A.reaction=0.35
 	Engine.physics_ticks_per_second = 60
 	seed(seed_)
-	var arena: Node3D = (load("res://assets/models/arena.glb") as PackedScene).instantiate()
+	var arena := Place.make("arena")
 	add_child(arena)
 	a = _mage(); b = _mage()
 	for m: Mage in [a, b]:
@@ -92,7 +92,7 @@ func _ready() -> void:
 			if h.kind == Hit.Kind.FIREBALL and h.source != m: _count("фаербол задел", h.source)
 			if h.kind == Hit.Kind.PILLAR and h.source != m: _count("столб попал", h.source))
 	var ba := AIBrain.new(); a.set_brain(ba); var bb := AIBrain.new(); b.set_brain(bb)
-	var cov: Array[Vector3] = Arena.covers_of(arena)
+	var cov: Array[Vector3] = arena.covers
 	ba.covers = cov; bb.covers = cov
 	a.is_player = true
 	if screen: bb.view = func(p: Vector3) -> float: return CameraRig.beyond(a.global_position, p)

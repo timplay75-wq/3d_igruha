@@ -1,9 +1,10 @@
 extends Node3D
 ## Бои на любой арене без картинки: доходят ли враги до героя, не застревают ли, не лезут ли в лаву и под шипы.
 ## godot --headless --fixed-fps 60 --path . res://tests/arena_fight.tscn -- map=divide n=4 knights=3 mage=2 school=0 seed=1
+## foes=sword:2,shield,heavy,archer:2,mage2-1,mage3-0: любой отряд вместо knights и mage; у мага сила 1..3, через дефис стихия
 ## hero=ai: за героя дерётся тот же мозг, что у врага (только против одного мага). trace=1: где кто стоял каждую секунду первого боя
 var map := "divide"; var n := 4; var many := 3; var lv := 0; var school := 0; var seed_ := 1; var limit := 90.0; var trace := false; var who := "bot"; var rlv := 2
-var arena: Place; var hero: Mage; var foe: Mage; var knights: Array[Knight] = []; var squad := Squad.new(); var bot := CrowdBot.new()
+var arena: Place; var hero: Mage; var foe: Mage; var mages: Array[Mage] = []; var crew: Array[Dictionary] = []; var foes := ""; var knights: Array[Knight] = []; var squad := Squad.new(); var bot := CrowdBot.new()
 var t := 0.0; var round_ := 0; var res := []; var was := {}; var stuck := {}; var stuck_sum := 0.0; var lava := {}; var inside := 0.0; var where := {}; var pain := {}; var mine := {}; var blind := 0.0; var mage_sum := 0.0; var alive_sum := 0.0; var walked := 0.0
 func _ready() -> void:
 	Rules.use("new")
@@ -20,14 +21,22 @@ func _ready() -> void:
 			"trace": trace = kv[1] == "1"
 			"hero": who = kv[1]
 			"rival": rlv = int(kv[1])
+			"foes": foes = kv[1]; many = 0; lv = 0
 	Engine.physics_ticks_per_second = 60
 	seed(seed_)
 	arena = Maps.build(map); add_child(arena)
+	var air := Node3D.new(); add_child(air); Fx.world = air
 	hero = _body(Mage.new()) as Mage; hero.is_player = true; hero.name = "Герой"
-	if lv > 0:
-		foe = _body(Mage.new()) as Mage; foe.name = "Маг"
-		var ab := AIBrain.new(); foe.set_brain(ab); ab.covers = arena.covers; ab.view = func(p: Vector3) -> float: return CameraRig.beyond(hero.global_position, p)
-		ab.fight(hero, AILevel.get_level(lv, school as AILevel.School))
+	if lv > 0: _mage(lv, school)
+	for q in foes.split(",", false):
+		var kv := q.split(":"); var what := kv[0].split("-")
+		for i in (int(kv[1]) if kv.size() > 1 else 1):
+			if what[0].begins_with("mage"): _mage(int(what[0].right(1)), int(what[1]) if what.size() > 1 else 0)
+			else:
+				var k := Foes.make(what[0]); add_child(k); k.name = "%s%d" % [what[0], knights.size() + 1]; knights.append(k)
+				var b := k.brain as KnightBrain; b.covers = arena.covers; b.view = func(p: Vector3) -> float: return CameraRig.beyond(hero.global_position, p)
+			crew.append(Roster.one("mage" if what[0].begins_with("mage") else what[0]))
+	if foes != "": crew.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.kind == "mage" and b.kind != "mage")
 	if who == "ai":
 		var hb := AIBrain.new(); hero.set_brain(hb); hb.covers = arena.covers; hb.fight(foe, AILevel.get_level(rlv, AILevel.School.FIRE))
 	else: hero.set_brain(bot); bot.sips = true; bot.covers = arena.covers
@@ -41,9 +50,14 @@ func _ready() -> void:
 	_start()
 func _foes() -> Array[Fighter]:
 	var out: Array[Fighter] = []
-	if foe: out.append(foe)
+	for m in mages: out.append(m)
 	for k in knights: out.append(k)
 	return out
+func _mage(level: int, element: int) -> void:
+	var m := _body(Mage.new()) as Mage; mages.append(m); m.name = "Маг" if mages.size() == 1 else "Маг%d" % mages.size()
+	var ab := AIBrain.new(); m.set_brain(ab); ab.covers = arena.covers; ab.view = func(p: Vector3) -> float: return CameraRig.beyond(hero.global_position, p)
+	ab.fight(hero, AILevel.get_level(level, element as AILevel.School))
+	foe = mages[0]
 func _note(to: Dictionary, h: Hit, d: float) -> void:
 	var q := "%s" % Hit.Kind.keys()[h.kind] if h.source else "арена %s" % Hit.Kind.keys()[h.kind]
 	to[q] = to.get(q, 0.0) + d
@@ -55,11 +69,10 @@ func _start() -> void:
 	arena.restart()
 	hero.reset(arena.hero_at, arena.foe_at); hero.control = true
 	if who == "ai": (hero.brain as AIBrain).restart()
-	var all := _foes(); var at := arena.places(all.size())
+	var all := _foes(); var at := arena.places(all.size()) if crew.is_empty() else arena.posts(crew)
 	for i in all.size(): all[i].reset(at[i] if not at.is_empty() else Squad.start_at(i, all.size(), arena.hero_at, 8.4), arena.hero_at); all[i].control = true
-	if foe: (foe.brain as AIBrain).restart()
-	var with: Array[Mage] = []; if foe: with.append(foe)
-	squad.gather(knights, hero, with)
+	for m in mages: (m.brain as AIBrain).restart()
+	squad.gather(knights.duplicate(), hero, mages)
 func _physics_process(dt: float) -> void:
 	if round_ == 0: return
 	t += dt
@@ -84,10 +97,11 @@ func _physics_process(dt: float) -> void:
 	var left := _foes().filter(func(f: Fighter) -> bool: return f.alive()).size()
 	if hero.alive() and left > 0 and t < limit: return
 	res.append([hero.alive() and left == 0, t, hero.hp, left])
+	if t >= limit: print("  не кончился: герой %d (%.1f %.1f), живы: %s" % [hero.hp, hero.global_position.x, hero.global_position.z, ", ".join(_foes().filter(func(f: Fighter) -> bool: return f.alive()).map(func(f: Fighter) -> String: return "%s %d (%.1f %.1f)" % [f.name, f.hp, f.global_position.x, f.global_position.z]))])
 	if round_ < n: _start(); return
 	var wins := res.filter(func(r: Array) -> bool: return r[0]).size(); var time := 0.0; var late := 0
 	for r: Array in res: time += r[1]; late += int(r[1] >= limit)
-	print("ИТОГ %s: рыцарей %d маг %d: герой победил %d из %d, бой %.0f с, не кончилось %d | стояли без толку %.1f с (%.1f%%) | в лаве %s | в камне %.1f с%s" % [map, many, lv, wins, n, time / n, late, stuck_sum, 100.0 * stuck_sum / maxf(1.0, alive_sum), _nice(lava), inside, " | маг не видел героя %.0f%%" % (100.0 * blind / maxf(1.0, mage_sum)) if foe else ""])
+	print("ИТОГ %s: %s: герой победил %d из %d, бой %.0f с, не кончилось %d | стояли без толку %.1f с (%.1f%%) | в лаве %s | в камне %.1f с%s" % [map, foes if foes != "" else "рыцарей %d маг %d" % [many, lv], wins, n, time / n, late, stuck_sum, 100.0 * stuck_sum / maxf(1.0, alive_sum), _nice(lava), inside, " | маг не видел героя %.0f%%" % (100.0 * blind / maxf(1.0, mage_sum)) if foe else ""])
 	var bad := where.keys(); bad.sort_custom(func(x: String, y: String) -> bool: return where[x] > where[y])
 	print("  места: ", ", ".join(bad.slice(0, 6).map(func(k: String) -> String: return "%s ×%d" % [k, where[k]])))
 	print("  враги получили ", _nice(pain), "\n  герой получил ", _nice(mine))

@@ -278,7 +278,9 @@ func _draw_message() -> void:
 	var a := minf(clampf(_say_t / 0.25, 0.0, 1.0), clampf((_say_len - _say_t) / 0.4, 0.0, 1.0))
 	# ниже героя: над ним обычно стоит враг, и его гибель не должна прятаться за буквами
 	var y := size.y * 0.71
-	var grow := 1.0 + 0.04 * (1.0 - a)
+	# длинный отряд пишем мельче, иначе края надписи уходят за экран
+	var fit := minf(1.0, (size.x - 160.0) / maxf(1.0, Look.TITLE.get_string_size(_big, HORIZONTAL_ALIGNMENT_LEFT, -1, 92).x))
+	var grow := fit * (1.0 + 0.04 * (1.0 - a))
 	_text(Look.TITLE, Vector2(0, y), _big, int(92 * grow), Color(Look.PALE, a), HORIZONTAL_ALIGNMENT_CENTER, size.x, 12)
 	if _small != "": _text(Look.TEXT, Vector2(0, y + 48), _small, 32, Color(Look.DIM, a), HORIZONTAL_ALIGNMENT_CENTER, size.x, 7)
 

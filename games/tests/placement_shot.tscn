@@ -4,6 +4,3 @@
 
 [node name="Shot" type="Node"]
 script = ExtResource("1")
-
-[node name="Layer" type="CanvasLayer" parent="."]
-layer = 5

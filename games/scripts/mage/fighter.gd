@@ -14,11 +14,13 @@ signal died(hit: Hit)
 var brain: Brain
 var control := false                  ## false: стоит и ждёт (до начала боя, на паузе между боями)
 var intent := Intent.new()
+var orders := Callable()              ## приказ поверх головы: orders(intent, dt) -> bool. true: в этот тик решил он, голова молчит
 var endless_hp := false               ## тренировка: не умирает и быстро лечится сам
 
 var hp := Balance.HP
 var hp_max := Balance.HP
 var swift := 1.0                      ## во сколько раз быстрее ходит
+var mercy := 1.0                      ## какую долю его урона получают свои, если он их задел
 var heft := 1.0                       ## вес: во столько раз слабее его двигает любой толчок
 var drawn := 1.0                      ## во сколько раз сильнее его тянет вихрь
 var burn_left := 0.0
@@ -58,7 +60,7 @@ func appear(on: bool) -> void:
 
 func _solid(on: bool) -> void:
 	collision_layer = Combat.LAYER_BODY if on else 0
-	collision_mask = Combat.LAYER_WORLD | (Combat.LAYER_BODY if on else 0)
+	collision_mask = Combat.LAYER_WORLD | Combat.LAYER_LOW | (Combat.LAYER_BODY if on else 0)
 
 func reset(at: Vector3, look: Vector3) -> void:
 	hp = hp_max
@@ -76,6 +78,8 @@ func against(m: Fighter) -> bool: return m != null and m != self and m.is_player
 func facing() -> Vector3: return Vector3(sin(yaw), 0, cos(yaw))
 func chest() -> Vector3: return global_position + Vector3.UP * Balance.CHEST
 func hit_radius() -> float: return Balance.BODY_RADIUS
+## Во сколько раз он выше обычного человека.
+func tall() -> float: return 1.0
 func shielded() -> bool: return false
 func visual() -> BodyVisual: return get_node_or_null("Visual") as BodyVisual
 func braced() -> bool: return clock < _braced_until
@@ -89,7 +93,7 @@ func _physics_process(dt: float) -> void:
 		_slide(dt)
 		return
 	intent.clear()
-	if control and brain: brain.think(intent, dt)
+	if control and brain and not (orders.is_valid() and orders.call(intent, dt)): brain.think(intent, dt)
 	_live(dt)
 	if alive(): _slide(dt)
 
@@ -124,6 +128,7 @@ func take_hit(h: Hit) -> void:
 		dmg += Balance.FAN_DAMAGE
 		h.burns = true
 		h.fanned = true
+	if h.source and h.source != self and not h.source.against(self): dmg *= h.source.mercy
 	hp -= dmg
 	_hurt_at = clock
 	if endless_hp: hp = maxf(hp, 1.0)
@@ -182,7 +187,7 @@ func _slide(dt: float) -> void:
 func _slam() -> void:
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
-		if c.get_collider() is Fighter: continue
+		if c.get_collider() is Fighter or (c.get_collider() as CollisionObject3D).collision_layer & Combat.LAYER_LOW: continue   # о край пропасти не бьются
 		var n := Vector3(c.get_normal().x, 0, c.get_normal().z).normalized()
 		var over := -_push.dot(n) - Balance.SLAM_AT
 		if over < 0.0: continue

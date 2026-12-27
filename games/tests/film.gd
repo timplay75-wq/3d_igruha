@@ -1,7 +1,7 @@
 extends Node
 ## Снимает игру по сценарию в картинки. Нужен только разработчику.
 ## godot --path . res://tests/film.tscn -- window do=fireball at=0.5,1.2 out=/tmp/shots
-var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var school := 0; var fast := false; var knight: Knight; var kn := 0
+var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var school := 0; var fast := false; var knight: Knight; var kn := 0; var kind := "sword"; var who := ""
 class Script_ extends Brain:
 	var f: Callable
 	func think(it: Intent, _dt: float) -> void: f.call(it)
@@ -20,8 +20,12 @@ func _ready() -> void:
 			"page": page = kv[1]
 			"lv": lv = int(kv[1])
 			"kn": kn = int(kv[1])
+			"kind": kind = kv[1]
 			"school": school = int(kv[1])
+			"map": Settings.map = kv[1]
+			"who": who = kv[1]   # кто против героя: mage:3:1:2 (сила, стихия, характер), sword, archer…
 			"kit": Kit.slots.assign(Kit.READY[int(kv[1])][1])
+			"scale": get_viewport().scaling_3d_scale = float(kv[1])     # мир погрубее: страницам меню он почти не нужен
 	seed(7)
 	# на сборочной машине нет видеокарты: сглаживание и тени попроще
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
@@ -29,21 +33,31 @@ func _ready() -> void:
 	get_viewport().positional_shadow_atlas_size = 1024
 	DirAccess.make_dir_recursive_absolute(out)
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if Settings.map != "arena" and not Array(OS.get_cmdline_user_args()).any(func(q: String) -> bool: return q.begins_with("map=")): Settings.map = "arena"
+	Duel.hurry = true
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
 	if what != "hud" and what != "fight" and what != "menu" and what != "death" and what != "lose" and what != "behind" and what != "train": (duel.get_node("Interface") as CanvasLayer).visible = false
 	duel.camera.zoom = zoom
 	if tm >= 0: (duel.get_node("WorldEnvironment") as WorldEnvironment).environment.tonemap_mode = tm
-	duel.pick = lv; duel.pack = kn
-	if what == "menu":
+	Settings.level = lv; Settings.school = school; Settings.knights = kn
+	if who != "":
+		Roster.list = Roster.clean(Array(who.split(",")).map(func(q: String) -> Dictionary:
+			var p := (q + ":0:0:0").split(":"); return {kind = p[0], level = int(p[1]), school = int(p[2]), temper = int(p[3])}))
+	if what == "menu":                  # page=title,foes,rules снимает страницы одну за другой, каждую в свой файл; tag=_fight посреди боя
 		duel.parade()
-		duel.menu.open(page)
-		t = 0.0
+		if tag != "": duel.menu.close(); duel.start(); duel.time = 9.0; await get_tree().create_timer(1.0).timeout; get_tree().paused = true
+		for p in page.split(","):
+			duel.menu.open(p)
+			for i in 4: await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/%s%s.png" % [out, p, tag])
+		get_tree().quit()
 		return
 	duel.menu.close()
 	if what == "train": duel.train()
-	else: Settings.school = school as AILevel.School; duel.start(lv)
+	else: duel.start()
 	duel.time = 9.0
 	# снять сразу после того, как порыв развернул снаряд: заранее этот миг не угадать
 	if what == "turned": at = [99.0]; duel.foe.bolt_fired.connect(func(p: Projectile) -> void: p.turned.connect(func() -> void: at[0] = minf(at[0], t + 0.09)))
@@ -59,6 +73,8 @@ func _knight(it: Intent) -> void:
 	it.swing = what == "k_swing" and t > 0.1 and knight.act != Knight.Act.STAGGER
 	it.chop = what == "k_chop" and t > 0.1 and t < 0.3
 	it.lunge = what == "k_lunge" and t > 0.1 and t < 0.3
+	it.bash = what == "k_bash" and t > 0.1 and t < 0.3
+	it.shot = what == "k_shot" and t > 0.1 and t < 0.3
 	if what == "k_walk": it.move = Vector2(0.4, 0.9)
 func _act(it: Intent) -> void:
 	var c := duel.hero
@@ -103,10 +119,10 @@ func _foe(it: Intent) -> void:
 func _physics_process(dt: float) -> void:
 	if duel.state == Duel.State.FIGHT and t < 0.0:
 		t = 0.0
-		if what != "fight" and what != "hud" and what != "train": duel.foe.global_position = duel.hero.global_position + Vector3(1.2, 0, -near); duel.foe.reset_physics_interpolation()
+		if not what in ["fight", "hud", "train", "menu"]: duel.foe.global_position = duel.hero.global_position + Vector3(1.2, 0, -near); duel.foe.reset_physics_interpolation()
 		if what.begins_with("k_"):
 			duel.foe.global_position = Vector3(-7, 0, -7)
-			knight = (load("res://scenes/knight.tscn") as PackedScene).instantiate()
+			knight = Foes.make(kind)
 			duel.add_child(knight)
 			var kb := Script_.new(); kb.f = _knight; knight.set_brain(kb); knight.control = true
 			knight.reset(duel.hero.global_position + Vector3(0.5, 0, -near), duel.hero.global_position)

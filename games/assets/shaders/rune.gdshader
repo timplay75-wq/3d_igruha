@@ -3,6 +3,7 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 // Метка столба огня на земле: контур показывает точную зону, заливка растёт к моменту взрыва.
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 color : source_color = vec3(1.0, 0.35, 0.06);
+uniform vec3 flare = vec3(1.0, 0.75, 0.4);   // во что уходит цвет, когда почти готово
 uniform float fill = 0.0;      // 0..1 сколько осталось до взрыва
 uniform float alpha = 1.0;
 uniform float energy = 2.6;
@@ -27,6 +28,6 @@ void fragment() {
 	float body = smoothstep(fill, fill - 0.12, r + (n - 0.5) * 0.16) * (0.25 + 0.75 * n) * mix(0.35, 1.0, fill);
 	float hot = smoothstep(0.75, 1.0, fill);
 	float v = out_ring * 1.0 + in_ring * 0.7 + ticks * 0.5 + tri * 0.6 + body * 0.8;
-	ALBEDO = mix(color, vec3(1.0, 0.75, 0.4), hot * 0.6) * energy * (1.0 + hot);
+	ALBEDO = mix(color, flare, hot * 0.6) * energy * (1.0 + hot);
 	ALPHA = clamp(v, 0.0, 1.0) * alpha * smoothstep(1.0, 0.985, r);
 }

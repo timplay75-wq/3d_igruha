@@ -54,14 +54,8 @@ func setup(d: Duel) -> void:
 		_draw_console()
 		layer = self)
 	add_child(console)
-	for q: Fighter in [hero, d.foe] + d.knights:
-		_hp_old[q] = q.hp
-		_hp_wait[q] = 0.0
-		_shaken[q] = 0.0
-		if q != hero: q.hurt.connect(func(h: Hit, dealt: float) -> void:
-			if h.kind == Hit.Kind.BURN: return
-			_hp_wait[q] = 0.45
-			if h.source == hero: _hit_mark = 1.0; _shaken[q] = minf(1.0, dealt / 25.0))
+	_meet(hero)
+	d.joined.connect(_meet)
 	hero.hurt.connect(func(h: Hit, dealt: float) -> void:
 		if h.kind == Hit.Kind.BURN: return
 		_hurt = clampf(_hurt + 0.25 + dealt / 45.0, 0.0, 1.0)
@@ -73,6 +67,16 @@ func setup(d: Duel) -> void:
 	hero.dashed.connect(func(_d: Vector3) -> void: _dash_flash = 1.0)
 	hero.healed.connect(func(_x: float) -> void: _heal = 1.0)
 	duel.said.connect(say)
+
+## Этого бойца ещё не видели: заводим ему полоску.
+func _meet(q: Fighter) -> void:
+	_hp_old[q] = q.hp
+	_hp_wait[q] = 0.0
+	_shaken[q] = 0.0
+	if q != hero: q.hurt.connect(func(h: Hit, dealt: float) -> void:
+		if h.kind == Hit.Kind.BURN: return
+		_hp_wait[q] = 0.45
+		if h.source == hero: _hit_mark = 1.0; _shaken[q] = minf(1.0, dealt / 25.0))
 
 func say(big: String, small: String, time: float) -> void:
 	_big = big; _small = small; _say_t = 0.0; _say_len = time
@@ -108,10 +112,10 @@ func _foe_behind_console() -> bool:
 # ================================================================ рисование
 func _draw() -> void:
 	if duel.state == Duel.State.TITLE: return
-	for q in duel.enemies(): _draw_foe(q)
+	for q in duel.enemies(): if duel.shown(q): _draw_foe(q)
 	_draw_message()
 	if duel.training or duel.state == Duel.State.WON or duel.state == Duel.State.LOST: _draw_score()
-	if duel.state == Duel.State.FIGHT and not get_tree().paused: _draw_cursor()
+	if (duel.state == Duel.State.FIGHT or duel.state == Duel.State.WON and hero.control) and not get_tree().paused: _draw_cursor()
 
 func _text(font: Font, at: Vector2, s: String, size: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, outline := 5) -> void:
 	if outline > 0: layer.draw_string_outline(font, at, s, align, width, size, outline, Color(0.02, 0.03, 0.05, 0.85 * c.a))
@@ -217,11 +221,11 @@ func _draw_foe(foe: Fighter) -> void:
 	var m := foe as Mage
 	var cam := duel.camera
 	var at := foe.get_global_transform_interpolated().origin
-	var head := at + Vector3.UP * 2.0
+	var head := at + Vector3.UP * 2.0 * foe.tall()
 	var p := cam.unproject_position(head)
 	var seen := Rect2(Vector2(20, 10), size - Vector2(40, 30)).has_point(cam.unproject_position(at + Vector3.UP))
 	if seen:
-		var w := 150.0 if m else 86.0
+		var w := 150.0 if m else 86.0 * sqrt(foe.hp_max / Balance.KNIGHT_HP)      # у кого здоровья больше, у того и полоска длиннее
 		# у края экрана полоски прижимаются к нему, но не пропадают
 		p = p.clamp(Vector2(w * 0.5 + 12, 58), size - Vector2(w * 0.5 + 12, 30))
 		p += Vector2(sin(_t * 80.0) * 5.0 * _shaken[foe], -14)

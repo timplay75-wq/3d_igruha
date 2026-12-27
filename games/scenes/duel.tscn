@@ -1,10 +1,7 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/duel/duel.gd" id="1"]
-[ext_resource type="Script" path="res://scripts/arena/arena.gd" id="2"]
-[ext_resource type="PackedScene" path="res://assets/models/arena.glb" id="3"]
 [ext_resource type="PackedScene" path="res://scenes/mage_hero.tscn" id="4"]
-[ext_resource type="PackedScene" path="res://scenes/mage_enemy.tscn" id="5"]
 [ext_resource type="Script" path="res://scripts/duel/camera_rig.gd" id="6"]
 
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="7"]
@@ -42,14 +39,7 @@ light_energy = 1.25
 shadow_enabled = true
 directional_shadow_max_distance = 60.0
 
-[node name="Arena" type="Node3D" parent="."]
-script = ExtResource("2")
-
-[node name="Model" parent="Arena" instance=ExtResource("3")]
-
 [node name="Hero" parent="." instance=ExtResource("4")]
-
-[node name="Enemy" parent="." instance=ExtResource("5")]
 
 [node name="Effects" type="Node3D" parent="."]
 

@@ -1,35 +1,34 @@
 class_name Duel
 extends Node3D
 ## Ведёт бой: заставка, вступление, бой, победа или смерть, быстрый повтор. И тренировку: без победы и смерти.
-## Против героя маг, рыцари или те и другие, выбирают в меню.
+## Кто против героя, лежит в Roster, на какой карте, в Settings.map. То и другое выбирают в меню.
 
 enum State { TITLE, INTRO, FIGHT, WON, LOST }
 
 signal state_changed(s: State)
 signal said(big: String, small: String, time: float)
+signal joined(who: Fighter)           ## такого врага ещё не было: экрану пора его узнать
 
-const HERO_AT := Vector3(0, 0, 5.2)
-const FOE_AT := Vector3(0, 0, -4.4)
 const INTRO := 1.5
-const MOST := 4                       ## больше рыцарей разом не выходит
-const KNIGHT := preload("res://scenes/knight.tscn")
+const MAGE := preload("res://scenes/mage_enemy.tscn")
+const LITTER: Array[String] = ["projectiles", "pillars", "vortexes", "rifts"]   ## что остаётся от прошлого боя
+
+static var hurry := false             ## съёмка для проверок: без прогрева эффектов, он там занимает полминуты
 
 @onready var hero: Mage = $Hero
-@onready var foe: Mage = $Enemy
 @onready var camera: CameraRig = $Camera
-@onready var arena: Arena = $Arena
 @onready var ears: AudioListener3D = $Ears
 @onready var hud: Hud = $Interface/Hud
 @onready var menu: Menu = $Interface/Menu
 
+var arena: Place
 var state := State.TITLE
-var level := 1                        ## какой маг в этом бою, 0 без мага
-var pick := 1                         ## какого выбрали в меню на следующий бой
-var band := 0                         ## сколько рыцарей в этом бою
-var pack := 0                         ## и сколько выбрали на следующий
-var knights: Array[Knight] = []       ## все, кто может выйти; в бою первые band
+var crew: Array[Dictionary] = []      ## список врагов этого боя, выбранный на следующий лежит в Roster.list
+var team: Array[Fighter] = []         ## они сами, в том же порядке
+var mages: Array[Mage] = []           ## из них маги
+var knights: Array[Knight] = []       ## и все остальные
 var squad := Squad.new()
-var school := AILevel.School.FIRE       ## его стихия в этом бою; выбранная в меню лежит в Settings
+var siege := Siege.new()
 var time := 0.0                       ## сколько идёт текущее состояние
 var fight_time := 0.0
 var tries := 0
@@ -39,105 +38,212 @@ var drill := AIBrain.Drill.DODGE      ## что делает маг на тре�
 var endless_hp := true
 var endless_mana := false
 var score: Score                      ## попадания героя
-var foe_score: Score
+var foe_scores := {}                  ## маг: его попадания
+var _pool := {}                       ## вид врага: все такие, кого уже создали
 var _rules_were := ""
+
+# коротко, для боя с одним магом и рыцарями: кто первый маг, каким он выбран, сколько рыцарей
+var foe: Mage:
+	get: return mages[0] if not mages.is_empty() else _fighter(Roster.MAGE, 0) as Mage
+var level: int:
+	get: return crew.filter(func(q: Dictionary) -> bool: return q.kind == Roster.MAGE)[0].level if not mages.is_empty() else 0
+var band: int:
+	get: return knights.size()
+var pick: int:
+	get: return Settings.level
+	set(v): Settings.level = v
+var pack: int:
+	get: return Settings.knights
+	set(v): Settings.knights = v
+var foe_score: Score:
+	get: return foe_scores[foe]
 
 func _ready() -> void:
 	Fx.world = $Effects
-	level = Settings.level
-	school = Settings.school
-	pick = level
-	pack = Settings.knights
-	band = pack
 	var pb := PlayerBrain.new()
 	pb.camera = camera
 	hero.set_brain(pb)
-	var ab := AIBrain.new()
-	foe.set_brain(ab)
-	ab.covers = arena.covers
-	ab.view = camera.outside
 	camera.target = hero
 	hero.died.connect(func(_h: Hit) -> void: _finish(State.LOST))
 	score = Score.new(hero)
 	add_child(squad)
-	for i in MOST:
-		var k := KNIGHT.instantiate() as Knight
-		k.name = "Knight%d" % (i + 1)
-		add_child(k)
-		var kb := KnightBrain.new()
-		k.set_brain(kb)
-		kb.covers = arena.covers
-		kb.view = camera.outside
-		squad.count(k)
-		k.appear(false)
-		knights.append(k)
-	for m: Fighter in [foe as Fighter] + knights:
-		score.watch(m)
-		m.died.connect(func(_h: Hit) -> void: if enemies().all(func(q: Fighter) -> bool: return not q.alive()): _finish(State.WON))
-	foe_score = Score.new(foe)
-	foe_score.watch(hero)
 	hud.setup(self)
+	add_child(siege)
+	siege.setup(self, $Interface, menu)
 	menu.setup(self)
 	menu.closed.connect(_resume)
 	get_window().focus_exited.connect(func() -> void: if state == State.FIGHT or state == State.INTRO: pause())
-	_place()
+	for a in OS.get_cmdline_user_args(): if a.begins_with("map=") and Maps.has(a.substr(4)): Settings.map = a.substr(4)
 	parade()
 	camera.cinema = true
 	_warm_up()
 
+# ================================================================ карта
+## Ставит карту, выбранную в меню. Если она уже стоит, ничего не трогает.
+func _build_map() -> void:
+	if arena and arena.id == Settings.map: return
+	siege.garrison.stop()
+	if arena: arena.free()
+	arena = Maps.build(Settings.map)
+	arena.hero = hero
+	add_child(arena)
+	arena.light_up($WorldEnvironment.environment, $Moon)
+	camera.show_at = arena.show_at
+	for kind: String in _pool: for f: Fighter in _pool[kind]: _brief(f)
+
+## Выбрали карту в меню. На заставке она меняется сразу, посреди боя ждёт следующего.
+func choose_map(id: String) -> void:
+	if id == Settings.map or not Maps.has(id): return
+	Settings.map = id
+	Settings.save_roster()
+	if state != State.TITLE: return
+	var c := _curtain(Maps.LIST[id].title)
+	for i in 2: await get_tree().process_frame
+	parade()
+	_lift(c, 0.4)
+
+## Чёрный занавес с надписью: за ним видеокарта готовит то, чего ещё не показывала.
+func _curtain(text: String) -> ColorRect:
+	var black := ColorRect.new()
+	black.color = Color(0.015, 0.02, 0.03)
+	black.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var note := Look.label(text, 32, Look.TEXT, Look.DIM)
+	note.set_anchors_preset(Control.PRESET_FULL_RECT)
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	black.add_child(note)
+	$Interface.add_child(black)
+	$Interface.move_child(black, menu.get_index())      # открытое меню остаётся на виду
+	return black
+
+func _lift(black: ColorRect, sec: float) -> void:
+	for i in 4: await get_tree().process_frame
+	black.get_child(0).hide()
+	var tw := black.create_tween()
+	tw.tween_property(black, "color:a", 0.0, sec)
+	tw.tween_callback(black.queue_free)
+
+# ================================================================ враги
+## Кто из врагов на поле. Остальных как будто нет вовсе.
+func enemies() -> Array[Fighter]: return team
+
+## n-й боец такого вида. Готовых держим и между боями, нового создаём, только когда их не хватило.
+func _fighter(kind: String, n: int) -> Fighter:
+	var all: Array = _pool.get_or_add(kind, [])
+	while all.size() <= n: all.append(_recruit(kind))
+	return all[n]
+
+func _recruit(kind: String) -> Fighter:
+	var f: Fighter
+	if kind == Roster.MAGE:
+		f = MAGE.instantiate() as Mage
+		add_child(f)
+		f.set_brain(AIBrain.new())
+		foe_scores[f] = Score.new(f as Mage)
+		(foe_scores[f] as Score).watch(hero)
+	else:
+		f = Foes.make(kind)
+		add_child(f)
+		squad.count(f as Knight)
+	_brief(f)
+	score.watch(f)
+	f.died.connect(func(_h: Hit) -> void: if team.all(func(q: Fighter) -> bool: return not q.alive()): _finish(State.WON))
+	f.appear(false)
+	joined.emit(f)
+	return f
+
+## Рассказывает врагу, где на этой карте камни и где край экрана игрока.
+func _brief(f: Fighter) -> void:
+	if f.brain is AIBrain:
+		(f.brain as AIBrain).covers = arena.covers
+		(f.brain as AIBrain).view = _unseen
+	elif f.brain is KnightBrain:
+		(f.brain as KnightBrain).covers = arena.covers
+		(f.brain as KnightBrain).view = _unseen
+
+## Выводит на поле тех, кто в списке, и прячет остальных.
+func _muster() -> void:
+	crew = Roster.list.duplicate(true)
+	team.clear()
+	mages.clear()
+	knights.clear()
+	var got := {}
+	for q in crew:
+		var n: int = got.get(q.kind, 0)
+		got[q.kind] = n + 1
+		var f := _fighter(q.kind, n)
+		team.append(f)
+		if f is Mage: mages.append(f as Mage)
+		else: knights.append(f as Knight)
+	for kind: String in _pool:
+		for i in (_pool[kind] as Array).size():
+			var f: Fighter = _pool[kind][i]
+			if f.is_in_group("fighters") != (i < int(got.get(kind, 0))): f.appear(i < int(got.get(kind, 0)))
+
+## На сколько метров точка за краем экрана. Кого не видно под крышей, тот тоже за краем.
+func _unseen(p: Vector3) -> float: return maxf(camera.outside(p), 3.0 if arena.hidden(p) else 0.0)
+func shown(m: Fighter) -> bool: return not arena.hidden(m.global_position) and not (siege.on and siege.garrison.calm(m))
+
+func ai(m: Mage = foe) -> AIBrain: return m.brain as AIBrain
+## Каким выбран i-й враг.
+func level_of(i: int) -> AILevel: return AILevel.get_level(crew[i].level, crew[i].school, crew[i].temper)
+func foe_level() -> AILevel: return ai().lvl
+
+## Против кого бой, словами.
+func against() -> String: return Roster.words(crew)
+
 ## На заставке все стоят ближе друг к другу, камера облетает двор. Кого выбрали в меню, тот и вышел.
 func parade() -> void:
-	level = pick
-	band = pack
+	Settings.save_roster()
+	if state != State.TITLE: return
+	_build_map()
+	siege.garrison.stop()
 	_muster()
-	hero.reset(Vector3(0.3, 0, 2.2), Vector3(0, 0, -5))
-	if level > 0:
-		foe.visual().dress(AILevel.get_level(level, Settings.school))
-		foe.reset(Vector3(0.1, 0, -2.3), Vector3(0, 0, 5))
-	var spots: Array = [Vector3(1.9, 0, -2.6), Vector3(-1.5, 0, -2.9), Vector3(3.6, 0, -3.5), Vector3(-3.0, 0, -3.9)]
-	if level == 0: spots[0] = Vector3(0.6, 0, -2.2); spots[1] = Vector3(-1.4, 0, -2.8)
-	for i in band: knights[i].reset(spots[i], Vector3(0, 0, 4))
-	for m in enemies(): m.visual().reset()
-
-## Кто из врагов на поле. Остальных как будто нет вовсе.
-func enemies() -> Array[Fighter]:
-	var out: Array[Fighter] = []
-	if level > 0: out.append(foe)
-	for i in band: out.append(knights[i])
-	return out
-
-func _muster() -> void:
-	var here := enemies()
-	for m: Fighter in [foe as Fighter] + knights:
-		if m.is_in_group("fighters") != here.has(m): m.appear(here.has(m))
+	var o := arena.show_at
+	hero.reset(o + Vector3(0.3, 0, 2.2), o + Vector3(0, 0, -5))
+	var m := 0
+	var k := 0
+	var alone := mages.is_empty()
+	var taken: Array[Vector3] = [hero.global_position]
+	for i in team.size():
+		# маги в середине, рыцари вокруг них, дальние ряды левее и правее
+		var at := Vector3(0.1, 0, -2.3)
+		if team[i] is Mage:
+			if m > 0: at = Vector3([0, -2.2, 2.4, -4.4, 4.7, -6.4][m], 0, -2.7 - 0.5 * m)
+			m += 1
+		else:
+			var side := 1.0 if k % 2 == 0 else -1.0
+			at = Vector3(side * (1.9 + 1.6 * (k / 2)) + 0.2, 0, -2.6 - 0.65 * k) if not alone else Vector3(0.6 + side * (k + 1) / 2 * 1.9 * (1.0 if k > 0 else 0.0), 0, -2.2 - 0.5 * k)
+			if m > 1 and not alone: at.z -= 1.6
+			k += 1
+		taken.append(arena.beside(o + at, taken))
+		team[i].reset(taken[-1], o + Vector3(0, 0, 4))
+		if team[i] is Mage: team[i].visual().dress(level_of(i))
+		team[i].visual().reset()
 
 ## Первый показ каждого эффекта заставляет видеокарту собрать шейдер, это рывок на долю секунды.
 ## Поэтому показываем всё сразу под чёрным экраном, до заставки.
 func _warm_up() -> void:
-	if DisplayServer.get_name() != "headless":
-		var black := ColorRect.new()
-		black.color = Color(0.015, 0.02, 0.03)
-		black.set_anchors_preset(Control.PRESET_FULL_RECT)
-		var note := Look.label("Готовлю эффекты…", 32, Look.TEXT, Look.DIM)
-		note.set_anchors_preset(Control.PRESET_FULL_RECT)
-		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		black.add_child(note)
-		$Interface.add_child(black)
+	if DisplayServer.get_name() != "headless" and not hurry:
+		var black := _curtain("Готовлю эффекты…")
 		# сначала надпись, потом работа для видеокарты: при первом запуске она занимает несколько секунд
 		get_viewport().disable_3d = true
 		for i in 3: await get_tree().process_frame
 		get_viewport().disable_3d = false
-		var at := Vector3(0, 1, 0)
-		for m: Mage in [hero, foe]: m.visual().warm(true)
-		var man := knights[0]
-		man.visible = true
-		man.visual().warm(true)
+		var at := arena.show_at + Vector3.UP
+		var man := _fighter("sword", 0)
+		var all: Array[Fighter] = [hero, foe]
+		for id: String in Foes.LIST: all.append(_fighter(id, 0))
+		for f in all:
+			if not f.is_in_group("fighters"): f.global_position = arena.show_at
+			f.visible = true
+			f.visual().warm(true)
 		Fx.slash(man, 1.9, 72.0, 1.0)
 		Fx.chop(man, 2.1, 0.09)
 		Fx.thrust(man, Vector3.RIGHT, 3.0, 0.3)
 		Fx.sword_hit(at, Vector3.RIGHT, true, false)
 		Fx.glint(at, true)
+		FoeFx.warm(at)
 		for k: Projectile.Kind in [Projectile.Kind.BOLT, Projectile.Kind.FIREBALL, Projectile.Kind.BLADE, Projectile.Kind.WAVE, Projectile.Kind.DRILL]:
 			var p := Projectile.spawn(hero, k, 1.0)
 			p.set_physics_process(false)
@@ -164,63 +270,56 @@ func _warm_up() -> void:
 		Fx.punch_hit(at, Vector3.RIGHT, true)
 		for c: Color in [Fx.MANA_HERO, Fx.MANA_FOE, Fx.HEAL]: Fx.sparks(at, Vector3.UP, c)
 		for i in 12: await get_tree().process_frame
-		for m: Mage in [hero, foe]: m.visual().warm(false)
-		man.visual().warm(false)
-		man.visible = man.is_in_group("fighters")
-		for g: String in ["projectiles", "pillars", "vortexes", "rifts"]:
-			for n in get_tree().get_nodes_in_group(g): n.queue_free()
+		for f in all: f.visual().warm(false); f.visible = f.is_in_group("fighters")
+		for g in LITTER: for n in get_tree().get_nodes_in_group(g): n.queue_free()
 		Fx.clear()
-		note.hide()
-		var tw := black.create_tween()
-		tw.tween_property(black, "color:a", 0.0, 0.8)
-		tw.tween_callback(black.queue_free)
+		_lift(black, 0.8)
 	menu.open("title")
 	Sfx.music(0.5)
 
-func ai() -> AIBrain: return foe.brain as AIBrain
-func foe_level() -> AILevel: return AILevel.get_level(level, school)
-
-## Против кого бой, словами.
-func against(lv := level, n := band) -> String:
-	var men: String = "" if n == 0 else "Рыцарь" if n == 1 else "%d рыцаря" % n
-	if lv == 0: return men
-	var who := AILevel.get_level(lv, school).title
-	return who if n == 0 else "%s и %s" % [who, men.to_lower()]
-
+## Расставляет всех заново.
 func _place() -> void:
 	said.emit("", "", 0.0)
 	Engine.time_scale = 1.0
 	Fx.clear()
-	for g: String in ["projectiles", "pillars", "vortexes", "rifts"]:
-		for n in get_tree().get_nodes_in_group(g): n.queue_free()
+	for g in LITTER: for n in get_tree().get_nodes_in_group(g): n.queue_free()
 	hero.control = false
-	foe.control = false
-	for k in knights: k.control = false
+	for f in team: f.control = false
+	if arena.id != Settings.map: _lift(_curtain(Maps.LIST[Settings.map].title), 0.4)
+	_build_map()
 	_muster()
+	arena.layout = Settings.posts
+	arena.restart()
 	_set_up()
-	hero.reset(HERO_AT, FOE_AT)
+	hero.reset(arena.hero_at, arena.foe_at)
 	hero.visual().reset()
-	if level > 0:
-		foe.reset(FOE_AT if band == 0 else FOE_AT + Vector3.FORWARD * 1.4, HERO_AT)
-		ai().restart()
-	for i in band: knights[i].reset(Squad.start_at(i, band, HERO_AT, 8.6 if level == 0 else 7.4), HERO_AT)
-	for m in enemies(): m.visual().reset()
-	squad.gather(knights.slice(0, band), hero, foe if level > 0 else null)
+	var posts := arena.posts(crew)
+	for i in team.size():
+		team[i].control = false
+		team[i].reset(posts[i], arena.watch(posts[i]) if arena.posted else arena.hero_at)
+		team[i].visual().reset()
+	for m in mages: if m.brain is AIBrain: ai(m).restart()
+	squad.gather(knights.duplicate(), hero, mages)
+	siege.begin()
 
-## Противник и условия. На тренировке их меняют на ходу, поэтому отдельно от расстановки.
+## Противники и условия. На тренировке их меняют на ходу, поэтому отдельно от расстановки.
 func _set_up() -> void:
-	foe.potions_max = foe_level().potions if level > 0 else 0
-	ai().fight(hero, foe_level())
-	ai().drill = drill if training else AIBrain.Drill.FIGHT
-	for m: Mage in [hero, foe]:
-		m.endless_hp = training and endless_hp
-		m.endless_mana = training and endless_mana
-	foe.visual().dress(foe_level())
-	for k in knights:
-		k.endless_hp = training and endless_hp
-		Squad.head(k).mood = [KnightBrain.Mood.STAND, KnightBrain.Mood.STAND, KnightBrain.Mood.WALK, KnightBrain.Mood.FIGHT][drill] if training else KnightBrain.Mood.FIGHT
+	for i in team.size():
+		var f := team[i]
+		f.endless_hp = training and endless_hp
+		if f is Mage:
+			(f as Mage).endless_mana = training and endless_mana
+			f.mercy = Balance.FOE_MATES if mages.size() > 1 else 1.0
+			f.visual().dress(level_of(i))
+			if not f.brain is AIBrain: continue
+			ai(f as Mage).fight(hero, level_of(i))
+			ai(f as Mage).drill = drill if training else AIBrain.Drill.FIGHT
+		else: Squad.head(f as Knight).mood = [KnightBrain.Mood.STAND, KnightBrain.Mood.STAND, KnightBrain.Mood.WALK, KnightBrain.Mood.FIGHT][drill] if training else KnightBrain.Mood.FIGHT
+	hero.endless_hp = training and endless_hp
+	hero.endless_mana = training and endless_mana
 
-## Esc или потеря окна: всё замирает, открывается меню. Отдельная клавиша сразу открывает правила.
+# ================================================================ ход боя
+## Esc или потеря окна: всё замирает, открывается меню. Отдельная клавиша ведёт прямо в настройки боя.
 func pause(page := "pause") -> void:
 	if menu.is_open() or state == State.TITLE or not get_window().is_inside_tree(): return
 	get_tree().paused = true
@@ -239,34 +338,49 @@ func _unhandled_input(e: InputEvent) -> void:
 		pause()
 		get_viewport().set_input_as_handled()
 	elif e.is_action("rules") and not (e is InputEventKey and (e as InputEventKey).alt_pressed):
-		pause("rules")
+		pause(menu.last)
 		get_viewport().set_input_as_handled()
-	elif (state == State.WON or state == State.LOST) and time > (2.2 if state == State.WON else 1.5) and (e is InputEventKey or (e is InputEventMouseButton and (e as InputEventMouseButton).button_index <= 2)):
-		next()
+	elif e.is_action("tree") or e.is_action("hero"):
+		pause("tree" if e.is_action("tree") else "hero")
+		get_viewport().set_input_as_handled()
+	elif _asks_next(e): next()
+
+## После боя любая клавиша зовёт следующий. На карте со стражей герой ещё ходит, поэтому только Enter.
+func _asks_next(e: InputEvent) -> bool:
+	if state != State.WON and state != State.LOST or time < (2.2 if state == State.WON else 1.5): return false
+	if siege.on: return state == State.WON and e is InputEventKey and (e as InputEventKey).physical_keycode in [KEY_ENTER, KEY_KP_ENTER]
+	return e is InputEventKey or e is InputEventMouseButton and (e as InputEventMouseButton).button_index <= 2
 
 func _set_state(s: State) -> void:
 	state = s
 	time = 0.0
 	state_changed.emit(s)
 
-## Начать бой с выбранным противником.
+## Начать бой с теми, кто выбран в меню. lv: коротко, каким должен быть первый маг, 0 без мага.
 func start(lv := -1) -> void:
-	if lv >= 0: pick = lv
+	if lv >= 0: Settings.level = lv
 	if training: _write("тренировка")
 	_choose()
-	Settings.level = level
-	Settings.knights = band
 	Settings.save()
 	Settings.save_kit()
 	tries += 1
 	training = false
 	_begin()
+	if siege.on: _go(); Sfx.music(0.45); siege.hello(); return
 	_set_state(State.INTRO)
 	Sfx.flat("fight")
 	Sfx.music(1.0)
-	said.emit(against(), "Противник %d из 3" % level if band == 0 else "Блеснул меч: уходи вбок", INTRO + 0.4)
+	said.emit(against(), _hint(), INTRO + 0.4)
 
-## Тренировка: маги сразу в деле, никто не побеждает, под рукой меню правил.
+## На что смотреть в этом бою. Подсказки разных врагов идут по очереди.
+func _hint() -> String:
+	if knights.is_empty() and mages.size() == 1: return "Противник %d из 3" % level
+	var all := PackedStringArray()
+	if mages.size() > 1: all.append("Не стой между магами, держи их с одной стороны")
+	for id: String in Foes.HINTS: if Roster.count(id, crew) > 0: all.append(Foes.HINTS[id])
+	return all[tries % all.size()] if not all.is_empty() else ""
+
+## Тренировка: враги сразу в деле, никто не побеждает, под рукой меню правил.
 func train() -> void:
 	if training: _write("тренировка")
 	_choose()
@@ -274,14 +388,12 @@ func train() -> void:
 	_begin()
 	_go()
 	Sfx.music(0.6)
-	said.emit("Тренировка", "%s открывает правила боя и настройки мага" % Settings.hint("rules"), 4.0)
+	said.emit("Тренировка", "%s открывает правила, противников и магию" % Settings.hint("rules"), 4.0)
 
-## Выбранное в меню становится противником этого боя. Совсем без врагов боя не бывает.
+## Совсем без врагов боя не бывает.
 func _choose() -> void:
-	if pick == 0 and pack == 0: pack = 1
-	level = pick
-	band = pack
-	school = Settings.school
+	if Roster.list.is_empty(): Roster.add("sword")
+	Settings.save_roster()
 
 func _begin() -> void:
 	fight_time = 0.0
@@ -295,10 +407,10 @@ func _go() -> void:
 	for m in enemies(): m.control = true
 	_set_state(State.FIGHT)
 
-## Правила поменяли посреди боя: попадания считаем заново, чтобы было видно, что дала правка.
+## Правила или врагов поменяли посреди боя: попадания считаем заново, чтобы было видно, что дала правка.
 func _new_rules() -> void:
 	if training:
-		var same := level == pick and band == pack
+		var same := crew == Roster.list and arena.id == Settings.map
 		_choose()
 		if same: _set_up()
 		else: _place(); _go()
@@ -313,24 +425,29 @@ func reset_score() -> void:
 	_clear_score()
 
 func _clear_score() -> void:
-	for q: Score in [score, foe_score]: q.clear()
+	score.clear()
+	for m: Mage in foe_scores: (foe_scores[m] as Score).clear()
 	squad.forget()
 
 ## Строка в файл с итогами. По ним удобно видеть, чем человек попадает, а чем нет.
 func _write(how: String) -> void: if not score.empty(): Settings.note("Итоги боёв.txt", summary(how), true)
 
-## Бой одной строкой: против кого, чем кончился, кто чем попадал и что у кого осталось.
+## Бой одной строкой: где, против кого, чем кончился, кто чем попадал и что у кого осталось.
 func summary(how: String) -> String:
-	var out := PackedStringArray([Time.get_datetime_string_from_system(false, true), against(), how, "%d с" % fight_time, "правила %s" % _rules_were])
+	var who := against()
+	if mages.size() > 1: who += " (%s)" % ", ".join(range(mages.size()).map(func(i: int) -> String: return ai(mages[i]).lvl.title.to_lower()))
+	var out := PackedStringArray([Time.get_datetime_string_from_system(false, true), who, how, "%d с" % fight_time, "правила %s" % _rules_were])
+	if arena.id != "arena": out.insert(1, arena.title)
 	out.append("набор: " + ", ".join(Kit.slots.map(func(id: String) -> String: return (Kit.SKILLS[id][Kit.TITLE] as String).to_lower())))
 	out.append("ты: " + score.line())
 	var left := "осталось: ты %d и зелий %d" % [hero.hp, hero.potions]
-	if level > 0:
-		out.append("маг: " + foe_score.line())
-		left += ", маг %d и зелий %d" % [foe.hp, foe.potions]
-	if band > 0:
+	for i in mages.size():
+		var name_ := "маг" if mages.size() == 1 else "маг %d" % (i + 1)
+		out.append("%s: %s" % [name_, (foe_scores[mages[i]] as Score).line()])
+		left += ", %s %d и зелий %d" % [name_, mages[i].hp, mages[i].potions]
+	if not knights.is_empty():
 		out.append("рыцари: " + squad.line())
-		left += ", рыцарей %d" % squad.living().size()
+		left += ", рыцарей %d" % knights.filter(func(k: Knight) -> bool: return k.alive()).size()
 	out.append(left)
 	return " | ".join(out)
 
@@ -341,37 +458,43 @@ func _finish(s: State) -> void:
 		if training and state == State.FIGHT: _place(); _go()
 		return
 	_write("победа" if s == State.WON else "поражение")
+	if siege.on and s == State.WON: siege.cleared(); Sfx.music(0.25); Sfx.heart(0.0); return
 	hero.control = hero.alive()
 	for m in enemies(): m.control = false
 	hero.intent.clear()
-	if s == State.WON and level > 0:
-		Settings.best = maxi(Settings.best, level)
-		Settings.save()
 	_set_state(s)
 	Sfx.music(0.25)
 	Sfx.heart(0.0)
+	if siege.on: siege.fell(); return
 	await get_tree().create_timer(0.9, false).timeout
 	if state != s: return
 	if s == State.WON:
 		Sfx.flat("win")
-		var next_ := _after(s)
-		var more := "Дальше: %s" % against(next_.x, next_.y)
-		if next_ == Vector2i(level, band): more = "Ты победил всех троих" if band == 0 else "Дальше они же ещё раз"
-		said.emit("Победа", "%s. Нажми любую клавишу" % more, 999.0)
+		var then := _after(s)
+		said.emit("Победа", "%s. Нажми любую клавишу" % ("Дальше они же ещё раз" if then == crew else "Дальше: " + Roster.words(then)), 999.0)
 	else:
 		Sfx.flat("lose")
 		said.emit("Ты погиб", "Нажми любую клавишу, чтобы попробовать ещё раз", 999.0)
 
-## Кто следующий (маг, рыцарей): выбранные в меню, иначе после победы на шаг труднее, после смерти те же.
-## Без мага растёт число рыцарей, с магом сам маг.
-func _after(s: State) -> Vector2i:
-	if pick != level or pack != band or s != State.WON: return Vector2i(pick, pack)
-	return Vector2i(mini(level + 1, 3), band) if level > 0 else Vector2i(0, mini(band + 1, MOST))
+## Герой погиб на карте со стражей: та же расстановка с начала, без вопросов.
+func again() -> void:
+	tries += 1
+	_begin()
+	_go()
+	Sfx.music(0.45)
+
+## Знамя взято: победа, но герой волен ходить дальше.
+func captured() -> void:
+	_set_state(State.WON)
+	Sfx.flat("win")
+
+## Кто следующий: после победы те же на шаг труднее, если так выбрано. После смерти те же. Поменяли в меню, значит кого выбрали.
+func _after(s: State) -> Array[Dictionary]:
+	return Roster.harder(crew) if s == State.WON and Settings.grow and Roster.list == crew else Roster.list
 
 func next() -> void:
-	var n := _after(state)
-	pack = n.y
-	start(n.x)
+	if not siege.on: Roster.list = _after(state)
+	start()
 
 func _process(dt: float) -> void:
 	time += dt
@@ -388,4 +511,4 @@ func _exit_tree() -> void:
 func _physics_process(dt: float) -> void:
 	if state != State.FIGHT: return
 	score.tick(dt)
-	foe_score.tick(dt)
+	for m in mages: (foe_scores[m] as Score).tick(dt)

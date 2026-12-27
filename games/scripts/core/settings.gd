@@ -7,6 +7,7 @@ signal changed
 const PATH := "user://settings.cfg"
 const RULES_PATH := "user://rules.cfg"
 const KIT_PATH := "user://kit.cfg"
+const ROSTER_PATH := "user://roster.cfg"
 
 ## Пять мест под скиллы названы по скиллам, которые стояли там сначала; что стоит сейчас, знает Kit.
 ## имя действия: [название, клавиша 1, клавиша 2]. Мышь: "m1" левая, "m2" правая, "m3" колесо, "m4"/"m5" боковые.
@@ -23,17 +24,28 @@ const ACTIONS := {
 	pillar = ["Скилл 4", KEY_Z, null],
 	shield = ["Скилл 5", KEY_X, KEY_C],
 	potion = ["Зелье", KEY_Q, null],
-	rules = ["Правила боя", KEY_TAB, null],
+	rules = ["Настройки боя", KEY_TAB, null],
+	tree = ["Древо навыков", KEY_K, null],
+	hero = ["Персонаж", KEY_I, null],
 }
 
 var volume := {master = 0.8, sfx = 0.9, music = 0.35}
 var shake := 0.5
 var fullscreen := true
-var level := 1                        ## какой маг против героя, 0 без мага
-var knights := 1                      ## и сколько с ним рыцарей
-var school := AILevel.School.FIRE       ## и какой он стихии
-var best := 0                         ## кого уже победил
+var map := "arena"                    ## на какой карте следующий бой
+var posts := 0                        ## расстановка стражи, если карта предлагает несколько
+var grow := true                      ## после победы враги становятся сильнее
 var seen_intro := false
+# коротко о врагах на этой карте: сила первого мага (0 без мага), его стихия, сколько рыцарей с мечом. Весь список в Roster
+var level: int:
+	get: return Roster.level()
+	set(v): Roster.set_level(v)
+var school: int:
+	get: return Roster.school()
+	set(v): Roster.set_school(v)
+var knights: int:
+	get: return Roster.count("sword")
+	set(v): Roster.set_count("sword", v)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -43,6 +55,7 @@ func _ready() -> void:
 	_load()
 	_load_rules()
 	_load_kit()
+	_load_roster()
 	apply()
 
 # ------------------------------------------------------------ клавиши
@@ -127,7 +140,6 @@ func save() -> void:
 	c.set_value("game", "shake", shake)
 	c.set_value("game", "fullscreen", fullscreen)
 	c.set_value("game", "level", level)
-	c.set_value("game", "best", best)
 	c.set_value("game", "seen_intro", seen_intro)
 	c.save(PATH)
 
@@ -135,15 +147,23 @@ func _load() -> void:
 	var c := ConfigFile.new()
 	if c.load(PATH) != OK: return
 	for a: String in ACTIONS:
-		if not c.has_section_key("keys", a): continue                # действие появилось в новой версии
+		if not c.has_section_key("keys", a):                         # действие появилось в новой версии
+			if ACTIONS[a][1] in _taken_keys(c): set_codes(a, [null, null])
+			continue
 		var v: Variant = c.get_value("keys", a)
 		if v is Array and (v as Array).size() == 2: set_codes(a, v)
 	for b: String in volume: volume[b] = clampf(float(c.get_value("sound", b, volume[b])), 0.0, 1.0)
 	shake = clampf(float(c.get_value("game", "shake", shake)), 0.0, 1.0)
 	fullscreen = bool(c.get_value("game", "fullscreen", fullscreen))
-	level = clampi(int(c.get_value("game", "level", level)), 0, 3)
-	best = clampi(int(c.get_value("game", "best", best)), 0, 3)
+	level = clampi(int(c.get_value("game", "level", 1)), 0, 3)
 	seen_intro = bool(c.get_value("game", "seen_intro", seen_intro))
+
+## Клавиши, которые человек уже раздал сам: новое действие их не отбирает.
+static func _taken_keys(c: ConfigFile) -> Array:
+	var out := []
+	for a in c.get_section_keys("keys") if c.has_section("keys") else PackedStringArray():
+		if c.get_value("keys", a) is Array: out.append_array(c.get_value("keys", a))
+	return out
 
 # ------------------------------------------------------------ правила боя
 ## Отдельный файл: прежняя версия игры, сохраняя свои настройки, о правилах не знает и стёрла бы их.
@@ -186,7 +206,28 @@ func _load_kit() -> void:
 	if not bool(c.get_value("foe", "mage", false)): level = 0
 	if not got: return
 	Kit.load_from(c.get_value("kit", "slots", []))
-	school = clampi(int(c.get_value("foe", "school", school)), 0, 2) as AILevel.School
+	school = int(c.get_value("foe", "school", school))
+
+# ------------------------------------------------------------ карта и враги
+## Полный список врагов и карта. В kit.cfg остаётся короткая запись о них: её понимают прежние версии, а эта берёт её в первый запуск.
+func save_roster() -> void:
+	var c := ConfigFile.new()
+	c.set_value("game", "map", map)
+	c.set_value("game", "posts", posts)
+	c.set_value("game", "grow", grow)
+	for id: String in Roster.all: c.set_value("foes", id, Array(Roster.all[id]))
+	c.save(ROSTER_PATH)
+
+func _load_roster() -> void:
+	var c := ConfigFile.new()
+	if c.load(ROSTER_PATH) != OK: return
+	var was: String = str(c.get_value("game", "map", map))
+	map = was if Maps.has(was) else "arena"
+	posts = maxi(0, int(c.get_value("game", "posts", posts)))
+	grow = bool(c.get_value("game", "grow", grow))
+	if not c.has_section("foes"): return
+	Roster.all.clear()
+	for id in c.get_section_keys("foes"): Roster.all[id] = Roster.clean(c.get_value("foes", id))
 
 # ------------------------------------------------------------ файлы рядом с игрой
 ## Набор правил и итоги боёв лежат обычным текстом в папке игры, чтобы по ним можно было настраивать баланс.

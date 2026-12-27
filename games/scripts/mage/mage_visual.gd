@@ -11,6 +11,7 @@ const SH_SHIELD := preload("res://assets/shaders/shield.gdshader")
 
 var mage: Mage
 var cape: MageCape
+var sit := SitPose.new()
 
 var _hand := 1.0                      ## какой рукой следующий снаряд
 var _thrust := [0.0, 0.0]             ## выброс руки вперёд: левая, правая
@@ -54,6 +55,8 @@ var _sharp_ping := false                ## сверло раскрутилось
 func _ready() -> void:
 	mage = get_parent() as Mage
 	super()
+	skel.add_child(sit)
+	skel.move_child(sit, pose.get_index())                            # сначала сел, потом руки
 	if has_cape:
 		cape = MageCape.new()
 		add_child(cape)
@@ -410,6 +413,11 @@ func _arms(dt: float) -> void:
 				dir = Vector3(0.0, 1.0, 0.12); palm = Vector3(0, 0, 1)
 				weight = 1.0; curl = 0.05
 			bend += 0.03
+		if mage.seated > 0.0:
+			# сидит, руки на подлокотниках, смотрит в карту на столе
+			pos = pos.lerp(Vector3(s * 0.37, 0.86, 0.06), mage.seated); dir = Vector3(0, -0.25, 1); palm = Vector3(0, -1, 0); pole = Vector3(s * 0.6, -0.3, -1.0)
+			weight = lerpf(weight, 1.0, mage.seated); curl = 0.45
+			nod = 0.22 * mage.seated
 		match act:
 			Mage.Act.BLADE:
 				# замах от другого плеча, потом рука режет поперёк
@@ -527,6 +535,7 @@ func _arms(dt: float) -> void:
 	pose.twist = lerpf(pose.twist, twist, e2)
 	pose.bend = lerpf(pose.bend, bend, e2)
 	pose.nod = lerpf(pose.nod, nod, e2)
+	sit.sit = mage.seated
 
 func _skin(dt: float) -> void:
 	super(dt)

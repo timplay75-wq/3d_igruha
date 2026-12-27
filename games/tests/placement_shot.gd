@@ -23,11 +23,8 @@ func _ready() -> void:
 	for f in foes.split(",", false):
 		if f.begins_with("mage"): Roster.add("mage", int(f.right(1)), randi() % 3)
 		else: Roster.add(f)
-	duel.menu.close()
-	var page := Placement.new()
-	page.theme = Look.theme()
-	$Layer.add_child(page)
-	page.setup(duel)
+	duel.menu.open("place")
+	var page := duel.menu._root as Placement
 	if zoom != 1.0: page._zoom(zoom, page.screen(page.dolls[0].global_position))
 	for i in 20: await get_tree().process_frame
 	page.picked = Roster.list.size() - 1; page._fill()

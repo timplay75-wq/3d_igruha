@@ -10,7 +10,7 @@ func _ready() -> void:
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate() as Duel
 	add_child(duel)
 	await _wait(5)
-	Settings.map = "rift"; duel.parade()
+	Roster.all = {}; Settings.map = "rift"; duel.parade()
 	Roster.list = []
 	for k: String in ["sword", "sword", "archer"]: Roster.add(k)
 	Roster.add("mage", 2, 1)
@@ -61,11 +61,21 @@ func _ready() -> void:
 	check("«Места по умолчанию» возвращает всех", Roster.list.all(func(q: Dictionary) -> bool: return q.at == null))
 	_drag(0, page.nearest(Vector3(-4, 0, -6), 0)); var put := page.posts[0]
 	print("закрыть и начать бой")
-	await _close()
-	check("бойцы и панель боя вернулись, камера прежняя", duel.hud.visible and get_viewport().get_camera_3d() == duel.camera and duel.enemies().all(func(f: Fighter) -> bool: return f.visible))
-	duel.start()
-	await _wait(3)
-	check("враг начинает бой там, куда поставили", duel.enemies().any(func(f: Fighter) -> bool: return Vector2(f.global_position.x - put.x, f.global_position.z - put.z).length() < 0.3))
+	await _esc()
+	check("Esc возвращает на страницу «Противники»", duel.menu.page == "foes" and duel.menu.visible)
+	check("бойцы и панель боя вернулись, камера прежняя, на заставке стоят новые враги", duel.hud.visible and get_viewport().get_camera_3d() == duel.camera and duel.enemies().size() == Roster.list.size() and duel.enemies().all(func(f: Fighter) -> bool: return f.visible))
+	await _open(); page.fight.emit(); await _wait(3)
+	check("«В бой» начинает бой, и враг стоит там, куда поставили", not duel.menu.visible and duel.state == Duel.State.INTRO and duel.enemies()[0].global_position.distance_to(put) < 0.3 and duel.enemies().all(func(f: Fighter) -> bool: return f.visible))
+	print("посреди боя")
+	await _wait(120); duel.hero.endless_hp = true; duel.pause(); await _open()
+	var stood := duel.enemies().map(func(f: Fighter) -> Vector3: return f.global_position)
+	check("показывает карту, на которой бой", page.map == duel.arena and page.dolls.size() == Roster.list.size())
+	page._other_map(1); await _wait(4)
+	check("другая карта встаёт на время: %s" % page.map.title, page.map != duel.arena and page.map.id == Settings.map and Place.now == page.map and not duel.arena.visible and page.posts.size() == Roster.list.size() and page.posts.all(func(p: Vector3) -> bool: return page.map.fits(p)))
+	var heavies := Roster.count("heavy"); page.add("heavy", 1); await _esc()
+	check("закрыли, и бой стоит, где стоял", Place.now == duel.arena and duel.arena.visible and duel.enemies().all(func(f: Fighter) -> bool: return f.visible) and range(stood.size()).all(func(i: int) -> bool: return duel.enemies()[i].global_position.distance_to(stood[i]) < 0.01))
+	duel.menu._fight(); await _wait(3)
+	check("новый бой уже на выбранной карте и с новым врагом: %s, %s" % [duel.arena.title, duel.against()], duel.arena.id == Settings.map and duel.enemies().size() == Roster.list.size() and duel.knights.filter(func(k: Knight) -> bool: return k is HeavyKnight).size() == heavies + 1)
 	print("места по умолчанию на всех картах")
 	duel.state = Duel.State.TITLE
 	for id: String in Maps.LIST:
@@ -81,12 +91,13 @@ func _ready() -> void:
 				elif p.distance_to(Place.now.hero_at) < Placement.CLEAR: poor["%d из %d вплотную к герою" % [i + 1, many]] = p
 			if not _apart(): poor["%d стоят друг на друге" % many] = true
 		check("%s%s" % [id, "" if poor.is_empty() else ": %s" % [poor]], poor.is_empty())
+	Roster.all = {}; Settings.map = "arena"; Settings.save_roster()
 	print("итог: да %d, нет %d" % [good, bad])
 	get_tree().quit(1 if bad > 0 else 0)
 func _wait(n: int) -> void: for i in n: await get_tree().process_frame
-func _open() -> void:
-	page = Placement.new(); page.theme = Look.theme(); add_child(page); page.setup(duel); await _wait(3)
-func _close() -> void: page.queue_free(); await _wait(3)
+func _open() -> void: duel.menu.open("foes"); duel.menu.open("place"); page = duel.menu._root as Placement; await _wait(3)
+func _esc() -> void:
+	var e := InputEventKey.new(); e.keycode = KEY_ESCAPE; e.pressed = true; Input.parse_input_event(e); await _wait(4)
 func _many(kind: String) -> int: return Roster.list.filter(func(q: Dictionary) -> bool: return q.kind == kind).size()
 func _apart() -> bool:
 	for i in spots.size(): for k in i: if spots[i].distance_to(spots[k]) < Placement.APART - 0.05: return false

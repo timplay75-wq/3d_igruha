@@ -34,6 +34,11 @@
 - Случайность только из `rng` (формы) и `kit.rng` (картинка): арена одинаковая при каждом запуске, с картинкой и без. `randf()` и `randomize()` нельзя.
 - Под каждую арену одна мысль: чем этот бой отличается от остальных.
 
+## Кто где стоит
+
+- `spots` это места по умолчанию. Раздаёт их `posts(crew)` из `place.gd`: маги берут главные, рыцари ближние к герою, лучники дальние. Кого поставили руками, у того в списке есть `at`, и место остаётся за ним, пока оно подходит карте (`fits`).
+- Расставить руками можно в игре: «Противники», «Расставить на карте» (`scripts/ui/placement.gd`). Страница спрашивает у карты `bounds()` (сколько показать), `fits()` (можно ли сюда поставить) и `open_up()` (снять крыши). Новая карта появляется там сама, как и в меню.
+
 ## Проверка
 
 ```
@@ -42,8 +47,13 @@ godot --headless --fixed-fps 60 --path . res://tests/arena_test.tscn -- map=divi
 # бои без картинки: не застревают ли враги, не лезут ли в лаву
 godot --headless --fixed-fps 60 --path . res://tests/arena_fight.tscn -- map=divide n=8 knights=3 mage=0
 godot --headless --fixed-fps 60 --path . res://tests/arena_fight.tscn -- map=divide n=8 knights=2 mage=2 school=1
+godot --headless --fixed-fps 60 --path . res://tests/arena_fight.tscn -- map=divide n=4 foes=mage2-1,shield,heavy,archer:2
 # картинки: сверху и с камеры игры (from: hero, foe или x:z)
 xvfb-run -a -s "-screen 0 960x540x24" godot --path . --resolution 960x540 res://tests/arena_shot.tscn -- window map=divide out=/tmp/shots from=hero,-6:2 t=1.0
 # все арены разом
 tests/run_arenas.sh
+# картинка карты для меню (assets/maps/divide.jpg), после каждой заметной правки
+xvfb-run -a -s "-screen 0 1212x492x24" godot --path . --resolution 1212x492 res://tests/map_cards.tscn -- window ids=divide
+# яркие моменты настоящего боя, с экраном боя, и вся карта сверху
+xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --fixed-fps 60 --resolution 480x270 res://tests/gallery.tscn -- window map=divide foes=sword:2,archer,mage2-1 out=/tmp/gallery n=4 len=15 above=1
 ```

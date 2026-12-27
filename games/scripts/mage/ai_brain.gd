@@ -48,6 +48,7 @@ const SCHOOL_KNOWS := {              ## четыре скилла и щит, к�
 	AILevel.School.FIRE: [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE],
 	AILevel.School.WIND: [Plan.BOLTS, Plan.BLADE, Plan.GUST, Plan.VORTEX, Plan.MELEE],
 	AILevel.School.BOTH: [Plan.BLADE, Plan.FIREBALL, Plan.FLAME, Plan.VORTEX, Plan.MELEE],
+	AILevel.School.ICE: [Plan.MELEE],      ## ледяные скиллы добавляет IceWits: у каждого уровня свои
 }
 var knows_shield := true
 var bounds := Rect2()                 ## за это место не выходит, x и z. Пусто: ходит где хочет

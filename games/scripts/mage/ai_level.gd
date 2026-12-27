@@ -2,9 +2,9 @@ class_name AILevel
 extends RefCounted
 ## Насколько маг хорош. Здоровье, мана и урон у всех одинаковые, отличается голова: реакция, точность, тактика.
 
-enum School { FIRE, WIND, BOTH }
-const SCHOOLS: Array[String] = ["Огонь", "Ветер", "Огонь и ветер"]
-const ICONS: Array[Array] = [["flame"], ["vortex"], ["flame", "vortex"]]      ## значки стихии в меню
+enum School { FIRE, WIND, BOTH, ICE }      ## порядок хранится в файле настроек: новое только в конец
+const SCHOOLS: Array[String] = ["Огонь", "Ветер", "Огонь и ветер", "Лёд"]
+const ICONS: Array[Array] = [["flame"], ["vortex"], ["flame", "vortex"], ["icicle"]]      ## значки стихии в меню
 enum Temper { PLAIN, CAREFUL, BOLD }
 const TEMPERS: Array[String] = ["Обычный", "Осторожный", "Напористый"]
 const TEMPER_NOTES: Array[String] = ["то давит, то отходит", "держится далеко, за щитом и за спинами рыцарей", "идёт вплотную и не отпускает"]
@@ -64,7 +64,7 @@ static func get_level(i: int, of := School.FIRE, how := Temper.PLAIN) -> AILevel
 		3:
 			l.title = "Архимаг пламени"
 			# маг огня в кастах почти стоит, поэтому голова у него нужна острее, а шустрому магу ветра хватает и попроще
-			var e: float = Balance.FOE_EDGE + {School.FIRE: 0.5, School.WIND: -0.15, School.BOTH: 0.0}[of]
+			var e: float = Balance.FOE_EDGE + {School.FIRE: 0.5, School.WIND: -0.15, School.BOTH: 0.0, School.ICE: 0.1}[of]
 			l.reaction = lerpf(0.30, 0.21, e); l.aim_error = lerpf(4.4, 2.6, e); l.aim_speed = 13.0; l.lead = lerpf(0.78, 0.95, e)
 			l.dodge_bolt = lerpf(0.60, 0.78, e); l.dodge_big = lerpf(0.68, 0.92, e); l.shield_skill = lerpf(0.72, 0.85, e); l.punish = lerpf(0.62, 0.88, e)
 			l.aggression = lerpf(0.66, 0.72, e) + (0.08 if of == School.FIRE else 0.0); l.gap = lerpf(0.55, 0.28, e); l.cover = 0.60; l.feint = 0.12; l.potions = 3
@@ -80,7 +80,13 @@ static func get_level(i: int, of := School.FIRE, how := Temper.PLAIN) -> AILevel
 	elif Balance.FOE_GAIT and of == School.FIRE:
 		l.swift = 0.92
 		if i == 2: l.reaction = 0.30; l.aim_error = 4.2; l.lead = 0.80; l.gap = 0.50; l.dodge_big = 0.72; l.combo = 0.40; l.careless = 0.1
-	if of != School.FIRE:
+	elif Balance.FOE_GAIT and of == School.ICE:
+		l.swift = 0.96
+		l.cover = minf(1.0, l.cover + 0.1)
+	if of == School.ICE:
+		l.title = ["Ученик льда", "Боевой маг льда", "Архимаг стужи"][l.rank - 1]
+		l.trim = Vector3.ONE
+	elif of != School.FIRE:
 		var wind := of == School.WIND
 		l.title = [["Ученик ветра", "Боевой маг ветра", "Архимаг бури"], ["Ученик двух стихий", "Маг огня и ветра", "Архимаг огненной бури"]][0 if wind else 1][clampi(i, 1, 3) - 1]
 		if wind: l.robe = [Vector3(1.0, 1.3, 1.3), Vector3(1.0, 0.9, 0.9), Vector3(0.4, 0.34, 0.4)][clampi(i, 1, 3) - 1]

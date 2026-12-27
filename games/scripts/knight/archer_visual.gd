@@ -25,7 +25,7 @@ func _ready() -> void:
 	_arrow.visible = false
 	tilt.add_child(_arrow)
 	_line = MeshInstance3D.new()
-	_line.mesh = Fx.shared("aim_line", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2.ONE; q.center_offset = Vector3(0, 0, 0.5); return q)
+	_line.mesh = FoeFx.aim_mesh()
 	_line_mat = Fx.mat(FoeFx.SH_AIM)
 	_line.material_override = _line_mat
 	_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

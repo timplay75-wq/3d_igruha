@@ -6,6 +6,16 @@ const WOOD := Color(0.95, 0.62, 0.30)
 const ARROW_LONG := 0.86
 const SH_AIM := preload("res://assets/shaders/aim.gdshader")
 
+## Показать всё по разу, пока экран чёрный: видеокарта соберёт шейдеры заранее, а не посреди боя.
+static func warm(at: Vector3) -> void:
+	Fx._add(arrow_model(), at)
+	for m: Array in [[aim_mesh(), Fx.mat(SH_AIM)], [_tail_mesh(), _tail_mat()]]:
+		var n := MeshInstance3D.new()
+		n.mesh = m[0]
+		n.material_override = m[1]
+		Fx._add(n, at)
+	guard(at, Vector3.UP)
+
 ## Удар пришёлся в щит и отскочил.
 static func guard(at: Vector3, n: Vector3) -> void:
 	Fx.glow(at, IRON, 0.9, 0.12, 2.2)
@@ -59,14 +69,19 @@ static func arrow_model() -> Node3D:
 		root.add_child(m)
 	return root
 
+static func _tail_mesh() -> Mesh: return Fx.shared("arrow_tail", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(0.15, 2.4); q.center_offset = Vector3(0, 0, 1.25); return q)
+static func _tail_mat() -> Material: return Fx.shared("arrow_tail_mat", func() -> ShaderMaterial: return Fx.mat(Fx.SH_BOLT, {color = Color(1.0, 0.80, 0.55), energy = 1.1}))
+## Полоска в метр вперёд от начала: линия прицела.
+static func aim_mesh() -> Mesh: return Fx.shared("aim_line", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2.ONE; q.center_offset = Vector3(0, 0, 0.5); return q)
+
 static func arrow(p: Arrow) -> void:
 	var root := Node3D.new()
 	root.basis = Basis.looking_at(p.vel.normalized())
 	p.add_child(root)
 	root.add_child(arrow_model())
 	var tail := MeshInstance3D.new()
-	tail.mesh = Fx.shared("arrow_tail", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(0.15, 2.4); q.center_offset = Vector3(0, 0, 1.25); return q)
-	tail.material_override = Fx.shared("arrow_tail_mat", func() -> ShaderMaterial: return Fx.mat(Fx.SH_BOLT, {color = Color(1.0, 0.80, 0.55), energy = 1.1}))
+	tail.mesh = _tail_mesh()
+	tail.material_override = _tail_mat()
 	tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(tail)
 	p.turned.connect(func() -> void: Fx._turned(p))

@@ -138,6 +138,7 @@ func _warm_up() -> void:
 		Fx.thrust(man, Vector3.RIGHT, 3.0, 0.3)
 		Fx.sword_hit(at, Vector3.RIGHT, true, false)
 		Fx.glint(at, true)
+		FoeFx.warm(at)
 		for k: Projectile.Kind in [Projectile.Kind.BOLT, Projectile.Kind.FIREBALL, Projectile.Kind.BLADE, Projectile.Kind.WAVE, Projectile.Kind.DRILL]:
 			var p := Projectile.spawn(hero, k, 1.0)
 			p.set_physics_process(false)

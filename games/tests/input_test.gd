@@ -123,7 +123,7 @@ func _run() -> void:
 	check("Tab ещё раз: бой идёт дальше", not duel.menu.visible and not get_tree().paused and Rules.current() == "new")
 	duel.train(); await wait(0.3)
 	check("тренировка началась сразу", duel.training and duel.state == Duel.State.FIGHT and h.control)
-	await tap(KEY_TAB); press("Противники"); await wait(0.05); press("стоит"); press("архимаг"); await tap(KEY_TAB); await wait(0.1)
+	await tap(KEY_TAB); press("Противники"); await wait(0.05); press("архимаг"); press("Тренировка"); await wait(0.05); press("стоят"); await tap(KEY_TAB); await wait(0.1)
 	check("маг на тренировке: стоит, %s" % duel.foe_level().title, duel.ai().drill == AIBrain.Drill.STAND and duel.level == 3)
 	h.global_position = duel.foe.global_position + Vector3(0, 0, 5); h.yaw = PI
 	point(cam.unproject_position(duel.foe.chest())); await wait(0.5); point(cam.unproject_position(duel.foe.chest())); await wait(0.2)
@@ -134,13 +134,13 @@ func _run() -> void:
 	await wait(3.0)
 	check("и сам лечится (%.0f)" % duel.foe.hp, duel.foe.hp > 95.0)
 	await tap(KEY_TAB)
-	check("Tab ведёт туда, где был в прошлый раз", duel.menu.page == "foes")
+	check("Tab ведёт туда, где был в прошлый раз", duel.menu.page == "practice")
 	press("под щитом"); await tap(KEY_TAB); await wait(0.5)
 	check("маг под щитом", duel.foe.shield)
 	h.mana = 100.0; point(cam.unproject_position(duel.foe.global_position)); await wait(0.1); await tap(KEY_Z); await wait(Balance.PILLAR_CAST + Balance.PILLAR_DELAY + 0.15)
 	check("столб ломает щит (набор «новые»)", not duel.foe.shield and duel.score.hit.pillar == 1.0)
 	# огненная стена: снаряд сгорает, фаербол пролетает, врага у ближнего края снаряд достаёт
-	await tap(KEY_TAB); press("стоит"); await tap(KEY_TAB); await wait(0.1)
+	await tap(KEY_TAB); press("стоят"); await tap(KEY_TAB); await wait(0.1)
 	var at := Vector3(0, 0, -4.4)
 	for far: float in [4.0, -1.6]:
 		for n in get_tree().get_nodes_in_group("pillars"): n.queue_free()
@@ -154,7 +154,7 @@ func _run() -> void:
 			check("фаербол сквозь огонь попал: %s" % duel.score.words("fireball"), duel.score.words("fireball") == "1 из 1")
 		else: check("до врага у ближнего края огня снаряд долетает: %s" % duel.score.words("bolt"), duel.score.words("bolt") == "1 из 1")
 	# столб мага: только пока его видно на экране
-	await tap(KEY_TAB); press("дерётся"); await tap(KEY_TAB)
+	await tap(KEY_TAB); press("дерутся"); await tap(KEY_TAB)
 	duel.ai().knows = [AIBrain.Plan.PILLAR]
 	var placed := [0]; duel.foe.pillar_placed.connect(func(_p: FirePillar) -> void: placed[0] += 1)
 	for q: Array in [[Vector3(0, 0, 9), Vector3(0, 0, -3), 0], [Vector3(0, 0, 9), Vector3(0, 0, 2.6), 1]]:

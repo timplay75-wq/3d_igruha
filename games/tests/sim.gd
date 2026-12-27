@@ -2,7 +2,7 @@ extends Node3D
 ## Бои мага против мага без картинки, чтобы проверять баланс и ловить ошибки.
 ## godot --headless --fixed-fps 60 --path . res://tests/sim.tscn -- n=20 a=2 b=2 seed=1
 var n := 10; var la := 2; var lb := 2; var seed_ := 1; var limit := 300.0; var ka := "BFLPMS"; var kb := "BFLPMS"
-const AUTO := ["BFLPMS", "BWGVMS", "WFLVMS"]; var sa := AILevel.School.FIRE; var sb := AILevel.School.FIRE
+const AUTO := ["BFLPMS", "BWGVMS", "WFLVMS", "ICE"]; var sa := AILevel.School.FIRE; var sb := AILevel.School.FIRE
 var a: Mage; var b: Mage; var t := 0.0; var round_ := 0
 var res := []
 var dealt := {}; var acts := {}; var broken := 0; var dashes := 0; var shield_breaks := 0; var fired := {bolt = 0, fireball = 0, pillar = 0}; var landed := {}; var potions := 0; var self_hit := 0.0; var charges := []; var raises := 0; var blocked := 0; var plans := {}; var dist_sum := 0.0; var dist_n := 0; var shield_t := 0.0; var man := 0.0
@@ -37,6 +37,7 @@ func _ready() -> void:
 				if Rules.chosen.has(kv[0]): Rules.pick(kv[0], int(kv[1]))   # отдельная строка меню: dash=2
 				elif kv[0].begins_with("A.") or kv[0].begins_with("B."): tune[kv[0]] = float(kv[1])   # поправить голову: A.reaction=0.35
 	Engine.physics_ticks_per_second = 60
+	Fx.world = self
 	seed(seed_)
 	var arena := Maps.build("arena")
 	add_child(arena)
@@ -75,6 +76,10 @@ func _ready() -> void:
 			_count("лезвие", m)
 			p.caught_fire.connect(func() -> void: _count("лезвие загорелось", m))
 			p.sliced.connect(func(_x: Fighter) -> void: _count("лезвие попало", m)))
+		m.spell_cast.connect(func(id: String) -> void: _count(id, m))
+		m.hurt.connect(func(h: Hit, d: float) -> void:
+			if Spells.has(h.skill) and h.source != m and not h.again: _count(h.skill + " попал", h.source))
+		m.froze.connect(func(_s: float) -> void: _count("заморожен", m))
 		m.vortex_placed.connect(func(v: Vortex) -> void:
 			_count("вихрь", m)
 			var got := {}
@@ -111,6 +116,7 @@ func _level(i: int, who: String, of: AILevel.School) -> AILevel:
 	return l
 func _teach(x: AIBrain, k: String) -> void:
 	var all := {B = AIBrain.Plan.BOLTS, F = AIBrain.Plan.FIREBALL, L = AIBrain.Plan.FLAME, P = AIBrain.Plan.PILLAR, M = AIBrain.Plan.MELEE, W = AIBrain.Plan.BLADE, G = AIBrain.Plan.GUST, V = AIBrain.Plan.VORTEX}
+	if k == "ICE": return                  # лёд: у каждого уровня свои скиллы, их знает IceWits
 	x.knows.clear()
 	for c: String in all: if k.contains(c): x.knows.append(all[c])
 	x.knows_shield = k.contains("S")
@@ -124,7 +130,7 @@ func _in_fire(m: Mage) -> FirePillar:
 func _start() -> void:
 	t = 0.0
 	_was.clear()
-	for p in get_tree().get_nodes_in_group("projectiles") + get_tree().get_nodes_in_group("pillars") + get_tree().get_nodes_in_group("vortexes") + get_tree().get_nodes_in_group("rifts"): p.queue_free()
+	for p in get_tree().get_nodes_in_group("projectiles") + get_tree().get_nodes_in_group("pillars") + get_tree().get_nodes_in_group("vortexes") + get_tree().get_nodes_in_group("rifts") + get_tree().get_nodes_in_group("fields"): p.remove_from_group("fields"); p.queue_free()
 	a.reset(Vector3(0, 0, 6.2), Vector3(0, 0, -6)); b.reset(Vector3(0, 0, -6.2), Vector3(0, 0, 6))
 	a.control = true; b.control = true
 	(a.brain as AIBrain).restart(); (b.brain as AIBrain).restart()

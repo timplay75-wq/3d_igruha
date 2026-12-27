@@ -13,6 +13,8 @@ var hero: Mage                        ## второй экземпляр гер�
 var _place := ""                      ## какое место открыто
 var _slots := {}                      ## место: его кнопка
 var _side: VBoxContainer
+var _scroll: ScrollContainer          ## список вещей: длинный прокручивается
+var _listed := ""                     ## чей он
 var _turning := false
 var _idle := 0.0                      ## сколько героя не трогали
 
@@ -83,7 +85,7 @@ func _places(ids: Array[String]) -> Control:
 	v.add_theme_constant_override("separation", 16)
 	for id in ids:
 		if not Wardrobe.PLACES.has(id): continue
-		var b := _button("", _open.bind(id), Vector2(250, 104))
+		var b := _button("", _open.bind(id), Vector2(280, 104))
 		var in_ := VBoxContainer.new()
 		in_.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 14)
 		in_.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -91,7 +93,7 @@ func _places(ids: Array[String]) -> Control:
 		in_.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(in_)
 		in_.add_child(_label(Wardrobe.PLACES[id], 21))
-		in_.add_child(_label("", 26, Look.PALE, Look.BOLD))
+		in_.add_child(_label("", 25, Look.PALE, Look.BOLD))
 		_slots[id] = b
 		v.add_child(b)
 	return v
@@ -118,21 +120,26 @@ func _refresh() -> void:
 		name_.text = Wardrobe.THINGS[Wardrobe.worn[id]].title if full else "пусто"
 		name_.add_theme_color_override("font_color", Look.PALE if full else Color(Look.DIM, 0.55))
 		b.add_theme_stylebox_override("normal", Look.box(Color(Look.MANA, 0.22) if on else Color(0.10, 0.13, 0.19), Look.MANA if on else Look.LINE, 2 if on else 1, 7))
+	var at := _scroll.scroll_vertical if is_instance_valid(_scroll) and _listed == _place else 0
 	for c in _side.get_children(): _side.remove_child(c); c.queue_free()
+	_listed = _place
 	if _place == "": _stats()
-	else: _things()
+	else: _things(at)
 
 ## Что можно надеть на открытое место.
-func _things() -> void:
+## at: докуда список был прокручен, чтобы после щелчка он не прыгал в начало.
+func _things(at: int) -> void:
 	_side.add_child(_label(Wardrobe.PLACES[_place], 34, Look.PALE, Look.BOLD))
 	var all := Wardrobe.of(_place)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 10)
 	if all.is_empty():
 		_side.add_child(_label("Вещей для этого места пока нет.", 24))
 	else:
 		_side.add_child(_label("Пока только для вида, на бой не влияет.", 22))
 		for id: String in all + ([""] if _place != "look" else []):         # облик не снять, только сменить
 			var on: bool = Wardrobe.worn.get(_place, "") == id
-			var b := _button("", _wear.bind(id), Vector2(0, 86 if id != "" else 58))
+			var b := _button("", _wear.bind(id), Vector2(0, 78 if id != "" else 58))
 			b.add_theme_stylebox_override("normal", Look.box(Color(Look.MANA, 0.22) if on else Color(0.10, 0.13, 0.19), Look.MANA if on else Look.LINE, 2 if on else 1, 7))
 			var in_ := VBoxContainer.new()
 			in_.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
@@ -142,11 +149,11 @@ func _things() -> void:
 			b.add_child(in_)
 			in_.add_child(_label(Wardrobe.THINGS[id].title if id != "" else "Ничего", 26, Look.PALE, Look.BOLD))
 			if id != "": in_.add_child(_label(Wardrobe.THINGS[id].note, 21))
-			_side.add_child(b)
-	var gap := Control.new()
-	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_side.add_child(gap)
+			list.add_child(b)
+	_scroll = Ui.scroll(list)
+	_side.add_child(_scroll)
 	_side.add_child(_button("К характеристикам", _open.bind(_place)))
+	_scroll.set_deferred("scroll_vertical", at)
 
 ## Числа берём из Balance: их меняют правила боя.
 func _stats() -> void:

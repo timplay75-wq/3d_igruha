@@ -299,7 +299,7 @@ static func _whirl(on: Node3D, n: int, life: float, mesh: Mesh, m: Material, siz
 	return p
 
 ## Ураган: прозрачная стена, граница и полосы пыли на земле, по кругу летят лезвия, пыль и обломки. Чужой другого оттенка, горящий рыжий, ледяной голубой.
-static func storm(s: Storm) -> void:
+static func storm(s: WindStorm) -> void:
 	var c := Fx.wind_of(s.source)
 	var wall := MeshInstance3D.new()
 	wall.mesh = Fx.shared("storm_tube", _tube)
@@ -396,7 +396,7 @@ static func storm(s: Storm) -> void:
 		_scatter(s, l.light_color, got))
 
 ## Ураган разлетелся: удар воздуха во все стороны, пыль валом и струи наружу.
-static func _scatter(s: Storm, c: Color, got: Array[Fighter]) -> void:
+static func _scatter(s: WindStorm, c: Color, got: Array[Fighter]) -> void:
 	var at := s.global_position
 	var r := s.radius()
 	Fx.ring(at, r * 1.7, c, 0.42, 0.8 + 1.3 * s.spin)

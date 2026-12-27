@@ -80,8 +80,8 @@ func _temper() -> void:
 		await fresh(3.4); h.set_mode(Mage.Mode.ICE); patch(true, -1.6); await cast(q[0]); await wait(0.5); check("правило «как было», ледяной режим, %s: %.0f, холод %.2f" % [q[0], got(q[1]), f.chill], near(got(q[1]), q[2]) and f.chill == 0.0)
 	Rules.use("new")
 # ------------------------------------------------------------ ураган
-func storm() -> Storm:
-	for q in get_tree().get_nodes_in_group("fields"): if q is Storm: return q
+func storm() -> WindStorm:
+	for q in get_tree().get_nodes_in_group("fields"): if q is WindStorm: return q
 	return null
 func _hurricane() -> void:
 	Kit.slots[0] = "hurricane"

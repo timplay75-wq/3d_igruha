@@ -1,8 +1,8 @@
 extends Spell
-## Ураган: держишь, и вокруг раскручивается буря (Storm). Сам стоишь в её глазу и ходишь медленно. Отпустил: всех внутри швыряет наружу.
+## Ураган: держишь, и вокруг раскручивается буря (WindStorm). Сам стоишь в её глазу и ходишь медленно. Отпустил: всех внутри швыряет наружу.
 ## Сбивает его только сильный удар, тогда буря просто гаснет.
 
-var storm: Storm
+var storm: WindStorm
 var let_go := INF                     ## когда отпустил: руки ещё миг летят в стороны
 
 func cost() -> float: return Balance.HURRICANE_COST
@@ -14,7 +14,7 @@ func stands(h: Hit) -> bool: return h.amount < Balance.HURRICANE_BREAK
 
 func begin() -> void:
 	let_go = INF
-	storm = Storm.new()
+	storm = WindStorm.new()
 	storm.place(mage, id, mage.global_position)
 	WindFx.storm(storm)
 	mage.spell_cast.emit(id)
@@ -41,7 +41,7 @@ func reset() -> void:
 
 func warm() -> void:
 	for k in 3:
-		var s := Storm.new()
+		var s := WindStorm.new()
 		s.place(mage, id, mage.global_position)
 		s.spin = 1.0; s.over = true
 		if k == 1: s.heat = 1.0

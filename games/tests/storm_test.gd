@@ -135,7 +135,7 @@ class Slab extends Field:
 func _fan() -> void:
 	Kit.slots[0] = "blade_fan"; var full := Balance.BLADE_DAMAGE * 1.5
 	await fresh(1.6); duel.score.clear(); act = "blade_fan"; await wait(0.2); var early := blade(); act = ""; await wait(0.15); var m0 := h.mana; await wait(0.3)
-	check("веер вплотную: до замаха %.0f, потом урон %.1f, маны ушло %.0f, в счёте %s" % [early, blade(), 100.0 - m0 + Balance.MANA_REGEN * 0.35, duel.score.words("blade_fan")], early == 0.0 and near(blade(), full, 0.1) and near(m0, 70.4, 1.0) and duel.score.words("blade_fan") == "1 из 1" and own == 0.0)
+	check("веер вплотную: до замаха %.0f, потом урон %.1f, маны ушло %.0f, в счёте %s" % [early, blade(), 100.0 - m0 + Balance.MANA_REGEN * 0.35, duel.score.words("blade_fan")], early == 0.0 and near(blade(), full, 0.1) and near(m0, 100.0 - Balance.BLADE_FAN_COST + 4.4, 1.0) and duel.score.words("blade_fan") == "1 из 1" and own == 0.0)
 	for q: Array in [[5.6, 0.0, true, "прямо в 5,6 м"], [7.6, 0.0, false, "прямо в 7,6 м"], [5.0, 34.0, true, "сбоку на 34 градуса"], [5.0, 66.0, false, "сбоку на 66 градусов"], [2.0, 120.0, false, "за спиной"]]:
 		await fresh(q[0]); h.global_position = Vector3(0, 0, 2.8); f.global_position = h.global_position + Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(q[1])) * float(q[0]); turn = h.global_position + Vector3(0, 0, -5) - f.global_position
 		for m: Mage in [h, f]: m.reset_physics_interpolation()

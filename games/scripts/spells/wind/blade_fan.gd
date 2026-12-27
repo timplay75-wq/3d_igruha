@@ -36,6 +36,9 @@ func _throw() -> void:
 		p.sliced.connect(func(m: Fighter) -> void: if mage.against(m): for q in all: if is_instance_valid(q): q.skill = "")
 	WindFx.fan(mage, all)
 
+## Крайние разрезы сами шириной в полтора метра, поэтому веер шире угла между ними.
+func zone() -> Dictionary: return {} if _thrown else {far = Balance.BLADE_FAN_RANGE + Mage.MUZZLE, angle = Balance.BLADE_FAN_ANGLE * 0.5 + 12.0, speed = Balance.BLADE_SPEED, left = Balance.BLADE_FAN_WINDUP - t, cost = cost()}
+
 func warm() -> void:
 	var on := Node3D.new()
 	Fx._add(on, mage.global_position)

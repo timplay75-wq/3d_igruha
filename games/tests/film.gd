@@ -54,6 +54,7 @@ func _ready() -> void:
 			if p.contains(":"): for n: HeroPage in duel.menu.find_children("*", "HeroPage", true, false): n._open(p.get_slice(":", 1))
 			if p.begins_with("rules:"): (load("res://scripts/ui/pages/rules_page.gd") as GDScript).set("_book", int(p.get_slice(":", 1))); duel.menu.open("rules")   # rules:2 третья вкладка
 			for i in 4 if not p.begins_with("hero") else 12: await get_tree().process_frame
+			if p.ends_with(":down"): for n: ScrollContainer in duel.menu.find_children("*", "ScrollContainer", true, false): n.scroll_vertical = 9999   # foes:down снимает страницу, прокрученную до конца
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/%s%s.png" % [out, p.replace(":", "_"), tag])
 		get_tree().quit()
@@ -79,6 +80,7 @@ func _knight(it: Intent) -> void:
 	it.bash = what == "k_bash" and t > 0.1 and t < 0.3
 	it.shot = what == "k_shot" and t > 0.1 and t < 0.3
 	if what == "k_walk": it.move = Vector2(0.4, 0.9)
+	if what == "k_hop" and t > 0.1: it.move = Vector2(1, 0); it.hop = t < 0.3
 func _act(it: Intent) -> void:
 	var c := duel.hero
 	var foe := duel.foe.chest()

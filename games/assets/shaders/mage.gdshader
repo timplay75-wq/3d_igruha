@@ -18,7 +18,10 @@ uniform float windy_trim = 0.0;
 varying vec3 local;
 void vertex() { local = VERTEX; }
 void fragment() {
-	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));   // грани плоские, поэтому нормаль берём прямо из них: на изнанке ткани записанная врёт
+	// грани плоские, поэтому нормаль берём прямо из них: на изнанке ткани записанная врёт. У грани ребром к камере её нет, а делить на ноль нельзя
+	vec3 n = cross(dFdx(VERTEX), dFdy(VERTEX));
+	float size = length(n);
+	n = size > 1e-12 && size < 1e20 ? n / size : VIEW;
 	n *= dot(n, VIEW) < 0.0 ? -1.0 : 1.0;
 	// на краю треугольника сглаживание берёт цвет чуть за его пределами, а степень отрицательного числа даёт белый шар на пол-экрана
 	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));

@@ -72,7 +72,7 @@ func snap() -> void:
 
 func _process(dt: float) -> void:
 	if skel == null or not is_visible_in_tree(): return
-	_left += minf(dt, 0.05)
+	_left += minf(dt, 0.1)               # на редких кадрах плащ не отстаёт от хозяина лентой
 	var root := body.get_global_transform_interpolated()
 	var chest := _chest_pose()
 	if _p[0].distance_to(_pin(0, root, chest)) > 3.0: snap()

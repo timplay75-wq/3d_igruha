@@ -37,6 +37,7 @@ func _aim() -> Vector3:
 	return foe.chest() + _flat(foe.velocity) * clampf(left + _off().length() / Balance.ARROW_SPEED, 0.0, 0.8) * _lead
 
 func _strike(it: Intent) -> void:
+	if squad.opening(): _rest = minf(_rest, 0.15)
 	if _rest > 0.0 or _flee > 0.0 or rad_to_deg(me.facing().angle_to(_off())) > 20.0: return
 	if _off().length() > Balance.ARROW_RANGE * 0.6 or _hidden() or not _sees() or not _clear(Knight.Act.SHOT) or not squad.may_strike(me, Knight.Act.SHOT): return
 	it.shot = true
@@ -73,8 +74,13 @@ func _goal() -> Array:
 	if mood == Mood.FIGHT and (_hidden() or not _sees() or not _clear(Knight.Act.SHOT)):
 		if _spot_in <= 0.0: _spot_in = 0.7; _spot = _post()
 		return [_spot, 0.25]
+	# сообща: у каждого своя сторона, чтобы стрелы шли с разных
+	if Balance.KNIGHT_TEAM and mood == Mood.FIGHT: return [Place.now.around(at, Vector3(sin(slot), 0, cos(slot)), _far()), 0.7]
 	# и на хорошем месте не стоит столбом
 	return [Place.now.around(at, way.rotated(Vector3.UP, 0.3 * _side), clampf(off.length(), Balance.ARCHER_FAR - 1.0, Balance.ARCHER_FAR + 1.0)), 0.6]
+
+## Сколько держит до героя: не ближе, чем достают его удары по площади.
+func _far() -> float: return clampf(ring, Balance.ARCHER_FAR, Balance.ARCHER_FAR + 2.5) if Balance.KNIGHT_TEAM else Balance.ARCHER_FAR
 
 ## Откуда стрелять: на своём расстоянии, героя видно, свои не заслоняют, а его самого видит игрок. Из таких мест ближнее.
 func _post() -> Vector3:
@@ -84,11 +90,12 @@ func _post() -> Vector3:
 	var out := from
 	for i in DIRS * 2:
 		var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / DIRS)
-		var want := Balance.ARCHER_FAR * (1.0 if i < DIRS else 0.7)
+		var want := _far() * (1.0 if i < DIRS else 0.7)
 		var p := Place.now.hold(at + dir * (Combat.free_distance(foe, foe.chest(), dir, want + 0.6) - 0.6), 0.6)
 		var far := p.distance_to(at)
-		var s := -p.distance_to(from) * 0.45 - absf(Balance.ARCHER_FAR - far) * 0.6 - Combat.fire_on_way(me, p, at) * 2.0
+		var s := -p.distance_to(from) * 0.45 - absf(_far() - far) * 0.6 - Combat.fire_on_way(me, p, at) * 2.0
 		if far < Balance.ARCHER_NEAR: s -= 3.0
+		if Balance.KNIGHT_TEAM: s -= dir.angle_to(Vector3(sin(slot), 0, cos(slot))) * 1.6
 		if Place.now.hidden(p) or view.is_valid() and float(view.call(p)) > 0.0: s -= 6.0
 		if not _free_line(p, at): s -= 2.0
 		# щель между камнями не годится: на полшага мимо, и героя уже не видно

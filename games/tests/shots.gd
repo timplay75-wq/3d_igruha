@@ -22,6 +22,7 @@ var ripe := false                     ## миг настал
 var draft := false                    ## всё мельче и быстрее: проверить, что в кадре
 var moments: Array[float] = [2.0, 3.5, 5.0]
 var luck := 7
+var area := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -33,6 +34,8 @@ func _ready() -> void:
 			"draft": draft = kv[1] == "1"
 			"at": moments.assign(Array(kv[1].split(",")).map(func(x: String) -> float: return float(x)))
 			"seed": luck = int(kv[1])
+			"area": area = kv[1]                        # герой бьёт по толпе волной или веером, см. CrowdBot
+			_: if Rules.chosen.has(kv[0]): Rules.pick(kv[0], int(kv[1]))
 	seed(luck)
 	DirAccess.make_dir_recursive_absolute(out)
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
@@ -235,6 +238,7 @@ func _fight(who: Array, at: float, seed_ := 7, map := "arena") -> Dictionary:
 	var g := CrowdBot.new()
 	hero.set_brain(g)
 	g.covers = duel.arena.covers
+	g.area = area
 	g.foes = duel.enemies()
 	if not hero.hurt.is_connected(_spare): hero.hurt.connect(_spare)
 	if duel.siege.on: duel.siege.garrison.wake()

@@ -41,6 +41,9 @@ var _side := 1.0
 var _move := Vector3.ZERO
 var _steer_in := 0.0
 var _seen := {}                       ## снаряд -> [когда заметит, будет ли отходить]
+var _cast_at := INF                   ## когда разглядит нынешний замах героя. INF: замаха нет или проморгал
+var _cast := Mage.Act.NONE
+var _cast_time := 0.0
 var _hack: IceWall                    ## ледяная стена, которую он рубит: обойти её нельзя или дольше
 var _aside := 0.0                     ## ещё столько секунд отходит вбок: ударил бы и героя, и своего рядом
 var _aside_to := 1.0                  ## в какую сторону вокруг героя
@@ -72,6 +75,8 @@ func join(s: Squad) -> void:
 	_hack = null
 	_aside = 0.0
 	_seen.clear()
+	_cast_at = INF
+	_cast = Mage.Act.NONE
 	_pick_next()
 
 func take_role(r: Role, n: int) -> void:
@@ -107,6 +112,7 @@ func think(it: Intent, dt: float) -> void:
 		_steer_in = _rng.randf_range(0.07, 0.13)
 		_move = _steer()
 	it.move = Vector2(_move.x, _move.z)
+	if mood == Mood.FIGHT and _hop(it): return
 	if me.act == Knight.Act.NONE and mood == Mood.FIGHT and errand == Vector3.INF: _strike(it)
 
 func _flat(v: Vector3) -> Vector3: return Vector3(v.x, 0, v.z)
@@ -131,7 +137,8 @@ func _strike(it: Intent) -> void:
 	if is_instance_valid(_hack) and not _hack.over:
 		if _rest <= 0.0 and _flat(_hack.nearest(me.global_position) - me.global_position).length() < 1.5 and rad_to_deg(me.facing().angle_to(_flat(_hack.nearest(me.global_position) - me.global_position))) < 25.0 and squad.may_strike(me, _next) and _clear(_next): _go(it, _next)
 		return
-	if role == Role.FLANK or _rest > 0.0 or role == Role.GUARD and _gap() > 2.4: return
+	var punish := squad.opening()
+	if role == Role.FLANK and not punish or _rest > 0.0 or role == Role.GUARD and _gap() > 2.4: return
 	var a := _next
 	var m := foe as Mage
 	if m and m.act == Mage.Act.CHARGE: a = Knight.Act.SWING           # успеть сбить заряд
@@ -145,7 +152,7 @@ func _strike(it: Intent) -> void:
 		elif _aside <= 0.0: _step_aside()
 	else:
 		_ready_at = INF
-		if _lunge_in <= 0.0 and role == Role.PRESS and _can_lunge(): _go(it, Knight.Act.LUNGE)
+		if _lunge_in <= 0.0 and (role == Role.PRESS or role == Role.FLANK and punish) and _can_lunge(): _go(it, Knight.Act.LUNGE)
 
 func _go(it: Intent, a: Knight.Act) -> void:
 	it.swing = a == Knight.Act.SWING
@@ -271,7 +278,7 @@ func _steer() -> Vector3:
 			if near < 1.3: s -= (1.3 - near) * 2.0
 			# и не лезть под чужой меч
 			var k := q as Knight
-			if k and (k.winding() or k._darting()) and _under(k, p): s -= 2.2
+			if k and k.striking() and (k.winding() or k._darting()) and _under(k, p): s -= 2.2
 		s -= _danger(dir * speed)
 		if s > best: best = s; out = dir
 	return out
@@ -287,8 +294,8 @@ func _under(k: Knight, p: Vector3) -> bool:
 	var to := p - _flat(k.global_position)
 	return to.length() < b.reach + 0.6 and rad_to_deg(k.facing().angle_to(to)) < b.angle + 12.0
 
-func _danger(vel: Vector3) -> float:
-	var at := me.global_position
+## at: откуда идти, если не от себя: так он примеряет, где окажется после прыжка.
+func _danger(vel: Vector3, at := me.global_position) -> float:
 	var fear := 0.12 if _brave else 0.75
 	var sum := 0.0
 	for n in get_tree().get_nodes_in_group("pillars"):
@@ -302,7 +309,8 @@ func _danger(vel: Vector3) -> float:
 		var s: Array = _seen[id]
 		if _now < s[0] or not s[1]: continue
 		var p := instance_from_id(id) as Projectile
-		if p and not p.dead and not (p.kind == Projectile.Kind.BOLT and me.holds(p.global_position)): sum += Danger.projectile(p, me.hit_radius(), at, vel, 0.4)
+		if p and not p.dead and not (p.kind == Projectile.Kind.BOLT and me.holds(p.global_position)): sum += Danger.projectile(p, me.hit_radius(), at, vel, 0.4, true)
+	if _now >= _cast_at and not me.holds(foe.global_position): sum += Danger.cast(foe as Mage, me.hit_radius(), at, vel) * (0.35 if role == Role.PRESS and _rest <= 0.0 and _gap() < 2.5 else 1.0)   # вплотную выгоднее бить, чем уходить
 	# из струи огнемёта выходит вбок и подбирается сбоку
 	var m := foe as Mage
 	if m and m.act == Mage.Act.FLAME and not me.holds(m.global_position) and _off().length() < m.flame_range() + 1.0:
@@ -311,10 +319,61 @@ func _danger(vel: Vector3) -> float:
 		if ang < 30.0: sum += (1.0 - ang / 30.0) * 2.0 * (0.3 if _brave else 1.0)
 	return sum + Place.now.danger(at, vel)
 
-## Снаряд рыцарь замечает не сразу, и отходит не от каждого.
+## Снаряд рыцарь замечает не сразу, и отходит не от каждого. Замах тоже, но если разглядел его, то готов и к тому, что вылетит.
 func _notice() -> void:
+	_watch()
 	for id: int in _seen.keys(): if not is_instance_id_valid(id): _seen.erase(id)
 	for n in get_tree().get_nodes_in_group("projectiles"):
 		var p := n as Projectile
 		var id := p.get_instance_id()
-		if not _seen.has(id): _seen[id] = [_now + _rng.randf_range(0.14, 0.30), _rng.randf() < (Balance.KNIGHT_DODGES if p.kind == Projectile.Kind.BOLT or p.kind == Projectile.Kind.BLADE else 0.85)]
+		if not _seen.has(id) and p.source == foe and p.kind != Projectile.Kind.BOLT and _now >= _cast_at: _seen[id] = [_now, true]
+		elif not _seen.has(id): _seen[id] = [_now + _rng.randf_range(0.14, 0.30), _rng.randf() < (Balance.KNIGHT_DODGES if p.kind == Projectile.Kind.BOLT or p.kind == Projectile.Kind.BLADE else 0.85)]
+
+## Герой начал новый каст: разглядит не сразу, а иногда проморгает.
+func _watch() -> void:
+	var m := foe as Mage
+	if m == null or not Balance.KNIGHT_READS: return
+	if m.act != Mage.Act.NONE and (m.act != _cast or m.act_time < _cast_time):
+		_cast_at = INF if _rng.randf() < Balance.KNIGHT_MISSES else _now + _rng.randf_range(0.10, 0.22)
+	# бросок уже сделан, но пока он летит, помнит, что видел его
+	if m.act != Mage.Act.NONE: _cast = m.act
+	_cast_time = m.act_time
+
+# ================================================================ отскочить
+## Сейчас ударит сильное, шагом не уйти, а прыжком можно. Слабый мана-снаряд прыжка не стоит.
+func _hop(it: Intent) -> bool:
+	if not me.can_hop() or not _strikes_now(): return false
+	var at := _flat(me.global_position)
+	var stay := _danger(_move * Balance.SPEED * me.swift)
+	if stay < 0.8: return false
+	var best := stay * 0.6
+	var out := Vector3.ZERO
+	for i in DIRS:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / DIRS)
+		var to := at + dir * Balance.HOP_FAR
+		if Place.now.room(me, dir, Balance.HOP_FAR + 0.4) < Balance.HOP_FAR + 0.2 or Place.now.over(to, 0.4) > 0.0: continue
+		var s := _danger(Vector3.ZERO, to) + (0.3 if _off().dot(dir) > 0.0 and me is Archer else 0.0)
+		for q in Combat.fighters(me): if q != me and q.alive() and _flat(q.global_position).distance_to(to) < 0.9: s += 1.0
+		if s < best: best = s; out = dir
+	if out == Vector3.ZERO: return false
+	it.move = Vector2(out.x, out.z)
+	it.hop = true
+	return true
+
+## Есть ли замеченный сильный удар, который дойдёт вот-вот: раньше прыгать рано, герой успеет перецелиться.
+func _strikes_now() -> bool:
+	var at := me.global_position
+	var m := foe as Mage
+	if m and _now >= _cast_at:
+		var z := m.zone()
+		if not z.is_empty() and (z.left < 0.12 and z.left >= 0.0 or m.act == Mage.Act.DRILL and m.charge > 0.8) and m.act != Mage.Act.CHARGE and Danger.cast(m, me.hit_radius(), at, Vector3.ZERO) > 0.0: return true
+	for id: int in _seen:
+		var s: Array = _seen[id]
+		if _now < s[0] or not s[1]: continue
+		var p := instance_from_id(id) as Projectile
+		if p == null or p.dead or p.source == me or p.kind == Projectile.Kind.BOLT or p.kind == Projectile.Kind.FIREBALL and p.charge < 0.35: continue
+		if _flat(p.global_position - at).length() / p.vel.length() < 0.32 and Danger.projectile(p, me.hit_radius(), at, Vector3.ZERO, 0.0, true) > 0.0: return true
+	for n in get_tree().get_nodes_in_group("pillars"):
+		var z := n as FirePillar
+		if not z.fired and z.time_to_burst() < 0.3 and _flat(z.global_position - at).length() < z.radius + me.hit_radius(): return true
+	return Combat.fields(me).any(func(q: Field) -> bool: return q.age > 0.25 and q.strikes_in() < 0.3 and q.danger(at, Vector3.ZERO, me.hit_radius()) > 0.0)

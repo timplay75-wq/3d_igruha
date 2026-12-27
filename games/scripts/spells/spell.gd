@@ -27,6 +27,9 @@ func carries() -> bool: return false  ## несёт сам, как рывок: �
 func carry() -> Vector3: return Vector3.ZERO
 func stands(_h: Hit) -> bool: return false                 ## устоит под этим ударом: каст не сбит, урон и толчок как обычно
 
+## Куда придётся удар, пока он ещё замахивается (Mage.zone). Пусто: враги узнают о нём, когда он уже в мире.
+func zone() -> Dictionary: return {}
+
 # ------------------------------------------------------------ переключатель
 func instant() -> bool: return false  ## не занимает рук: сработал по нажатию, даже посреди другого каста
 func press() -> void: pass

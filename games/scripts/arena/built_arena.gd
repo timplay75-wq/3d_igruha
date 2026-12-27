@@ -1,0 +1,483 @@
+class_name BuiltArena
+extends Arena
+## Арена, которую строит код. Наследник (файл в maps/) описывает место в build(): контур, стены, ямы, лаву, ловушки, украшения.
+## Отсюда же берутся столкновения, поле «сколько до края» и обход препятствий, поэтому рисовать и описывать дважды не надо.
+## Точки задаются как Vector2(x, z): x вправо, z к камере. Метры.
+
+const CELL := 0.5                     ## шаг сетки для обхода
+const BODY := 0.45                    ## сколько места нужно телу от середины до стены
+const TALL := 4.0                     ## высота столкновений: выше любого снаряда
+
+var outline := PackedVector2Array()   ## край места, где ходят
+var pits: Array[PackedVector2Array] = []
+var pools: Array[PackedVector2Array] = []   ## лава
+var solids: Array = []                ## [«круг», середина, радиус] или [«брус», середина, половины сторон, угол]
+var lows: Array = []                  ## низкие ограды: [от, до, толщина]
+var traps: Array[Trap] = []
+var kit := MapKit.new()               ## рисует камни, пол, стены
+var rng := RandomNumberGenerator.new()   ## для форм: одинаково при каждом запуске, с картинкой и без
+
+var _box := Rect2()
+var _wide := 0
+var _edge := PackedFloat32Array()     ## до контура, ям и оград; внутри них минус
+var _room := PackedFloat32Array()     ## до любого препятствия
+var _hot := PackedFloat32Array()      ## до лавы; пусто, если её нет
+var _grid := AStarGrid2D.new()
+var _body: StaticBody3D
+var _low_body: StaticBody3D
+var _walled := {}                     ## какие отрезки контура закрыты стеной
+var _guests := {}                     ## препятствия, которых раньше не было: ледяная стена и похожее
+
+## Переопределить: описать арену. Сначала контур, ямы и лава, потом стены и украшения. Пол, обрывы и землю вокруг положит сама.
+func build() -> void: pass
+
+func _ready() -> void:
+	rng.seed = hash(get_script().resource_path)
+	kit.rng.seed = rng.seed
+	kit.arena = self
+	_body = _still(Combat.LAYER_WORLD)
+	_low_body = _still(Combat.LAYER_LOW)
+	build()
+	_measure()
+	_fences()
+	if not kit.on: return
+	kit.finish()
+	for f in find_children("Fire_*", "Node3D", true, false): _brazier(f as Node3D)
+	_particle_walls()
+
+func _still(layer: int) -> StaticBody3D:
+	var b := StaticBody3D.new()
+	b.collision_layer = layer
+	b.collision_mask = 0
+	add_child(b)
+	return b
+
+static func v3(p: Vector2, y := 0.0) -> Vector3: return Vector3(p.x, y, p.y)
+static func v2(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
+
+# ================================================================ контуры
+## Прямоугольник. turn: поворот в градусах.
+static func rect(mid: Vector2, size: Vector2, turn := 0.0) -> PackedVector2Array:
+	var h := size * 0.5
+	var out := PackedVector2Array()
+	for q: Vector2 in [Vector2(-h.x, -h.y), Vector2(h.x, -h.y), h, Vector2(-h.x, h.y)]: out.append(mid + q.rotated(deg_to_rad(turn)))
+	return out
+
+## Прямоугольник со срезанными углами.
+static func cut_rect(mid: Vector2, size: Vector2, cut := 2.0) -> PackedVector2Array:
+	var h := size * 0.5
+	var out := PackedVector2Array()
+	for q: Vector2 in [Vector2(-h.x + cut, -h.y), Vector2(h.x - cut, -h.y), Vector2(h.x, -h.y + cut), Vector2(h.x, h.y - cut), Vector2(h.x - cut, h.y), Vector2(-h.x + cut, h.y), Vector2(-h.x, h.y - cut), Vector2(-h.x, -h.y + cut)]: out.append(mid + q)
+	return out
+
+## Круг или овал. rough: насколько край неровный, 0..0.3.
+func oval(mid: Vector2, r: Vector2, n := 28, rough := 0.0) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in n: out.append(mid + Vector2(cos(TAU * i / n), sin(TAU * i / n)) * r * (1.0 + rng.randf_range(-rough, rough)))
+	return out
+
+## Полоса шириной wide вдоль ломаной: русло лавы, трещина, дорога. rough: неровность краёв в метрах.
+func strip(line: Array[Vector2], wide: float, rough := 0.0) -> PackedVector2Array:
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	for i in line.size():
+		var way := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized().orthogonal()
+		left.append(line[i] + way * (wide * 0.5 + rng.randf_range(-rough, rough)))
+		right.append(line[i] - way * (wide * 0.5 + rng.randf_range(-rough, rough)))
+	right.reverse()
+	return left + right
+
+## Кусок кольца между радиусами r0 и r1 и углами a0 и a1.
+static func ring_piece(mid: Vector2, r0: float, r1: float, a0: float, a1: float, n := 8) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if a1 - a0 > TAU - 0.01 and r0 < 0.01:
+		for i in n: out.append(mid + Vector2.from_angle(TAU * i / n) * r1)
+		return out
+	for i in n: out.append(mid + Vector2.from_angle(lerpf(a0, a1, float(i) / (n - 1))) * r1)
+	if r0 < 0.01: out.append(mid); return out
+	for i in n: out.append(mid + Vector2.from_angle(lerpf(a1, a0, float(i) / (n - 1))) * r0)
+	return out
+
+# ================================================================ из чего строят
+## Каменная стена: ни пройти, ни прострелить. Бойца прямо за ней от камеры не видно примерно на 0,7 её высоты, поэтому выше 1,8 не делай.
+func wall(a: Vector2, b: Vector2, high := 1.7, thick := 0.75) -> void:
+	_bar((a + b) * 0.5, Vector2(a.distance_to(b) * 0.5, thick * 0.5), (b - a).angle())
+	kit.masonry(a, b, high, thick)
+
+## Стена снаружи контура. high: высота или Callable(середина отрезка) -> высота, обычно north_high. from, to: какие отрезки контура, по умолчанию все.
+## Где стены нет, там обрыв: тело не пустит, снаряд улетит.
+func rim_wall(high: Variant, from := 0, to := -1) -> void:
+	var n := outline.size()
+	var side := 1.0 if Geometry2D.is_polygon_clockwise(outline) else -1.0
+	for i in range(from, (n if to < 0 else to)):
+		var a := outline[i]
+		var b := outline[(i + 1) % n]
+		var out := (b - a).normalized().orthogonal() * side * -0.42
+		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + out * 0.3, outline): out = -out
+		var h: float = high.call((a + b) * 0.5) if high is Callable else float(high)
+		_walled[i] = true
+		_bar((a + b) * 0.5 + out, Vector2(a.distance_to(b) * 0.5 + 0.35, 0.42), (b - a).angle(), false)
+		if h > 0.0: kit.masonry(a + out, b + out, h, 0.75)
+
+## Высота обычной наружной стены: на севере высокая, у камеры низкая.
+func north_high(p: Vector2) -> float:
+	var lo := INF
+	var hi := -INF
+	for q in outline: lo = minf(lo, q.y); hi = maxf(hi, q.y)
+	return lerpf(3.0, 0.55, pow(clampf((p.y - lo) / (hi - lo), 0.0, 1.0), 0.6))
+
+## Круглая колонна. broken: верх сколот.
+func pillar(at: Vector2, r := 0.62, high := 2.0, broken := true) -> void:
+	_round(at, r + 0.04)
+	kit.column(at, r, high, broken)
+
+## Каменная глыба: size это ширина, высота, глубина.
+func block(at: Vector2, size: Vector3, turn := 0.0, color: Variant = null) -> void:
+	_bar(at, Vector2(size.x, size.z) * 0.5, deg_to_rad(turn))
+	kit.stone(Transform3D(Basis(Vector3.UP, -deg_to_rad(turn)), v3(at, size.y * 0.5)), size, color, 0.07)
+
+## Валун.
+func boulder(at: Vector2, r := 1.0) -> void:
+	_round(at, r * 0.92)
+	kit.rock(v3(at, r * 0.35), r * 1.12)
+
+## Только столкновение, без картинки: под свои украшения.
+func solid_round(at: Vector2, r: float) -> void: _round(at, r)
+func solid_box(at: Vector2, size: Vector2, turn := 0.0) -> void: _bar(at, size * 0.5, deg_to_rad(turn))
+
+## Пропасть: не пройти, но снаряды летят насквозь.
+func pit(shape: PackedVector2Array) -> void: pits.append(shape)
+
+## Низкая ограда: через неё стреляют, но не ходят.
+func parapet(a: Vector2, b: Vector2, high := 0.6) -> void:
+	lows.append([a, b, 0.45])
+	_shape(_low_body, Vector3(a.distance_to(b), TALL, 0.45), (a + b) * 0.5, (b - a).angle())
+	kit.masonry(a, b, high, 0.45, 0.08)
+
+## Лава: зайти можно, но жжёт.
+func lava(shape: PackedVector2Array) -> void:
+	pools.append(shape)
+	var t := LavaPool.new()
+	t.shape = shape
+	trap(t)
+
+## Плита с шипами. every: раз в сколько секунд бьёт, first: через сколько в первый раз.
+func spikes(at: Vector2, size: Vector2, every := 4.0, first := 2.0, turn := 0.0) -> void:
+	var t := Spikes.new()
+	t.size = size; t.every = every; t.first = first
+	t.position = v3(at); t.rotation.y = -deg_to_rad(turn)
+	trap(t)
+
+## Пила, которая ездит от a до b и обратно. speed: метров в секунду.
+func saw(a: Vector2, b: Vector2, speed := 4.0, r := 0.75) -> void:
+	var t := Saw.new()
+	t.a = v3(a); t.b = v3(b); t.speed = speed; t.radius = r
+	trap(t)
+
+## Гейзеры: по очереди бьют в этих точках тем же столбом огня, что у магов.
+func geyser(at: Array[Vector2], every := 5.0, first := 3.0) -> void:
+	var t := Geyser.new()
+	t.every = every; t.first = first
+	for p in at: t.points.append(v3(p))
+	trap(t)
+
+## Источник маны: кто стоит в круге, у того она копится быстрее.
+func spring(at: Vector2, r := 1.8) -> void:
+	var t := ManaSpring.new()
+	t.radius = r; t.position = v3(at)
+	trap(t)
+
+func trap(t: Trap) -> void:
+	traps.append(t)
+	add_child(t)
+
+## Жаровня с живым огнём. Больше шести на арену не ставь: каждая бросает тени.
+func brazier(at: Vector2, solid := false) -> void:
+	kit.brazier(at)
+	if solid: _round(at, 0.35)
+
+# ================================================================ столкновения
+func _round(at: Vector2, r: float) -> void:
+	solids.append(["круг", at, r])
+	covers.append(Vector3(at.x, r, at.y))
+	var s := CylinderShape3D.new()
+	s.radius = r; s.height = TALL
+	_add(_body, s, Transform3D(Basis.IDENTITY, v3(at, TALL * 0.5)))
+
+func _bar(at: Vector2, half: Vector2, angle: float, hides := true) -> void:
+	solids.append(["брус", at, half, angle])
+	# за короткой глыбой прячутся как за колонной
+	if hides and maxf(half.x, half.y) < 1.6: covers.append(Vector3(at.x, maxf(half.x, half.y), at.y))
+	_shape(_body, Vector3(half.x * 2.0, TALL, half.y * 2.0), at, angle)
+
+func _shape(on: StaticBody3D, size: Vector3, at: Vector2, angle: float) -> void:
+	var s := BoxShape3D.new()
+	s.size = size
+	_add(on, s, Transform3D(Basis(Vector3.UP, -angle), v3(at, TALL * 0.5)))
+
+func _add(on: StaticBody3D, s: Shape3D, at: Transform3D) -> void:
+	var c := CollisionShape3D.new()
+	c.shape = s
+	c.transform = at
+	on.add_child(c)
+
+## Невидимый край ям и контура без стен: тело не пустит, снаряд пропустит. Яма твёрдая целиком, в неё не провалиться и рывком.
+func _fences() -> void:
+	for p in pits:
+		for part in Geometry2D.decompose_polygon_in_convex(p):
+			var pts := PackedVector3Array()
+			for q in part: pts.append(v3(q, 0.0)); pts.append(v3(q, TALL))
+			var s := ConvexPolygonShape3D.new()
+			s.points = pts
+			_add(_low_body, s, Transform3D.IDENTITY)
+	var n := outline.size()
+	for i in n:
+		if _walled.has(i): continue
+		var a := outline[i]
+		var b := outline[(i + 1) % n]
+		var out := (b - a).normalized().orthogonal() * 0.4
+		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + out * 0.3, outline): out = -out
+		_shape(_low_body, Vector3(a.distance_to(b) + 0.4, TALL, 0.8), (a + b) * 0.5 + out, (b - a).angle())
+
+# ================================================================ поле и обход
+static func _to_line(p: Vector2, a: Vector2, b: Vector2) -> float: return Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p)
+
+## До края многоугольника, внутри минус.
+static func _to_poly(p: Vector2, poly: PackedVector2Array) -> float:
+	var d := INF
+	for i in poly.size(): d = minf(d, _to_line(p, poly[i], poly[(i + 1) % poly.size()]))
+	return -d if Geometry2D.is_point_in_polygon(p, poly) else d
+
+static func _to_bar(p: Vector2, at: Vector2, half: Vector2, angle: float) -> float:
+	var q := (p - at).rotated(-angle).abs() - half
+	return Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length() + minf(maxf(q.x, q.y), 0.0)
+
+func _measure() -> void:
+	_box = Rect2(outline[0], Vector2.ZERO)
+	for p in outline: _box = _box.expand(p)
+	_box = _box.grow(1.5)
+	var size := Vector2i((_box.size / CELL).ceil()) + Vector2i.ONE
+	_wide = size.x
+	_grid.region = Rect2i(Vector2i.ZERO, size)
+	_grid.cell_size = Vector2(CELL, CELL)
+	_grid.offset = _box.position
+	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_grid.update()
+	for y in size.y:
+		for x in size.x:
+			var p := _box.position + Vector2(x, y) * CELL
+			var e := -_to_poly(p, outline)
+			for q in pits: e = minf(e, _to_poly(p, q))
+			for q: Array in lows: e = minf(e, _to_line(p, q[0], q[1]) - q[2] * 0.5)
+			_edge.append(e)
+			var r := e
+			for q: Array in solids: r = minf(r, p.distance_to(q[1]) - q[2] if q[0] == "круг" else _to_bar(p, q[1], q[2], q[3]))
+			_room.append(r)
+			var hot := INF
+			for q in pools: hot = minf(hot, _to_poly(p, q))
+			if not pools.is_empty(): _hot.append(hot)
+			var c := Vector2i(x, y)
+			if r < BODY + 0.05: _grid.set_point_solid(c)
+			else: _grid.set_point_weight_scale(c, (1.5 if r < 0.9 else 1.0) * (14.0 if hot < 0.35 else _dear(p)))
+
+## Во сколько раз неохотнее враги выбирают путь через эту точку.
+func _dear(p: Vector2) -> float:
+	var k := 1.0
+	for t in traps: k = maxf(k, t.dear(v3(p)))
+	return k
+
+func _read(f: PackedFloat32Array, p: Vector2) -> float:
+	var q := (p - _box.position) / CELL
+	var x := clampf(q.x, 0.0, _wide - 1.001)
+	var y := clampf(q.y, 0.0, f.size() / _wide - 1.001)
+	var i := int(y) * _wide + int(x)
+	var fx := x - int(x)
+	var out := lerpf(lerpf(f[i], f[i + 1], fx), lerpf(f[i + _wide], f[i + _wide + 1], fx), y - int(y))
+	return out if q.x == x and q.y == y else out - q.distance_to(Vector2(x, y)) * CELL
+
+func _slope(f: PackedFloat32Array, p: Vector2) -> Vector2:
+	const E := 0.3
+	return Vector2(_read(f, p + Vector2(E, 0)) - _read(f, p - Vector2(E, 0)), _read(f, p + Vector2(0, E)) - _read(f, p - Vector2(0, E))).normalized()
+
+## Сколько свободного места вокруг точки до любого препятствия.
+func room(p: Vector3) -> float: return _read(_room, v2(p))
+## Сколько до лавы, внутри минус.
+func heat(p: Vector3) -> float: return _read(_hot, v2(p)) if not _hot.is_empty() else INF
+
+func _past(p: Vector3, spare: float) -> float: return maxf(0.0, spare - (_read(_edge, v2(p)) - BODY))
+
+func _keep(p: Vector3, spare: float) -> Vector3:
+	var q := v2(p)
+	for i in 12:
+		var lack := spare + BODY - _read(_edge, q)
+		if lack <= 0.01: return v3(q)
+		var up := _slope(_edge, q)
+		if up == Vector2.ZERO: break
+		q += up * (lack + 0.02)
+	if _read(_edge, q) > BODY * 0.5: return v3(q)              # в узком месте весь запас не набрать, и так хорошо
+	return v3(_grid.get_point_position(_open(v2(p))))
+
+func _rim(p: Vector3, spare: float) -> Vector3:
+	var q := v2(p)
+	# над ямой ветер идёт свободно, держит его только внешний край
+	if -_to_poly(q, outline) > spare: return Vector3.ZERO
+	var near := Vector2.ZERO
+	var d := INF
+	for i in outline.size():
+		var c := Geometry2D.get_closest_point_to_segment(q, outline[i], outline[(i + 1) % outline.size()])
+		if c.distance_to(q) < d: d = c.distance_to(q); near = c
+	var n := (q - near) if Geometry2D.is_point_in_polygon(q, outline) else (near - q)
+	return v3(n.normalized())
+
+func _walk(from: Vector3, dir: Vector3, far: float) -> float:
+	var a := v2(from)
+	var way := v2(dir)
+	var t := 0.0
+	while t < far:
+		var e := _read(_edge, a + way * t) - BODY
+		# уже у самого края: пускаем только от него
+		if e < 0.03 and (t > 0.2 or _read(_edge, a + way * 0.25) - BODY < e): return t
+		t += maxf(e, 0.2)
+	return far
+
+func _beside(from: Vector3, p: Vector3, _spare: float) -> Vector3:
+	var a := v2(from)
+	var b := v2(p)
+	var n := ceili(a.distance_to(b) / 0.4)
+	var out := a
+	var was := _read(_room, a)
+	for i in range(1, n + 1):
+		var q := a.lerp(b, float(i) / n)
+		var r := _read(_room, q)
+		# от стены отойти можно, к стене нельзя
+		if r < BODY + 0.1 and r <= was or not _hot.is_empty() and _read(_hot, q) < 0.3: break
+		was = r
+		out = q
+	return v3(out)
+
+## Ближайшая клетка, где можно стоять.
+func _open(p: Vector2) -> Vector2i:
+	var c := Vector2i(((p - _box.position) / CELL).round()).clamp(Vector2i.ZERO, _grid.region.size - Vector2i.ONE)
+	if not _grid.is_point_solid(c): return c
+	var best := c
+	var far := INF
+	for r in range(1, 60):
+		for dy in range(-r, r + 1):
+			for dx: int in ([-r, r] if absi(dy) != r else range(-r, r + 1)):
+				var q := c + Vector2i(dx, dy)
+				if not _grid.is_in_boundsv(q) or _grid.is_point_solid(q): continue
+				var d := _grid.get_point_position(q).distance_to(p)
+				if d < far: far = d; best = q
+		if far < INF: return best
+	return best
+
+## Можно ли пройти прямо, не задев ни стен, ни лавы.
+func straight(a: Vector2, b: Vector2) -> bool:
+	var long := a.distance_to(b)
+	for g: Array in _guests.values(): if Geometry2D.segment_intersects_segment(a, b, g[0], g[1]) != null: return false
+	var t := minf(0.3, long)
+	while true:
+		var p := a.lerp(b, t / long) if long > 0.0 else b
+		var r := _read(_room, p) - BODY
+		if r < 0.02: return false
+		if not _hot.is_empty():
+			var h := _read(_hot, p) - 0.25
+			if h < 0.0: return false
+			r = minf(r, h)
+		if t >= long: return true
+		t = minf(long, t + maxf(r, 0.2))
+	return true
+
+func path(from: Vector3, to: Vector3) -> PackedVector2Array: return _grid.get_point_path(_open(v2(from)), _open(v2(to)))
+## Дойдёт ли туда враг вообще.
+func reaches(from: Vector3, to: Vector3) -> bool: return not path(from, to).is_empty()
+
+func _way(from: Vector3, to: Vector3) -> Vector3:
+	var a := v2(from)
+	if straight(a, v2(to)): return to
+	var p := path(from, to)
+	if p.size() < 2: return to
+	# самая дальняя точка пути, до которой видно по прямой
+	for i in range(mini(p.size() - 1, 18), 1, -1): if straight(a, p[i]): return v3(p[i])
+	return v3(p[1])
+
+func block_way(id: Variant, a: Vector3, b: Vector3, thick := 0.6) -> void:
+	_guests[id] = [v2(a), v2(b), thick]
+	_refresh(v2(a), v2(b), thick)
+
+func free_way(id: Variant) -> void:
+	if not _guests.has(id): return
+	var g: Array = _guests[id]
+	_guests.erase(id)
+	_refresh(g[0], g[1], g[2])
+
+func _refresh(a: Vector2, b: Vector2, thick: float) -> void:
+	var box := Rect2(a, Vector2.ZERO).expand(b).grow(thick + 1.5)
+	var from := Vector2i(((box.position - _box.position) / CELL).floor()).clamp(Vector2i.ZERO, _grid.region.size)
+	var to := Vector2i(((box.end - _box.position) / CELL).ceil()).clamp(Vector2i.ZERO, _grid.region.size)
+	for y in range(from.y, to.y):
+		for x in range(from.x, to.x):
+			var p := _grid.get_point_position(Vector2i(x, y))
+			var shut := _room[y * _wide + x] < BODY + 0.05
+			for g: Array in _guests.values(): shut = shut or _to_line(p, g[0], g[1]) < g[2] * 0.5 + BODY
+			_grid.set_point_solid(Vector2i(x, y), shut)
+
+func _ahead(at: Vector3, run: Vector3, t: float) -> Vector3:
+	var out := at
+	for i in 6:
+		var p := out + run * t / 6.0
+		if room(p) < BODY: break
+		out = p
+	return out
+
+func _danger(me: Vector3, vel: Vector3) -> float:
+	var sum := 0.0
+	for t in traps: sum += t.danger(me, vel)
+	if _hot.is_empty(): return sum
+	var now_ := heat(me)
+	if now_ > 3.5: return sum
+	if now_ < 0.0:
+		# уже внутри: туда, где край ближе
+		return sum + clampf(3.0 + (now_ - heat(me + vel * 0.3)) * 3.0, 0.0, 6.0)
+	var worst := 0.0
+	for k: float in [0.15, 0.35, 0.6]:
+		var h := heat(me + vel * k)
+		if h < 0.3: worst = maxf(worst, (7.0 - 5.0 * k) * clampf(1.0 - h / 0.3, 0.25, 1.0))
+	return sum + worst
+
+func restart() -> void:
+	for id: Variant in _guests.keys(): free_way(id)
+	for t in traps: t.restart()
+
+## Места для n врагов: сначала готовые точки арены, потом свободные вокруг первого.
+func places(n: int) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for s in spots: if out.size() < n: out.append(s)
+	var ring := 1
+	while out.size() < n and ring < 14:
+		for i in 6 * ring:
+			if out.size() >= n: break
+			var a := TAU * i / (6.0 * ring)
+			var p := foe_at + Vector3(sin(a), 0, -cos(a)) * 1.6 * ring
+			if fits(p) and p.distance_to(hero_at) > 5.0 and out.all(func(q: Vector3) -> bool: return q.distance_to(p) > 1.2): out.append(p)
+		ring += 1
+	while out.size() < n: out.append(foe_at)
+	return out
+
+## Можно ли поставить сюда бойца: не в стене, не в яме, не в лаве.
+func fits(p: Vector3) -> bool: return room(p) > BODY + 0.05 and heat(p) > 0.2
+
+## Струя огнемёта и искры разбиваются о стены.
+func _particle_walls() -> void:
+	for q: Array in solids:
+		var b := GPUParticlesCollisionBox3D.new()
+		if q[0] == "круг": b.size = Vector3(q[2] * 1.75, 5.0, q[2] * 1.75)
+		else: b.size = Vector3(q[2].x * 2.0, 5.0, q[2].y * 2.0); b.rotation.y = -q[3]
+		b.position = v3(q[1], 2.5)
+		add_child(b)
+	var floor_box := GPUParticlesCollisionBox3D.new()
+	floor_box.size = Vector3(_box.size.x, 1.0, _box.size.y)
+	floor_box.position = v3(_box.get_center(), -0.5)
+	add_child(floor_box)

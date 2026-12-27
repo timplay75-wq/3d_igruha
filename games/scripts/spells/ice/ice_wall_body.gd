@@ -220,13 +220,18 @@ func crack(who: Mage) -> void:
 	if over: return
 	var out := way if Field.flat(global_position - who.global_position).dot(way) >= 0.0 else -way
 	var fan := deg_to_rad(Balance.WALL_FAN) * signf(out.cross(along).y)
+	var scored := [false]                                 # в счёт идёт только первый осколок, попавший во врага
 	for i in Balance.WALL_SHARDS:
 		var u := 2.0 * i / (Balance.WALL_SHARDS - 1) - 1.0
 		var from := global_position + along * u * half * 0.7 + out * Balance.WALL_THICK * 0.5 + Vector3.UP * (Balance.CHEST + 0.25 * sin(i * 2.4))
-		IceGroundFx.shard(Projectile.shard(who, skill, {
+		var p := Projectile.shard(who, skill, {
 			vel = out.rotated(Vector3.UP, fan * (u + randf_range(-0.06, 0.06))) * Balance.WALL_SHARD_SPEED * randf_range(0.92, 1.08),
 			life = Balance.WALL_SHARD_FAR / Balance.WALL_SHARD_SPEED, radius = 0.16, school = Spells.School.ICE,
-			damage = Balance.WALL_SHARD_DAMAGE, chill = Balance.WALL_SHARD_CHILL, push = 1.5}, from))
+			damage = Balance.WALL_SHARD_DAMAGE, chill = Balance.WALL_SHARD_CHILL, push = 1.5}, from)
+		p.burst.connect(func(_at: Vector3, _n: Vector3, m: Fighter) -> void:
+			if m and scored[0]: p.skill = ""
+			elif m and who.against(m): scored[0] = true)
+		IceGroundFx.shard(p)
 	end(End.CRACKED, who.global_position)
 
 ## Больше её нет. Камнем перестаёт быть только со следующего шага: взрыв, который её снёс, она успевает удержать.

@@ -12,6 +12,7 @@ var power := 1.0                       ## сколько холода сейча
 var over := false
 var _tick := Balance.CHILL_TICK
 var _met: Array[Node] = []             ## какие фаерболы уже остудил
+var _scored := false                   ## для счёта: одно включение, одно попадание
 
 static func raise(src: Mage, id: String) -> ChillRing:
 	var r := ChillRing.new()
@@ -46,6 +47,8 @@ func _physics_process(dt: float) -> void:
 		if m == source or not m.alive() or flat(m.global_position - global_position).length() > radius + m.hit_radius() * 0.5 or Combat.wall_between(self, source.chest(), m.chest()): continue
 		var h := Hit.make(Hit.Kind.ICE, Balance.CHILL_DPS * k, source, m.chest() - flat(m.global_position - global_position).normalized() * m.hit_radius())
 		h.skill = skill
+		h.again = _scored
+		if source.against(m): _scored = true
 		h.chill = Balance.CHILL_RATE * k
 		h.breaks_cast = false
 		m.take_hit(h)

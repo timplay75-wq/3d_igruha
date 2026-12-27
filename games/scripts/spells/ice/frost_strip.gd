@@ -17,6 +17,7 @@ var life := 1.0                        ## сколько ещё пролежит
 var over := false
 var _met: Array[Node] = []
 var _tick := 0.0
+var _scored := false                   ## для счёта: одно нажатие, одно попадание
 
 static func run(src: Mage, id: String) -> FrostStrip:
 	var f := FrostStrip.new()
@@ -84,6 +85,8 @@ func _hold(m: Fighter, dt: float) -> void:
 func _hit(amount: float, m: Fighter) -> Hit:
 	var h := Hit.make(Hit.Kind.ICE, amount, source, m.chest() - way * m.hit_radius())
 	h.skill = skill
+	h.again = _scored
+	if source.against(m): _scored = true
 	return h
 
 # ------------------------------------------------------------ что с ней делают
@@ -142,6 +145,14 @@ func danger(me: Vector3, vel: Vector3, size: float) -> float:
 	var off := (to - way * u).length()
 	if done < long and u > done and u < long + size and off < half(u) + size and (u - done) / Balance.FROST_SPEED < 0.7: return 2.4 * (1.0 - off / (half(u) + size)) + 0.6
 	return 0.8 if on(me + vel * 0.3, size * 0.5) else 0.0
+## Через сколько фронт добежит до ближайшего врага: по этому враг-маг успевает отскочить рывком.
+func strikes_in() -> float:
+	var best := INF
+	if over or done >= long: return best
+	for m in Combat.fighters(self):
+		var far := flat(m.global_position - global_position).dot(way) - done
+		if source.against(m) and m.alive() and far > 0.0: best = minf(best, far / Balance.FROST_SPEED)
+	return best
 func way_out(me: Vector3) -> Vector3:
 	var side := way.cross(Vector3.UP)
 	return side if side.dot(me - global_position) >= 0.0 else -side

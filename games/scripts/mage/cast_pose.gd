@@ -31,8 +31,11 @@ var right := Arm.new()
 var twist := 0.0                      ## поворот корпуса, радианы
 var bend := 0.0                       ## наклон корпуса вперёд
 var nod := 0.0                        ## наклон головы вперёд
+var sink := 0.0                       ## насколько присел, метры
 var _spine: Array[int] = []
 var _head := -1
+var _body := -1
+var _legs: Array[Array] = []          ## для каждой ноги: бедро, голень, ступня и где у голени щиколотка
 
 func bind() -> void:
 	var s := get_skeleton()
@@ -56,6 +59,10 @@ func bind() -> void:
 		a.rest_w = _frame(out, Vector3.DOWN).inverse() * w.basis.orthonormalized()
 	for n: String in ["Abdomen", "Torso", "Chest"]: _spine.append(_bone(s, n))
 	_head = _bone(s, "Head")
+	_body = _bone(s, "Body")
+	for t: String in [".L", ".R"]:
+		var l := [_bone(s, "UpperLeg" + t), _bone(s, "LowerLeg" + t), _bone(s, "Foot" + t)]
+		if _body >= 0 and l.min() >= 0: _legs.append(l + [s.get_bone_global_rest(l[1]).affine_inverse() * s.get_bone_global_rest(l[2]).origin])
 
 ## Имена костей при импорте теряют точку: "UpperArm.L" становится "UpperArm_L".
 static func _bone(s: Skeleton3D, n: String) -> int:
@@ -73,6 +80,7 @@ static func _frame(a: Vector3, b: Vector3) -> Basis:
 func _process_modification_with_delta(_delta: float) -> void:
 	var s := get_skeleton()
 	if s == null or left.upper < 0: return
+	if sink > 0.005: _crouch(s)
 	if absf(twist) + absf(bend) > 0.001:
 		var q := Quaternion(Vector3.UP, twist / 3.0) * Quaternion(Vector3.RIGHT, bend / 3.0)
 		for b in _spine: _turn_bone(s, b, q)
@@ -81,6 +89,28 @@ func _process_modification_with_delta(_delta: float) -> void:
 	for a: Arm in [left, right]:
 		if a.weight > 0.002: _solve(s, a)
 		a.hand = s.get_bone_global_pose(a.wrist).origin
+
+## Таз уходит вниз и чуть назад, ступни остаются где были, колени сгибаются вперёд.
+func _crouch(s: Skeleton3D) -> void:
+	if _legs.is_empty(): return
+	var g := s.get_bone_global_pose(_body)
+	g.origin += Vector3(0, -sink, -sink * 0.3)
+	s.set_bone_global_pose(_body, g)
+	for l: Array in _legs:
+		var hip := s.get_bone_global_pose(l[0]).origin
+		var knee := s.get_bone_global_pose(l[1])
+		var ankle := s.get_bone_global_pose(l[2]).origin
+		var up := hip.distance_to(knee.origin)
+		var low: float = (l[3] as Vector3).length()
+		var n := (ankle - hip).normalized()
+		var d := clampf(ankle.distance_to(hip), absf(up - low) + 0.02, (up + low) * 0.995)
+		var along := (up * up - low * low + d * d) / (2.0 * d)
+		var out := Vector3(signf(hip.x) * 0.25, 0, 1)
+		out = (out - n * out.dot(n)).normalized()
+		var at := hip + n * along + out * sqrt(maxf(0.0, up * up - along * along))
+		_turn_bone(s, l[0], Quaternion((knee.origin - hip).normalized(), (at - hip).normalized()))
+		knee = s.get_bone_global_pose(l[1])
+		_turn_bone(s, l[1], Quaternion((knee * (l[3] as Vector3) - knee.origin).normalized(), (ankle - knee.origin).normalized()))
 
 func _turn_bone(s: Skeleton3D, b: int, q: Quaternion) -> void:
 	var g := s.get_bone_global_pose(b)

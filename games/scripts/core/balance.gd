@@ -370,10 +370,70 @@ const CHILL_FEARS := 1.2          ## жар силой 1 прогоняет ст
 const CHILL_RECOVERS := 0.5       ## а возвращается он с такой скоростью, долей в секунду
 
 # ========== огонь: стена, метеор, кольцо, феникс ==========
+const FIREWALL_COST := 30.0       ## стена огня: полоса поперёк прицела сначала лежит меткой, потом горит стеной
+const FIREWALL_CAST := 0.40
+const FIREWALL_RECOVER := 0.18
+const FIREWALL_MOVE := 0.40
+const FIREWALL_REACH := 9.0       ## дальше этого от себя не поставить
+const FIREWALL_LONG := 6.0
+const FIREWALL_HALF := 0.55       ## половина толщины
+const FIREWALL_DELAY := 0.60      ## от метки до огня
+const FIREWALL_SPREAD := 0.20     ## и за столько он добегает от середины до краёв
+const FIREWALL_DAMAGE := 10.0     ## кого застал, когда вспыхнул
+static var FIREWALL_BURN := 4.5   ## сколько потом горит
+const FIREWALL_DPS := 12.0
+static var FIREWALL_EATS := true  ## мана-снаряды и сосульки в ней сгорают, фаерболы пролетают
+const FAN_SPEED := 15.0           ## волна, которую порыв погнал с горящей полосы, м/с
+
+const METEOR_COST := 45.0         ## метеор: долго и дорого, зато от него не закрыться, только уйти с метки
+const METEOR_CAST := 0.90         ## пока руки подняты, его ещё можно сбить
+const METEOR_RECOVER := 0.20
+const METEOR_MOVE := 0.35
+const METEOR_REACH := 13.0
+static var METEOR_FALL := 0.85    ## от метки до удара: с середины уйдёшь только рывком, с края и шагом
+const METEOR_RADIUS := 3.2
+const METEOR_DAMAGE := 60.0       ## в самой середине; щит ломает
+const METEOR_EDGE := 0.45         ## и такая доля у края
+const METEOR_PUSH := 12.0
+const METEOR_STUN := 0.50
+const METEOR_MELTS := 4.0         ## жар для ледяного: во столько раз сильнее полного фаербола, сносит и на краю
+const METEOR_BURN := 2.5          ## потом столько горит земля
+const METEOR_BURN_RADIUS := 1.6
+const METEOR_DPS := 14.0
+const FIRERING_COST := 30.0       ## огненное кольцо: ответ тем, кто обступил
+const FIRERING_CAST := 0.40       ## присел и набирает огонь: стоит на месте, и его можно сбить
+const FIRERING_RECOVER := 0.22
+const FIRERING_RADIUS := 5.5
+const FIRERING_SPEED := 13.0      ## с такой скоростью бежит вал
+const FIRERING_DAMAGE := 18.0     ## вплотную
+const FIRERING_EDGE := 12.0       ## у самого края
+const FIRERING_PUSH := 8.5        ## прижатого к камню ударит о камень
+const FIRERING_STUN := 0.25
+const FIRERING_HEAT := 1.0        ## жар для вихрей и льда: как полный фаербол
+static var FIRERING_BREAKS := false      ## ломает ли щит
+const PHOENIX_COST := 32.0        ## жар феникса: пронестись сквозь врагов
+const PHOENIX_CAST := 0.18        ## крылья раскрываются, в этот миг его ещё можно сбить
+const PHOENIX_TIME := 0.32        ## столько летит
+const PHOENIX_FAR := 7.0          ## и столько метров
+const PHOENIX_RECOVER := 0.16
+const PHOENIX_DAMAGE := 20.0
+const PHOENIX_REACH := 0.55       ## на столько метров вбок достаёт крыльями
+const PHOENIX_PUSH := 5.0
+const PHOENIX_STUN := 0.25
+const PHOENIX_HEAT := 0.6         ## жар для вихрей и льда на пути
+const PHOENIX_TRAIL := 2.5        ## столько горит след
+const PHOENIX_HALF := 0.45        ## половина его ширины
+const PHOENIX_BEHIND := 0.85      ## след кончается за спиной, сам он в нём не стоит
+const PHOENIX_DPS := 10.0
+static var PHOENIX_DASH := false  ## тратит ли заряд рывка
 
 # ========== ветер: ураган, веер, шаг ==========
 
 # ========== режимы: цена и время ==========
+static var MODE_COST := 12.0      ## включить огненный или ледяной режим
+static var MODE_DRAIN := 5.0      ## и потом столько в секунду
+const MODE_DRY := 1.0             ## маны осталось меньше этого: режим гаснет сам
+static var MODE_WIND := true      ## ветер в режиме сразу горит или морозит
 
 # ---------- горение ----------
 const BURN_DPS := 2.0

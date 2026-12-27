@@ -59,6 +59,7 @@ func _ready() -> void:
 		add_child(cape)
 		cape.setup(skel, self, SH_CAPE)
 	_build_fx()
+	add_child(ModeLook.new())
 	_listen()
 
 func _skin_mat() -> ShaderMaterial: return Fx.mat(SH_BODY, {mana_color = mana_color, rim_color = trim_color})
@@ -296,6 +297,7 @@ func _listen() -> void:
 		_throw = 1.0
 		Fx.gust(mage, mage.muzzle(), mage.facing(), waves))
 	mage.spell_cast.connect(func(_id: String) -> void: _hand = -_hand)
+	mage.mode_changed.connect(func(_m: Mage.Mode) -> void: _stretch_flame())
 	mage.dashed.connect(func(d: Vector3) -> void:
 		_ghosts = 3
 		_ghost_in = 0.0
@@ -307,7 +309,7 @@ func _listen() -> void:
 		if i == 2: Fx.hit_stop(0.045))
 	mage.cast_broken.connect(func(a: Mage.Act) -> void:
 		if a == Mage.Act.DRINK: return
-		Fx.fizzle(orb.global_position if a == Mage.Act.CHARGE else mage.muzzle(), mana_color if a == Mage.Act.BOLT else (Fx.WIND if a >= Mage.Act.BLADE else Fx.FIRE), 0.3 if a == Mage.Act.DRILL else orb.scale.x))
+		Fx.fizzle(orb.global_position if a == Mage.Act.CHARGE else mage.muzzle(), mana_color if a == Mage.Act.BOLT else (hand_glow_mat[0].get_shader_parameter("color") if a == Mage.Act.SPELL else Fx.WIND if a >= Mage.Act.BLADE else Fx.FIRE), 0.3 if a == Mage.Act.DRILL else orb.scale.x))
 	mage.shield_raised.connect(func() -> void: _shatter = -1.0; _hits.clear(); _bubble_raise = 0.0; _block = 1.0)
 	mage.shield_hit.connect(func(h: Hit) -> void:
 		_add_ripple(h)
@@ -325,7 +327,7 @@ func _listen() -> void:
 		Fx.add_shake(0.35)
 		Fx.hit_stop(0.05))
 	mage.backfired.connect(func(power: float) -> void:
-		Fx.explosion(mage.muzzle(), Balance.fireball_blast(power) * 0.6, power * 0.7, true))
+		Fx.explosion(mage.muzzle(), Balance.fireball_blast(power) * mage.size(Spells.School.FIRE) * 0.6, power * 0.7, true))
 	mage.healed.connect(func(_x: float) -> void:
 		_flash = 0.7; _flash_color = Fx.HEAL
 		Fx.sparks(mage.global_position + Vector3.UP * 0.4, Vector3.UP, Fx.HEAL, 26, 4.5, 40.0, 0.9, 0.9, -1.0)
@@ -341,6 +343,16 @@ func _shows_hit() -> bool: return mage.act != Mage.Act.PUNCH
 func _on_died(h: Hit) -> void:
 	super(h)
 	if h.push.length() > 0.5: Fx.sparks(mage.chest(), h.push.normalized(), mana_color, 30, 8.0, 60.0, 1.2, 0.8)
+
+## Струя огнемёта на экране той же длины, что бьёт: в режиме длиннее или короче.
+func _stretch_flame() -> void:
+	var k := mage.size(Spells.School.FIRE)
+	for q: Array in [[flame, 21.0], [flame_sparks, 25.0]]:
+		var pm := (q[0] as GPUParticles3D).process_material as ParticleProcessMaterial
+		pm.initial_velocity_min = 16.0 * k
+		pm.initial_velocity_max = q[1] * k
+		pm.damping_min = 25.0 * k
+		pm.damping_max = 30.0 * k
 
 ## Мантия и рост под уровень противника.
 func dress(l: AILevel) -> void:
@@ -389,6 +401,7 @@ func _arms(dt: float) -> void:
 	var twist := 0.0
 	var bend := 0.0
 	var nod := 0.0
+	var sink := 0.0
 	var k := 14.0
 	var act := mage.act
 	var c := mage.charge
@@ -457,6 +470,7 @@ func _arms(dt: float) -> void:
 					pos = q.get("pos", pos); dir = q.get("dir", dir); palm = q.get("palm", palm); pole = q.get("pole", pole)
 					weight = q.get("weight", 1.0 if q.has("pos") else weight); curl = q.get("curl", curl)
 					twist += q.get("twist", 0.0); bend = q.get("bend", bend); nod = q.get("nod", nod); k = q.get("k", 24.0)
+					sink = q.get("sink", 0.0)
 			Mage.Act.DRILL:
 				# ладони ходят вокруг сверла: чем туже закручено, тем быстрее и ближе
 				var a2 := _wind + (0.0 if s > 0.0 else PI)
@@ -534,6 +548,7 @@ func _arms(dt: float) -> void:
 	pose.twist = lerpf(pose.twist, twist, e2)
 	pose.bend = lerpf(pose.bend, bend, e2)
 	pose.nod = lerpf(pose.nod, nod, e2)
+	pose.sink = lerpf(pose.sink, sink, e2)
 
 func _skin(dt: float) -> void:
 	super(dt)
@@ -582,7 +597,7 @@ func _cast_fx(dt: float) -> void:
 	if charging:
 		var c := mage.charge
 		var full := c >= 0.999
-		var r := lerpf(0.09, Balance.fireball_radius(1.0) * 0.82, pow(c, 0.8)) * (1.0 + (0.06 * sin(_t * 34.0) if full else 0.02 * sin(_t * 21.0)))
+		var r := lerpf(0.09, Balance.fireball_radius(1.0) * mage.size(Spells.School.FIRE) * 0.82, pow(c, 0.8)) * (1.0 + (0.06 * sin(_t * 34.0) if full else 0.02 * sin(_t * 21.0)))
 		var mid := (hl + hr) * 0.5
 		var at := Vector3(mid.x * 0.5, mid.y + 0.08, mid.z + 0.10 + r * 0.75)
 		orb.position = at
@@ -610,7 +625,7 @@ func _cast_fx(dt: float) -> void:
 	_jet = move_toward(_jet, 1.0 if mage.flaming else 0.0, dt * 9.0)
 	jet.visible = _jet > 0.01
 	if jet.visible:
-		var long := minf(4.2, maxf(0.5, mage.flame_reach)) * _jet
+		var long := minf(4.2 * mage.size(Spells.School.FIRE), maxf(0.5, mage.flame_reach)) * _jet
 		jet.basis = Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3(0.6 + 0.4 * _jet, long, 0.6 + 0.4 * _jet))
 		jet.position = Vector3(0, 0, long * 0.5)
 		jet_mat.set_shader_parameter("life", 0.12 + 0.3 * (1.0 - _jet))

@@ -224,8 +224,28 @@ const TABLE: Array[Array] = [
 		["9 в секунду", {CHILL_DRAIN = 9.0}],
 		["17 в секунду", {CHILL_DRAIN = 17.0}]], 0],
 	# === огонь ===
+	["fw_bolts", MORE, "Снаряд сквозь стену огня", [["сгорает", {FIREWALL_EATS = true}], ["пролетает", {FIREWALL_EATS = false}]], 0],
+	["fw_burn", MORE, "Стена огня горит", [["4,5 секунды", {FIREWALL_BURN = 4.5}], ["3 секунды", {FIREWALL_BURN = 3.0}], ["7 секунд", {FIREWALL_BURN = 7.0}]], 0],
+	["mt_fall", MORE, "Метеор падает", [["0,85 секунды", {METEOR_FALL = 0.85}], ["1,1 секунды", {METEOR_FALL = 1.1}], ["0,7 секунды", {METEOR_FALL = 0.7}]], 0],
+	["fr_shield", MORE, "Щит против кольца огня", [["держит", {FIRERING_BREAKS = false}], ["ломается", {FIRERING_BREAKS = true}]], 0],
+	["px_dash", MORE, "Жар феникса тратит рывок", [["нет", {PHOENIX_DASH = false}], ["да", {PHOENIX_DASH = true}]], 0],
 	# === ветер ===
 	# === режимы и правки ветра ===
+	["mode_cost", MODES, "Режим стоит", [
+		["5 маны в секунду", {MODE_COST = 12.0, MODE_DRAIN = 5.0}],
+		["ничего", {MODE_COST = 0.0, MODE_DRAIN = 0.0}],
+		["9 в секунду", {MODE_COST = 12.0, MODE_DRAIN = 9.0}]], 0],
+	["mode_other", MODES, "Чужая стихия в режиме", [
+		["слабее и меньше", {MODE_WEAK = 0.7, MODE_NARROW = 0.75, MODE_SHORT = 0.65}],
+		["только слабее", {MODE_WEAK = 0.7, MODE_NARROW = 1.0, MODE_SHORT = 1.0}],
+		["как обычно", {MODE_WEAK = 1.0, MODE_NARROW = 1.0, MODE_SHORT = 1.0}]], 0],
+	["mode_wind", MODES, "Ветер в режиме", [
+		["сразу горит или морозит", {MODE_WIND = true}],
+		["обычный", {MODE_WIND = false}]], 0],
+	["mode_own", MODES, "Своя стихия в режиме", [
+		["в 1,3 раза сильнее", {MODE_STRONG = 1.3}],
+		["в 1,5", {MODE_STRONG = 1.5}],
+		["в 1,15", {MODE_STRONG = 1.15}]], 0],
 ]
 ## Эти разделы на своих страницах, а не в общих «Правилах боя».
 const APART := [WIND, FOES, KNIGHTS, ICE, MODES, MORE]

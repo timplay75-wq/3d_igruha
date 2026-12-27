@@ -22,7 +22,7 @@ static func free_distance(n: Node3D, from: Vector3, dir: Vector3, far: float) ->
 	var r := ray(n, from, from + dir * far)
 	return far if r.is_empty() else from.distance_to(r.position)
 
-## Сколько метров прямого пути от a до b проходит над горящей землёй.
+## Сколько метров прямого пути от a до b проходит над горящей землёй. Огонь больше или меньше обычного считается по своему размеру.
 static func fire_on_way(n: Node, a: Vector3, b: Vector3) -> float:
 	var sum := 0.0
 	var way := Vector2(b.x - a.x, b.z - a.z)
@@ -33,8 +33,8 @@ static func fire_on_way(n: Node, a: Vector3, b: Vector3) -> float:
 		if not z.burning(): continue
 		var from := Vector2(a.x - z.global_position.x, a.z - z.global_position.z)
 		var mid := -from.dot(way) / far                                # здесь путь ближе всего к середине круга
-		var half := Balance.PILLAR_RADIUS * Balance.PILLAR_RADIUS - (from + way * (mid / far)).length_squared()
-		if half > 0.0: sum += maxf(0.0, minf(far, mid + sqrt(half)) - maxf(0.0, mid - sqrt(half)))
+		var half := z.radius * z.radius - (from + way * (mid / far)).length_squared()
+		if half > 0.0: sum += maxf(0.0, minf(far, mid + sqrt(half)) - maxf(0.0, mid - sqrt(half))) * Balance.PILLAR_RADIUS / z.radius
 	return sum
 
 static func vortexes(n: Node) -> Array[Vortex]:
@@ -55,7 +55,7 @@ static func heat(n: Node, a: Vector3, b: Vector3, wide: float, k: float, who: Ma
 static func cool(n: Node, a: Vector3, b: Vector3, wide: float, k: float, who: Mage) -> void:
 	for p in n.get_tree().get_nodes_in_group("pillars"):
 		var z := p as FirePillar
-		if z.fired and Field.gap(z.global_position, a, b) < Balance.PILLAR_RADIUS + wide: z.cool(k)
+		if z.fired and Field.gap(z.global_position, a, b) < z.radius + wide: z.cool(k)
 	for v in vortexes(n): if Field.gap(v.global_position, a, b) < v.radius() + wide: v.freeze(k)
 	for q in n.get_tree().get_nodes_in_group("projectiles"):
 		var p := q as Projectile

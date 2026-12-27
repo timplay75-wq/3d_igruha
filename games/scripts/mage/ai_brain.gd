@@ -208,7 +208,7 @@ func _foe_busy() -> bool:
 	return _seen.los and (_seen.act == Mage.Act.CHARGE or _seen.act == Mage.Act.PILLAR or _seen.act == Mage.Act.DRINK or _seen.act == Mage.Act.FLAME or _seen.act == Mage.Act.VORTEX or _seen.act == Mage.Act.DRILL or _seen.act == Mage.Act.RIFT)
 ## Враг поливает огнемётом, и мы под струёй или рядом.
 func _under_flame() -> bool:
-	return _seen.los and _seen.act == Mage.Act.FLAME and _foe_dist() < Balance.FLAME_RANGE + 1.2
+	return _seen.los and _seen.act == Mage.Act.FLAME and _foe_dist() < foe.flame_range() + 1.2
 
 # ================================================================ 2. замечаем опасность
 func _notice() -> void:
@@ -252,6 +252,7 @@ func _notice() -> void:
 		t.big = true
 		t.react = _rng.randf() < lvl.dodge_big
 		t.notice_at = _now + (0.0 if q.source == mage else lvl.reaction * _rng.randf_range(0.7, 1.25))
+		if q.source != mage and q.strikes_in() != INF and _rng.randf() < lvl.miss_mark: t.notice_at += _rng.randf_range(0.45, 1.1)      # метку удара зевает так же, как метку столба
 		_threats[q.get_instance_id()] = t
 	for v in Combat.vortexes(mage):
 		if _threats.has(v.get_instance_id()):
@@ -315,7 +316,7 @@ func _choose() -> void:
 	# враг быстро идёт на меня: метка окажется у него под ногами
 	var closing := clampf(-_flat(_seen.vel).dot(_flat(_last_pos - mage.global_position).normalized()) / Balance.SPEED, 0.0, 1.0) if los else 0.0
 	var burnt := 1.0 if _under_flame() else 0.0
-	var reach := Balance.FLAME_RANGE
+	var reach := mage.flame_range()
 	var fire_wall := Combat.burns_bolt(mage, mage.global_position, _last_pos)
 	var u := {}
 	if los and not fire_wall:
@@ -357,7 +358,7 @@ func _choose() -> void:
 			if u.has(Plan.BOLTS) and _own_on_way(mage.global_position, _last_pos, 0.3): u[Plan.BOLTS] *= 0.5
 			if u.has(Plan.FLAME) and _own_near(d, 24.0): u[Plan.FLAME] *= 0.2
 			if u.has(Plan.GUST) and _own_near(Balance.GUST_RANGE, Balance.GUST_ANGLE): u[Plan.GUST] *= 0.4
-			if u.has(Plan.PILLAR) and _own_at(_last_pos, Balance.PILLAR_RADIUS + 0.4): u[Plan.PILLAR] *= 0.25
+			if u.has(Plan.PILLAR) and _own_at(_last_pos, _mark() + 0.4): u[Plan.PILLAR] *= 0.25
 			if u.has(Plan.VORTEX) and _own_at(_last_pos, 4.0): u[Plan.VORTEX] *= 0.2
 	var best := -9.0
 	var pick := Plan.RECOVER
@@ -548,15 +549,15 @@ func _do_plan(it: Intent) -> void:
 			else: it.vortex = _aim_ok(14.0) and Combat.free_distance(mage, mage.chest(), mage.facing(), 3.5) > 3.0
 		Plan.FLAME when _feed != null:
 			if not is_instance_valid(_feed) or _feed.over: _end_plan(0.05); return
-			var gone := _flat(_feed.global_position - mage.global_position).length() > Balance.FLAME_RANGE + 0.6
+			var gone := _flat(_feed.global_position - mage.global_position).length() > mage.flame_range() + 0.6
 			if gone or _feed.heat > 0.95 or plan_time > _flame_for + 0.3 or mage.mana < 5.0: _end_plan(0.1)
 			else: it.flame = mage.act == Mage.Act.FLAME or _aim_ok(20.0)
 		Plan.FLAME:
-			if d > Balance.FLAME_RANGE + 0.8 and plan_time > 0.5 or plan_time > _flame_for + 0.3 or mage.mana < 5.0 or _lost > 0.25: _end_plan()
+			if d > mage.flame_range() + 0.8 and plan_time > 0.5 or plan_time > _flame_for + 0.3 or mage.mana < 5.0 or _lost > 0.25: _end_plan()
 			elif mage.act != Mage.Act.FLAME and plan_time > 0.7: _end_plan()
 			elif _mindful and _own_near(d, 22.0): _end_plan(0.2)
-			else: it.flame = mage.act == Mage.Act.FLAME or (d < Balance.FLAME_RANGE - 0.4 and _aim_ok(20.0))
-			if plan == Plan.FLAME and _seen.los and d < Balance.FLAME_RANGE - 0.5 and mage.mana > 25.0 and plan_time > _flame_for and _chance(1.2): _flame_for += 0.4
+			else: it.flame = mage.act == Mage.Act.FLAME or (d < mage.flame_range() - 0.4 and _aim_ok(20.0))
+			if plan == Plan.FLAME and _seen.los and d < mage.flame_range() - 0.5 and mage.mana > 25.0 and plan_time > _flame_for and _chance(1.2): _flame_for += 0.4
 		Plan.PILLAR:
 			if mage.act != Mage.Act.PILLAR and not _shown: _end_plan(0.2)
 			elif plan_time < 0.1: it.pillar = true
@@ -605,7 +606,7 @@ func _want_dist() -> float:
 	if drill == Drill.DODGE: return want
 	match plan:
 		Plan.MELEE: return 0.9
-		Plan.FLAME: return Balance.FLAME_RANGE * 0.53
+		Plan.FLAME: return mage.flame_range() * 0.53
 		Plan.FIREBALL: want = 9.0
 		Plan.PILLAR: want = 8.0
 		Plan.VORTEX: want = 6.5
@@ -617,7 +618,7 @@ func _want_dist() -> float:
 	# пока есть рыцари, маг держится за их спинами
 	if not _own.is_empty() and plan != Plan.BLADE: want = maxf(want, 8.0)
 	# опытный маг не стоит на длине струи, пока врагу есть чем жечь
-	if lvl.punish > 0.5 and _seen.mana > 25.0 and plan != Plan.BLADE and not knows.has(Plan.BLADE): want = maxf(want, Balance.FLAME_RANGE + 1.0)
+	if lvl.punish > 0.5 and _seen.mana > 25.0 and plan != Plan.BLADE and not knows.has(Plan.BLADE): want = maxf(want, foe.flame_range() + 1.0)
 	return want
 
 func _steer() -> Vector3:
@@ -690,7 +691,7 @@ func _danger(p: Vector3, vel: Vector3) -> float:
 			sum += _fire_danger(t.node as FirePillar, me, vel)
 	if _seen.los and _seen.act == Mage.Act.FLAME:
 		var off := _flat(p - _seen.pos)
-		var deep := Balance.FLAME_RANGE + 1.0 - off.length()
+		var deep := foe.flame_range() + 1.0 - off.length()
 		if deep > 0.0:
 			var ang := rad_to_deg(Vector3(sin(_seen.yaw), 0, cos(_seen.yaw)).angle_to(off))
 			if ang < 34.0: sum += (1.0 - ang / 34.0) * 3.0 + deep * lerpf(0.2, 0.7, lvl.punish)
@@ -810,7 +811,7 @@ func _dodge(it: Intent) -> void:
 			if left > 0.34: continue
 			t.dash_checked = true
 			var at := mage.global_position + _move * speed * left
-			if _flat(at - z.global_position).length() < Balance.PILLAR_RADIUS + 0.35 and mage.dash_charges >= 1.0:
+			if _flat(at - z.global_position).length() < z.radius + 0.35 and mage.dash_charges >= 1.0:
 				var out := _flat(mage.global_position - z.global_position)
 				if out.length() < 0.2: out = _side_dash()
 				_go_dash(it, _open_dir(out.normalized()))
@@ -880,12 +881,19 @@ func _lands_in_fire(dir: Vector3) -> bool:
 	var at := mage.global_position + dir * Balance.DASH_DISTANCE
 	for id: int in _threats:
 		var t: Threat = _threats[id]
-		if _now < t.notice_at or not is_instance_valid(t.node) or not t.node is FirePillar: continue
+		if _now < t.notice_at or not is_instance_valid(t.node): continue
+		if t.node is Field and (t.node as Field).hot() and (t.node as Field).covers(at, at, 0.4): return true
+		if not t.node is FirePillar: continue
 		var z := t.node as FirePillar
-		if (not z.fired or z.burning()) and _flat(at - z.global_position).length() < Balance.PILLAR_RADIUS + 0.5: return true
+		if (not z.fired or z.burning()) and _flat(at - z.global_position).length() < z.radius + 0.5: return true
 	return false
 
 # ================================================================ 6. куда улетит фаербол
+## Мой шар, его взрыв и мой столб: в режиме они крупнее или мельче.
+func _ball(c: float) -> float: return Balance.fireball_radius(c) * mage.size(Spells.School.FIRE)
+func _blast(c: float) -> float: return Balance.fireball_blast(c) * mage.size(Spells.School.FIRE)
+func _mark() -> float: return Balance.PILLAR_RADIUS * mage.size(Spells.School.FIRE)
+
 ## Сколько держит готовый заряд.
 func _ball_waits() -> float: return plan_time - _want_charge * Balance.FIREBALL_CHARGE
 
@@ -897,26 +905,26 @@ func _ball_target(c: float) -> Vector3:
 ## Где взорвётся шар, брошенный в эту сторону: у врага или у первой стены.
 func _boom_at(dir: Vector3, c: float, target: Vector3) -> Vector3:
 	var me := mage.global_position
-	var wall := maxf(0.0, Combat.free_distance(mage, mage.chest(), dir, 30.0) - Balance.fireball_radius(c) * 0.6)
+	var wall := maxf(0.0, Combat.free_distance(mage, mage.chest(), dir, 30.0) - _ball(c) * 0.6)
 	# свой на пути: шар взорвётся об него
 	if _mindful:
 		for m in _own:
 			var to := _flat(m.global_position - me)
 			var along := to.dot(dir)
-			if along > 0.0 and absf(to.x * dir.z - to.z * dir.x) < Balance.fireball_radius(c) + m.hit_radius(): wall = minf(wall, along - m.hit_radius())
+			if along > 0.0 and absf(to.x * dir.z - to.z * dir.x) < _ball(c) + m.hit_radius(): wall = minf(wall, along - m.hit_radius())
 	if target != Vector3.INF:
 		var to := _flat(target - me)
 		var along := to.dot(dir)
 		var side := absf(to.x * dir.z - to.z * dir.x)
-		var direct := Balance.fireball_radius(c) + Balance.BODY_RADIUS
+		var direct := _ball(c) + Balance.BODY_RADIUS
 		if along > 0.0 and along - direct < wall:
 			if side < direct: return me + dir * maxf(0.0, along - sqrt(direct * direct - side * side))
-			if side < Balance.fireball_blast(c) * Balance.FIREBALL_NEAR + Balance.BODY_RADIUS: return me + dir * along
+			if side < _blast(c) * Balance.FIREBALL_NEAR + Balance.BODY_RADIUS: return me + dir * along
 	return me + dir * wall
 
 ## Какую долю урона получу я сам.
 func _own_share(boom: Vector3, c: float) -> float:
-	var k := maxf(0.0, _flat(boom - mage.global_position).length() - mage.hit_radius()) / Balance.fireball_blast(c)
+	var k := maxf(0.0, _flat(boom - mage.global_position).length() - mage.hit_radius()) / _blast(c)
 	return lerpf(Balance.FIREBALL_SPLASH, Balance.FIREBALL_SPLASH_EDGE, k) if k < 1.0 else 0.0
 
 ## Стоит ли бросать: доля урона врагу минус доля урона себе. Взрыв за колонной врага не достаёт.
@@ -925,9 +933,9 @@ func _throw_worth(dir: Vector3, c: float, target: Vector3) -> float:
 	# вихрь на пути проглотит шар
 	if Balance.WIND_FEEDS_FIRE and Combat.vortex_on_way(mage, mage.global_position, boom): return -1.0
 	var gap := maxf(0.0, _flat(boom - target).length() - Balance.BODY_RADIUS)
-	var blast := Balance.fireball_blast(c)
+	var blast := _blast(c)
 	var worth := 0.0
-	if gap < Balance.fireball_radius(c) + 0.05: worth = 1.0
+	if gap < _ball(c) + 0.05: worth = 1.0
 	elif gap < blast and not Combat.wall_between(mage, boom + Vector3.UP, target + Vector3.UP): worth = lerpf(Balance.FIREBALL_SPLASH, Balance.FIREBALL_SPLASH_EDGE, gap / blast)
 	# разменять здоровье согласен, только если это добьёт врага
 	var kills := worth * Balance.fireball_damage(c) >= _seen.hp and not _seen.shield
@@ -970,10 +978,10 @@ func _take_aim(it: Intent, dt: float) -> void:
 	if plan == Plan.PILLAR:
 		if vel.length() > 2.0: target = _last_pos + vel * fly * minf(_lead, 0.85)
 		# второй столб туда, куда враг побежит от первого
-		if _cut_off: target = _last_pos + (vel.normalized() if vel.length() > 1.0 else _flat(_last_pos - mage.global_position).normalized().rotated(Vector3.UP, PI * 0.5 * _strafe)) * (Balance.PILLAR_RADIUS + 1.5)
+		if _cut_off: target = _last_pos + (vel.normalized() if vel.length() > 1.0 else _flat(_last_pos - mage.global_position).normalized().rotated(Vector3.UP, PI * 0.5 * _strafe)) * (_mark() + 1.5)
 		# не под собственные ноги
 		var off := _flat(target - mage.global_position)
-		if lvl.fire_care > 0.5 and off.length() < Balance.PILLAR_RADIUS + 1.0: target = mage.global_position + off.normalized() * (Balance.PILLAR_RADIUS + 1.0)
+		if lvl.fire_care > 0.5 and off.length() < _mark() + 1.0: target = mage.global_position + off.normalized() * (_mark() + 1.0)
 	if _feed and is_instance_valid(_feed): target = _feed.global_position + _feed.vel * 0.15
 	if _bomb and is_instance_valid(_bomb): target = _bomb.global_position + _bomb.vel * _flat(_bomb.global_position - mage.global_position).length() / Balance.fireball_speed(mage.charge)
 	if plan == Plan.FIREBALL and not _careless and not _bomb and _ball_at != Vector3.INF: target = _ball_at

@@ -286,7 +286,7 @@ func _danger(vel: Vector3) -> float:
 		# метку под ногами он тоже замечает не сразу
 		if z.fired or z.time_to_burst() < Balance.PILLAR_DELAY - 0.3: sum += Danger.fire(z, at, vel, 1.0) * (fear if z.fired else 0.8)
 	for v in Combat.vortexes(me): sum += Danger.vortex(v, at, vel, fear)
-	for q in Combat.fields(me): sum += q.danger(at, vel, me.hit_radius()) * fear
+	for q in Combat.fields(me): if q.age > 0.3: sum += q.danger(at, vel, me.hit_radius()) * fear      # новое под ногами тоже замечает не сразу
 	for n in get_tree().get_nodes_in_group("rifts"): sum += Danger.rift(n as Rift, Balance.RIFT_THICK + me.hit_radius() + 0.3, at, vel) * 0.7
 	for id: int in _seen:
 		var s: Array = _seen[id]
@@ -295,7 +295,7 @@ func _danger(vel: Vector3) -> float:
 		if p and not p.dead: sum += Danger.projectile(p, me.hit_radius(), at, vel, 0.4)
 	# из струи огнемёта выходит вбок и подбирается сбоку
 	var m := foe as Mage
-	if m and m.act == Mage.Act.FLAME and _off().length() < Balance.FLAME_RANGE + 1.0:
+	if m and m.act == Mage.Act.FLAME and _off().length() < m.flame_range() + 1.0:
 		var off := _flat(at + vel * 0.4 - m.global_position)
 		var ang := rad_to_deg(m.facing().angle_to(off))
 		if ang < 30.0: sum += (1.0 - ang / 30.0) * 2.0 * (0.3 if _brave else 1.0)

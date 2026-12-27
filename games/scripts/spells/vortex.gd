@@ -22,7 +22,8 @@ var _tick := 0.3
 static func spawn(src: Mage, dir: Vector3) -> Vortex:
 	var v := Vortex.new()
 	v.source = src
-	if src.mode == Mage.Mode.FIRE and Balance.WIND_FEEDS_FIRE: v.heat = Balance.MODE_VORTEX
+	if not Balance.MODE_WIND: pass
+	elif src.mode == Mage.Mode.FIRE and Balance.WIND_FEEDS_FIRE: v.heat = Balance.MODE_VORTEX
 	elif src.mode == Mage.Mode.ICE and Balance.WIND_TAKES_ICE: v.frost = Balance.MODE_VORTEX
 	v.vel = dir * Balance.VORTEX_SPEED
 	v.life = Balance.VORTEX_LIFE
@@ -84,7 +85,7 @@ func _physics_process(dt: float) -> void:
 	_go(dt)
 	for p in get_tree().get_nodes_in_group("pillars"):
 		var z := p as FirePillar
-		if z.burning() and _flat(z.global_position).length() < Balance.PILLAR_RADIUS + radius() * 0.5: feed(Balance.VORTEX_HEAT_GROUND * dt)
+		if z.burning() and _flat(z.global_position).length() < z.radius + radius() * 0.5: feed(Balance.VORTEX_HEAT_GROUND * dt)
 	for q in Combat.fields(self):
 		if not (q.hot() or q.cold()) or not q.covers(global_position, global_position, radius() * 0.5): continue
 		if q.hot(): feed(Balance.VORTEX_HEAT_GROUND * dt)

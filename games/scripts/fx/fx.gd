@@ -368,7 +368,7 @@ func fireball(p: Projectile) -> void:
 			q.emitting = false
 			_die(q, 0.8)
 		if p.eaten: _swallowed(at, p.charge)
-		else: explosion(at, Balance.fireball_blast(p.charge) * p.boom, minf(1.0, p.charge * p.boom), target != null))
+		else: explosion(at, p.blast(), minf(1.0, p.charge * p.boom), target != null))
 
 ## Фаербол вошёл в вихрь: ветер подхватил огонь, взрыва нет.
 func _swallowed(at: Vector3, power: float) -> void:
@@ -403,7 +403,7 @@ func explosion(at: Vector3, radius: float, power: float, direct := false) -> voi
 # ------------------------------------------------------------ столб огня
 func pillar(p: FirePillar) -> void:
 	var rune := MeshInstance3D.new()
-	var half := Balance.PILLAR_RADIUS / 0.94
+	var half := p.radius / 0.94
 	rune.mesh = shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
 	rune.scale = Vector3(half, 1, half)
 	rune.position.y = 0.04
@@ -433,7 +433,7 @@ func pillar(p: FirePillar) -> void:
 	pm.particle_flag_align_y = true
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
 	pm.emission_ring_axis = Vector3.UP
-	pm.emission_ring_radius = Balance.PILLAR_RADIUS
+	pm.emission_ring_radius = p.radius
 	pm.emission_ring_inner_radius = 0.2
 	pm.emission_ring_height = 0.0
 	var emb := particles(34, 0.5, quad(Vector2(0.05, 0.34)), spark_mat(FIRE), pm)
@@ -441,7 +441,7 @@ func pillar(p: FirePillar) -> void:
 	p.erupted.connect(func() -> void: _erupt(p, rune, rm, l, emb))
 
 func _erupt(p: FirePillar, rune: MeshInstance3D, rm: ShaderMaterial, l: OmniLight3D, emb: GPUParticles3D) -> void:
-	var r := Balance.PILLAR_RADIUS
+	var r := p.radius
 	var at := p.global_position
 	for k in 2:
 		var c := MeshInstance3D.new()
@@ -476,7 +476,7 @@ func _erupt(p: FirePillar, rune: MeshInstance3D, rm: ShaderMaterial, l: OmniLigh
 	l.light_energy = 13.0
 	var lt := l.create_tween()
 	lt.tween_property(l, "light_energy", 3.4, 0.45)
-	lt.tween_interval(Balance.PILLAR_BURN_TIME - 0.6)
+	lt.tween_interval(p.burn - 0.6)
 	lt.tween_property(l, "light_energy", 0.0, 0.4)
 	# земля горит. Если огонь не пускает снаряды, он стоит стеной в рост мага, и это сразу видно
 	var wall := Balance.FIRE_STOPS_BOLTS
@@ -513,7 +513,7 @@ func _erupt(p: FirePillar, rune: MeshInstance3D, rm: ShaderMaterial, l: OmniLigh
 	var rt := rune.create_tween()
 	rm.set_shader_parameter("fill", 0.0)
 	rt.tween_method(func(v: float) -> void: rm.set_shader_parameter("alpha", v), 0.8, 0.5, 0.35)
-	rt.tween_interval(Balance.PILLAR_BURN_TIME - 0.55)
+	rt.tween_interval(p.burn - 0.55)
 	rt.tween_callback(func() -> void:
 		f.emitting = false
 		if f2: f2.emitting = false)

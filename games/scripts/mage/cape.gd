@@ -21,6 +21,7 @@ var _idx := PackedInt32Array()
 var _am := ArrayMesh.new()
 var _t := 0.0
 var _left := 0.0
+var _root := Transform3D()             ## где маг был, когда плащ считали в прошлый раз
 
 func setup(s: Skeleton3D, b: Node3D, shader: Shader) -> void:
 	skel = s; body = b
@@ -54,6 +55,7 @@ func _chest_pose() -> Transform3D:
 
 func snap() -> void:
 	var root := body.get_global_transform_interpolated() if body.is_inside_tree() else Transform3D()
+	_root = root
 	var c := _chest_pose()
 	for x in W:
 		var top := _pin(x, root, c)
@@ -70,9 +72,11 @@ func _process(dt: float) -> void:
 	var chest := _chest_pose()
 	if _p[0].distance_to(_pin(0, root, chest)) > 3.0: snap()
 	const STEP := 1.0 / 90.0
-	while _left >= STEP:
-		_left -= STEP
-		_step(STEP, root, chest)
+	# за один кадр рывок уносит мага на полметра. Если дёрнуть плащ сразу туда, он перелетит через голову
+	var n := int(_left / STEP)
+	_left -= n * STEP
+	for i in n: _step(STEP, _root.interpolate_with(root, float(i + 1) / n), chest)
+	if n > 0: _root = root
 	_draw_mesh()
 
 func _step(h: float, root: Transform3D, chest: Transform3D) -> void:
@@ -82,7 +86,8 @@ func _step(h: float, root: Transform3D, chest: Transform3D) -> void:
 	for y in range(1, H):
 		for x in W:
 			var i := y * W + x
-			var v := (_p[i] - _q[i]) * 0.972
+			var v := _p[i] - _q[i]
+			v *= 0.972 / (1.0 + 0.03 * maxf(0.0, v.length() / h - 6.0))      # в рывке воздух держит плащ, иначе он обгонит хозяина
 			_q[i] = _p[i]
 			var gust := wind * (0.6 + 0.4 * sin(_t * 5.0 + x * 0.9 + y * 0.6))
 			_p[i] += v + (Vector3(0, -8.5, 0) + gust) * h * h

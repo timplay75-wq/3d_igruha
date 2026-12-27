@@ -7,6 +7,7 @@ const SH_CHILL := preload("res://assets/shaders/chill.gdshader")
 const SH_FLAKE := preload("res://assets/shaders/snowflake.gdshader")
 const SH_STAR := preload("res://assets/shaders/frost_star.gdshader")
 const SNOW := Color(0.86, 0.95, 1.0)
+const LOW := 0.05                      ## на такой высоте лежит иней: плиты двора неровные, ниже он местами уходит под камень
 
 # ------------------------------------------------------------ общее
 ## Много кристаллов одной сеткой: рост, трещины и развал на куски считает шейдер ice_wall.
@@ -158,7 +159,7 @@ static func wall(w: IceWall) -> void:
 	body.extra_cull_margin = 4.0
 	w.add_child(body)
 	var floor_ := rime(Vector2(w.half + 0.6, 0.95), c, {grow = 0.0, solid = 0.7})
-	floor_.position.y = 0.03
+	floor_.position.y = LOW
 	w.add_child(floor_)
 	var fm := floor_.material_override as ShaderMaterial
 	var l := OmniLight3D.new()
@@ -267,13 +268,13 @@ static func _wall_falls(w: IceWall, body: MeshInstance3D, fm: ShaderMaterial, l:
 ## Пока маг черпает: где стена сейчас вырастет.
 static func wall_mark(who: Mage) -> Node3D:
 	var n := rime(Vector2(Balance.WALL_LONG * 0.5, 0.42), IceFx.of(who), {grow = 0.0, solid = 0.9, energy = 3.0})
-	n.position.y = 0.04
+	n.position.y = LOW + 0.01
 	Fx.world.add_child(n)
 	return n
 
 static func lay_mark(n: Node3D, f: Dictionary, k: float) -> void:
 	if not is_instance_valid(n): return
-	n.global_transform = Transform3D(Basis.looking_at(f.dir) * Basis.from_scale(Vector3(f.half + 0.2, 1.0, 0.42)), (f.at as Vector3) + Vector3.UP * 0.04)
+	n.global_transform = Transform3D(Basis.looking_at(f.dir) * Basis.from_scale(Vector3(f.half + 0.2, 1.0, 0.42)), (f.at as Vector3) + Vector3.UP * (LOW + 0.01))
 	var m := (n as MeshInstance3D).material_override as ShaderMaterial
 	m.set_shader_parameter("half", Vector2(f.half + 0.2, 0.42))
 	m.set_shader_parameter("grow", 0.25 + 0.75 * k)
@@ -336,7 +337,7 @@ static func frost(f: FrostStrip) -> void:
 	var k := f.full / Balance.FROST_LONG
 	var last := f.long / f.full
 	var crust := rime(Vector2(f.wide.y + 0.15, f.full * 0.5 + 0.3), c, {shape = 1.0, grow = 0.0, near_k = (f.wide.x + 0.15) / (f.wide.y + 0.15), solid = 0.85, pad = 0.3})
-	crust.position = Vector3(0, 0.035, -f.full * 0.5)
+	crust.position = Vector3(0, LOW + 0.004, -f.full * 0.5)
 	f.add_child(crust)
 	var cm := crust.material_override as ShaderMaterial
 	var set_up := {color = c, deep = IceFx.DEEP.lerp(c, 0.06), high = 1.0, last = last, grow = 0.0}
@@ -468,7 +469,7 @@ static func chill(r: ChillRing) -> void:
 	var c := IceFx.of(r.source)
 	var dm := Fx.mat(SH_CHILL, {color = c, grow = 0.0, power = 0.0})
 	var disc := _node(_plane(), dm)
-	disc.position.y = 0.03
+	disc.position.y = LOW - 0.004
 	r.add_child(disc)
 	# хлопья и низкая позёмка ходят по кругу, у самого мага пусто: его видно
 	var swirl := Node3D.new()
@@ -539,7 +540,7 @@ static func star(at: Vector3, radius: float, c: Color, stay := 0.5) -> void:
 	var m := Fx.mat(SH_STAR, {color = c, grow = 0.0})
 	var n := _node(_plane(), m)
 	n.basis = Basis(Vector3.UP, randf() * TAU) * Basis.from_scale(Vector3.ONE * radius)
-	Fx._add(n, Field.flat(at) + Vector3.UP * randf_range(0.040, 0.050))
+	Fx._add(n, Field.flat(at) + Vector3.UP * (LOW + randf_range(0.012, 0.020)))
 	var tw := n.create_tween()
 	tw.tween_method(_to(m, "grow"), 0.2, 1.1, 0.16).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(stay)
@@ -553,3 +554,165 @@ static func warm_chill(who: Mage) -> void:
 	r.steamed.emit(r.global_position, 0.6)
 	r.touched.emit(who)
 	star(r.global_position, 0.4, IceFx.of(who))
+
+# ------------------------------------------------------------ ледяной ветер
+## Много осколков одним узлом: at: где каждый и куда остриём (ось Y).
+static func _spines(at: Array[Transform3D], c: Color, energy: float) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = IceFx.splinter()
+	mm.instance_count = at.size()
+	for i in at.size(): mm.set_instance_transform(i, at[i])
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	n.material_override = IceFx.ice_shared(c, energy)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return n
+
+static func _spine(root: Vector3, dir: Vector3, long: float, thick: float) -> Transform3D:
+	var y := dir.normalized()
+	var x := y.cross(Vector3.UP if absf(y.y) < 0.9 else Vector3.RIGHT).normalized()
+	return Transform3D(Basis(x, y, x.cross(y)) * Basis(Vector3.UP, randf() * TAU) * Basis.from_scale(Vector3(thick, long, thick)), root + y * long * 0.32)
+
+## Ледяная кромка разреза: гребень осколков вдоль дуги, остриями вперёд. У волны три ряда.
+static func crest(c: Color, big: bool) -> MultiMeshInstance3D:
+	var at: Array[Transform3D] = []
+	for high: float in [0.0, 0.42, -0.42] if big else [0.0]:
+		var n := 17 if high == 0.0 else 11
+		for i in n:
+			var u := (2.0 * (i + randf_range(0.3, 0.7)) / n - 1.0) * 0.97
+			var long := lerpf(0.46, 0.18, absf(u)) * randf_range(0.65, 1.2) * (1.0 if high == 0.0 else 0.75)
+			at.append(_spine(Vector3(u, high, u * u * 0.42 + 0.10 + absf(high) * 0.35), Vector3(0.95 * u, randf_range(-0.22, 0.22) + high * 0.3, -1.0), long, long * randf_range(0.8, 1.2)))
+	return _spines(at, c, 2.6)
+
+## Ледяное сверло: осколки винтом сидят на острие, и оно крутится.
+static func auger(c: Color, long: float, wide: float) -> Node3D:
+	var at: Array[Transform3D] = []
+	for i in 22:
+		var k := i / 22.0
+		var a := i * 1.05
+		var out := Vector3(cos(a), sin(a), 0)
+		at.append(_spine(Vector3(0, 0, -long * k) + out * wide * (1.0 - k) * 0.75, out * lerpf(0.55, 0.12, k) + Vector3.FORWARD, lerpf(0.42, 0.24, k) * (0.6 + wide * 1.8), lerpf(0.55, 0.35, k)))
+	var n := _spines(at, c, 2.2)
+	var tick := Fx.Ticker.new()
+	tick.each = func(dt: float) -> void: n.rotate_z(-dt * 26.0)
+	n.add_child(tick)
+	return n
+
+## След ледяного разреза: по камню за ним бежит иней, а когда он пролетел, вдоль пути осыпаются льдинки.
+class Wake extends Node:
+	const PALE := 0.82
+	var p: Projectile
+	var _from := Vector3.ZERO
+	var _far := 1.0
+	var _strip: MeshInstance3D
+
+	func _ready() -> void:
+		_start()
+		p.turned.connect(func() -> void: end(); _start())
+		p.burst.connect(func(_at: Vector3, _n: Vector3, _t: Fighter) -> void: end())
+
+	func _start() -> void:
+		var c := IceFx.of(p.source)
+		var dir := Field.flat(p.vel).normalized()
+		var a := p.radius * 0.8 + 0.12
+		var b := maxf(p.radius, p._shape().y) * 0.8 + 0.12
+		_from = p.global_position
+		_far = maxf(0.6, p.life * p.vel.length())
+		# рваный и полупрозрачный: это только след, ноги в нём не вязнут, и с наледью его не спутать
+		_strip = IceGroundFx.rime(Vector2(b, _far * 0.5 + 0.3), c, {shape = 1.0, near_k = a / b, grow = 0.0, fade = PALE, solid = 0.34, rim = 0.5, energy = 0.6, pad = 0.3})
+		_strip.basis = Basis.looking_at(dir) * _strip.basis
+		Fx._add(_strip, Field.flat(_from) + dir * _far * 0.5 + Vector3.UP * (LOW + randf_range(-0.003, 0.003)))
+
+	func _process(_dt: float) -> void: if _strip: (_strip.material_override as ShaderMaterial).set_shader_parameter("grow", _from.distance_to(p.global_position) / _far)
+
+	func end() -> void:
+		if _strip == null: return
+		_process(0.0)
+		var m := _strip.material_override as ShaderMaterial
+		var tw := _strip.create_tween()
+		tw.tween_interval(0.10)
+		tw.tween_method(IceGroundFx._to(m, "fade"), PALE, 0.0, 0.7)
+		tw.tween_callback(_strip.queue_free)
+		_strip = null
+		IceGroundFx.crumbs(_from, p.global_position, p.radius * 0.8, IceFx.of(p.source), 34 if p.kind == Projectile.Kind.WAVE else 22)
+
+static func wake(p: Projectile) -> Wake:
+	var w := Wake.new()
+	w.p = p
+	p.add_child(w)
+	return w
+
+## Льдинки осыпаются вдоль всего пути от a до b.
+static func crumbs(a: Vector3, b: Vector3, wide: float, c: Color, n: int) -> void:
+	var way := b - a
+	if way.length() < 0.4: return
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(wide, 0.12, way.length() * 0.5)
+	pm.direction = Vector3(0, 0.25, -1)
+	pm.spread = 35.0
+	pm.initial_velocity_min = 0.6
+	pm.initial_velocity_max = 3.4
+	pm.gravity = Vector3(0, -8.0, 0)
+	pm.particle_flag_align_y = true
+	pm.scale_min = 0.10
+	pm.scale_max = 0.30
+	pm.scale_curve = Fx.shared("cv_shard", func() -> CurveTexture: return Fx.curve([Vector2(0, 1), Vector2(0.75, 0.9), Vector2(1, 0)])) as CurveTexture
+	var p := Fx.particles(n, 0.65, IceFx.splinter(), IceFx.ice_shared(c, 1.8), pm)
+	p.one_shot = true
+	p.explosiveness = 0.92
+	p.randomness = 0.5
+	p.basis = Basis.looking_at(way.normalized())
+	Fx._add(p, (a + b) * 0.5)
+	p.emitting = true
+	Fx._die(p, 1.0)
+
+## Ледяной вихрь: по земле за ним тянется иней, встреча льда с огнём даёт пар. Отдаёт функцию, которую зовут каждый кадр.
+static func storm(v: Vortex) -> Callable:
+	var c := IceFx.of(v.source)
+	var hum := Sfx.loop("chill_loop", v)
+	v.ended.connect(func() -> void:
+		hum.create_tween().tween_property(hum, "volume_linear", 0.0, 0.5)
+		if v.frost > 0.3 and v.fuse < 0.0: IceFx.shards(v.global_position + Vector3.UP * 0.8, Vector3.UP, c, 24, 7.0, 80.0, 0.3, 0.8); Sfx.play("wind_ice", v.global_position + Vector3.UP, -2.0, 0.8))
+	var was := [v.frost, v.heat, Vector3.INF, 0.0, v.frost > 0.3]            # прошлые лёд и жар, где последнее пятно, когда можно снова парить, был ли ледяным
+	return func(dt: float) -> void:
+		hum.volume_linear = v.frost * 0.8
+		was[3] -= dt
+		# одно растапливает другое
+		if (v.heat < was[1] - 0.001 and v.age > 0.1 or v.frost < was[0] - 0.001) and was[3] <= 0.0:
+			was[3] = 0.22
+			steam(v.global_position + Vector3.UP * randf_range(0.5, 1.6), 0.9, 7, 0.9, SNOW, Vector3(v.radius() * 0.6, 0.3, v.radius() * 0.6))
+			Sfx.play("ice_steam", v.global_position + Vector3.UP, -8.0)
+		was[0] = v.frost
+		was[1] = v.heat
+		if v.frost > 0.3 and not was[4]:
+			was[4] = true
+			IceFx.shards(v.global_position + Vector3.UP, Vector3.UP, c, 20, 7.0, 85.0, 0.26, 0.7)
+			Sfx.play("wind_ice", v.global_position + Vector3.UP, 1.0, 0.85)
+		elif v.frost < 0.15: was[4] = false
+		if v.frost < 0.15 or v.age < 0.15 or was[2] != Vector3.INF and v.global_position.distance_to(was[2]) < 0.5: return
+		was[2] = v.global_position
+		var spot := rime(Vector2.ONE * v.radius() * randf_range(0.95, 1.1), c, {grow = 0.0, fade = 0.92, solid = 0.42 * minf(1.0, v.frost * 1.5), rim = 0.3, energy = 0.6})
+		Fx._add(spot, Field.flat(v.global_position) + Vector3.UP * (LOW + randf_range(-0.003, 0.006)))
+		var m := spot.material_override as ShaderMaterial
+		var tw := spot.create_tween()
+		tw.tween_method(_to(m, "grow"), 0.25, 1.0, 0.25)
+		tw.tween_interval(0.35)
+		tw.tween_method(_to(m, "fade"), 0.92, 0.0, 1.2)
+		tw.tween_callback(spot.queue_free)
+
+## Всё ледяное, что бывает у ветра, разом: чтобы видеокарта собрала это заранее.
+static func warm_wind(who: Mage) -> void:
+	for k: Projectile.Kind in [Projectile.Kind.WAVE, Projectile.Kind.DRILL]:
+		var p := Projectile.spawn(who, k, 1.0)
+		p.set_physics_process(false)
+		if k == Projectile.Kind.DRILL: Fx.drill(p)
+		else: Fx.blade(p)
+		p.iced_over.emit()
+	crumbs(who.chest(), who.chest() + Vector3.FORWARD * 3.0, 1.0, IceFx.of(who), 6)
+	var v := Vortex.spawn(who, Vector3.LEFT)
+	v.set_physics_process(false)
+	v.frost = 0.8
+	v.age = 1.0
+	Fx.vortex(v)

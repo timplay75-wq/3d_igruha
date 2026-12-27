@@ -10,6 +10,7 @@ uniform float grow = 1.0;
 uniform float fade = 1.0;        // тает: от краёв и пятнами
 uniform float solid = 0.8;        // насколько закрывает камень
 uniform float energy = 1.0;
+uniform float rim = 1.0;          // светлая кромка; 0, когда пятна ложатся одно на другое и должны слиться
 uniform float near_k = 1.0;       // полоса: ширина в начале, доля от конечной
 uniform float pad = 0.0;          // полоса: на сколько метров плоскость длиннее самой наледи с каждого конца
 varying vec2 pos;
@@ -49,7 +50,7 @@ void fragment() {
 	float have = shape < 0.5 ? edge - (1.0 - grow) : edge;
 	have += (n - 0.5) * 0.45 + (fine - 0.5) * 0.16 - (1.0 - fade) * 1.3;
 	float body = smoothstep(0.02, 0.16, have);
-	float lip = smoothstep(0.02, 0.10, have) * (1.0 - smoothstep(0.10, 0.34, have));
+	float lip = smoothstep(0.02, 0.10, have) * (1.0 - smoothstep(0.10, 0.34, have)) * rim;
 	// иголки инея расходятся от рёбер граней
 	float needle = 1.0 - smoothstep(0.0, 0.07, abs(texture(noise_tex, vec2(dot(pos, vec2(0.9, 0.5)), dot(pos, vec2(-0.5, 0.9))) * 0.9 + id * 0.7).r - 0.5));
 	float white = clamp(0.12 + 0.62 * id.x + 0.45 * rib + 0.55 * needle * fine + 0.5 * lip, 0.0, 1.0);

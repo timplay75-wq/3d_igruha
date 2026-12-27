@@ -23,6 +23,7 @@ func _ready() -> void:
 	if only in ["", "wall", "ai"]: await _wall_ai()
 	if only in ["", "frost"]: await _frost()
 	if only in ["", "chill"]: await _chill()
+	if only in ["", "wind"]: await _wind()
 	finish()
 
 # ------------------------------------------------------------ стена
@@ -216,3 +217,21 @@ func _chill() -> void:
 	while h.hp >= hp and n < 1200: await get_tree().physics_frame; n += 1
 	check("рыцарь вошёл в холод и ударил через %.1f с, холод на нём %.2f" % [n / 120.0, duel.knights[0].chill], n < 900 and duel.knights[0].chill > 0.0)
 	r = ring(); h.hp = 1.0; x = Hit.make(Hit.Kind.GUST, 50.0, f, h.chest()); h.take_hit(x); await wait(0.1); check("хозяин погиб, круга нет", not h.alive() and (r == null or r.over))
+
+# ------------------------------------------------------------ вид ледяного ветра
+func wake(p: Projectile) -> Node:
+	for n in p.get_children(): if n is IceGroundFx.Wake and not n.is_queued_for_deletion(): return n
+	return null
+
+func _wind() -> void:
+	await _calm(); await fresh(9.0); f.global_position = Vector3(8, 0, 0); await wait(3.0)
+	var was := Fx.world.get_child_count()
+	for k: Projectile.Kind in [Projectile.Kind.BLADE, Projectile.Kind.WAVE, Projectile.Kind.DRILL]:
+		await fresh(9.0); f.global_position = Vector3(8, 0, 0); h.set_mode(Mage.Mode.ICE); var p := shoot(k, 1.0); h.blade_fired.emit(p); await wait(0.02)
+		check("%s родился ледяным, след за ним есть" % Projectile.Kind.keys()[k], p.iced and wake(p) != null)
+		p.catch_fire(); await get_tree().physics_frame; check("огонь растопил: просто ветер, следа нет", not p.iced and not p.lit and wake(p) == null)
+		p.ice_over(); await get_tree().physics_frame; check("снова сквозь лёд: след вернулся", p.iced and wake(p) != null); p.iced_over.emit(); check("второй раз не одевается", p.get_children().filter(func(n: Node) -> bool: return n is IceGroundFx.Wake).size() == 1)
+		p.veer(0.7); await wait(1.0); h.set_mode(Mage.Mode.NONE)
+	await fresh(9.0); f.global_position = Vector3(8, 0, 0); var s := await strip(0.3); var b := shoot(Projectile.Kind.BLADE); h.blade_fired.emit(b); await wait(0.06); check("над наледью оделся в лёд на лету", b.iced and wake(b) != null); s.end(false); await wait(0.8)
+	await fresh(9.0); f.global_position = Vector3(8, 0, 0); h.set_mode(Mage.Mode.ICE); var v := Vortex.spawn(h, Vector3(0, 0, -1)); h.vortex_placed.emit(v); await wait(0.8); v.feed(1.0); await wait(0.5); v.freeze(1.0); await wait(0.5); check("вихрь: лёд, жар и снова лёд %.2f" % v.frost, v.frost > 0.0 and v.heat == 0.0); v.spend(); h.set_mode(Mage.Mode.NONE)
+	await fresh(9.0); await wait(4.0); check("после всего на арене ничего не осталось: было %d, стало %d" % [was, Fx.world.get_child_count()], Fx.world.get_child_count() <= was + 1)

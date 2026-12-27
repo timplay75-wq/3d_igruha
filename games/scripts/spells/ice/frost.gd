@@ -25,4 +25,4 @@ func pose(s: float, mine: bool) -> Dictionary:
 	if down: return {pos = Vector3(s * 0.05, 0.36, 0.62), dir = Vector3(0, -0.55, 0.8), palm = Vector3(0, -1, -0.3), pole = Vector3(s, 0.2, -0.3), curl = 0.0, bend = 0.85, nod = -0.40, twist = -s * 0.15, k = 46.0}
 	return {pos = Vector3(s * 0.20, 1.82, 0.10), dir = Vector3(0, 1, -0.2), palm = Vector3(0, 0, 1), curl = 0.05, bend = -0.14, k = 26.0}
 
-func warm() -> void: IceGroundFx.warm_frost(mage)
+func warm() -> void: IceGroundFx.warm_frost(mage); IceGroundFx.warm_wind(mage)      # наледь морозит и ветер

@@ -7,7 +7,7 @@ func build() -> void:
 	hero_at = Vector3(0, 0, 7.0)
 	foe_at = Vector3(0, 0, -6.6)
 	show_at = Vector3(0, 0, 4.6)
-	spots = [Vector3(0, 0, -6.6), Vector3(-4.5, 0, -5.8), Vector3(4.5, 0, -5.8), Vector3(-7.5, 0, -4.2), Vector3(7.5, 0, -4.2)]
+	spots = [Vector3(0, 0, -6.6), Vector3(-3.4, 0, -5.8), Vector3(3.4, 0, -6.4), Vector3(-7.2, 0, -4.4), Vector3(7.6, 0, -4.4), Vector3(-1.8, 0, -8.4), Vector3(1.8, 0, -8.4)]
 	rim_wall(north_high)
 	# стена посередине: два прохода по бокам от среднего куска
 	wall(Vector2(-3.2, 0), Vector2(3.2, 0), 1.7)

@@ -295,7 +295,7 @@ func column(at: Vector2, rad := 0.62, high := 2.0, broken := true, color: Varian
 
 ## Жаровня на трёх ногах. Огонь и свет зажигает арена.
 func brazier(at: Vector2) -> void:
-	if not on: return
+	if not on: _fires += 1; return
 	var p := Vector3(at.x, 0, at.y)
 	var iron := tint("33343a")
 	for k in 3:
@@ -307,10 +307,10 @@ func brazier(at: Vector2) -> void:
 
 ## Отметка, где арена зажжёт огонь со светом. Больше шести на арену не ставь: каждый бросает тени.
 func fire(at: Vector3) -> void:
+	_fires += 1
 	if not on: return
 	var f := Node3D.new()
 	f.name = "Fire_%d" % _fires
-	_fires += 1
 	f.position = at
 	arena.add_child(f)
 

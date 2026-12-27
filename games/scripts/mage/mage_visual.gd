@@ -309,7 +309,7 @@ func _listen() -> void:
 		if i == 2: Fx.hit_stop(0.045))
 	mage.cast_broken.connect(func(a: Mage.Act) -> void:
 		if a == Mage.Act.DRINK: return
-		Fx.fizzle(orb.global_position if a == Mage.Act.CHARGE else mage.muzzle(), mana_color if a == Mage.Act.BOLT else (Fx.WIND if a >= Mage.Act.BLADE else Fx.FIRE), 0.3 if a == Mage.Act.DRILL else orb.scale.x))
+		Fx.fizzle(orb.global_position if a == Mage.Act.CHARGE else mage.muzzle(), mana_color if a == Mage.Act.BOLT else (hand_glow_mat[0].get_shader_parameter("color") if a == Mage.Act.SPELL else Fx.WIND if a >= Mage.Act.BLADE else Fx.FIRE), 0.3 if a == Mage.Act.DRILL else orb.scale.x))
 	mage.shield_raised.connect(func() -> void: _shatter = -1.0; _hits.clear(); _bubble_raise = 0.0; _block = 1.0)
 	mage.shield_hit.connect(func(h: Hit) -> void:
 		_add_ripple(h)

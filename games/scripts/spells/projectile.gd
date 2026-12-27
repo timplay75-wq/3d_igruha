@@ -147,7 +147,8 @@ func _physics_process(dt: float) -> void:
 			eaten = true
 			if charge >= Balance.VORTEX_BOOM_AT: v.arm(source)
 			else: v.feed(lerpf(0.35, 0.8, charge))
-	if best > 1.0 and Combat.eaten_by(self, from, from + step, radius, kind, school): best = 0.5; normal = Vector3.UP; eaten = true
+	var by := Combat.eaten_by(self, from, from + step, radius, kind, school) if best > 1.0 else null
+	if by: best = 0.5; normal = Vector3.UP; eaten = true; burnt = by.hot()
 	if best <= 1.0:
 		global_position = from + step * best
 		if best <= 1.0 and not wall.is_empty() and kind != Kind.FIREBALL: Combat.hit_stone(wall, Balance.BOLT_DAMAGE if kind == Kind.BOLT else damage, school, source)

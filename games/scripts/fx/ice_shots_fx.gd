@@ -62,7 +62,7 @@ static func icicle(p: Projectile, lamp := true) -> void:
 	var way := p.vel.normalized()
 	Fx.meets(p)
 	var root := Node3D.new()
-	root.basis = Basis.looking_at(way)
+	root.basis = Basis.looking_at(way) * Basis.from_scale(Vector3.ONE * p.radius / Balance.ICICLE_RADIUS)
 	p.add_child(root)
 	var body := _mesh(spike(randi() % 3), null)
 	body.scale = Vector3(1.35, 1.35, 1.25)

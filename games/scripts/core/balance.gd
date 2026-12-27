@@ -264,10 +264,28 @@ const ICE_EATS_FIRE := 3.0        ## и у горящей земли
 
 # ---------- огненный и ледяной режимы ----------
 static var MODE_STRONG := 1.3     ## своя стихия бьёт во столько раз сильнее
-static var MODE_WEAK := 0.7       ## чужая слабее
-static var MODE_WIDE := 1.15      ## своя шире
-static var MODE_NARROW := 0.75    ## чужая меньше
-static var MODE_SHORT := 0.65     ## и держится меньше
+static var MODE_WEAK := 0.55      ## чужая слабее
+static var MODE_WIDE := 1.2       ## своя шире
+static var MODE_NARROW := 0.7     ## чужая меньше
+static var MODE_SHORT := 0.55     ## и держится меньше
+static var MODE_FAST := 1.25      ## своя колдуется во столько раз быстрее
+static var MODE_SLOW := 0.7       ## чужая медленнее
+static var MODE_CHEAP := 0.8      ## и столько стоит от обычной цены своя
+static var MODE_DEAR := 1.3       ## и чужая
+# холод вокруг помогает льду и мешает огню, но слабее режима. Вместе они перемножаются
+static var AURA_STRONG := 1.2
+static var AURA_WEAK := 0.75
+static var AURA_WIDE := 1.12
+static var AURA_NARROW := 0.85
+static var AURA_SHORT := 0.8
+static var AURA_FAST := 1.12
+static var AURA_SLOW := 0.85
+static var AURA_CHEAP := 0.9
+static var AURA_DEAR := 1.15
+static var MODE_BOLTS := true     ## мана-снаряды в режиме его цвета, чуть больнее и с маленьким эффектом
+const BOLT_TINT_DAMAGE := 1.5
+const BOLT_TINT_BURN := 1.2       ## столько секунд горит
+const BOLT_TINT_CHILL := 0.10
 const MODE_VORTEX := 0.45         ## вихрь сразу настолько горячий или ледяной
 
 # ========== лёд, снаряды: сосулька, луч, оковы, град, раскол ==========

@@ -17,7 +17,7 @@ func ready() -> bool: return mage.bound_left <= 0.0 and (not Balance.PHOENIX_DAS
 func walk() -> float: return 0.0 if _flying else 0.5
 func turn() -> float: return 0.0 if _flying else 26.0
 func carries() -> bool: return _flying
-func carry() -> Vector3: return _way * Balance.PHOENIX_FAR / Balance.PHOENIX_TIME * lerpf(1.35, 0.65, clampf((t - Balance.PHOENIX_CAST) / Balance.PHOENIX_TIME, 0.0, 1.0))
+func carry() -> Vector3: return _way * mage.pace(Spells.School.FIRE) * Balance.PHOENIX_FAR / Balance.PHOENIX_TIME * lerpf(1.35, 0.65, clampf((t - Balance.PHOENIX_CAST) / Balance.PHOENIX_TIME, 0.0, 1.0))
 
 func begin() -> void:
 	_landed = -1.0

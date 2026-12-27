@@ -10,7 +10,7 @@ func walk() -> float: return 0.0 if _wave else 0.6
 func begin() -> void:
 	_wave = RingWave.new()
 	_wave.radius = Balance.FIRERING_RADIUS * mage.size(Spells.School.FIRE)
-	_wave.wait = Balance.FIRERING_CAST
+	_wave.wait = Balance.FIRERING_CAST / mage.pace(Spells.School.FIRE)
 	_wave.place(mage, id, Field.flat(mage.global_position))
 	FireFx.fire_ring(_wave)
 	FireFx.voice(_wave, "fire_ring_cast")

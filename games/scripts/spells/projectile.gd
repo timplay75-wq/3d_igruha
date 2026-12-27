@@ -45,6 +45,7 @@ var push := 2.0
 var stagger := 0.0
 var heavy := false                     ## ломает щит
 var force := Balance.BOLT_MIGHT        ## сила целого снаряда, см. might
+var tint := 0                          ## мана-снаряд в режиме хозяина: 1 огненный, -1 ледяной, 0 обычный
 var left := 1.0                        ## сколько от неё осталось
 var power := 1.0                       ## сила волны
 var boom := 1.0                        ## во сколько раз шире взрыв: ветер раздул
@@ -63,6 +64,7 @@ static func spawn(src: Mage, k: Kind, c: float, dir := Vector3.ZERO) -> Projecti
 		p.vel = dir * Balance.BOLT_SPEED
 		p.radius = Balance.BOLT_RADIUS
 		p.life = Balance.BOLT_LIFE
+		if Balance.MODE_BOLTS: p.tint = {Mage.Mode.FIRE: 1, Mage.Mode.ICE: -1}.get(src.mode, 0)
 	elif p.cuts():
 		var speed: float = {Kind.BLADE: Balance.BLADE_SPEED, Kind.WAVE: Balance.WAVE_SPEED, Kind.DRILL: Balance.drill_speed(c)}[k]
 		p.vel = dir * speed
@@ -426,6 +428,9 @@ func _burst(normal: Vector3, target: Fighter) -> void:
 		if target:
 			var h := Hit.make(Hit.Kind.BOLT, Balance.BOLT_DAMAGE, source, global_position)
 			h.push = vel.normalized() * 1.6
+			if tint != 0: h.amount += Balance.BOLT_TINT_DAMAGE
+			if tint > 0: h.burns = true; h.burn_for = Balance.BOLT_TINT_BURN
+			elif tint < 0: h.chill = Balance.BOLT_TINT_CHILL
 			target.take_hit(h)
 	elif kind == Kind.SHARD:
 		if target and not eaten and not burnt:

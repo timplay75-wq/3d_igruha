@@ -26,6 +26,8 @@ const FILES := {
 	wind_step = "wind/wind_step",
 }
 
+## Стихия скилла по папке, где лежит его файл.
+static func school(id: String) -> School: return {"i": School.ICE, "f": School.FIRE}.get((FILES[id] as String)[0], School.WIND)
 static func has(id: String) -> bool: return FILES.has(id)
 static func number(id: String) -> int: return FIRST + FILES.keys().find(id)
 static func id_of(n: int) -> String: return FILES.keys()[n - FIRST]

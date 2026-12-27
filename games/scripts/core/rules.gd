@@ -280,12 +280,22 @@ const TABLE: Array[Array] = [
 		["ничего", {MODE_COST = 0.0, MODE_DRAIN = 0.0}],
 		["9 в секунду", {MODE_COST = 12.0, MODE_DRAIN = 9.0}]], 0],
 	["mode_other", MODES, "Чужая стихия в режиме", [
-		["слабее и меньше", {MODE_WEAK = 0.7, MODE_NARROW = 0.75, MODE_SHORT = 0.65}],
-		["только слабее", {MODE_WEAK = 0.7, MODE_NARROW = 1.0, MODE_SHORT = 1.0}],
-		["как обычно", {MODE_WEAK = 1.0, MODE_NARROW = 1.0, MODE_SHORT = 1.0}]], 0],
+		["заметно хуже во всём", {MODE_WEAK = 0.55, MODE_NARROW = 0.7, MODE_SHORT = 0.55, MODE_SLOW = 0.7, MODE_DEAR = 1.3}],
+		["слабее, как в 0.8", {MODE_WEAK = 0.7, MODE_NARROW = 0.75, MODE_SHORT = 0.65, MODE_SLOW = 1.0, MODE_DEAR = 1.0}],
+		["как обычно", {MODE_WEAK = 1.0, MODE_NARROW = 1.0, MODE_SHORT = 1.0, MODE_SLOW = 1.0, MODE_DEAR = 1.0}]], 0],
 	["mode_wind", MODES, "Ветер в режиме", [
 		["сразу горит или морозит", {MODE_WIND = true}],
 		["обычный", {MODE_WIND = false}]], 0],
+	["mode_haste", MODES, "Своя стихия", [
+		["быстрее на 25 %, дешевле на 20 %", {MODE_FAST = 1.25, MODE_CHEAP = 0.8}],
+		["ещё быстрее и дешевле", {MODE_FAST = 1.45, MODE_CHEAP = 0.65}],
+		["как обычно", {MODE_FAST = 1.0, MODE_CHEAP = 1.0}]], 0],
+	["aura_helps", MODES, "Холод вокруг", [
+		["помогает льду, мешает огню", {AURA_STRONG = 1.2, AURA_WEAK = 0.75, AURA_WIDE = 1.12, AURA_NARROW = 0.85, AURA_SHORT = 0.8, AURA_FAST = 1.12, AURA_SLOW = 0.85, AURA_CHEAP = 0.9, AURA_DEAR = 1.15}],
+		["ни на что не влияет", {AURA_STRONG = 1.0, AURA_WEAK = 1.0, AURA_WIDE = 1.0, AURA_NARROW = 1.0, AURA_SHORT = 1.0, AURA_FAST = 1.0, AURA_SLOW = 1.0, AURA_CHEAP = 1.0, AURA_DEAR = 1.0}]], 0],
+	["mode_bolts", MODES, "Мана-снаряды в режиме", [
+		["его цвета, чуть больнее", {MODE_BOLTS = true}],
+		["обычные", {MODE_BOLTS = false}]], 0],
 	["mode_own", MODES, "Своя стихия сильнее", [
 		["в 1,3 раза", {MODE_STRONG = 1.3}],
 		["в 1,5", {MODE_STRONG = 1.5}],

@@ -21,12 +21,12 @@ func begin() -> void:
 
 func run(dt: float) -> bool:
 	if _charge < 1.0:
-		var step := minf(dt / Balance.SHACKLES_CHARGE, 1.0 - _charge)
-		var need := step * (Balance.SHACKLES_COST_FULL - Balance.SHACKLES_COST_START)
+		var step := minf(dt / Balance.SHACKLES_CHARGE * mage.pace(Spells.School.ICE), 1.0 - _charge)
+		var need := mage.thrift(Spells.School.ICE) * step * (Balance.SHACKLES_COST_FULL - Balance.SHACKLES_COST_START)
 		if mage.mana >= need: mage.mana -= need; _charge += step
 		if _charge > 0.999: _charge = 1.0
 		_click()
-	else: mage.mana = maxf(0.0, mage.mana - Balance.FIREBALL_HOLD * dt)
+	else: mage.mana = maxf(0.0, mage.mana - Balance.FIREBALL_HOLD * mage.thrift(Spells.School.ICE) * dt)
 	if t < Balance.SHACKLES_MIN or held() and (_charge < 1.0 or mage.mana > 0.0): return false
 	throw(_charge)
 	mage.rest(Balance.FIREBALL_RECOVER)

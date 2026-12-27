@@ -273,12 +273,13 @@ func bolt(p: Projectile, c: Color) -> void:
 		core.material_override = shared("core%s" % k.to_html(), func() -> StandardMaterial3D: return _bright(k.lerp(Color.WHITE, 0.45), 2.6))
 		g.material_override = shared("bglow%s" % k.to_html(), func() -> ShaderMaterial: return mat(SH_GLOW, {color = k, energy = 0.75}))
 		l.light_color = k
-	paint.call(c)
+	var hue := func() -> Color: return FIRE if p.tint > 0 else IceFx.of(p.source) if p.tint < 0 else _mana_of(p.source)
+	paint.call(c if p.tint == 0 else hue.call())
 	meets(p)
 	# порыв развернул: теперь это снаряд того, кто дунул, и цвет его
-	p.turned.connect(func() -> void: _turned(p); paint.call(_mana_of(p.source)))
+	p.turned.connect(func() -> void: _turned(p); paint.call(hue.call()))
 	p.burst.connect(func(at: Vector3, normal: Vector3, target: Fighter) -> void:
-		var now := _mana_of(p.source)
+		var now: Color = hue.call()
 		if p.burnt: fire_burst(at, 0.35, 7, 2.4, 0.45); glow(at, FIRE, 1.6, 0.2, 2.4)
 		glow(at, now, 1.5 if target else 1.0, 0.18, 3.5)
 		sparks(at, normal, now, 14 if target else 9, 7.0, 65.0)

@@ -150,7 +150,7 @@ func _shackles() -> void:
 	await fresh(7.0); await cast("shackles", 1.3); await wait(0.5); await fresh(7.0); await wait(0.1); check("новый бой: кольца нет", not f.visual().has_node("Shackles") and f.bound_left == 0.0)
 	h.mana = 14.0; act = "shackles"; await wait(1.4); check("маны мало: копит, на сколько хватает: заряд %.2f" % h.casting.charging(), h.casting.charging() > 0.3 and h.casting.charging() < 1.0); act = ""
 	for q: Array in [[Mage.Mode.ICE, B.MODE_STRONG, B.MODE_WIDE], [Mage.Mode.FIRE, B.MODE_WEAK, B.MODE_NARROW]]:
-		await fresh(9.0); h.set_mode(q[0]); await cast("shackles", 1.3); await wait(0.03); p = flying()[0]; var r := p.radius; await wait(0.5); check("режим %s: урон %.1f, радиус %.2f, ноги %.1f с" % [Mage.Mode.keys()[q[0]], got(Hit.Kind.ICE), r, f.bound_left], near(got(Hit.Kind.ICE), B.SHACKLES_DAMAGE.y * q[1], 0.1) and near(r, B.SHACKLES_RADIUS.y * q[2], 0.01) and near(f.bound_left, B.SHACKLES_BIND.y * q[1], 0.3))
+		await fresh(9.0); h.set_mode(q[0]); await cast("shackles", 1.3 / minf(1.0, h.pace(Spells.School.ICE))); await wait(0.03); p = flying()[0]; var r := p.radius; await wait(0.5); check("режим %s: урон %.1f, радиус %.2f, ноги %.1f с" % [Mage.Mode.keys()[q[0]], got(Hit.Kind.ICE), r, f.bound_left], near(got(Hit.Kind.ICE), B.SHACKLES_DAMAGE.y * q[1], 0.1) and near(r, B.SHACKLES_RADIUS.y * q[2], 0.01) and near(f.bound_left, B.SHACKLES_BIND.y * q[1], 0.3))
 	h.set_mode(Mage.Mode.NONE); await fresh(7.0); await wait(3.0); check("за собой всё убрали: осталось %d" % litter(), litter() == 0)
 
 ## Град в точку at. Всё, что упало, складывает в fell: [когда, где, на камень ли].

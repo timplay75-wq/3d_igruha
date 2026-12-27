@@ -85,6 +85,16 @@ func shielded() -> bool: return shield
 func is_casting() -> bool:
 	return act == Act.CHARGE or act == Act.PILLAR or act == Act.FLAME or act == Act.DRINK or act == Act.BOLT or act == Act.BLADE or act >= Act.GUST
 func skill_cost(s: Skill) -> float:
+	return _price_of(s) * thrift(school_of(s))
+
+## Какой стихии скилл. Щит и мана-снаряд ничьи.
+static func school_of(s: Skill) -> Spells.School:
+	if s >= Spells.FIRST: return Spells.school(Spells.id_of(s))
+	if s == Skill.BOLT or s == Skill.SHIELD: return Spells.School.MANA
+	return Spells.School.FIRE if s <= Skill.PILLAR else Spells.School.WIND
+
+## Обычная цена, без режима.
+func _price_of(s: Skill) -> float:
 	if s >= Spells.FIRST: return spell(Spells.id_of(s)).cost()
 	match s:
 		Skill.BOLT: return Balance.BOLT_COST
@@ -111,11 +121,25 @@ func set_mode(m: Mode) -> void:
 	mode = m
 	mode_changed.emit(m)
 
-## Насколько режим усиливает (больше 1) или ослабляет удары этой стихии.
-func power(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_STRONG, Balance.MODE_WEAK)
+## Насколько режим и холод вокруг усиливают (больше 1) или ослабляют удары этой стихии.
+func power(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_STRONG, Balance.MODE_WEAK) * _by_aura(s, Balance.AURA_STRONG, Balance.AURA_WEAK)
 ## То же для размера и для того, сколько держится.
-func size(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_WIDE, Balance.MODE_NARROW)
-func lasts(s: Spells.School) -> float: return _by_mode(s, 1.0, Balance.MODE_SHORT)
+func size(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_WIDE, Balance.MODE_NARROW) * _by_aura(s, Balance.AURA_WIDE, Balance.AURA_NARROW)
+func lasts(s: Spells.School) -> float: return _by_mode(s, 1.0, Balance.MODE_SHORT) * _by_aura(s, 1.0, Balance.AURA_SHORT)
+## Во сколько раз быстрее колдуется и какую долю обычной цены стоит.
+func pace(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_FAST, Balance.MODE_SLOW) * _by_aura(s, Balance.AURA_FAST, Balance.AURA_SLOW)
+func thrift(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_CHEAP, Balance.MODE_DEAR) * _by_aura(s, Balance.AURA_CHEAP, Balance.AURA_DEAR)
+## Круг холода сейчас вокруг него.
+func chilling() -> bool: return _spells.has("chill") and (_spells.chill as Spell).on()
+## Двойной лёд: и режим, и холод вокруг. Ледяное и ледяной ветер становятся крупнее и умеют больше.
+func deep() -> bool: return mode == Mode.ICE and chilling()
+
+## Стихия того, что он сейчас колдует.
+func _casts() -> Spells.School:
+	match act:
+		Act.CHARGE, Act.FLAME, Act.PILLAR: return Spells.School.FIRE
+		Act.SPELL: if casting: return Spells.school(casting.id)
+	return Spells.School.MANA
 
 ## Какая стихия в его ветре: 1 огонь, -1 лёд, 0 никакой. Её даёт режим. fresh: для новых скиллов, правило «порыв, взмах и рассечение» не про них.
 func gale(fresh := false) -> int:
@@ -127,8 +151,13 @@ func _by_mode(s: Spells.School, mine: float, other: float) -> float:
 	if mode == Mode.NONE or s != Spells.School.FIRE and s != Spells.School.ICE: return 1.0
 	return mine if (s == Spells.School.FIRE) == (mode == Mode.FIRE) else other
 
+func _by_aura(s: Spells.School, mine: float, other: float) -> float:
+	if s != Spells.School.FIRE and s != Spells.School.ICE or not chilling(): return 1.0
+	return mine if s == Spells.School.ICE else other
+
 # ------------------------------------------------------------ тик
 func _live(dt: float) -> void:
+	act_time += dt * (pace(_casts()) - 1.0)
 	_read_presses(dt)
 	_turn(dt)
 	_upkeep(dt)
@@ -207,8 +236,8 @@ func _try_start() -> void:
 	elif _wants("fireball"):
 		if _pay(Skill.FIREBALL): _set_act(Act.CHARGE)
 	elif _wants("flame"):
-		if mana >= Balance.FLAME_START * 2.0:
-			mana -= Balance.FLAME_START
+		if mana >= skill_cost(Skill.FLAME) * 2.0:
+			mana -= skill_cost(Skill.FLAME)
 			_flame_tick = 0.0
 			_set_act(Act.FLAME)
 		else: _buf.flame = 0.0; _lack(Skill.FLAME)
@@ -337,12 +366,13 @@ func _run_act(dt: float) -> void:
 ## Копит фаербол или раскручивает сверло: держишь кнопку, отпустил, полетело.
 func _run_charge(dt: float) -> void:
 	var drill := act == Act.DRILL
+	var cheap := 1.0 if drill else thrift(Spells.School.FIRE)
 	if charge < 1.0:
-		var step := minf(dt / (Balance.DRILL_CHARGE if drill else Balance.FIREBALL_CHARGE), 1.0 - charge)
-		var cost := step * (Balance.DRILL_COST_FULL - Balance.DRILL_COST_START if drill else Balance.FIREBALL_COST_FULL - Balance.FIREBALL_COST_START)
+		var step := minf(dt / Balance.DRILL_CHARGE if drill else dt / Balance.FIREBALL_CHARGE * pace(Spells.School.FIRE), 1.0 - charge)
+		var cost := cheap * step * (Balance.DRILL_COST_FULL - Balance.DRILL_COST_START if drill else Balance.FIREBALL_COST_FULL - Balance.FIREBALL_COST_START)
 		if mana >= cost: mana -= cost; charge += step
 	else:
-		mana = maxf(0.0, mana - Balance.FIREBALL_HOLD * dt)
+		mana = maxf(0.0, mana - Balance.FIREBALL_HOLD * cheap * dt)
 	var let_go: bool = not _held["drill" if drill else "fireball"] or (charge >= 1.0 and mana <= 0.0)
 	if act_time >= Balance.FIREBALL_MIN and let_go:
 		var c := charge
@@ -363,7 +393,7 @@ func _run_flame(dt: float) -> void:
 		_set_act(Act.NONE)
 		return
 	flaming = true
-	mana = maxf(0.0, mana - Balance.FLAME_COST * dt)
+	mana = maxf(0.0, mana - Balance.FLAME_COST * thrift(Spells.School.FIRE) * dt)
 	var from := chest()
 	flame_reach = Combat.free_distance(self, from, facing(), flame_range())
 	_flame_tick -= dt

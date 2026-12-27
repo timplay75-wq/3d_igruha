@@ -8,7 +8,7 @@ func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("only="): only = s.trim_prefix("only=").split(",")
 	await open(Kit.FIRE)
 	take_hands()
-	for part: String in ["shots", "ring", "shield"]:
+	for part: String in ["shots", "ring", "shield", "modes"]:
 		if only.is_empty() or part in only: await call("_" + part)
 	Rules.use("new")
 	finish()
@@ -53,3 +53,20 @@ func _shield() -> void:
 	await cast("shackles", 1.35); await wait(0.12); var n := 0
 	for i in 30: n = maxi(n, alive().size()); await wait(0.01)
 	turn = Vector3.ZERO; check("полные оковы разбились о колонну: осколков %d" % n, n == Balance.SHACKLES_SHARDS)
+# ------------------------------------------------------------ режимы и холод вокруг
+const FI := Spells.School.FIRE
+const IC := Spells.School.ICE
+func _modes() -> void:
+	await fresh(8.0); h.set_mode(Mage.Mode.ICE); var one := [h.power(IC), h.pace(IC), h.thrift(IC), h.power(FI), h.pace(FI), h.thrift(FI)]
+	h.mana = 100.0; await cast("chill"); await wait(0.1); var two := [h.power(IC), h.pace(IC), h.thrift(IC), h.power(FI), h.pace(FI), h.thrift(FI)]
+	check("ледяной режим: лёд %.2f, быстрее в %.2f, цена %.2f; огонь %.2f, %.2f, %.2f" % one, one[0] > 1.0 and one[1] > 1.0 and one[2] < 1.0 and one[3] < 0.7 and one[4] < 1.0 and one[5] > 1.0)
+	check("с холодом вокруг: %.2f, %.2f, %.2f; огонь %.2f, %.2f, %.2f" % two, h.deep() and two[0] > one[0] and two[1] > one[1] and two[2] < one[2] and two[3] < one[3] and two[4] < one[4] and two[5] > one[5])
+	h.set_mode(Mage.Mode.NONE); check("один холод слабее одного режима: %.2f" % h.power(IC), h.power(IC) > 1.0 and h.power(IC) < one[0] and not h.deep()); h.set_mode(Mage.Mode.ICE)
+	for q: Array in [[Mage.Mode.NONE, 1.1, 50.0], [Mage.Mode.FIRE, 0.88, 40.0], [Mage.Mode.ICE, 1.57, 65.0]]:
+		await fresh(12.0); h.set_mode(q[0]); h.mana = 100.0; var s := h.clock; act = "fireball"; while h.charge < 1.0 and h.clock - s < 3.0: await get_tree().physics_frame
+		var took := h.clock - s; var paid := 100.0 - h.mana + took * Balance.MANA_REGEN; act = ""; h.set_mode(Mage.Mode.NONE)
+		check("фаербол, режим %d: полный за %.2f с, маны %.0f" % [q[0], took, paid], near(took, q[1], 0.06) and near(paid, q[2], 3.0))
+	for q: Array in [[Mage.Mode.FIRE, true, 0.0], [Mage.Mode.ICE, false, Balance.BOLT_TINT_CHILL * Balance.MODE_STRONG]]:
+		await fresh(6.0); h.set_mode(q[0]); await cast("bolt"); await wait(0.45)
+		check("мана-снаряд в режиме %d: %.1f урона, горит %s, холода %.2f" % [q[0], got(Hit.Kind.BOLT), f.burn_left > 0.0, f.chill], near(got(Hit.Kind.BOLT), 10.5, 0.01) and (f.burn_left > 0.0) == q[1] and near(f.chill, q[2], 0.02)); h.set_mode(Mage.Mode.NONE)
+	await fresh(9.0); h.set_mode(Mage.Mode.FIRE); await cast("phoenix"); await wait(0.6); check("жар феникса в режиме летит так же далеко: %.1f м" % (7.0 - h.global_position.z), near(7.0 - h.global_position.z, Balance.PHOENIX_FAR, 1.2)); h.set_mode(Mage.Mode.NONE)

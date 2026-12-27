@@ -27,7 +27,7 @@ func ready() -> bool:
 func run(dt: float) -> bool:
 	if t < Balance.ICE_BEAM_WINDUP: return false
 	if not _on: _start()
-	mage.mana = maxf(0.0, mage.mana - Balance.ICE_BEAM_COST * dt)
+	mage.mana = maxf(0.0, mage.mana - Balance.ICE_BEAM_COST * mage.thrift(Spells.School.ICE) * dt)
 	_aim()
 	_next -= dt
 	if _next <= 0.0: _next += Balance.ICE_BEAM_TICK; _bite()

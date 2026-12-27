@@ -227,7 +227,7 @@ func _crack(h: Hit, dmg: float) -> float:
 
 ## Подожгли: холод уходит.
 func _warm_up(h: Hit) -> void:
-	burn_left = Balance.BURN_TIME
+	burn_left = maxf(burn_left, h.burn_for)
 	_burn_src = h.source
 	chill = 0.0
 	bound_left = 0.0

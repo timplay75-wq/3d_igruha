@@ -108,10 +108,10 @@ func _foe_behind_console() -> bool:
 # ================================================================ рисование
 func _draw() -> void:
 	if duel.state == Duel.State.TITLE: return
-	for q in duel.enemies(): _draw_foe(q)
+	for q in duel.enemies(): if duel.shown(q): _draw_foe(q)
 	_draw_message()
 	if duel.training or duel.state == Duel.State.WON or duel.state == Duel.State.LOST: _draw_score()
-	if duel.state == Duel.State.FIGHT and not get_tree().paused: _draw_cursor()
+	if (duel.state == Duel.State.FIGHT or duel.state == Duel.State.WON and hero.control) and not get_tree().paused: _draw_cursor()
 
 func _text(font: Font, at: Vector2, s: String, size: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, outline := 5) -> void:
 	if outline > 0: layer.draw_string_outline(font, at, s, align, width, size, outline, Color(0.02, 0.03, 0.05, 0.85 * c.a))

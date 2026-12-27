@@ -70,6 +70,7 @@ func post(target: Mage, foes: Array[Fighter], band: Squad, know := false) -> voi
 	awake = know
 	alarm = know
 	_hear(hero)
+	if not Place.now.sounded.is_connected(noise): Place.now.sounded.connect(noise)
 	for f in foes:
 		var g := Guard.new()
 		g.who = f

@@ -11,10 +11,9 @@ const WIDE := 60                      ## клеток по x
 const LONG := 123                     ## и по z
 const CORNER := Vector2(-12.0, -25.2) ## левый дальний угол сетки
 const BODY := 0.42                    ## ближе этого к стене телу не встать
+const NEAR := 1.6                    ## вещь мешает клеткам не дальше этого
 const SEES := 3.0                     ## дальше этого от стены уже всё равно, насколько
 const FADE := 0.35                    ## за сколько растворяется крыша
-## Вещи, сквозь которые не пройти: насколько высоко они мешают. Выше груди (1.15) ловят и выстрелы, ниже пропускают их над собой.
-const HEIGHTS := {"Crate": 1.3, "Barrel": 1.3, "Boom": 1.3, "Shelf": 2.0, "Rack": 1.6, "Dummy": 1.6, "Table": 0.8, "Bench": 0.45, "Sack": 0.5}
 ## Кто где стоит, выбирают в меню.
 const POSTS := ["Двое во дворе, двое у мага", "Все в зале"]
 ## Места стражи по порядку: первые два рядом с магом и у ворот двора, остальные для больших отрядов.
@@ -31,9 +30,15 @@ var in_yard := false                  ## герой прошёл ворота
 var inside := false                   ## герой под крышей
 var _free := PackedFloat32Array()     ## сколько от клетки до ближайшей стены или вещи
 var _walls := PackedFloat32Array()    ## сколько до ближайшей стены, вещи не в счёт
+var _stone := PackedFloat32Array()    ## сколько до того, чего не сломать: стены, колонны, колодец
 var _near := PackedInt32Array()       ## ближайшая клетка, куда можно дойти от костра; сама она же, если можно сюда
 var _land := PackedInt32Array()       ## то же, если бы вещей на полу не было: сюда можно и колдовать
 var _map := AStarGrid2D.new()
+var _stuff := {}                      ## коллайдер вещи -> её след на полу
+var _lost := {}                       ## чего из них уже нет
+var echo := Echo.new()
+var things := Things.new()
+var traces := Traces.new()
 var _tops := {}                       ## имя узла -> [материал, сколько его уже нет]
 var _cloth := {}                      ## знамя -> его материал
 var _mine := 0.0                      ## насколько главное знамя уже героя
@@ -53,7 +58,9 @@ func _ready() -> void:
 	_throne = find_child("Chair_mage", true, false) as Node3D
 	_throne_at = _throne.position.z
 	covers = covers_of(self)
-	for m in find_children("*", "MeshInstance3D", true, false): _harden(m as MeshInstance3D)
+	for n: Node in [echo, things, traces]: add_child(n)
+	things.adopt(self, echo)
+	traces.follow(echo, things)
 	_survey()
 	if DisplayServer.get_name() == "headless": return
 	_dress()
@@ -88,33 +95,30 @@ func chair(k: float) -> void:
 	_throne.position.z = _throne_at - 0.6 * (1.0 - smoothstep(0.0, 1.0, k))
 
 # ------------------------------------------------------------ вещи
-## У вещей коллайдеров в модели нет: ставим коробку по сетке.
-func _harden(m: MeshInstance3D) -> void:
-	var kind := str(m.name).get_slice("_", 0)
-	if not HEIGHTS.has(kind) or not str(m.name).contains("_"): return
-	var box := m.mesh.get_aabb()
-	var s := BoxShape3D.new()
-	s.size = Vector3(box.size.x, HEIGHTS[kind], box.size.z)
-	if kind == "Dummy": s.size = Vector3(0.6, HEIGHTS[kind], 0.6)
-	var c := CollisionShape3D.new()
-	c.shape = s
-	c.position = Vector3(box.get_center().x, HEIGHTS[kind] * 0.5, box.get_center().z)
-	var b := StaticBody3D.new()
-	b.collision_layer = Combat.LAYER_WORLD
-	b.collision_mask = 0
-	b.add_child(c)
-	m.add_child(b)
+func fresh() -> void:
+	things.mend()
+	var was := _lost.keys()
+	_lost.clear()
+	for s: CollisionShape3D in was: _again(s)
+
+func opened(s: CollisionShape3D) -> void:
+	if not _stuff.has(s) or _lost.has(s): return
+	_lost[s] = true
+	_again(s)
 
 # ------------------------------------------------------------ сетка
 func _survey() -> void:
-	_free.resize(WIDE * LONG); _free.fill(SEES)
+	_stone.resize(WIDE * LONG); _stone.fill(SEES)
 	_walls.resize(WIDE * LONG); _walls.fill(SEES)
 	for c in find_children("*", "CollisionShape3D", true, false):
 		var s := c as CollisionShape3D
 		var foot := _footprint(s)
 		if foot.is_empty(): continue
-		_stamp(_free, foot, 1.6)
+		if s.get_parent().get_parent() is MeshInstance3D and things.all.any(func(t: Things.Thing) -> bool: return t.shape == s): _stuff[s] = foot; continue
+		_stamp(_stone, foot, NEAR)
 		if str(s.get_parent().name).begins_with("Wall"): _stamp(_walls, foot, SEES)
+	_free = _stone.duplicate()
+	for s: CollisionShape3D in _stuff: _stamp(_free, _stuff[s], NEAR)
 	_map.region = Rect2i(0, 0, WIDE, LONG)
 	_map.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_map.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
@@ -122,10 +126,46 @@ func _survey() -> void:
 	_near = _flood(_free)
 	_land = _flood(_walls)
 	for c in WIDE * LONG:
-		var id := Vector2i(c % WIDE, c / WIDE)
-		_map.set_point_solid(id, _near[c] != c)
-		# от стен путь держится чуть поодаль, чтобы не цеплять углы
-		_map.set_point_weight_scale(id, 1.0 + 2.5 * clampf(1.0 - (_free[c] - BODY) / 0.5, 0.0, 1.0))
+		_pave(c)
+
+func _pave(c: int) -> void:
+	var id := Vector2i(c % WIDE, c / WIDE)
+	_map.set_point_solid(id, _near[c] != c)
+	# от стен путь держится чуть поодаль, чтобы не цеплять углы
+	_map.set_point_weight_scale(id, 1.0 + 2.5 * clampf(1.0 - (_free[c] - BODY) / 0.5, 0.0, 1.0))
+
+## Вещь сломали или вернули: клетки вокруг неё считаем заново, остальные не трогаем.
+func _again(s: CollisionShape3D) -> void:
+	var box := _bounds(_stuff[s]).grow(NEAR + CELL)
+	var a := _id(Vector3(box.position.x, 0, box.position.y))
+	var b := _id(Vector3(box.end.x, 0, box.end.y))
+	var here := Rect2i(a, b - a + Vector2i.ONE)
+	for z in range(a.y, b.y + 1):
+		for x in range(a.x, b.x + 1):
+			var i := z * WIDE + x
+			_free[i] = _stone[i]
+			_near[i] = -1
+	for q: CollisionShape3D in _stuff: if not _lost.has(q) and _bounds(_stuff[q]).grow(NEAR).intersects(box): _stamp(_free, _stuff[q], NEAR, here)
+	# сначала куда можно дойти от краёв, потом для остальных клеток ближайшая такая
+	for walk: bool in [true, false]:
+		var line := PackedInt32Array()
+		for z in range(maxi(0, a.y - 1), mini(LONG, b.y + 2)):
+			for x in range(maxi(0, a.x - 1), mini(WIDE, b.x + 2)):
+				var i := z * WIDE + x
+				if _near[i] == i or not walk and _near[i] >= 0: line.append(i)
+		var k := 0
+		while k < line.size():
+			var c := line[k]; k += 1
+			for n in _beside(c):
+				if _near[n] >= 0 or walk and _free[n] < BODY: continue
+				_near[n] = n if walk else _near[c]
+				line.append(n)
+	for z in range(a.y, b.y + 1): for x in range(a.x, b.x + 1): _pave(z * WIDE + x)
+
+static func _bounds(foot: PackedVector2Array) -> Rect2:
+	var out := Rect2(foot[0], Vector2.ZERO)
+	for p in foot: out = out.expand(p)
+	return out
 
 ## След вещи на полу. Пусто, если она лежит ниже колена.
 func _footprint(s: CollisionShape3D) -> PackedVector2Array:
@@ -135,7 +175,8 @@ func _footprint(s: CollisionShape3D) -> PackedVector2Array:
 		for x: float in [-h.x, h.x]:
 			for z: float in [-h.z, h.z]:
 				for y: float in [-h.y, h.y]: pts.append(Vector3(x, y, z))
-	else: pts = (s.shape as ConvexPolygonShape3D).points
+	elif s.shape is ConvexPolygonShape3D: pts = (s.shape as ConvexPolygonShape3D).points
+	else: return PackedVector2Array()
 	var flat_ := PackedVector2Array()
 	var top := -INF
 	for p in pts:
@@ -144,21 +185,19 @@ func _footprint(s: CollisionShape3D) -> PackedVector2Array:
 		flat_.append(Vector2(q.x, q.z))
 	return Geometry2D.convex_hull(flat_) if top > 0.3 else PackedVector2Array()
 
-func _stamp(field: PackedFloat32Array, foot: PackedVector2Array, far: float) -> void:
-	var lo := foot[0]
-	var hi := foot[0]
-	for p in foot: lo = lo.min(p); hi = hi.max(p)
-	var from := ((lo - Vector2(far, far) - CORNER) / CELL).floor()
-	var to := ((hi + Vector2(far, far) - CORNER) / CELL).ceil()
-	for z in range(maxi(0, int(from.y)), mini(LONG, int(to.y) + 1)):
-		for x in range(maxi(0, int(from.x)), mini(WIDE, int(to.x) + 1)):
+func _stamp(field: PackedFloat32Array, foot: PackedVector2Array, far: float, only := Rect2i(0, 0, WIDE, LONG)) -> void:
+	var box := _bounds(foot).grow(far)
+	var from := ((box.position - CORNER) / CELL).floor()
+	var to := ((box.end - CORNER) / CELL).ceil()
+	for z in range(maxi(only.position.y, int(from.y)), mini(only.end.y, int(to.y) + 1)):
+		for x in range(maxi(only.position.x, int(from.x)), mini(only.end.x, int(to.x) + 1)):
 			var p := CORNER + Vector2(x + 0.5, z + 0.5) * CELL
 			var i := z * WIDE + x
 			var d := 0.0
 			if not Geometry2D.is_point_in_polygon(p, foot):
 				d = INF
 				for k in foot.size() - 1: d = minf(d, Geometry2D.get_closest_point_to_segment(p, foot[k], foot[k + 1]).distance_to(p))
-			if d < field[i]: field[i] = d
+			if d < far and d < field[i]: field[i] = d
 
 ## Куда можно дойти от костра. Для каждой клетки ближайшая такая: она сама, если дойти можно.
 func _flood(field: PackedFloat32Array) -> PackedInt32Array:

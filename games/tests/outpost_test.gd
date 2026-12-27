@@ -24,6 +24,8 @@ func _ready() -> void:
 	await _walls()
 	await _roof()
 	await _follow()
+	_places()
+	await _guards()
 	finish()
 # ---------------------------------------------------------------- форма карты
 func _shape() -> void:
@@ -120,3 +122,100 @@ func _follow() -> void:
 		for i in 8: await wait(0.5); if trace: _print(t + i * 0.5)
 		for m in men: far = maxf(far, m.global_position.distance_to(h.global_position))
 		check("%s: герой дошёл за %.0f с, рыцари простояли не дольше %.1f с, через 4 с самый дальний в %.1f м" % [run_[0], t, longest, far], way.is_empty() and longest < 0.7 and far < 7.0)
+
+# ---------------------------------------------------------------- посты
+func _places() -> void:
+	for lay in 2:
+		o.layout = lay
+		var all: Array[Vector3] = []; var tight := INF; var close := INF; var yard := 0
+		for i in 16: all.append(o.spot(i, 16, false))
+		for i in 6: all.append(o.spot(i, 6, true))
+		for i in all.size():
+			tight = minf(tight, o._read(o._free, all[i])); yard += 1 if all[i].z > 0.0 else 0
+			for j in i: close = minf(close, all[i].distance_to(all[j]))
+		check("«%s»: 16 рыцарей и 6 магов, до стен не меньше %.2f м, друг от друга %.2f м, во дворе %d" % [Outpost.POSTS[lay], tight, close, yard], tight > 0.45 and close > 1.2 and yard == (8 if lay == 0 else 0))
+	o.layout = 0
+	var four := range(4).map(func(i: int) -> bool: return o.spot(i, 4, false).z > 0.0)
+	check("из четырёх во дворе двое", four.count(true) == 2)
+# ---------------------------------------------------------------- стража
+var gar := Garrison.new(); var tro := Trophy.new(); var heard := []; var brain: AIBrain
+## Герой у костра, стража по местам. who: сколько рыцарей, mage: есть ли маг.
+func _guard_up(lay: int, n: int, mage: bool, from := Vector3.INF) -> void:
+	await clean(); way.clear(); heard.clear(); o.layout = lay
+	stand(h, o.hero_at if from == Vector3.INF else from); h.endless_hp = true
+	var foes: Array[Fighter] = []
+	for i in 4:
+		men[i].appear(i < n); men[i].endless_hp = false
+		if i < n: stand(men[i], o.spot(i, n, false)); foes.append(men[i])
+	f.appear(mage); f.endless_hp = false
+	if mage: f.potions_max = 2; stand(f, o.spot(0, 1, true)); foes.append(f); brain.fight(h, AILevel.get_level(2)); brain.restart()
+	squad.gather(men.slice(0, n), h, f if mage else null)
+	gar.post(h, foes, squad)
+func _go(to: Array, limit := 30.0) -> float:
+	way.assign(to); var t := 0.0
+	while not way.is_empty() and t < limit: await get_tree().physics_frame; t += 1.0 / 120.0
+	return t
+func _until(what: Callable, limit: float) -> float:
+	var t := 0.0
+	while not what.call() and t < limit: await get_tree().physics_frame; t += 1.0 / 120.0
+	return t
+func _moods() -> String: return " ".join(gar.guards.map(func(g: Garrison.Guard) -> String: return Garrison.Mood.keys()[g.mood]))
+func _all(m: Garrison.Mood) -> bool: return gar.guards.all(func(g: Garrison.Guard) -> bool: return not g.who.alive() or g.mood == m)
+func _out_of(r: Rect2, p: Vector3) -> float: return Vector2(p.x, p.z).distance_to(Vector2(p.x, p.z).clamp(r.position, r.end))
+func _guards() -> void:
+	add_child(gar); add_child(tro)
+	brain = AIBrain.new(); f.set_brain(brain); brain.covers = o.covers; brain.view = func(p: Vector3) -> float: return CameraRig.beyond(h.global_position, p)
+	gar.noticed.connect(func(_w: Fighter) -> void: heard.append("заметил")); gar.alarmed.connect(func(_w: Fighter) -> void: heard.append("тревога")); gar.gave_up.connect(func() -> void: heard.append("отстали")); gar.calmed.connect(func() -> void: heard.append("успокоились"))
+	# у костра никто не замечает
+	await _guard_up(0, 4, true); await wait(6.0)
+	check("герой у костра 6 с: %s, маг сидит %.1f" % [_moods(), f.seated], _all(Garrison.Mood.CALM) and heard.is_empty() and f.seated == 1.0)
+	# вошёл в ворота
+	way.assign([at(0, 11.0)]); var t := await _until(func() -> bool: return not heard.is_empty(), 12.0); var where := h.global_position.z
+	check("идёт в ворота: заметили на z %.1f через %.1f с" % [where, t], t < 6.0 and where < 14.0 and where > 10.4)
+	t = await _until(func() -> bool: return gar.alarm, 6.0)
+	check("до крика %.1f с" % t, t > 1.8 and t < 2.6)
+	await wait(1.2)
+	check("после крика: %s, в отряде %d, маг сидит %.1f" % [_moods(), squad.members.size(), f.seated], squad.members.size() == 4 and f.seated == 1.0 and gar.mood_of(f) == Garrison.Mood.CALM)
+	await _until(func() -> bool: return men[1].global_position.z > 0.0 and men[3].global_position.z > 0.0, 12.0)
+	check("рыцари из зала вышли во двор: z %.1f и %.1f" % [men[1].global_position.z, men[3].global_position.z], men[1].global_position.z > 0.0 and men[3].global_position.z > 0.0)
+	# ушёл к костру: отстают и возвращаются, раненый лечится
+	men[0].hp = 20.0; h.set_physics_process(true); await _go([at(0, 14.5), at(0.5, 21.0)])
+	t = await _until(func() -> bool: return heard.has("отстали"), 15.0)
+	check("герой у костра: отстали через %.1f с" % t, heard.has("отстали"))
+	t = await _until(func() -> bool: return heard.has("успокоились"), 40.0)
+	var worst := 0.0
+	for i in 4: worst = maxf(worst, men[i].global_position.distance_to(o.spot(i, 4, false)))
+	check("вернулись и успокоились через %.0f с, дальше всех от поста %.2f м, здоровье раненого %.0f" % [t, worst, men[0].hp], heard.has("успокоились") and worst < 0.7 and men[0].hp == men[0].hp_max and not gar.alarm and squad.members.is_empty())
+	# вернулся посреди дороги: снова в бой
+	heard.clear(); await _go([at(0, 11.0)]); await _until(func() -> bool: return gar.alarm, 8.0); await wait(1.0); await _go([at(0.5, 21.0)]); await _until(func() -> bool: return heard.has("отстали"), 15.0); await wait(0.6); await _go([at(0, 12.0)]); await wait(1.0)
+	check("вернулся, пока они идут назад: %s" % _moods(), men.any(func(k: Knight) -> bool: return gar.mood_of(k) == Garrison.Mood.FIGHT))
+	# убил заметившего до крика
+	await _guard_up(0, 1, true); way.assign([at(-3.0, 9.0)]); await _until(func() -> bool: return not heard.is_empty(), 12.0); await wait(1.0)
+	men[0].take_hit(Hit.make(Hit.Kind.PILLAR, 999.0, h, men[0].chest())); await wait(3.0)
+	check("убил за секунду после «!»: тревоги нет (%s), маг сидит %.1f" % [heard, f.seated], not gar.alarm and not heard.has("тревога") and f.seated == 1.0)
+	# шум
+	await _guard_up(0, 4, true); gar.noise(at(4.6, 5.5), 4.0); check("взрыв рядом разбудил одного: %s" % _moods(), gar.guards.filter(func(g: Garrison.Guard) -> bool: return g.mood == Garrison.Mood.NOTICED).size() == 1)
+	await _guard_up(0, 4, true); gar.noise(at(0, 3.0), 8.0); check("взрыв во дворе не слышен в зале: %s" % _moods(), gar.mood_of(men[1]) == Garrison.Mood.CALM and gar.mood_of(men[0]) == Garrison.Mood.NOTICED)
+	# маг встаёт, дерётся, из зала не выходит, потом садится
+	await _guard_up(0, 0, true, at(0, 3)); await _go([at(0, -7.5)]); var early := gar.mood_of(f) == Garrison.Mood.CALM; way.assign([at(0, -12.5)])
+	t = await _until(func() -> bool: return gar.mood_of(f) == Garrison.Mood.FIGHT, 12.0)
+	check("маг встал, когда герой вошёл в зал: z %.1f, сидит %.1f" % [h.global_position.z, f.seated], early and gar.mood_of(f) == Garrison.Mood.FIGHT and f.seated == 0.0 and h.global_position.z < -9.0)
+	worst = 0.0; var walked := 0.0; var last := f.global_position; var fired := [0]; var c := func(_p: Projectile) -> void: fired[0] += 1
+	f.bolt_fired.connect(c); f.fireball_thrown.connect(c)
+	for leg: Array in [[at(5, -12)], [at(-5, -15)], [at(0, -10), at(0, -4)], [at(0, 5)]]:
+		await _go(leg)
+		for i in 360: await get_tree().physics_frame; worst = maxf(worst, _out_of(o.lair(), f.global_position)); walked += f.global_position.distance_to(last); last = f.global_position
+	var shots: int = fired[0]
+	check("маг дрался: прошёл %.0f м, выстрелов %d, за порог зала заступил на %.2f м" % [walked, shots, worst], walked > 8.0 and shots > 2 and worst < 0.6)
+	f.hp = 30.0; t = await _until(func() -> bool: return f.seated == 1.0, 30.0)
+	check("герой во дворе: маг вернулся за стол через %.0f с, до места %.2f м, выстрелов по стенам %d, здоровье %.0f" % [t, f.global_position.distance_to(o.spot(0, 1, true)), fired[0] - shots, f.hp], f.seated == 1.0 and fired[0] == shots and f.hp == f.hp_max)
+	await _go([at(0, -7.5)]); way.assign([at(0, -13)]); await _until(func() -> bool: return gar.mood_of(f) == Garrison.Mood.FIGHT, 12.0)
+	check("и встал снова", gar.mood_of(f) == Garrison.Mood.FIGHT)
+	# знамя и отдых
+	f.take_hit(Hit.make(Hit.Kind.PILLAR, 999.0, h, f.chest())); h.endless_hp = false; tro.open(h); var got_ := [false]; tro.taken.connect(func() -> void: got_[0] = true)
+	await wait(1.0); check("знамя ждёт: %.1f" % tro.done, tro.step == Trophy.Step.WAITS and tro.done == 0.0)
+	await _go([at(-2.6, -20.5), o.banner_at + Vector3(-1.4, 0, 0)]); await wait(2.0)
+	check("у знамени: оно моё", got_[0] and tro.step == Trophy.Step.TAKEN)
+	h.hp = 20.0; h.mana = 5.0; h.potions = 0; await _go([o.rest_at]); await wait(4.0)
+	check("на месте отдыха: здоровье %.0f, мана %.0f, зелий %d" % [h.hp, h.mana, h.potions], h.hp > 95.0 and h.mana > 95.0 and h.potions == h.potions_max)
+	tro.close(); gar.stop(); check("после конца все думают сами", men.all(func(k: Knight) -> bool: return not k.orders.is_valid()) and not brain.bounds.has_area())

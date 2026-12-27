@@ -15,9 +15,18 @@ const SEES := 3.0                     ## дальше этого от стены
 const FADE := 0.35                    ## за сколько растворяется крыша
 ## Вещи, сквозь которые не пройти: насколько высоко они мешают. Выше груди (1.15) ловят и выстрелы, ниже пропускают их над собой.
 const HEIGHTS := {"Crate": 1.3, "Barrel": 1.3, "Boom": 1.3, "Shelf": 2.0, "Rack": 1.6, "Dummy": 1.6, "Table": 0.8, "Bench": 0.45, "Sack": 0.5}
+## Кто где стоит, выбирают в меню.
+const POSTS := ["Двое во дворе, двое у мага", "Все в зале"]
+## Места стражи по порядку: первые два рядом с магом и у ворот двора, остальные для больших отрядов.
+const YARD := [Vector2(-4.4, 4.6), Vector2(4.6, 3.6), Vector2(-2.6, 8.6), Vector2(2.9, 7.6), Vector2(-7.6, 3.6), Vector2(7.6, 4.6), Vector2(-1.7, 2.2), Vector2(1.9, 1.6)]
+const HALL := [Vector2(-2.7, -17.4), Vector2(2.7, -17.4), Vector2(-2.5, -11.7), Vector2(2.5, -11.7), Vector2(-6.2, -18.2), Vector2(6.2, -18.2), Vector2(-6.3, -13.6), Vector2(6.3, -13.6),
+	Vector2(-2.6, -14.5), Vector2(2.6, -14.5), Vector2(-4.4, -21.0), Vector2(4.4, -21.0), Vector2(-4.9, -10.8), Vector2(4.9, -10.8), Vector2(-4.7, -15.9), Vector2(4.7, -15.9)]
+## Первый маг сидит за столом, остальные у полок, у очага, у жаровни и посреди зала.
+const MAGES := [Vector2(0, -21.75), Vector2(-5.9, -22.5), Vector2(5.3, -22.5), Vector2(-7.0, -16.0), Vector2(6.5, -16.2), Vector2(0, -13.2)]
 const FLAMES := {"Fire_camp": [1.15, 9.0, 3.6], "Fire_hearth": [1.1, 9.0, 3.4], "Fire_torch_1": [0.5, 6.0, 2.2], "Fire_torch_2": [0.5, 6.0, 2.2], "Fire_hall_1": [1.0, 9.0, 3.2], "Fire_hall_2": [1.0, 9.0, 3.2], "Fire_hall_4": [1.0, 9.0, 3.2]}
 
 var hero: Node3D                      ## за кем следит крыша
+var layout := 0                       ## расстановка стражи, номер из POSTS
 var in_yard := false                  ## герой прошёл ворота
 var inside := false                   ## герой под крышей
 var _free := PackedFloat32Array()     ## сколько от клетки до ближайшей стены или вещи
@@ -27,10 +36,19 @@ var _land := PackedInt32Array()       ## то же, если бы вещей н�
 var _map := AStarGrid2D.new()
 var _tops := {}                       ## имя узла -> [материал, сколько его уже нет]
 var _cloth := {}                      ## знамя -> его материал
+var _mine := 0.0                      ## насколько главное знамя уже героя
+var _mine_for := 0.0                  ## сколько секунд оно его целиком
+var _throne: Node3D
+var _throne_at := 0.0
 
 func _ready() -> void:
+	posted = true
 	hero_at = _spot("At_Hero")
 	foe_at = Vector3(hero_at.x, 0, hero_at.z - 5.0)
+	banner_at = _spot("At_Banner") + Vector3(0, 0, 0.3)
+	rest_at = _spot("At_Rest")
+	_throne = find_child("Chair_mage", true, false) as Node3D
+	_throne_at = _throne.position.z
 	covers = covers_of(self)
 	for m in find_children("*", "MeshInstance3D", true, false): _harden(m as MeshInstance3D)
 	_survey()
@@ -39,11 +57,29 @@ func _ready() -> void:
 
 func _spot(id: String) -> Vector3: return flat((find_child(id, true, false) as Node3D).global_position)
 
-## Где стоят рыцари: в первой расстановке двое во дворе и двое у мага, во второй все в зале. Поворот узла говорит, куда смотрят.
-func posts(all_in_hall: bool) -> Array[Node3D]:
-	var out: Array[Node3D] = []
-	for i in 4: out.append(find_child(("At_B%d" if all_in_hall else "At_A%d") % (i + 1), true, false) as Node3D)
-	return out
+# ------------------------------------------------------------ охрана
+func spot(i: int, _n: int, mage: bool) -> Vector3:
+	var list: Array = MAGES
+	if not mage:
+		# первая расстановка чередует двор и зал, во второй все в зале
+		list = HALL if layout == 1 or i % 2 == 1 or i >= YARD.size() * 2 else YARD
+		if layout == 0 and i < YARD.size() * 2: i /= 2
+	var p: Vector2 = list[i % list.size()]
+	# мест не хватило: следующие встают на шаг в сторону
+	return hold(Vector3(p.x, 0, p.y) + Vector3(0.9, 0, 0.9) * (i / list.size()))
+
+## Во дворе смотрят на ворота, под крышей на дверь зала.
+func watch(p: Vector3) -> Vector3: return Vector3(0, 0, 13.4) if p.z > 0.0 and p.z < 13.0 else hero_at if p.z >= 13.0 else Vector3(0, 0, -8.6) if p.z < -9.0 else Vector3(0, 0, 0.4)
+func guarded(p: Vector3) -> bool: return p.z < 15.6
+func lair() -> Rect2: return Rect2(-8.0, -23.5, 16.0, 13.9)
+func at_lair(p: Vector3) -> bool: return roofed(p)
+func paint(k: float) -> void:
+	_mine = k
+	_mine_for = 0.0
+	if k > 0.0: return
+	for id: String in _cloth: _dye(id, 0.0)
+func _dye(id: String, k: float) -> void: (_cloth[id] as ShaderMaterial).set_shader_parameter("mine", k)
+func chair(k: float) -> void: _throne.position.z = _throne_at - 0.6 * (1.0 - smoothstep(0.0, 1.0, k))
 
 # ------------------------------------------------------------ вещи
 ## У вещей коллайдеров в модели нет: ставим коробку по сетке.
@@ -274,6 +310,14 @@ func _process(dt: float) -> void:
 		top[1] = k
 		(top[0] as ShaderMaterial).set_shader_parameter("gone", k)
 		(top[2] as MeshInstance3D).visible = k < 1.0
+	if _mine > 0.0 and _mine_for < 5.0: _flags(dt)
+
+## За главным знаменем меняют цвет остальные, ближние раньше дальних.
+func _flags(dt: float) -> void:
+	if _mine >= 1.0: _mine_for += dt
+	for id: String in _cloth:
+		var far := flat((find_child(id, true, false) as Node3D).global_position).distance_to(banner_at) / 14.0
+		_dye(id, _mine if id == "Banner_main" else clampf((_mine_for - 0.4 - far) / 1.1, 0.0, 1.0))
 
 # ------------------------------------------------------------ вид
 func _dress() -> void:

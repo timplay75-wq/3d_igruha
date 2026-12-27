@@ -38,6 +38,27 @@ func hidden(_p: Vector3) -> bool: return false
 ## Последняя точка на пути от from к to, не закрытая крышей.
 func in_sight(_from: Vector3, to: Vector3) -> Vector3: return to
 
+# ------------------------------------------------------------ охрана
+## Враги стоят на постах и сначала о герое не знают. Кто кого заметил, следит Garrison.
+var posted := false
+## Стандартное место i-го из n: рыцаря или мага.
+func spot(_i: int, _n: int, _mage: bool) -> Vector3: return hold(foe_at, 1.0)
+## Куда смотрит часовой, который стоит в p.
+func watch(p: Vector3) -> Vector3: return p + Vector3.BACK * 5.0
+## Пока герой на этой земле, за ним гонятся. Ушёл с неё, возвращаются на места.
+func guarded(_p: Vector3) -> bool: return true
+## Откуда маг не выходит, x и z. Пусто: ходит где хочет.
+func lair() -> Rect2: return Rect2()
+## Здесь герой уже у мага в доме.
+func at_lair(_p: Vector3) -> bool: return true
+## Где после победы забирают знамя и где потом отдыхают. Нет знамени: победа сразу, как упал последний враг.
+var banner_at := Vector3.INF
+var rest_at := Vector3.INF
+## Знамёна: 0 чужие, 1 свои.
+func paint(_k: float) -> void: pass
+## Стул мага: 1 придвинут к столу, на нём сидят; 0 отодвинут.
+func chair(_k: float) -> void: pass
+
 # ------------------------------------------------------------ огонь в жаровнях
 func _fire(at: Node3D, size := 1.0, reach := 7.5, energy := 3.0, shadow := true) -> void:
 	var pm := ParticleProcessMaterial.new()

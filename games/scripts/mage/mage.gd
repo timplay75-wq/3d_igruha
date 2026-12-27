@@ -28,6 +28,7 @@ signal no_mana(skill: Skill)
 signal backfired(power: float)       ## сбитый заряд взорвался в руках
 
 var endless_mana := false
+var seated := 0.0                     ## 1 сидит за столом, 0 стоит: решает Garrison, картинка только показывает
 
 var mana := Balance.MANA
 var potions := Balance.POTIONS

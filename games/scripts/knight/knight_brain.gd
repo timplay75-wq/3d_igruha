@@ -14,6 +14,7 @@ var foe: Fighter
 var covers: Array[Vector3] = []       ## центры колонн, y = радиус
 var view := Callable()                ## на сколько метров точка за краем экрана игрока
 var mood := Mood.FIGHT
+var errand := Vector3.INF             ## послан сюда: идёт и не бьёт
 
 var role := Role.FLANK
 var role_time := 0.0
@@ -84,7 +85,7 @@ func think(it: Intent, dt: float) -> void:
 	# герой только что отпрыгнул: сразу снова он не успеет, самое время рвануть второму
 	var m := foe as Mage
 	if m and m.act == Mage.Act.DASH: _open_until = _now + 0.45; _lunge_in = minf(_lunge_in, Balance.LUNGE_EVERY * 0.35)
-	it.aim = _aim()
+	it.aim = _aim() if errand == Vector3.INF else me.chest() + (_move if _move.length() > 0.1 else me.facing()) * 3.0
 	if not foe.alive() or _now < _wake or mood == Mood.STAND: return
 	_brave_for -= dt
 	if _brave_for <= 0.0:
@@ -97,7 +98,7 @@ func think(it: Intent, dt: float) -> void:
 		_steer_in = _rng.randf_range(0.07, 0.13)
 		_move = _steer()
 	it.move = Vector2(_move.x, _move.z)
-	if me.act == Knight.Act.NONE and mood == Mood.FIGHT: _strike(it)
+	if me.act == Knight.Act.NONE and mood == Mood.FIGHT and errand == Vector3.INF: _strike(it)
 
 func _flat(v: Vector3) -> Vector3: return Vector3(v.x, 0, v.z)
 func _off() -> Vector3: return _flat(foe.global_position - me.global_position)
@@ -202,9 +203,11 @@ func _goal() -> Array:
 				return [at + way.rotated(Vector3.UP, deg_to_rad(70.0 - absf(apart)) * (1.0 if apart >= 0.0 else -1.0)) * 1.9, 0.3]
 	return [at, 1.15 + foe.hit_radius()]
 
+func _inside(p: Vector3) -> Vector3: return Place.now.hold(p, 1.0)
+
 func _steer() -> Vector3:
 	var at := _flat(me.global_position)
-	var g := _goal()
+	var g := _goal() if errand == Vector3.INF else [errand, 0.2]
 	var next := Place.now.toward(at, g[0], me.hit_radius(), _side)
 	var way := next - at
 	var there: bool = _flat(g[0]).distance_to(at) <= g[1] and next == g[0]

@@ -50,6 +50,7 @@ const SCHOOL_KNOWS := {              ## четыре скилла и щит, к�
 	AILevel.School.BOTH: [Plan.BLADE, Plan.FIREBALL, Plan.FLAME, Plan.VORTEX, Plan.MELEE],
 }
 var knows_shield := true
+var bounds := Rect2()                 ## за это место не выходит, x и z. Пусто: ходит где хочет
 var drill := Drill.FIGHT
 
 var plan := Plan.NONE
@@ -337,6 +338,8 @@ func _choose() -> void:
 		var safe := d > 7.5 or not los or _seen.mana < 14.0 or boost > 0.0
 		u[Plan.DRINK] = (0.45 + (1.0 - mage.hp / 58.0) * 1.1) * (1.2 if safe else 0.75)
 	if mage.hp < 35.0: u[Plan.RECOVER] = 0.35
+	# герой вышел за дверь: сквозь стены не колдует
+	if not los and _beyond(_last_pos) > 0.5: u = {Plan.DRINK: u[Plan.DRINK]} if u.has(Plan.DRINK) else {}
 	for k: int in _style:
 		if not knows.has(k): u.erase(k)
 		elif u.has(k): u[k] *= _style[k]
@@ -644,6 +647,7 @@ func _steer() -> Vector3:
 			var free := Place.now.room(mage, dir, 1.7)
 			if free < 1.7: s -= (1.7 - free) * 1.8
 		s -= Place.now.over(p, 1.75) * 1.4
+		s -= _beyond(p) * 4.0
 		if view.is_valid(): s -= minf(view.call(p), 4.0) * 1.1
 		# укрытие
 		if hide_at != Vector3.INF:
@@ -844,13 +848,19 @@ func _open_dir(dir: Vector3) -> Vector3:
 	var far := Balance.DASH_DISTANCE
 	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, PI]:
 		var v := dir.rotated(Vector3.UP, a)
-		if Place.now.room(mage, v, far * 0.85) < far * 0.75 or Place.now.over(mage.global_position + v * far * 0.9, 0.45) > 0.0: continue
+		if Place.now.room(mage, v, far * 0.85) < far * 0.75 or Place.now.over(mage.global_position + v * far * 0.9, 0.45) > 0.0 or _beyond(mage.global_position + v * far * 0.9) > 0.3: continue
 		if not _lands_in_fire(v): return v
 		if out == dir: out = v
 	return out
 
-## Рывок закончится в огне? Ученик об этом не думает.
+## На сколько метров точка за пределами места, откуда он не выходит.
+func _beyond(p: Vector3) -> float:
+	if not bounds.has_area(): return 0.0
+	return Vector2(p.x, p.z).distance_to(Vector2(p.x, p.z).clamp(bounds.position, bounds.end))
+
+## Рывок закончится в огне или за порогом? Об огне ученик не думает.
 func _lands_in_fire(dir: Vector3) -> bool:
+	if _beyond(mage.global_position + dir * Balance.DASH_DISTANCE) > 0.3: return true
 	if lvl.fire_care < 0.5: return false
 	var at := mage.global_position + dir * Balance.DASH_DISTANCE
 	for id: int in _threats:

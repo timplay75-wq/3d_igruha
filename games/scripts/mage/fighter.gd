@@ -14,6 +14,7 @@ signal died(hit: Hit)
 var brain: Brain
 var control := false                  ## false: стоит и ждёт (до начала боя, на паузе между боями)
 var intent := Intent.new()
+var orders := Callable()              ## приказ поверх головы: orders(intent, dt) -> bool. true: в этот тик решил он, голова молчит
 var endless_hp := false               ## тренировка: не умирает и быстро лечится сам
 
 var hp := Balance.HP
@@ -89,7 +90,7 @@ func _physics_process(dt: float) -> void:
 		_slide(dt)
 		return
 	intent.clear()
-	if control and brain: brain.think(intent, dt)
+	if control and brain and not (orders.is_valid() and orders.call(intent, dt)): brain.think(intent, dt)
 	_live(dt)
 	if alive(): _slide(dt)
 

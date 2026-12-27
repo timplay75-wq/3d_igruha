@@ -82,9 +82,12 @@ func _process_modification_with_delta(_delta: float) -> void:
 		if a.weight > 0.002: _solve(s, a)
 		a.hand = s.get_bone_global_pose(a.wrist).origin
 
-func _turn_bone(s: Skeleton3D, b: int, q: Quaternion) -> void:
+func _turn_bone(s: Skeleton3D, b: int, q: Quaternion) -> void: put(s, b, Basis(q))
+
+## Поворачивает кость вокруг её начала, оси общие для всего тела.
+static func put(s: Skeleton3D, b: int, turn: Basis) -> void:
 	var g := s.get_bone_global_pose(b)
-	g.basis = Basis(q) * g.basis
+	g.basis = turn * g.basis
 	s.set_bone_global_pose(b, g)
 
 func _solve(s: Skeleton3D, a: Arm) -> void:

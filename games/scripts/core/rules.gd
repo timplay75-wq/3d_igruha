@@ -203,6 +203,7 @@ const TABLE: Array[Array] = [
 	# === огонь ===
 	["fw_bolts", MORE, "Снаряд сквозь стену огня", [["сгорает", {FIREWALL_EATS = true}], ["пролетает", {FIREWALL_EATS = false}]], 0],
 	["fw_burn", MORE, "Стена огня горит", [["4,5 секунды", {FIREWALL_BURN = 4.5}], ["3 секунды", {FIREWALL_BURN = 3.0}], ["7 секунд", {FIREWALL_BURN = 7.0}]], 0],
+	["mt_fall", MORE, "Метеор падает", [["0,85 секунды", {METEOR_FALL = 0.85}], ["1,1 секунды", {METEOR_FALL = 1.1}], ["0,7 секунды", {METEOR_FALL = 0.7}]], 0],
 	# === ветер ===
 	# === режимы и правки ветра ===
 	["mode_cost", MODES, "Режим стоит", [

@@ -269,6 +269,22 @@ const FIREWALL_DPS := 12.0
 static var FIREWALL_EATS := true  ## мана-снаряды и сосульки в ней сгорают, фаерболы пролетают
 const FAN_SPEED := 15.0           ## волна, которую порыв погнал с горящей полосы, м/с
 
+const METEOR_COST := 45.0         ## метеор: долго и дорого, зато от него не закрыться, только уйти с метки
+const METEOR_CAST := 0.90         ## пока руки подняты, его ещё можно сбить
+const METEOR_RECOVER := 0.20
+const METEOR_MOVE := 0.35
+const METEOR_REACH := 13.0
+static var METEOR_FALL := 0.85    ## от метки до удара: с середины уйдёшь только рывком, с края и шагом
+const METEOR_RADIUS := 3.2
+const METEOR_DAMAGE := 60.0       ## в самой середине; щит ломает
+const METEOR_EDGE := 0.45         ## и такая доля у края
+const METEOR_PUSH := 12.0
+const METEOR_STUN := 0.50
+const METEOR_MELTS := 4.0         ## жар для ледяного: во столько раз сильнее полного фаербола, сносит и на краю
+const METEOR_BURN := 2.5          ## потом столько горит земля
+const METEOR_BURN_RADIUS := 1.6
+const METEOR_DPS := 14.0
+
 # ========== ветер: ураган, веер, шаг ==========
 
 # ========== режимы: цена и время ==========

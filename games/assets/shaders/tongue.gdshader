@@ -12,6 +12,8 @@ uniform float spread = 0.0;        // за сколько огонь добег�
 uniform float fade = 1.0;          // 1 горит, 0 погас
 uniform float leap = 0.8;          // насколько выше взлетает, когда занимается
 uniform vec3 lean = vec3(0.0);     // куда ветер клонит вершины, метров
+uniform float burst = 0.0;         // и насколько они раскрыты наружу от center: венец взрыва
+uniform vec3 center = vec3(0.0);
 varying float seed;
 varying float live;
 void vertex() {
@@ -23,7 +25,9 @@ void vertex() {
 	vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), INV_VIEW_MATRIX[2].xyz));
 	vec3 up = normalize(mix(vec3(0.0, 1.0, 0.0), INV_VIEW_MATRIX[1].xyz, 0.45));
 	float y = 1.0 - UV.y;
-	vec3 w = MODEL_MATRIX[3].xyz + side * (UV.x - 0.5) * wide + up * (y * high - 0.06) + lean * y * y * live;
+	vec3 out_ = MODEL_MATRIX[3].xyz - center; out_.y = 0.0;
+	vec3 bow = lean + out_ / max(length(out_), 0.01) * burst;
+	vec3 w = MODEL_MATRIX[3].xyz + side * (UV.x - 0.5) * wide + up * (y * high - 0.06) + bow * y * y * live;
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz;
 	NORMAL = vec3(0.0, 0.0, 1.0);
 }

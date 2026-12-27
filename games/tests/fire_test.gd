@@ -6,9 +6,13 @@ func near(a: float, b: float, by := 0.6) -> bool: return absf(a - b) < by
 func _ready() -> void:
 	await open(Kit.FIRE)
 	take_hands()
+	if not OS.get_cmdline_user_args().is_empty():               # только названное: ... fire_test.tscn -- meteor
+		for id in OS.get_cmdline_user_args(): await call(id)
+		finish(); return
 	await modes()
 	await sizes()
 	await wall()
+	await meteor()
 	finish()
 # ------------------------------------------------------------ режимы
 func modes() -> void:
@@ -94,3 +98,44 @@ func wall() -> void:
 	# враг обходит, а в счёт идёт одно попадание
 	await fresh(8.0); w = lay(0.0, 1.0); check("враг видит: идти в огонь %.1f, стоять рядом %.1f, внутри %.1f" % [w.danger(Vector3(0, 0, -2), Vector3(0, 0, 4.6), 0.4), w.danger(Vector3(0, 0, -2), Vector3.ZERO, 0.4), w.danger(Vector3(0, 0, 0.1), Vector3.ZERO, 0.4)], w.danger(Vector3(0, 0, -2), Vector3(0, 0, 4.6), 0.4) > 3.0 and w.danger(Vector3(0, 0, -2), Vector3.ZERO, 0.4) == 0.0 and w.danger(Vector3(0, 0, 0.1), Vector3.ZERO, 0.4) > 3.0)
 	await fresh(6.0); var sc := Score.new(h); sc.watch(f); await cast("fire_wall"); await wait(2.4); check("в счёте %s" % sc.words("fire_wall"), sc.words("fire_wall") == "1 из 1" and sc.damage > 20.0)
+# ------------------------------------------------------------ метеор
+## Дать врагу настоящую голову, которая только уворачивается.
+func dodger(level: int) -> void:
+	var b := AIBrain.new(); f.set_brain(b); b.covers = duel.arena.covers; b.fight(h, AILevel.get_level(level)); b.drill = AIBrain.Drill.DODGE; b.restart()
+## Сколько раз из n враг этого уровня получил от скилла меньше limit.
+func escapes(id: String, level: int, n: int, limit: float, dist: float, long: float) -> int:
+	var out := 0
+	for i in n:
+		await fresh(dist); dodger(level); await wait(0.4); hits.clear(); await cast(id); await wait(long)
+		if hits.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0) < limit: out += 1
+	f.set_brain(Brain.new()); await wait(0.1); return out
+func meteor() -> void:
+	print("метеор")
+	var total := Balance.METEOR_CAST + Balance.METEOR_FALL
+	await fresh(7.0); hits.clear(); await cast("meteor"); await wait(Balance.METEOR_CAST + 0.05); var z := Combat.fields(h)[0] as MeteorFall
+	check("стоит %.0f (осталось %.1f), метка радиусом %.1f лежит" % [Balance.METEOR_COST, h.mana, z.radius], near(h.mana, 100.0 - Balance.METEOR_COST + Balance.MANA_REGEN * (Balance.METEOR_CAST + 0.1), 1.0) and near(z.radius, Balance.METEOR_RADIUS, 0.01))
+	check("  враг знает: удар через %.2f с, стоять опасно %.1f, уходить туда %s" % [z.strikes_in(), z.danger(f.global_position, Vector3.ZERO, 0.4), z.way_out(z.global_position + Vector3(1, 0, 0))], near(z.strikes_in(), Balance.METEOR_FALL, 0.1) and z.danger(f.global_position, Vector3.ZERO, 0.4) > 5.0 and z.way_out(z.global_position + Vector3(1, 0, 0)).x > 0.9 and z.danger(z.global_position + Vector3(4.5, 0, 0), Vector3.ZERO, 0.4) == 0.0)
+	await wait(Balance.METEOR_FALL - 0.2); check("  пока летит, не бьёт", got(Hit.Kind.FIREBALL) == 0.0)
+	await wait(0.2); check("  в середине %.1f, горит, отбросило" % got(Hit.Kind.FIREBALL), near(got(Hit.Kind.FIREBALL), Balance.METEOR_DAMAGE, 0.5) and f.burn_left > 0.0)
+	hits.clear(); f.global_position = z.global_position + Vector3(1.0, 0, 0); await wait(1.0); check("  земля жжёт %.1f за секунду" % got(Hit.Kind.FLAME), near(got(Hit.Kind.FLAME), Balance.METEOR_DPS, 3.6))
+	f.global_position = z.global_position + Vector3(Balance.METEOR_BURN_RADIUS + 0.6, 0, 0); await wait(0.1); hits.clear(); await wait(0.5); check("  а рядом уже нет", got(Hit.Kind.FLAME) == 0.0)
+	await wait(Balance.METEOR_BURN); check("  и всё убралось", Combat.fields(h).is_empty())
+	for q: Array in [[Balance.METEOR_RADIUS + 0.2, true], [Balance.METEOR_RADIUS + 0.7, false]]:
+		await fresh(7.0); hits.clear(); z = MeteorFall.call_down(h, "meteor", f.global_position + Vector3(q[0], 0, 0)); await wait(Balance.METEOR_FALL + 0.05); check("в %.1f м от середины: %.1f" % [q[0], got(Hit.Kind.FIREBALL)], near(got(Hit.Kind.FIREBALL), Balance.METEOR_DAMAGE * Balance.METEOR_EDGE if q[1] else 0.0, 3.0))
+	# камень прикрывает, щит нет
+	var c: Vector3 = duel.arena.covers[0]; var at := Vector3(c.x, 0, c.z); await fresh(7.0); f.global_position = at + Vector3(0, 0, c.y + 0.5); h.global_position = at + Vector3(0, 0, 8); hits.clear(); MeteorFall.call_down(h, "meteor", at - Vector3(0, 0, c.y + 0.6)); await wait(Balance.METEOR_FALL + 0.1); check("за колонной не достал", got(Hit.Kind.FIREBALL) == 0.0)
+	await fresh(7.0); f.shield = true; hits.clear(); MeteorFall.call_down(h, "meteor", f.global_position); await wait(Balance.METEOR_FALL + 0.05); check("щит сломал и достал на %.1f" % got(Hit.Kind.FIREBALL), not f.shield and got(Hit.Kind.FIREBALL) > 10.0)
+	# вихрь взрывает, лёд сносит, свой бьёт и хозяина
+	await fresh(9.0); var v := Vortex.spawn(h, Vector3.RIGHT); v.global_position = Vector3(3, 0, 0); v.vel = Vector3(0.01, 0, 0); MeteorFall.call_down(h, "meteor", Vector3(3, 0, 1)); await wait(Balance.METEOR_FALL + 0.05); check("вихрь под ним заряжен", v.fuse >= 0.0); await wait(0.5); check("  и рванул", v.over)
+	await fresh(7.0); own = 0.0; MeteorFall.call_down(h, "meteor", h.global_position); await wait(Balance.METEOR_FALL + 0.05); check("свой бьёт хозяина: %.1f" % own, near(own, Balance.METEOR_DAMAGE, 1.5))
+	# сбить можно только каст
+	await fresh(7.0); await cast("meteor"); await wait(0.5); var x := Hit.make(Hit.Kind.BOLT, 9.0, f, h.chest()); h.take_hit(x); await wait(0.8); check("сбитый каст никого не позвал", Combat.fields(h).is_empty())
+	await fresh(7.0); hits.clear(); await cast("meteor"); await wait(Balance.METEOR_CAST + 0.1); x = Hit.make(Hit.Kind.BOLT, 9.0, f, h.chest()); x.stagger = 0.3; h.take_hit(x); await wait(Balance.METEOR_FALL); check("а летящий уже не остановить", got(Hit.Kind.FIREBALL) > 40.0)
+	await fresh(18.0); h.global_position = Vector3(0, 0, 11.5); await cast("meteor"); await wait(Balance.METEOR_CAST + 0.1); check("дальше %.1f м не достаёт" % Combat.fields(h)[0].global_position.distance_to(h.global_position), near(Combat.fields(h)[0].global_position.distance_to(h.global_position), minf(Balance.METEOR_REACH, 13.5), 0.1))
+	# режимы
+	for q: Array in [[F, Balance.MODE_WIDE, 1.0, Balance.MODE_STRONG], [I, Balance.MODE_NARROW, Balance.MODE_SHORT, Balance.MODE_WEAK]]:
+		await fresh(7.0); h.set_mode(q[0]); hits.clear(); z = MeteorFall.call_down(h, "meteor", f.global_position); await wait(Balance.METEOR_FALL + 0.02); var b := burning(); check("%s: взрыв %.2f м на %.1f, земля %.2f м горит %.2f с" % [Mage.Mode.keys()[q[0]], z.radius, got(Hit.Kind.FIREBALL), b[0].wide, b[0].burn], near(z.radius, Balance.METEOR_RADIUS * q[1], 0.01) and near(got(Hit.Kind.FIREBALL), Balance.METEOR_DAMAGE * q[3], 0.5) and near(b[0].wide, Balance.METEOR_BURN_RADIUS * q[1], 0.01) and near(b[0].burn, Balance.METEOR_BURN * q[2], 0.01))
+	await fresh(7.0); var sc := Score.new(h); sc.watch(f); await cast("meteor"); await wait(total + 1.5); check("в счёте %s" % sc.words("meteor"), sc.words("meteor") == "1 из 1")
+	var n: Array[int] = []
+	for level in [1, 2, 3]: n.append(await escapes("meteor", level, 10, 1.0, 7.0, total + 0.1))
+	check("ушли из-под него невредимыми: ученик %d, боевой маг %d, архимаг %d из 10" % n, n[2] >= 7 and n[0] <= n[2])

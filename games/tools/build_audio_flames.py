@@ -71,6 +71,36 @@ def fire_wall():
         0.40 * take('flame_loop.ogg', 0.62, dur=d, hi=900),
         0.18 * crackle(d, 26, 900, 5500))), -18, ogg=True)
 
+def meteor():
+    # точка над руками разгорается и свистом уходит вверх
+    d = 1.25
+    save('meteor_cast', edge(mix(
+        0.65 * sweep(0.95, 150, 1250) * bell(0.95, 0.90, 1.6),
+        0.60 * take('flame_loop.ogg', 0.80, dur=0.95) * bell(0.95, 0.92, 1.8),
+        0.40 * tone(0.95, 74, 180, 0.55) * bell(0.95, 0.90, 1.4),
+        0.25 * crackle(0.95, 70, 900, 6000) * rise(0.95, 1.2),
+        at(0.86, 0.90 * sweep(0.39, 900, 4200) * bell(0.39, 0.18)),
+        at(0.86, 0.55 * take('throw.wav', 1.1, dur=0.35))), b=0.12), -14)
+    # свист сверху вниз, рёв нарастает до самого удара
+    d = 0.85
+    save('meteor_fall', edge(mix(
+        0.75 * sweep(d, 2600, 420, 0.30) * rise(d, 0.9),
+        0.80 * take('fly_loop.ogg', 0.62, dur=d) * rise(d, 1.7),
+        0.70 * take('flame_loop.ogg', 0.55, dur=d) * rise(d, 2.2),
+        0.45 * tone(d, 210, 62, 0.45) * rise(d, 1.6)), a=0.05, b=0.02), -11)
+    # удар: низ, два взрыва разной высоты, потом осыпаются камни
+    d = 2.7
+    stones = mix(*[at(t, g * take('bolt_wall_%d.wav' % (1 + i % 2), k, hi=3200)) for i, (t, g, k) in enumerate(
+        [(0.42, 0.40, 0.55), (0.58, 0.30, 0.70), (0.70, 0.34, 0.48), (0.92, 0.22, 0.62), (1.10, 0.18, 0.52), (1.38, 0.12, 0.66)])])
+    save('meteor_boom', edge(mix(
+        1.00 * take('boom_big_1.wav', 0.74),
+        0.55 * take('boom_big_2.wav', 0.98),
+        0.90 * tone(d, 92, 30, 0.10) * fall(d, 0.42),
+        0.60 * noise(d, 0.95) * fall(d, 0.38),
+        at(0.05, 0.40 * take('flame_loop.ogg', 0.60, dur=1.9) * fall(1.9, 0.55)),
+        0.55 * stones), b=0.5), -6.5)
+
 if __name__ == '__main__':
     modes()
     fire_wall()
+    meteor()

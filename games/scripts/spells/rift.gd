@@ -9,6 +9,7 @@ var along := Vector3.RIGHT              ## вдоль линии
 var age := 0.0
 var fired := false
 var lit := false                       ## линия легла на огонь: разрез горит
+var iced := false                      ## или на лёд: морозит. Режим хозяина даёт то же самое
 
 static func spawn(src: Mage, at: Vector3) -> Rift:
 	var r := Rift.new()
@@ -39,11 +40,12 @@ func _strike() -> void:
 	fired = true
 	remove_from_group("rifts")
 	var half := along * Balance.RIFT_LONG * 0.5
-	lit = Combat.fire_across(self, global_position - half, global_position + half)
+	var with := Combat.tempered(self, global_position - half, global_position + half, source.gale())
 	var power := 1.0
 	for p in Combat.cut_air(self, source, func(q: Projectile) -> bool: return gap(q.global_position) < Balance.RIFT_THICK + q.radius + 0.2):
-		if p.kind == Projectile.Kind.FIREBALL: lit = true
+		if p.kind == Projectile.Kind.FIREBALL: with = mini(1, with + 1)
 		else: power = maxf(Balance.CUT_LEAST, power - Balance.CUT_WEAKENS)
+	lit = with > 0; iced = with < 0
 	var got: Array[Fighter] = []
 	for m in Combat.fighters(self):
 		if m.alive() and gap(m.global_position) < Balance.RIFT_THICK + m.hit_radius(): got.append(m)
@@ -52,4 +54,5 @@ func _strike() -> void:
 		var h := Hit.make(Hit.Kind.BLADE, Balance.RIFT_DAMAGE * power * (Balance.BLADE_LIT if lit else 1.0), source, m.chest())
 		h.push = along.cross(Vector3.UP) * (1.0 if along.cross(Vector3.UP).dot(m.global_position - global_position) > 0.0 else -1.0) * 4.0
 		h.burns = lit
+		h.chill = Balance.RIFT_CHILL if iced else 0.0
 		m.take_hit(h)

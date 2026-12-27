@@ -8,7 +8,7 @@ func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("only="): only = s.trim_prefix("only=").split(",")
 	await open(Kit.WIND)
 	take_hands()
-	for part: String in ["sweep", "rift", "wave"]:
+	for part: String in ["sweep", "rift", "wave", "temper"]:
 		if only.is_empty() or part in only: await call("_" + part)
 	finish()
 ## Удар по мне посреди моего каста.
@@ -50,3 +50,32 @@ func _wave() -> void:
 		await _behind(q[0], q[1]); check("волна и колонна, %s: %.0f" % [q[3], blade()], near(blade(), q[2]))
 	await wait(0.6); check("куски волны за собой убрали", get_tree().get_nodes_in_group("projectiles").is_empty())
 	Rules.pick("wave_pace", 1); await _behind(1.5, 0.0); check("правило «как было»: колонна гасит волну целиком: %.0f" % blade(), blade() == 0.0); Rules.use("new")
+# ------------------------------------------------------------ порыв, взмах и рассечение в режимах и сквозь стихии
+## Пятно огня или льда для проверки: круг радиусом 1,2 м.
+class Patch extends Field:
+	var ice := false; var got := 0.0
+	func hot() -> bool: return not ice
+	func cold() -> bool: return ice
+	func covers(a: Vector3, b: Vector3, wide: float) -> bool: return gap(global_position, a, b) < 1.2 + wide
+	func warm(k: float, _who: Mage) -> void: got += k
+	func cool(k: float, _who: Mage) -> void: got -= k
+func patch(ice: bool, z: float) -> Patch:
+	var p := Patch.new(); p.ice = ice; p.place(h, "", Vector3(0, 0, z)); return p
+func _temper() -> void:
+	var strong := Balance.MODE_STRONG
+	for q: Array in [["gust", Hit.Kind.GUST, 5.0, 9.0, 0.35], ["sweep", Hit.Kind.BLADE, 24.0, 36.0, 0.5], ["rift", Hit.Kind.BLADE, 30.0, 45.0, 0.6]]:
+		for mode in 3:
+			await fresh(3.4); h.set_mode(mode as Mage.Mode); await cast(q[0]); await wait(0.46); var dmg := got(q[1]); var cold: float = [0.0, 0.0, q[4] * strong][mode]
+			check("%s, режим %d: урон %.0f, горит %s, холод %.2f" % [q[0], mode, dmg, f.burn_left > 0.0, f.chill], near(dmg, q[3] if mode == 1 else q[2]) and (f.burn_left > 0.0) == (mode == 1) and near(f.chill, cold, 0.03))
+	for q: Array in [["sweep", true, 24.0, 0.5], ["rift", true, 30.0, 0.6], ["sweep", false, 36.0, 0.0], ["rift", false, 45.0, 0.0]]:
+		await fresh(3.4); patch(q[1], -1.6); await cast(q[0]); await wait(0.5)
+		check("%s сквозь %s без режима: урон %.0f, холод %.2f" % [q[0], "лёд" if q[1] else "огонь", blade(), f.chill], near(blade(), q[2]) and near(f.chill, q[3], 0.03))
+	await fresh(3.4); h.set_mode(Mage.Mode.ICE); patch(false, -1.6); await cast("sweep"); await wait(0.5)
+	check("ледяной взмах сквозь огонь просто тает: урон %.0f, холод %.2f" % [blade(), f.chill], near(blade(), 24.0) and f.chill == 0.0 and f.burn_left == 0.0)
+	for mode in [1, 2]:
+		await fresh(4.0); h.set_mode(mode as Mage.Mode); var p := patch(mode == 1, 0.5); var v := Vortex.spawn(h, Vector3.FORWARD); v.global_position = Vector3(0.5, 0, 0); await cast("gust"); await wait(0.3)
+		check("порыв в режиме %d отдал пятну %.2f, вихрю жара %.2f, холода %.2f" % [mode, p.got, v.heat, v.frost], near(absf(p.got), 0.35, 0.01) and (p.got > 0.0) == (mode == 1) and (v.heat if mode == 1 else v.frost) > 0.3)
+	Rules.pick("wind_temper", 1)
+	for q: Array in [["gust", Hit.Kind.GUST, 5.0], ["sweep", Hit.Kind.BLADE, 24.0], ["rift", Hit.Kind.BLADE, 30.0]]:
+		await fresh(3.4); h.set_mode(Mage.Mode.ICE); patch(true, -1.6); await cast(q[0]); await wait(0.5); check("правило «как было», ледяной режим, %s: %.0f, холод %.2f" % [q[0], got(q[1]), f.chill], near(got(q[1]), q[2]) and f.chill == 0.0)
+	Rules.use("new")

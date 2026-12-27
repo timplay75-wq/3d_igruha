@@ -213,6 +213,9 @@ const TABLE: Array[Array] = [
 	["wave_pace", WIND, "Волна", [
 		["быстрее, обтекает колонны", {WAVE_WINDUP = 0.28, WAVE_RECOVER = 0.28, WAVE_ROUND = true}],
 		["как было: колонна гасит её целиком", {WAVE_WINDUP = 0.32, WAVE_RECOVER = 0.40, WAVE_ROUND = false}]], 0],
+	["wind_temper", WIND, "Порыв, взмах и рассечение в режимах", [
+		["горят и леденеют", {WIND_TEMPER = true}],
+		["как было", {WIND_TEMPER = false}]], 0],
 ]
 ## Эти разделы на своих страницах, а не в общих «Правилах боя».
 const APART := [WIND, FOES, KNIGHTS, ICE, MODES, MORE]

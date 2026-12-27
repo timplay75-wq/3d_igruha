@@ -204,7 +204,7 @@ func _list(v: Control) -> void:
 	v.add_child(Ui.gap(8))
 	var low := Ui.line(12)
 	v.add_child(low)
-	for q: Array in [["Управление", open.bind("keys")], ["Звук и экран", open.bind("options")], ["Выйти из игры", func() -> void: get_tree().quit()]]:
+	for q: Array in [["Управление", open.bind("keys")], ["Звук и экран", open.bind("options")], ["Выйти из игры", Settings.leave]]:
 		var b := Ui.button(q[0], q[1], Vector2(198, 52))
 		b.add_theme_font_size_override("font_size", 24)
 		low.add_child(b)

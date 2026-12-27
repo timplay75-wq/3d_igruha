@@ -58,3 +58,5 @@ xvfb-run -a -s "-screen 0 1212x492x24" godot --path . --resolution 1212x492 res:
 # яркие моменты настоящего боя, с экраном боя, и вся карта сверху
 xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --fixed-fps 60 --resolution 480x270 res://tests/gallery.tscn -- window map=divide foes=sword:2,archer,mage2-1 out=/tmp/gallery n=4 len=15 above=1
 ```
+
+В галерее герой с пустыми руками. Одеть его: `worn=staff,cape,mana_rings`, ключи вещей в `scripts/mage/wardrobe.gd`. Мало снимков вышло, значит бой был спокойный: добавить `bar=4.5` или взять другое `seed`.

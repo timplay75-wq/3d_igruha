@@ -61,7 +61,7 @@ func _ready() -> void:
 		cam.look_at_from_position(at + CameraRig.OFFSET * zoom, at)
 		await _shot("%s%s_%d" % [map, tag, i])
 		i += 1
-	get_tree().quit()
+	Settings.leave()
 func _man(scene: String, at: Vector3, look: Vector3) -> void:
 	var f := (load(scene) as PackedScene).instantiate() as Fighter
 	add_child(f); f.set_brain(Brain.new()); f.endless_hp = true

@@ -179,6 +179,7 @@ godot --headless --fixed-fps 120 --path . res://tests/outpost_test.tscn
 godot --headless --path . res://tests/placement_test.tscn
 godot --headless --path . res://tests/tree_test.tscn
 godot --headless --fixed-fps 60 --path . res://tests/wear_test.tscn
+timeout 20 godot --headless --path . res://tests/quit_test.tscn
 tests/run_arenas.sh
 tests/run_sims.sh 2 2 6 rules=new
 tests/run_sims.sh 2 2 6 sa=2 sb=1

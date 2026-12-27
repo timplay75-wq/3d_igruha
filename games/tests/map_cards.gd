@@ -47,7 +47,7 @@ func _ready() -> void:
 		pic.save_jpg("%s/%s.jpg" % [out, id], 0.86)
 		place.queue_free()
 		await get_tree().process_frame
-	get_tree().quit()
+	Settings.leave()
 
 ## Отодвигает камеру ровно настолько, чтобы карта заняла картинку целиком. На длинную смотрит сбоку.
 func _frame(cam: Camera3D, box: Rect2) -> void:

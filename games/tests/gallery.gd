@@ -227,4 +227,4 @@ func _snap(s: float) -> void:
 func _finish() -> void:
 	busy = true
 	for q: Array in shots: print("%s: очков %.1f" % [(q[1] as String).get_file(), q[0]])
-	get_tree().quit()
+	Settings.leave()

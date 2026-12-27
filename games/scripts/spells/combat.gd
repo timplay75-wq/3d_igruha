@@ -3,6 +3,7 @@ class_name Combat
 
 const LAYER_WORLD := 1
 const LAYER_BODY := 2
+const LAYER_LOW := 4                ## край пропасти, низкая ограда: не пройти, но снаряды летят
 const ARENA_RADIUS := Arena.RADIUS
 
 ## Все, кто на поле: герой, маг, рыцари. И живые, и мёртвые.

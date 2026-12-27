@@ -15,6 +15,7 @@ var covers: Array[Vector3] = []       ## столбы, за которыми м�
 var hero_at := Vector3.ZERO           ## где герой начинает бой
 var foe_at := Vector3.ZERO            ## и куда он при этом смотрит
 var show_at := Vector3.ZERO           ## где все стоят на заставке и вокруг чего летает камера
+var maze := false                     ## прямой дорогой тут пройдёшь не везде: маг заранее ищет обход
 var _fires: Array[OmniLight3D] = []
 var _t := 0.0
 
@@ -43,22 +44,22 @@ func hidden(_p: Vector3) -> bool: return false
 ## Последняя точка на пути от from к to, не закрытая крышей.
 func in_sight(_from: Vector3, to: Vector3) -> Vector3: return to
 
-## Чтобы стоять в p, не задевая колонн.
-func beside(p: Vector3, size := 0.7) -> Vector3:
-	for c in covers:
-		var off := flat(p) - Vector3(c.x, 0, c.z)
-		if off.length() < c.y + size: p = Vector3(c.x, 0, c.z) + (off.normalized() if off.length() > 0.05 else Vector3.BACK) * (c.y + size)
-	return hold(p, 0.8)
+## Прямоугольник (x, z), в который влезает карта. По нему расстановка показывает её сверху целиком.
+func bounds() -> Rect2: return Rect2(-14.0, -14.0, 28.0, 28.0)
+## Снять крыши, чтобы на карту можно было посмотреть сверху, и вернуть их.
+func open_up(_on: bool) -> void: pass
 
-# ------------------------------------------------------------ свет
-## Своё небо и своя луна. По умолчанию как на арене.
-func light_up(_env: Environment, _moon: DirectionalLight3D) -> void: pass
+## Ближайшее к p место, где можно стоять и никто из уже расставленных не мешает.
+func beside(p: Vector3, taken: Array[Vector3] = []) -> Vector3:
+	for ring in 22:
+		for i in maxi(1, ring * 6):
+			var q := flat(p) + Vector3.BACK.rotated(Vector3.UP, TAU * i / maxi(1, ring * 6)) * 0.45 * ring
+			if fits(q) and taken.all(func(t: Vector3) -> bool: return t.distance_to(q) > 1.0): return q
+	return hold(p, 1.0)
 
 # ------------------------------------------------------------ вещи и следы
 ## Что-то сломалось или взорвалось. loud: на сколько метров это слышно.
 signal sounded(at: Vector3, loud: float)
-## Новый бой: сломанное снова целое.
-func restart() -> void: pass
 ## Вещи с этим коллайдером больше нет: на её месте можно ходить.
 func opened(_s: CollisionShape3D) -> void: pass
 
@@ -68,9 +69,9 @@ var posted := false
 ## Стандартное место i-го из n: рыцаря или мага. Рыцари дугами перед героем, маги в ряд там, куда он смотрит.
 func spot(i: int, n: int, mage: bool) -> Vector3:
 	var away := flat(foe_at - hero_at)
-	if mage: return beside(foe_at + away.normalized().cross(Vector3.UP) * (i - (n - 1) * 0.5) * 3.0)
+	if mage: return foe_at + away.normalized().cross(Vector3.UP) * (i - (n - 1) * 0.5) * 3.0
 	var turn := Vector3.FORWARD.signed_angle_to(away, Vector3.UP)
-	return beside(hero_at + (Squad.start_at(i, n, Vector3.ZERO, away.length() - 1.0)).rotated(Vector3.UP, turn))
+	return hero_at + Squad.start_at(i, n, Vector3.ZERO, away.length() - 1.0).rotated(Vector3.UP, turn)
 ## Куда смотрит часовой, который стоит в p.
 func watch(p: Vector3) -> Vector3: return p + Vector3.BACK * 5.0
 ## Пока герой на этой земле, за ним гонятся. Ушёл с неё, возвращаются на места.
@@ -86,6 +87,38 @@ var rest_at := Vector3.INF
 func paint(_k: float) -> void: pass
 ## Стул мага: 1 придвинут к столу, на нём сидят; 0 отодвинут.
 func chair(_k: float) -> void: pass
+
+# ------------------------------------------------------------ ловушки, места, свет
+## Насколько опасно идти отсюда с такой скоростью из-за ловушек: 0 спокойно, от 3 пора уходить.
+func danger(_me: Vector3, _vel: Vector3) -> float: return 0.0
+## Сколько метров до лавы, внутри неё минус. INF: лавы на этой карте нет.
+func heat(_p: Vector3) -> float: return INF
+## Ближайший источник маны. INF: на этой карте их нет.
+func well(_me: Vector3) -> Vector3: return Vector3.INF
+## Новый бой: ловушки в начало, сломанное снова целое.
+func restart() -> void: pass
+## Можно ли поставить сюда бойца.
+func fits(p: Vector3) -> bool:
+	return over(p, 0.1) <= 0.0 and covers.all(func(c: Vector3) -> bool: return Vector2(p.x - c.x, p.z - c.z).length() > c.y + 0.5)
+## Готовые места для n врагов, первое главное. Пусто: своих мест у карты нет, их считает spot.
+func places(_n: int) -> Array[Vector3]: return []
+## Появилось препятствие (ледяная стена): пусть враги идут в обход. id любой, по нему же убрать.
+func block_way(_id: Variant, _a: Vector3, _b: Vector3, _thick := 0.6) -> void: pass
+func free_way(_id: Variant) -> void: pass
+## Свет и туман карты: {sky, ambient, ambient_energy, fog, fog_density, moon, moon_energy, moon_from}. Чего нет, то как на первой арене.
+## moon_from: наклон и поворот луны в градусах.
+func mood() -> Dictionary: return {}
+func light_up(env: Environment, moon: DirectionalLight3D) -> void:
+	var m := {sky = Color(0.1, 0.11, 0.135), ambient = Color(0.52, 0.6, 0.78), ambient_energy = 0.55, fog = Color(0.13, 0.15, 0.19), fog_density = 0.012, moon = Color(0.86, 0.88, 1.0), moon_energy = 1.25, moon_from = Vector2(-42, -38)}
+	m.merge(mood(), true)
+	env.background_color = m.sky
+	env.ambient_light_color = m.ambient
+	env.ambient_light_energy = m.ambient_energy
+	env.fog_light_color = m.fog
+	env.fog_density = m.fog_density
+	moon.light_color = m.moon
+	moon.light_energy = m.moon_energy
+	moon.rotation_degrees = Vector3(m.moon_from.x, m.moon_from.y, 0)
 
 # ------------------------------------------------------------ огонь в жаровнях
 func _fire(at: Node3D, size := 1.0, reach := 7.5, energy := 3.0, shadow := true) -> void:

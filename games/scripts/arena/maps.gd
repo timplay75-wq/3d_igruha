@@ -1,23 +1,33 @@
 class_name Maps
-## Карты, на которых идёт бой. Новая строка здесь, и карта сама появляется в меню.
+## Все карты, где можно драться. Новая арена: файл maps/ID.gd (наследник BuiltArena) и строка здесь, в меню она появится сама.
 
-## id: название, подсказка, скрипт карты (наследник Place). Модель берётся из assets/models/<id>.glb, если она есть,
-## картинка для меню из assets/maps/<id>.jpg. foes: с кем там бой, пока не выбрали других; не указаны, значит такие же, как на арене.
+## title и note видны в меню, там же картинка assets/maps/<id>.jpg. foes: с кем там бой, пока не выбрали других;
+## не указаны, значит такие же, как на арене.
 const LIST := {
-	arena = {title = "Арена", note = "Круглый двор с колоннами, всё на виду", file = "res://scripts/arena/arena.gd"},
-	outpost = {title = "Аванпост", note = "Ворота, двор, коридор и зал мага. Стража сначала тебя не видит", file = "res://scripts/arena/outpost.gd",
+	arena = {title = "Арена", note = "Круг и шесть колонн, ловушек нет"},
+	outpost = {title = "Аванпост", note = "Костёр у ворот, двор, коридор и зал мага. Стража сначала тебя не видит",
 		foes = [{kind = "mage", level = 2}, {kind = "sword"}, {kind = "sword"}, {kind = "sword"}, {kind = "sword"}]},
+	divide = {title = "Перегородка", note = "Небольшой двор, стена посередине"},
+	plaza = {title = "Площадь", note = "Самая большая и открытая, для толпы"},
+	ring = {title = "Круг над бездной", note = "Маленькая, спрятаться негде"},
+	rift = {title = "Расщелина", note = "Через пропасть только два моста, а снаряды летят"},
+	forge = {title = "Кузница", note = "Русла лавы и огненные гейзеры"},
+	crypt = {title = "Склеп", note = "Тесные ходы, зал посередине, шипы"},
+	mill = {title = "Жернова", note = "Пилы и шипы вокруг источника маны"},
+	garden = {title = "Заброшенный сад", note = "Низкие ограды и источники маны"},
+	sands = {title = "Раскоп", note = "Песок, ямы и валуны"},
 }
 
 static func has(id: String) -> bool: return LIST.has(id)
 
-## Собирает карту: осталось добавить её в сцену.
+## Собирает карту: осталось добавить её в сцену. У арены и аванпоста есть нарисованная модель, остальные строит их скрипт.
 static func build(id: String) -> Place:
-	var about: Dictionary = LIST[id]
-	var p := (load(about.file) as GDScript).new() as Place
+	var file := "res://scripts/arena/maps/%s.gd" % id
+	if not ResourceLoader.exists(file): file = "res://scripts/arena/%s.gd" % id
+	var p := (load(file) as GDScript).new() as Place
 	p.id = id
-	p.title = about.title
-	p.name = "Arena"
+	p.title = LIST[id].title if has(id) else id
+	p.name = "Place"
 	var model := "res://assets/models/%s.glb" % id
 	if ResourceLoader.exists(model):
 		var m := (load(model) as PackedScene).instantiate()

@@ -19,8 +19,6 @@ const LITTER: Array[String] = ["projectiles", "pillars", "vortexes", "rifts"]   
 @onready var ears: AudioListener3D = $Ears
 @onready var hud: Hud = $Interface/Hud
 @onready var menu: Menu = $Interface/Menu
-@onready var _sky: Environment = $WorldEnvironment.environment
-@onready var _moon := $Moon.duplicate() as DirectionalLight3D   ## какой она была до того, как карта её перекрасила
 
 var arena: Place
 var state := State.TITLE
@@ -88,10 +86,6 @@ func _build_map() -> void:
 	arena = Maps.build(Settings.map)
 	arena.hero = hero
 	add_child(arena)
-	# небо и луна снова обычные, а дальше карта красит их как хочет
-	$WorldEnvironment.environment = _sky.duplicate()
-	$Moon.free()
-	add_child(_moon.duplicate())
 	arena.light_up($WorldEnvironment.environment, $Moon)
 	camera.show_at = arena.show_at
 	for kind: String in _pool: for f: Fighter in _pool[kind]: _brief(f)
@@ -208,6 +202,7 @@ func parade() -> void:
 	var m := 0
 	var k := 0
 	var alone := mages.is_empty()
+	var taken: Array[Vector3] = [hero.global_position]
 	for i in team.size():
 		# маги в середине, рыцари вокруг них, дальние ряды левее и правее
 		var at := Vector3(0.1, 0, -2.3)
@@ -219,7 +214,8 @@ func parade() -> void:
 			at = Vector3(side * (1.9 + 1.6 * (k / 2)) + 0.2, 0, -2.6 - 0.65 * k) if not alone else Vector3(0.6 + side * (k + 1) / 2 * 1.9 * (1.0 if k > 0 else 0.0), 0, -2.2 - 0.5 * k)
 			if m > 1 and not alone: at.z -= 1.6
 			k += 1
-		team[i].reset(arena.beside(o + at), o + Vector3(0, 0, 4))
+		taken.append(arena.beside(o + at, taken))
+		team[i].reset(taken[-1], o + Vector3(0, 0, 4))
 		if team[i] is Mage: team[i].visual().dress(level_of(i))
 		team[i].visual().reset()
 
@@ -295,27 +291,32 @@ func _place() -> void:
 	_set_up()
 	hero.reset(arena.hero_at, arena.foe_at)
 	hero.visual().reset()
+	var posts := _posts()
 	for i in team.size():
-		var p := _post(i)
 		team[i].control = false
-		team[i].reset(p, arena.watch(p) if arena.posted else arena.hero_at)
+		team[i].reset(posts[i], arena.watch(posts[i]) if arena.posted else arena.hero_at)
 		team[i].visual().reset()
 	for m in mages: if m.brain is AIBrain: ai(m).restart()
 	squad.gather(knights.duplicate(), hero, mages)
 	siege.begin()
 
-## Где i-му врагу стоять: куда поставили руками, а если не ставили, то место выбирает карта.
-func _post(i: int) -> Vector3:
-	if crew[i].at != null: return arena.hold(crew[i].at, 0.6)
-	var f := team[i]
-	var same: Array = mages if f is Mage else knights
-	var p := arena.spot(same.find(f), same.size(), f is Mage)
-	if arena.posted: return p
-	var away := Place.flat(p - arena.hero_at).normalized()
-	# маг за спинами рыцарей, лучник за спинами мечников
-	if f is Mage and not knights.is_empty(): p = arena.beside(p + away * FAR)
-	elif f is Archer: p = arena.beside(p + away * 1.8)
-	return p
+## Где кому из врагов стоять: куда поставили руками, а кого не ставили, тому место выбирает карта.
+func _posts() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var ready := arena.places(team.size())                            # первое место главное, поэтому маги идут первыми
+	for i in team.size():
+		var f := team[i]
+		if crew[i].at != null: out.append(arena.hold(crew[i].at, 0.6)); continue
+		var same: Array = mages if f is Mage else knights
+		if not ready.is_empty(): out.append(ready[same.find(f) + (0 if f is Mage else mages.size())]); continue
+		var p := arena.spot(same.find(f), same.size(), f is Mage)
+		var away := Place.flat(p - arena.hero_at).normalized()
+		# маг за спинами рыцарей, лучник за спинами мечников
+		if arena.posted: out.append(p); continue
+		if f is Mage and not knights.is_empty(): p += away * FAR
+		elif f is Archer: p += away * 1.8
+		out.append(arena.beside(p, out))
+	return out
 
 ## Противники и условия. На тренировке их меняют на ходу, поэтому отдельно от расстановки.
 func _set_up() -> void:
@@ -518,7 +519,6 @@ func _process(dt: float) -> void:
 
 func _exit_tree() -> void:
 	if training: _write("тренировка")
-	_moon.free()
 
 func _physics_process(dt: float) -> void:
 	if state != State.FIGHT: return

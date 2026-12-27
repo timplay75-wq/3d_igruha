@@ -192,7 +192,7 @@ func _goal() -> Array:
 	var off := -_off()
 	var at := squad.ahead(clampf((off.length() - 1.2) / (Balance.SPEED * me.swift) * 0.7, 0.0, 1.3))
 	var way := off.normalized() if off.length() > 0.05 else Vector3.BACK
-	if role == Role.GUARD: return [squad.guard_post(ward, post), 0.25]
+	if role == Role.GUARD: return [Place.now.hold(squad.guard_post(ward, post)), 0.25]
 	if role == Role.FLANK: return [Place.now.around(at, Vector3(sin(slot), 0, cos(slot)), ring), 0.5]
 	if mood == Mood.WALK: return [Place.now.around(at, way.rotated(Vector3.UP, 0.5 * _side), 3.2), 0.4]
 	if _rest > 0.25: return [Place.now.around(at, way.rotated(Vector3.UP, 0.45 * _side), 2.7), 0.3]
@@ -203,7 +203,7 @@ func _goal() -> Array:
 			var his := _flat(q.global_position - foe.global_position)
 			var apart := rad_to_deg(his.signed_angle_to(off, Vector3.UP))
 			if his.length() < off.length() + 1.0 and absf(apart) < 70.0:
-				return [at + way.rotated(Vector3.UP, deg_to_rad(70.0 - absf(apart)) * (1.0 if apart >= 0.0 else -1.0)) * 1.9, 0.3]
+				return [Place.now.hold(at + way.rotated(Vector3.UP, deg_to_rad(70.0 - absf(apart)) * (1.0 if apart >= 0.0 else -1.0)) * 1.9), 0.3]
 	return [at, 0.75 + me.hit_radius() + foe.hit_radius()]
 
 func _steer() -> Vector3:
@@ -271,7 +271,7 @@ func _danger(vel: Vector3) -> float:
 		var off := _flat(at + vel * 0.4 - m.global_position)
 		var ang := rad_to_deg(m.facing().angle_to(off))
 		if ang < 30.0: sum += (1.0 - ang / 30.0) * 2.0 * (0.3 if _brave else 1.0)
-	return sum
+	return sum + Place.now.danger(at, vel)
 
 ## Снаряд рыцарь замечает не сразу, и отходит не от каждого.
 func _notice() -> void:

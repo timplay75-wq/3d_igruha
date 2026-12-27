@@ -55,8 +55,8 @@ func _share() -> void:
 	# лучники держатся сами по себе, очередь на удар мечом не для них
 	var rest := living().filter(func(k: Knight) -> bool: return not k is Archer)
 	if rest.is_empty(): return
-	# магов прикрывают, но не всем отрядом: иначе давить некому
-	for m in mages:
+	# магов прикрывают, но не всем отрядом: иначе давить некому. Осторожным охрана в первую очередь
+	for m: Mage in mages.filter(_careful) + mages.filter(func(q: Mage) -> bool: return not _careful(q)):
 		for i in _guards(m):
 			if rest.size() < 2: break
 			var post := guard_post(m, i)

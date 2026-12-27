@@ -83,6 +83,7 @@ var _log_i := 0
 var _seen: Seen                   ## враг, каким маг его знает сейчас
 var _last_pos := Vector3.ZERO     ## где видел в последний раз
 var _lost := 0.0                  ## сколько не видит
+var _at_well := false             ## стоит в источнике маны
 var _now := 0.0
 var _dt := 0.0
 var _shown := true                ## маг сейчас виден на экране игрока
@@ -202,6 +203,8 @@ func _observe(dt: float) -> void:
 		_last_pos = _seen.pos + _seen.vel.limit_length(Balance.SPEED) * lvl.reaction * 0.7
 	else:
 		_lost += dt
+		# среди стен слышно, куда он ушёл, иначе маг караулит пустое место
+		if _lost > 1.5 and Place.now.maze: _last_pos = _last_pos.move_toward(foe.global_position, 3.0 * dt)
 
 func _foe_dist() -> float: return _flat(_last_pos - mage.global_position).length()
 func _flat(v: Vector3) -> Vector3: return Vector3(v.x, 0, v.z)
@@ -633,6 +636,13 @@ func _steer() -> Vector3:
 	if plan == Plan.MELEE: w_strafe = 0.15 + (0.5 if d > 3.0 else 0.0)
 	elif plan == Plan.FLAME: w_strafe = 0.35
 	elif plan == Plan.RECOVER: w_strafe = 0.6
+	# прямо к врагу не пройти или его не видно: идём в обход, как показывает карта
+	var via := Place.now.toward(me, foe_at, mage.hit_radius(), _strafe) if Place.now.maze and (d > want + 0.6 or _lost > 0.6) else foe_at
+	var detour := _flat(via - me).normalized() if via.distance_to(foe_at) > 0.5 else Vector3.ZERO
+	# мана кончается, а рядом источник: туда, если герой не стоит на дороге. Ученик про источник не думает
+	var well := Place.now.well(me) if lvl.cover > 0.3 and plan != Plan.MELEE and mage.mana < (75.0 if plan == Plan.RECOVER or _at_well else 40.0) else Vector3.INF
+	_at_well = well != Vector3.INF and _flat(well - me).length() < 1.6
+	if well != Vector3.INF and not _at_well: well = Place.now.toward(me, well, mage.hit_radius(), _strafe)
 	var best := -1e9
 	var out := Vector3.ZERO
 	for i in DIRS + 1:
@@ -644,7 +654,9 @@ func _steer() -> Vector3:
 		var s := 0.0
 		# дистанция до врага
 		var dist := _flat(foe_at - p).length()
-		s -= maxf(0.0, absf(dist - want) - (0.2 if plan == Plan.MELEE else 0.9)) * (1.6 if plan == Plan.MELEE else 0.75)
+		if detour != Vector3.ZERO: s += dir.dot(detour) * 2.2 - maxf(0.0, want - 0.9 - dist) * 0.75
+		else: s -= maxf(0.0, absf(dist - want) - (0.2 if plan == Plan.MELEE else 0.9)) * (1.6 if plan == Plan.MELEE else 0.75)
+		if well != Vector3.INF: s -= clampf(_flat(well - p).length() - 1.0, 0.0, 6.0) * 0.6
 		s += dir.dot(tan) * w_strafe
 		s += dir.dot(_move) * 0.35
 		if i == DIRS: s -= 0.35                                       # стоять на месте человеку скучно
@@ -674,7 +686,7 @@ func _steer() -> Vector3:
 ## Насколько опасно идти с такой скоростью: снаряды, метки, струя огня.
 func _danger(p: Vector3, vel: Vector3) -> float:
 	var me := mage.global_position
-	var sum := 0.0
+	var sum := Place.now.danger(me, vel)
 	for id: int in _threats:
 		var t: Threat = _threats[id]
 		if _now < t.notice_at or not is_instance_valid(t.node): continue
@@ -871,6 +883,7 @@ func _lands_in_fire(dir: Vector3) -> bool:
 	if _beyond(mage.global_position + dir * Balance.DASH_DISTANCE) > 0.3: return true
 	if lvl.fire_care < 0.5: return false
 	var at := mage.global_position + dir * Balance.DASH_DISTANCE
+	if Place.now.danger(at, Vector3.ZERO) > 1.0: return true
 	for id: int in _threats:
 		var t: Threat = _threats[id]
 		if _now < t.notice_at or not is_instance_valid(t.node) or not t.node is FirePillar: continue

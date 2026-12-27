@@ -2,7 +2,7 @@ class_name Hit
 extends RefCounted
 ## Одно попадание.
 
-enum Kind { BOLT, FIREBALL, PILLAR, FLAME, BURN, PUNCH, BLADE, GUST, VORTEX, SLAM, SWORD, ARROW, BARREL }
+enum Kind { BOLT, FIREBALL, PILLAR, FLAME, BURN, PUNCH, BLADE, GUST, VORTEX, SLAM, SWORD, ARROW, BARREL, TRAP }
 
 var kind := Kind.BOLT
 var amount := 0.0

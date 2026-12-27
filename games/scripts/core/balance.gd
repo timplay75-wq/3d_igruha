@@ -250,6 +250,14 @@ static var MODE_SHORT := 0.65     ## и держится меньше
 const MODE_VORTEX := 0.45         ## вихрь сразу настолько горячий или ледяной
 
 # ========== лёд, снаряды: сосулька, луч, оковы, град, раскол ==========
+const ICICLE_COST := 12.0
+const ICICLE_DAMAGE := 9.0
+const ICICLE_CHILL := 0.30         ## четыре подряд замораживают
+const ICICLE_SPEED := 26.0
+const ICICLE_RADIUS := 0.18
+const ICICLE_RANGE := 20.0
+const ICICLE_WINDUP := 0.14
+const ICICLE_TIME := 0.55          ## темп: держишь клавишу, и летят одна за другой
 
 # ========== лёд, земля: стена, мороз, холод вокруг ==========
 

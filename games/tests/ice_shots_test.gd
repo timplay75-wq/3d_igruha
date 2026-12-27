@@ -2,6 +2,7 @@ extends "res://tests/bench.gd"
 ## Лёд, снаряды: холод на телах, сосулька, луч, оковы, град, раскол.
 ## godot --headless --fixed-fps 120 --path . res://tests/ice_shots_test.tscn [-- only=icicle,hail]
 var only := PackedStringArray()
+var shots := {}                         ## сколько раз герой колдовал каждый скилл
 
 func near(a: float, b: float, by := 0.6) -> bool: return absf(a - b) < by
 func does(what: String) -> bool: return only.is_empty() or only.has(what)
@@ -21,6 +22,8 @@ func _ready() -> void:
 	await open(["icicle", "ice_beam", "shackles", "hail", "shatter"])
 	take_hands()
 	if does("body"): await _body()
+	h.spell_cast.connect(func(id: String) -> void: shots[id] = shots.get(id, 0) + 1)
+	if does("icicle"): await _icicle()
 	finish()
 
 ## Холод на теле: иней, глыба, поза, лёд на ногах. И всё за собой убирает.
@@ -50,3 +53,21 @@ func _body() -> void:
 	await fresh(6.0); ice(1.0); await wait(0.2); f.take_hit(Hit.make(Hit.Kind.BLADE, 900.0, h, f.chest())); await wait(0.1)
 	check("убит во льду: глыбы нет, тело падает", not f.alive() and cold._ice == null and not cold._still.hold)
 	await wait(3.0); await fresh(6.0); await wait(3.0); check("за собой всё убрал: эффектов было %d, стало %d" % [before, litter()], litter() <= before + 1)
+
+func flying() -> Array: return get_tree().get_nodes_in_group("projectiles")
+func vortex_at(at: Vector3) -> Vortex:
+	var v := Vortex.spawn(h, Vector3(0, 0, -1)); v.vel = Vector3.ZERO; v.global_position = at; v.set_physics_process(false); return v
+
+func _icicle() -> void:
+	print("сосулька")
+	await fresh(10.0); var mana := h.mana; await cast("icicle"); check("стоит %.0f маны" % (mana - h.mana), near(mana - h.mana, Balance.ICICLE_COST, 1.2))
+	await wait(0.12); check("вылетела одна, %.0f м/с, хватит на %.0f м" % [flying()[0].vel.length(), flying()[0].vel.length() * (flying()[0].life + 0.03)], flying().size() == 1 and near(flying()[0].vel.length(), Balance.ICICLE_SPEED))
+	await wait(0.5); check("попала: урон %.1f, холода %.2f" % [got(Hit.Kind.ICE), f.chill], near(got(Hit.Kind.ICE), Balance.ICICLE_DAMAGE, 0.1) and near(f.chill, Balance.ICICLE_CHILL, 0.02))
+	await fresh(8.0); shots.clear(); await cast("icicle", 2.4); check("держишь 2,4 с: брошено %d, враг замёрз %s" % [shots.icicle, f.frozen()], shots.icicle == 5 and f.frozen())
+	await fresh(9.0); fire_at(3.0); await cast("icicle"); await wait(0.7); check("над огнём растаяла: урона %.1f" % got(Hit.Kind.ICE), got(Hit.Kind.ICE) == 0.0 and flying().is_empty())
+	await fresh(9.0); var v := vortex_at(Vector3(0, 0, 3)); await cast("icicle"); await wait(0.7); check("вихрь её съел и заледенел: лёд %.2f, урона %.1f" % [v.frost, got(Hit.Kind.ICE)], v.frost > 0.5 and got(Hit.Kind.ICE) == 0.0)
+	await fresh(7.0); f.shield = true; mana = f.mana; await cast("icicle"); await wait(0.5); check("щит удержал: здоровье %.0f, холода %.2f" % [f.hp, f.chill], f.hp == f.hp_max and f.shield and near(f.chill, Balance.ICICLE_CHILL * Balance.SHIELD_COLD, 0.02))
+	for q: Array in [[Mage.Mode.ICE, Balance.MODE_STRONG], [Mage.Mode.FIRE, Balance.MODE_WEAK]]:
+		await fresh(7.0); h.set_mode(q[0]); await cast("icicle"); await wait(0.5); check("режим %s: урон %.1f, холода %.2f" % [Mage.Mode.keys()[q[0]], got(Hit.Kind.ICE), f.chill], near(got(Hit.Kind.ICE), Balance.ICICLE_DAMAGE * q[1], 0.1) and near(f.chill, Balance.ICICLE_CHILL * q[1], 0.02))
+	await fresh(7.0); await cast("icicle", 0.03); f.global_position.x = 40.0; h.take_hit(Hit.make(Hit.Kind.BOLT, 5.0, f, h.chest())); await wait(0.3); check("удар сбил замах: в воздухе %d, в руке пусто" % flying().size(), flying().is_empty() and h.visual().find_children("*", "MeshInstance3D", false, false).all(func(n: MeshInstance3D) -> bool: return n.mesh != IceShotsFx.spike(0) and n.mesh != IceShotsFx.spike(1) and n.mesh != IceShotsFx.spike(2)))
+	await wait(1.5); check("за собой всё убрала: осталось %d" % litter(), litter() == 0)

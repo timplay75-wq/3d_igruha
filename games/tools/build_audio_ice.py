@@ -43,3 +43,11 @@ d = 0.42; y = np.zeros(int(d * SR))
 for q in range(9):                                      # трещит всё чаще
     i = int((1 - (1 - q / 9) ** 1.7) * 0.36 * SR); g = snap(0.05, 0.004 + 0.003 * synth.rng.random(), synth.rng.uniform(1400, 3000), 9000) * (0.45 + 0.55 * q / 9); y[i:i + len(g)] += g
 save('ice_creak', mix(y, 0.25 * sweep(d, 700, 1900, 0.25, 0.3) * rise(d, 1.5)), -17)
+
+# ---------- сосулька ----------
+for i, k in enumerate((0.92, 1.0, 1.1)):
+    d = 0.32
+    save(f'icicle_{i + 1}', mix(0.9 * sweep(d, 2100 * k, 6400 * k, 0.45, 0.2) * bell(d, 0.22, 1.2) ** 1.3, 0.55 * snap(d, 0.006, 2600), 0.5 * glass(d, 2300 * k, 0.09, 4)), -15)
+for i, k in enumerate((0.95, 1.08)):
+    d = 0.5
+    save(f'icicle_hit_{i + 1}', mix(1.2 * snap(d, 0.012, 1300), 0.55 * tone(d, 260 * k, 120, 0.02) * fall(d, 0.035), 0.5 * glass(d, 1900 * k, 0.10, 5), 0.75 * tinkle(d, 8, 2400, 6000, 0.02, 0.8)), -13)

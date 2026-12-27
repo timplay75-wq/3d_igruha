@@ -17,7 +17,7 @@ void fragment() {
 	float t = UV.y;                       // 0 голова, 1 конец хвоста
 	float n = texture(noise_tex, vec2(UV.x * 0.4, t * 0.7 - TIME * 3.0)).r;
 	float w = mix(1.0, 0.25, t);
-	float a = smoothstep(w, w * 0.2, x) * pow(1.0 - t, 1.6) * smoothstep(0.0, 0.05, t);
+	float a = smoothstep(w, w * 0.2, x) * pow(max(1.0 - t, 0.0), 1.6) * smoothstep(0.0, 0.05, t);
 	a *= mix(1.0, n * 1.7, smoothstep(0.1, 0.7, t));
 	float core = smoothstep(0.35, 0.0, x) * (1.0 - t);
 	ALBEDO = mix(color, vec3(1.0), core * 0.8) * energy;

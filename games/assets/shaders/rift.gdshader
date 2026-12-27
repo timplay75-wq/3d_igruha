@@ -19,6 +19,6 @@ void fragment() {
 	float n = texture(noise_tex, vec2(UV.x * 5.0, 0.23)).r;
 	float high = lens * (0.25 + 0.95 * smoothstep(0.35, 0.75, n)) + 0.001;
 	float sheet = smoothstep(high, high * 0.15, y) * (0.25 + 0.75 * smoothstep(0.45, 0.66, n));
-	ALBEDO = mix(color, vec3(1.0), mix(core * 0.8, pow(1.0 - y, 3.0) * 0.7, up)) * energy;
+	ALBEDO = mix(color, vec3(1.0), mix(core * 0.8, pow(max(1.0 - y, 0.0), 3.0) * 0.7, up)) * energy;
 	ALPHA = clamp(mix(slit, sheet, up) * fade, 0.0, 1.0);
 }

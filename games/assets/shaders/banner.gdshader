@@ -11,7 +11,7 @@ varying float shade;
 varying float kind;
 vec3 dye(vec3 field, vec3 edge, vec3 mark, float what) { return what > 0.75 ? edge : (what > 0.25 ? mark : field); }
 void vertex() {
-	vec3 c = pow(COLOR.rgb, vec3(1.0 / 2.2));
+	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(1.0 / 2.2));
 	kind = c.r;
 	shade = c.g * 2.0;
 	down = c.b;

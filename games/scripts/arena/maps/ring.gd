@@ -24,7 +24,8 @@ void fragment() {
 	float a = texture(noise_tex, p * 0.013 + TIME * vec2(0.0022, 0.0010)).r;
 	float b = texture(noise_tex, p * 0.037 + TIME * vec2(-0.0016, 0.0028)).a;
 	float n = smoothstep(0.30, 0.90, a * 0.6 + b * 0.5);
-	float halo = glow * exp(-pow((r - 8.5) / 3.6, 2.0)) * (0.35 + 0.65 * n);
+	float off = (r - 8.5) / 3.6;                 // не pow: степень отрицательного числа видеокарта не считает
+	float halo = glow * exp(-off * off) * (0.35 + 0.65 * n);
 	ALBEDO = color * (0.55 + 0.6 * n + halo);
 	ALPHA = clamp(n * opacity + halo * 0.30, 0.0, 1.0) * (1.0 - smoothstep(22.0, 42.0, r));
 }"

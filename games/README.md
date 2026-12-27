@@ -142,6 +142,7 @@ godot --headless --fixed-fps 120 --path . res://tests/foes_test.tscn
 tests/run_sims.sh 2 2 6 rules=new
 tests/run_sims.sh 2 2 6 sa=2 sb=1
 godot --headless --fixed-fps 60 --path . res://tests/one_skill.tscn -- skill=drill lv=3 n=12 win=1
+godot --fixed-fps 30 --path . res://tests/shots.tscn -- window out=/tmp/shots only=poster,aim,brawl_1
 ```
 
 Чужие материалы и лицензии: `CREDITS.md`.

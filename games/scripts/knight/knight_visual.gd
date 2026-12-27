@@ -93,7 +93,7 @@ func _copy(f: Frame_) -> Frame_: return Frame_.new(f.t, f.hand, f.blade, f.twist
 
 ## k: насколько ушли от a к b. Замах мягкий, сам удар ровный и резкий.
 func _between(a: Frame_, b: Frame_, k: float) -> Frame_:
-	var blade := a.blade.slerp(b.blade, k) if a.blade.dot(b.blade) > -0.98 else a.blade.lerp(b.blade + Vector3.UP * 0.1, k)
+	var blade := a.blade.lerp(b.blade, k) if a.blade.angle_to(b.blade) < 0.01 else a.blade.slerp(b.blade, k) if a.blade.dot(b.blade) > -0.98 else a.blade.lerp(b.blade + Vector3.UP * 0.1, k)
 	# к рукояти левая рука тянется от того места, где была
 	var off := BOTH
 	if b.off != BOTH: off = (_grip2(a) if a.off == BOTH else a.off).lerp(b.off, k)

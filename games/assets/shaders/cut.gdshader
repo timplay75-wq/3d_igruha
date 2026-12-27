@@ -19,7 +19,7 @@ void fragment() {
 	float n = texture(noise_tex, vec2(UV.x * 7.0, 0.31)).r;
 	float len = texture(noise_tex, vec2(UV.x * 5.0, 0.77)).g;
 	float line = smoothstep(0.55, 0.72, n) * smoothstep(1.0 - len * 1.3, 1.0, UV.y);
-	float a = (line * 0.55 + 0.16 * pow(UV.y, 3.0)) * smoothstep(1.0, 0.92, u) * fade;
+	float a = (line * 0.55 + 0.16 * pow(max(UV.y, 0.0), 3.0)) * smoothstep(1.0, 0.92, u) * fade;
 	ALBEDO = mix(color, vec3(1.0), line * 0.4 * UV.y) * energy;
 	ALPHA = clamp(a, 0.0, 1.0);
 }

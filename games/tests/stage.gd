@@ -7,28 +7,42 @@ extends Node
 ##          для позднего момента, например at=6, хватит draw=4.5
 ##   near   метров до врага (6.5); mode 1 огненный режим, 2 ледяной; foe=1 скилл нажимает враг, а не герой
 ##   cam    game (как в игре), hero, foe (вблизи), side (сбоку на всю дорожку); zoom для game
+##   map    карта из maps.gd; stand=x,z где на ней стоит герой, враг от него в сторону away (градусы, 0 вглубь)
+##   lv     сила врага 1..3, school его стихия; with=sword,shield,archer,heavy кто ещё рядом с ним; fight=1 они и маг дерутся сами
+##   nice   1 сглаживание и тени как в игре: для картинок, которые увидит игрок
 ##   plan   res://tests/plans/<имя>.gd: свой сценарий. Там могут быть start(stage), hero(stage, it), foe(stage, it); время в stage.t
 ##   out    куда положить картинку; wide ширина одного кадра (800)
 const Hands := preload("res://tests/hands.gd")
-var duel: Duel; var t := -1.0; var arg := {"do": "", "at": "0.5", "hold": "0.1", "near": "6.5", "mode": "0", "foe": "0", "cam": "game", "zoom": "1.0", "plan": "", "out": "/tmp/shot.png", "wide": "800", "pre": "", "draw": ""}
+var duel: Duel; var t := -1.0; var arg := {"do": "", "at": "0.5", "hold": "0.1", "near": "6.5", "mode": "0", "foe": "0", "cam": "game", "zoom": "1.0", "plan": "", "out": "/tmp/shot.png", "wide": "800", "pre": "", "draw": "", "stand": "", "away": "0", "lv": "2", "school": "0", "with": "", "fight": "0", "nice": "0"}
 var at: Array[float] = []; var plan: Object; var shots: Array[Image] = []; var busy := false; var live := false; var draw := -0.3
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): var kv := s.split("=", true, 1); arg[kv[0]] = kv[1]
 	for x in (arg.at as String).split(","): at.append(float(x))
 	seed(7); Duel.hurry = true
 	if arg.plan != "": plan = (load(arg.plan) as GDScript).new()
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-	RenderingServer.directional_shadow_atlas_set_size(1024, true); get_viewport().positional_shadow_atlas_size = 1024
+	if arg.nice != "1":
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		RenderingServer.directional_shadow_atlas_set_size(1024, true); get_viewport().positional_shadow_atlas_size = 1024
 	# пока снимать нечего, кадры не рисуем: на машине без видеокарты каждый стоит треть секунды. Нужен --fixed-fps
 	RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
 	(duel.get_node("Interface") as CanvasLayer).visible = arg.has("hud"); duel.camera.zoom = float(arg.zoom)
-	duel.menu.close(); duel.pack = 0; duel.start(2)
+	var crew: Array = [{kind = "mage", level = int(arg.lv), school = int(arg.school)}]
+	for k in (arg.with as String).split(",", false): crew.append({kind = k})
+	Roster.list = Roster.clean(crew)
+	duel.menu.close(); duel.start()
 	while duel.state != Duel.State.FIGHT: await get_tree().physics_frame
-	for m: Mage in [duel.hero, duel.foe]:
+	if arg.fight != "1": duel.squad.set_physics_process(false)
+	for m: Mage in ([duel.hero, duel.foe] if arg.fight != "1" else [duel.hero]):
 		var b := Hands.new(); b.does = _act.bind(m); m.set_brain(b)
-	duel.foe.global_position = duel.hero.global_position + Vector3(0.8, 0, -float(arg.near)); duel.foe.reset_physics_interpolation()
+	if arg.stand != "": var q := (arg.stand as String).split(","); duel.hero.global_position = Vector3(float(q[0]), 0, float(q[1])); duel.hero.reset_physics_interpolation()
+	var way := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(float(arg.away)))
+	duel.foe.global_position = duel.hero.global_position + way * float(arg.near) + way.cross(Vector3.UP) * 0.8; duel.foe.reset_physics_interpolation()
+	for i in duel.knights.size():
+		var k := duel.knights[i]; if arg.fight != "1": k.set_brain(Brain.new())
+		k.global_position = duel.foe.global_position + way.cross(Vector3.UP) * 1.9 * (i / 2 + 1) * (1.0 if i % 2 == 0 else -1.0) - way * 0.6; k.reset_physics_interpolation()
+		k.yaw = atan2(-way.x, -way.z)
 	duel.hero.set_mode(int(arg.mode) as Mage.Mode); if arg.foe == "1": duel.foe.set_mode(int(arg.mode) as Mage.Mode)
 	if plan and plan.has_method("start"): plan.start(self)
 	var early := float((arg.pre as String).split(":")[1]) if arg.pre != "" else 0.0

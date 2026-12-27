@@ -292,7 +292,8 @@ func _build_flame() -> void:
 	flame.emitting = false
 	flame.fixed_fps = 60
 	flame.collision_base_size = 0.25
-	flame.visibility_aabb = AABB(Vector3(-10, -4, -10), Vector3(20, 9, 20))
+	# струя бьёт вперёд; больше 32 стен рядом видеокарта частицам не считает, поэтому лишнего вокруг не берём
+	flame.visibility_aabb = AABB(Vector3(-4, -3, -3), Vector3(8, 7, 12))
 	flame_root.add_child(flame)
 	var sm := pm.duplicate() as ParticleProcessMaterial
 	sm.spread = 15.0

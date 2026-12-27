@@ -5,7 +5,7 @@ extends Control
 ## Открыть: положить на экран, позвать setup(duel). Закрыть: queue_free(), камера и бойцы вернутся сами.
 
 signal fight                          ## «В бой»
-signal leave                          ## «Назад»
+signal leave                          ## «Назад» или Esc
 
 const TILT := 58.0                    ## наклон камеры, градусы
 const FOV := 36.0
@@ -99,7 +99,6 @@ func _new_map() -> void:
 ## Обычно это карта самой дуэли. Но посреди боя выбранная карта ждёт следующего, и здесь она встаёт на время вместо нынешней.
 func _bring() -> void:
 	_send_off()
-	map = duel.arena
 	if map.id != Settings.map:
 		map.visible = false
 		_guest = Maps.build(Settings.map)
@@ -113,6 +112,7 @@ func _bring() -> void:
 	cam.environment = env
 
 func _send_off() -> void:
+	map = duel.arena
 	if _guest == null: return
 	_guest.free()
 	_guest = null
@@ -507,6 +507,12 @@ func _pick(names: Array, now: int, on: Callable) -> Control:
 	return h
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if e.is_pressed() and (e as InputEventKey).keycode in [KEY_DELETE, KEY_BACKSPACE] and picked >= 0 and held < 0:
-		get_viewport().set_input_as_handled()
-		remove(picked)
+	if not e.is_pressed() or e.is_echo(): return
+	match (e as InputEventKey).keycode:
+		KEY_ESCAPE:
+			# тащили врага: сначала он возвращается на место
+			if held >= 0: _stand(held, posts[held]); held = -1
+			else: leave.emit()
+		KEY_DELETE, KEY_BACKSPACE when picked >= 0 and held < 0: remove(picked)
+		_: return
+	get_viewport().set_input_as_handled()

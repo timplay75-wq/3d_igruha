@@ -30,7 +30,8 @@ var _ice_base: ShaderMaterial
 var _warned := false
 var _feet: Node3D                     ## лёд на ногах
 var _feet_mat: ShaderMaterial
-var _feet_warned := false
+var _tied := 0.0                      ## сколько ногам ещё стоять во льду, каким видели в прошлый раз
+var _mute := false
 
 func _ready() -> void:
 	see = get_parent() as BodyVisual
@@ -86,7 +87,7 @@ func _freeze() -> void:
 	Fx.glow(who.chest(), tint.lerp(Color.WHITE, 0.4), 2.6, 0.16, 2.4)
 	Fx.ring(at, 1.7, tint, 0.32, 2.6)
 	Fx.add_shake(0.16)
-	Sfx.play("freeze", who.chest())
+	_say("freeze", who.chest())
 
 func _on_thawed(cracked: bool) -> void:
 	if _ice == null: return
@@ -108,14 +109,14 @@ func _smash(_h: Hit) -> void:
 	Fx.light(who.chest(), tint, 6.0, 7.0, 0.4)
 	Fx.add_shake(0.5)
 	Fx.hit_stop(0.07)
-	Sfx.play("ice_smash", who.chest(), 1.0)
+	_say("ice_smash", who.chest(), 1.0)
 
 ## Время вышло: лёд осыпается сам.
 func _crumble() -> void:
 	_fly(0.45, 0.55)
 	IceFx.shards(who.chest(), Vector3.UP, tint, 14, 3.4, 100.0, 0.34, 0.7)
 	IceFx.mist(who.global_position + Vector3.UP * 0.2, 0.8, 7, 0.9, tint, 0.18)
-	Sfx.play("ice_fall", who.chest())
+	_say("ice_fall", who.chest())
 
 ## Огонь растопил: вместо осколков пар.
 func _melt() -> void:
@@ -129,17 +130,16 @@ func _melt() -> void:
 	tw.chain().tween_callback(gone.queue_free)
 	_ice = null
 	IceFx.mist(who.chest(), 1.1, 14, 1.2, Color(0.95, 1.0, 1.0), 0.26)
-	Sfx.play("ice_hiss", who.chest())
+	_say("ice_hiss", who.chest())
 
 func _on_doused() -> void:
 	IceFx.mist(who.chest() + Vector3.DOWN * 0.2, 0.75, 12, 1.0, Color(0.95, 1.0, 1.0), 0.28)
 	Fx.sparks(who.chest(), Vector3.UP, tint, 10, 4.0, 60.0, 0.7, 0.4, -2.0)
-	Sfx.play("ice_hiss", who.chest())
+	_say("ice_hiss", who.chest())
 
 ## Ноги примёрзли: лёд вокруг ступней.
 func _bind() -> void:
 	if _feet: _feet.queue_free()
-	_feet_warned = false
 	_feet_mat = IceFx.ice(tint, {energy = 1.2})
 	_feet = Node3D.new()
 	add_child(_feet)
@@ -149,14 +149,16 @@ func _bind() -> void:
 	IceFx.shards(at + Vector3.UP * 0.15, Vector3.UP, tint, 10, 4.5, 80.0, 0.22, 0.5)
 	IceFx.mist(at + Vector3.UP * 0.1, 0.7, 6, 0.8, tint, 0.20)
 	Fx.ring(at, 1.3, tint, 0.28, 2.6)
-	Sfx.play("ice_grip", at)
+	_say("ice_grip", at)
 
 # ================================================================ каждый кадр
 func _process(dt: float) -> void:
 	_t += dt
 	# новый бой начался, пока лёд ещё стоял: сигнала не было, убираем молча
 	if _ice and not who.frozen(): _ice.queue_free(); _let_go(false)
-	if _feet and who.bound_left <= 0.0: _free_feet(who.alive())
+	if _feet:
+		if who.bound_left > 0.0: _tied = who.bound_left
+		else: _free_feet(_tied > 0.1 and who.burn_left <= 0.0)
 	var want := 1.0 if who.frozen() else who.chill
 	_level = move_toward(_level, want, dt * (5.0 if want > _level else 4.0 if who.burn_left > 0.0 else 1.3))
 	_dress(_level > 0.01)
@@ -180,7 +182,7 @@ func _shiver(_dt: float) -> void:
 	var k := 1.0 - _left / WARN
 	if not _warned:
 		_warned = true
-		Sfx.play("ice_creak", who.chest())
+		_say("ice_creak", who.chest())
 		IceFx.shards(who.chest() + Vector3.UP * 0.3, Vector3.UP, tint, 5, 3.0, 90.0, 0.18, 0.5)
 	_ice_mat.set_shader_parameter("cracks", 0.35 + 0.65 * k)
 	_ice_base.set_shader_parameter("cracks", k)
@@ -189,6 +191,8 @@ func _shiver(_dt: float) -> void:
 	see.tilt.position += off * 0.6
 
 # ================================================================ помощь
+func _say(n: String, at: Vector3, vol := 0.0, pitch := 1.0) -> void: if not _mute: Sfx.play(n, at, vol, pitch)
+
 ## Иней на всех частях тела и на плаще. Что надето на бойца, узнаём, только когда он озяб.
 func _dress(on: bool) -> void:
 	if on == not _coat.is_empty(): return
@@ -249,7 +253,7 @@ func _free_feet(quiet: bool) -> void:
 	tw.tween_callback(gone.queue_free)
 	if quiet: return
 	IceFx.shards(who.global_position + Vector3.UP * 0.2, Vector3.UP, tint, 14, 4.0, 85.0, 0.26, 0.55)
-	Sfx.play("ice_fall", who.global_position, -5.0, 1.25)
+	_say("ice_fall", who.global_position, -5.0, 1.25)
 
 ## Кристаллы венком: растут из земли наружу. far: радиус венка, high: высота, wait: через сколько начинают.
 func _grow(to: Node3D, m: ShaderMaterial, n: int, far: float, high: float, wait: float) -> void:
@@ -326,16 +330,21 @@ static func block(kind := 0) -> ArrayMesh:
 			face.call(rows[2][i], tip, rows[2][j], rng.randf(), false)
 		return st.commit()) as ArrayMesh
 
-## Показать всё разом под чёрным экраном: видеокарта собирает шейдеры заранее.
+## Показать всё разом под чёрным экраном: видеокарта собирает шейдеры заранее. Потом само уберётся.
 static func warm_up(m: Mage) -> void:
-	var all := m.visual().get_children().filter(func(n: Node) -> bool: return n is FrostBody)
-	if all.is_empty(): return
-	var q := all[0] as FrostBody
-	q._freeze()
-	q._bind()
-	q._dress(true)
-	q._frost.set_shader_parameter("level", 1.0)
-	q._breath.emitting = true
+	for n in m.visual().get_children(): if n is FrostBody:
+		var q := n as FrostBody
+		q.set_process(false)
+		q._mute = true
+		q._freeze()
+		q._bind()
+		q._tied = 1.0
+		q._dress(true)
+		q._frost.set_shader_parameter("level", 1.0)
+		q._breath.emitting = true
+		for i in 12: await q.get_tree().process_frame
+		q._mute = false
+		q.set_process(true)
 
 ## Последним, после всех анимаций, ставит кости так, как они стояли в миг заморозки.
 class Still extends SkeletonModifier3D:

@@ -164,6 +164,12 @@ func _score(t: float) -> float:
 		if m is Knight and (m as Knight).winding(): s += 0.35
 	for v in Combat.vortexes(duel): if _seen(v.global_position): s += 1.0 + v.heat
 	for z in get_tree().get_nodes_in_group("pillars"): if (z as FirePillar).burning() and _seen((z as FirePillar).global_position): s += 0.5
+	# шипы вышли, пила рядом с кем-то
+	for trap: Trap in ((Place.now as BuiltArena).traps if Place.now is BuiltArena else [] as Array[Trap]):
+		if trap is Spikes and (trap as Spikes).left() <= 0.0 and _seen(trap.global_position): s += 0.8
+		elif trap is Saw:
+			var blade := (trap as Saw).at((trap as Saw)._t)
+			if _seen(blade) and duel.enemies().any(func(m: Fighter) -> bool: return m.alive() and m.global_position.distance_to(blade) < 2.5): s += 0.8
 	# герой у края: полкадра занимает то, что за стеной. Только что ранили: экран красный
 	return s - _outside() * 5.0 - duel.hud._hurt * 1.5
 
@@ -192,8 +198,8 @@ func _physics_process(dt: float) -> void:
 		elif clock - over_at > 2.0: over_at = -1.0; _go()
 		return
 	if clock > float(o.len): _finish(); return
-	# пока на экране надпись или красная вспышка от удара, не снимаем
-	if duel.state != Duel.State.FIGHT or duel.hud._say_t < duel.hud._say_len or duel.hud._hurt > 0.3 or clock - last < 2.2: return
+	# в первые секунды все ещё сходятся; надпись и красная вспышка от удара закрывают картинку
+	if duel.state != Duel.State.FIGHT or duel.fight_time < 2.5 or duel.hud._say_t < duel.hud._say_len or duel.hud._hurt > 0.3 or clock - last < 2.2: return
 	var s := _score(clock)
 	if s > 5.6 - 0.3 * (clock - last) and s >= _score(clock + 0.04): _snap(s)
 

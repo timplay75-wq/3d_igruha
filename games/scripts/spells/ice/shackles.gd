@@ -39,7 +39,13 @@ func _click() -> void:
 	if now < IceShotsFx.Ring.LINKS: Sfx.play("shackles_link", mage.muzzle(), -2.0, 0.8 + 0.09 * now, 0.02)
 	else: Sfx.play("shackles_ready", mage.muzzle()); if _ring: _ring.ping()
 
-func throw(c: float) -> Projectile:
+func throw(c: float) -> void:
+	var p := _make(c)
+	IceShotsFx.fling(mage, true)
+	Sfx.play("shackles", p.global_position, lerpf(-4.0, 0.0, c), lerpf(1.18, 0.95, c))
+	mage.spell_cast.emit(id)
+
+func _make(c: float) -> Projectile:
 	var speed := lerpf(Balance.SHACKLES_SPEED.x, Balance.SHACKLES_SPEED.y, c)
 	var p := Projectile.shard(mage, id, {charge = c, vel = mage.facing() * speed, life = Balance.SHACKLES_RANGE / speed, school = Spells.School.ICE, push = 0.0,
 		radius = lerpf(Balance.SHACKLES_RADIUS.x, Balance.SHACKLES_RADIUS.y, c) * mage.size(Spells.School.ICE),
@@ -47,9 +53,6 @@ func throw(c: float) -> Projectile:
 		chill = lerpf(Balance.SHACKLES_CHILL.x, Balance.SHACKLES_CHILL.y, c),
 		bind = lerpf(Balance.SHACKLES_BIND.x, Balance.SHACKLES_BIND.y, c)})
 	IceShotsFx.shackles(p)
-	IceShotsFx.fling(mage, true)
-	Sfx.play("shackles", p.global_position, lerpf(-4.0, 0.0, c), lerpf(1.18, 0.95, c))
-	mage.spell_cast.emit(id)
 	return p
 
 func stop(broken: bool) -> void:
@@ -62,7 +65,7 @@ func stop(broken: bool) -> void:
 func reset() -> void: _charge = -1.0
 
 func warm() -> void:
-	var p := throw(1.0)
+	var p := _make(1.0)
 	p.set_physics_process(false)
 	var r := IceShotsFx.Ring.in_hands(mage)
 	if r == null: return

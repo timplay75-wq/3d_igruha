@@ -5,6 +5,8 @@ const OFF := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 const WHITE := Color(0.86, 0.96, 1.0)
 const SH_FLOW := preload("res://assets/shaders/ice_flow.gdshader")
 const SH_RAY := preload("res://assets/shaders/ice_ray.gdshader")
+const SH_MARK := preload("res://assets/shaders/hail_mark.gdshader")
+const SH_SHADE := preload("res://assets/shaders/hail_shadow.gdshader")
 
 static func _mesh(m: Mesh, mt: Material) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
@@ -526,3 +528,134 @@ static func _clasp(m: Fighter, r: float, c: Color) -> void:
 		# кончилось само, а не потому, что начался новый бой или ноги подожгли
 		if age[1] < 0.1 and m.alive(): IceFx.shards(k.global_position, Vector3.UP, c, 16, 5.5, 90.0, 0.34, 0.6)
 		k.queue_free()
+
+# ================================================================ град
+static func _plane() -> PlaneMesh: return Fx.shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q) as PlaneMesh
+
+## Глыба: неровный гранёный камень изо льда, размером около 1.
+static func boulder(kind := 0) -> ArrayMesh:
+	return Fx.shared("ice_boulder%d" % (kind % 4), func() -> ArrayMesh:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 20 + kind % 4
+		var rows: Array = []
+		for q: Vector3 in [Vector3(-0.42, 0.20, 5), Vector3(-0.16, 0.46, 5), Vector3(0.20, 0.42, 5), Vector3(0.44, 0.17, 5)]:
+			var row: Array[Vector3] = []
+			for i in 5:
+				var a := TAU * (i + 0.5 * rows.size()) / 5.0 + rng.randf_range(-0.2, 0.2)
+				row.append(Vector3(cos(a) * q.y * rng.randf_range(0.82, 1.18), q.x + rng.randf_range(-0.06, 0.06), sin(a) * q.y * rng.randf_range(0.82, 1.18)))
+			rows.append(row)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in 3:
+			for i in 5:
+				var j := (i + 1) % 5
+				for v: Vector3 in [rows[k][i], rows[k + 1][i], rows[k][j], rows[k][j], rows[k + 1][i], rows[k + 1][j]]: st.add_vertex(v)
+		for i in range(1, 4):
+			for v: Vector3 in [rows[0][0], rows[0][i], rows[0][i + 1], rows[3][0], rows[3][i], rows[3][i + 1]]: st.add_vertex(v)
+		st.generate_normals()
+		return st.commit()) as ArrayMesh
+
+## Ледышки, которые уходят из поднятых рук в небо.
+static func rising(m: Mage) -> GPUParticles3D:
+	var v := m.visual()
+	if v == null: return null
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.UP
+	pm.spread = 14.0
+	pm.initial_velocity_min = 3.0
+	pm.initial_velocity_max = 8.0
+	pm.gravity = Vector3(0, 5.0, 0)
+	pm.particle_flag_align_y = true
+	pm.scale_min = 0.12
+	pm.scale_max = 0.30
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = 0.42
+	pm.emission_ring_inner_radius = 0.2
+	pm.emission_ring_height = 0.4
+	pm.scale_curve = Fx.shared("cv_rise", func() -> CurveTexture: return Fx.curve([Vector2(0, 0), Vector2(0.2, 1), Vector2(1, 0.1)])) as CurveTexture
+	var p := Fx.particles(34, 0.5, IceFx.splinter(), IceFx.ice_shared(IceFx.of(m), 1.7), pm)
+	p.position = Vector3(0, 1.4, 0.15)
+	v.add_child(p)
+	return p
+
+## s: сам град (Hail.Storm). Метка под ним едет вместе с ним, глыбы падают наискосок с дальней от камеры стороны, чтобы не заслонять бойцов.
+static func hail(s: Field) -> void:
+	var c := IceFx.of(s.source)
+	var radius: float = s.radius
+	var mark := _mesh(_plane(), Fx.mat(SH_MARK, {color = c}))
+	mark.scale = Vector3(radius, 1, radius)
+	mark.position.y = 0.05
+	s.add_child(mark)
+	var mt := mark.material_override as ShaderMaterial
+	var set_fill := func(k: float) -> void: mt.set_shader_parameter("fill", k)
+	var set_alpha := func(k: float) -> void: mt.set_shader_parameter("alpha", k)
+	var tw := mark.create_tween()
+	tw.tween_method(set_alpha, 0.0, 1.0, 0.10)
+	tw.parallel().tween_method(set_fill, 0.0, 1.0, Balance.HAIL_DELAY)
+	tw.tween_method(set_alpha, 1.0, 0.55, 0.4)
+	var cold := _cold_air(c, radius)
+	s.add_child(cold)
+	s.connect("dropping", func(at: Vector3, time: float) -> void: _hailstone(at, time, c))
+	s.connect("landed", func(at: Vector3, stone: bool) -> void: _hail_broke(at, c, stone))
+	s.connect("ended", func() -> void:
+		cold.emitting = false
+		mark.create_tween().tween_method(set_alpha, 0.55, 0.0, 0.5))
+
+static func hail_noise(s: Field) -> void:
+	var hum := Sfx.loop("hail_loop", s)
+	hum.create_tween().tween_property(hum, "volume_linear", 0.9, 0.6)
+	Sfx.play("hail_mark", s.global_position)
+	s.connect("landed", func(at: Vector3, _stone: bool) -> void: Sfx.play("hail_hit", at, randf_range(-4.0, 0.0), randf_range(0.85, 1.15)))
+	s.connect("ended", func() -> void: hum.create_tween().tween_property(hum, "volume_linear", 0.0, 0.5))
+
+## Снег, который метёт по кругу у самой земли.
+static func _cold_air(c: Color, radius: float) -> GPUParticles3D:
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(-0.35, -1, 0.5)
+	pm.spread = 12.0
+	pm.initial_velocity_min = 5.0
+	pm.initial_velocity_max = 9.0
+	pm.gravity = Vector3.ZERO
+	pm.particle_flag_align_y = true
+	pm.scale_min = 0.4
+	pm.scale_max = 0.9
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(radius * 0.75, 0.5, radius * 0.75)
+	var p := Fx.particles(50, 0.42, Fx.quad(Vector2(0.03, 0.42)), Fx.spark_mat(c, 1.5), pm)
+	p.position = Vector3(0.6, 3.0, -0.8)
+	return p
+
+static func _hailstone(at: Vector3, time: float, c: Color) -> void:
+	var shade := _mesh(_plane(), Fx.mat(SH_SHADE, {color = c}))
+	shade.scale = Vector3(Balance.HAIL_BITE, 1, Balance.HAIL_BITE)
+	Fx._add(shade, Vector3(at.x, 0.06, at.z))
+	var mt := shade.material_override as ShaderMaterial
+	var tw := shade.create_tween()
+	tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("k", k), 0.0, 1.0, time)
+	tw.tween_callback(shade.queue_free)
+	var from := at + Vector3(randf_range(1.2, 2.0), 7.0, -2.6)
+	var way := (at - from).normalized()
+	var stone := _mesh(boulder(randi() % 4), IceFx.ice_shared(c, 1.6))
+	stone.scale = Vector3.ONE * randf_range(0.55, 0.80)
+	stone.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	stone.rotation = Vector3(randf(), randf(), randf()) * TAU
+	Fx._add(stone, from)
+	var tail := _mesh(Fx.shared("hail_tail", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(0.42, 2.2); q.center_offset = Vector3(0, 0, 1.1); return q), Fx.shared("ictail%s" % c.to_html(), func() -> ShaderMaterial: return Fx.mat(Fx.SH_BOLT, {color = c, energy = 1.5})))
+	tail.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	tail.basis = Basis.looking_at(way)
+	Fx._add(tail, from)
+	var fall := stone.create_tween().set_parallel()
+	fall.tween_property(stone, "position", at + Vector3.UP * 0.15, time).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_SINE)
+	fall.tween_property(stone, "rotation", stone.rotation + Vector3(3, 4, 2), time)
+	fall.tween_property(tail, "position", at + Vector3.UP * 0.15, time).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_SINE)
+	fall.chain().tween_callback(func() -> void: stone.queue_free(); tail.queue_free())
+
+static func _hail_broke(at: Vector3, c: Color, stone: bool) -> void:
+	IceFx.shards(at + Vector3.UP * 0.1, Vector3.UP, c, 10, 6.0, 68.0, 0.34, 0.5)
+	Fx.glow(at + Vector3.UP * 0.25, c, 1.0, 0.12, 1.8)
+	Fx.add_shake(0.06)
+	if stone: return
+	Fx.ring(at, Balance.HAIL_BITE * 1.25, c, 0.24, 1.6)
+	IceFx.mist(at + Vector3.UP * 0.1, 0.45, 4, 0.6, c, 0.16)
+	IceFx.thicket(at, 0.32, 3, 0.42, c, 0.05, 0.45)

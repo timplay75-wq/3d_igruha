@@ -16,13 +16,16 @@ func run(_dt: float) -> bool:
 	throw()
 	return true
 
-func throw() -> Projectile:
-	var p := Projectile.shard(mage, id, {vel = mage.facing() * Balance.ICICLE_SPEED, radius = Balance.ICICLE_RADIUS * mage.size(Spells.School.ICE),
-		life = Balance.ICICLE_RANGE / Balance.ICICLE_SPEED, damage = Balance.ICICLE_DAMAGE, chill = Balance.ICICLE_CHILL, school = Spells.School.ICE, push = 1.6})
-	IceShotsFx.icicle(p)
+func throw() -> void:
+	var p := _make()
 	IceShotsFx.fling(mage)
 	Sfx.play("icicle", p.global_position)
 	mage.spell_cast.emit(id)
+
+func _make() -> Projectile:
+	var p := Projectile.shard(mage, id, {vel = mage.facing() * Balance.ICICLE_SPEED, radius = Balance.ICICLE_RADIUS * mage.size(Spells.School.ICE),
+		life = Balance.ICICLE_RANGE / Balance.ICICLE_SPEED, damage = Balance.ICICLE_DAMAGE, chill = Balance.ICICLE_CHILL, school = Spells.School.ICE, push = 1.6})
+	IceShotsFx.icicle(p)
 	return p
 
 func stop(broken: bool) -> void:
@@ -32,7 +35,7 @@ func stop(broken: bool) -> void:
 	_grown = null
 
 func warm() -> void:
-	var p := throw()
+	var p := _make()
 	p.set_physics_process(false)
 	IceShotsFx.icicle_broke(p, p.global_position, Vector3.UP, false)
 	FrostBody.warm_up(mage)

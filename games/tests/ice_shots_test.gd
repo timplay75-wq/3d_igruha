@@ -26,7 +26,20 @@ func _ready() -> void:
 	if does("icicle"): await _icicle()
 	if does("ice_beam"): await _ice_beam()
 	if does("shackles"): await _shackles()
+	if does("hail"): await _hail()
+	if does("warm"): await _warm()
 	finish()
+
+## Показ эффектов под чёрным экраном: молча, в счёт не идёт и за собой всё убирает.
+func _warm() -> void:
+	print("показ эффектов заранее")
+	await fresh(7.0); shots.clear(); var before := litter()
+	for id: String in ["icicle", "ice_beam", "shackles", "hail", "shatter"]: h.spell(id).warm()
+	await wait(0.1); var loud := duel.find_children("*", "AudioStreamPlayer3D", true, false).filter(func(n: AudioStreamPlayer3D) -> bool: return n.stream.resource_path.get_file().begins_with("hail"))
+	for i in 12: await get_tree().process_frame
+	for g: String in ["projectiles", "vortexes", "fields"]: for n in get_tree().get_nodes_in_group(g): n.queue_free()
+	Fx.clear(); await wait(0.2)
+	check("кастов %d, звуков %d, осталось эффектов %d" % [shots.size(), loud.size(), litter() - before], shots.is_empty() and loud.is_empty() and litter() <= before and f.hp == f.hp_max)
 
 ## Холод на теле: иней, глыба, поза, лёд на ногах. И всё за собой убирает.
 func _body() -> void:
@@ -138,3 +151,45 @@ func _shackles() -> void:
 	for q: Array in [[Mage.Mode.ICE, B.MODE_STRONG, B.MODE_WIDE], [Mage.Mode.FIRE, B.MODE_WEAK, B.MODE_NARROW]]:
 		await fresh(9.0); h.set_mode(q[0]); await cast("shackles", 1.3); await wait(0.03); p = flying()[0]; var r := p.radius; await wait(0.5); check("режим %s: урон %.1f, радиус %.2f, ноги %.1f с" % [Mage.Mode.keys()[q[0]], got(Hit.Kind.ICE), r, f.bound_left], near(got(Hit.Kind.ICE), B.SHACKLES_DAMAGE.y * q[1], 0.1) and near(r, B.SHACKLES_RADIUS.y * q[2], 0.01) and near(f.bound_left, B.SHACKLES_BIND.y * q[1], 0.3))
 	h.set_mode(Mage.Mode.NONE); await fresh(7.0); await wait(3.0); check("за собой всё убрали: осталось %d" % litter(), litter() == 0)
+
+## Град в точку at. Всё, что упало, складывает в fell: [когда, где, на камень ли].
+func hail_at(at: Vector3, fell: Array) -> Field:
+	var s: Field = h.spell("hail").call_down(at)
+	s.connect("landed", func(p: Vector3, stone: bool) -> void: fell.append([s.age, p, stone]))
+	return s
+
+func _hail() -> void:
+	print("град")
+	var B := Balance; var fell := []; var zero := Vector3(0, 0, -2)
+	await fresh(8.0); await wait(0.1); duel.score.clear(); var mana := h.mana; act = "hail"; await wait(B.HAIL_CAST + 0.03); act = ""
+	var s: Field = Combat.fields(self)[0]; s.connect("landed", func(p: Vector3, stone: bool) -> void: fell.append([s.age, p, stone]))
+	check("стоит %.0f маны, метка под врагом" % (mana - h.mana + B.MANA_REGEN * 0.48), near(mana - h.mana + B.MANA_REGEN * 0.48, B.HAIL_COST, 1.0) and s.global_position.distance_to(f.global_position) < 0.05)
+	var sec := 0.0; var ice_in := 0.0
+	while s.is_in_group("fields") and sec < 6.0: await wait(0.05); sec += 0.05; if f.frozen() and ice_in == 0.0: ice_in = s.age
+	check("первая глыба через %.2f с, всего %d за %.1f с" % [fell[0][0], fell.size(), fell[-1][0] - fell[0][0]], fell[0][0] >= B.HAIL_DELAY - 0.01 and near(fell.size(), B.HAIL_LASTS / B.HAIL_EVERY, 1.0) and near(fell[-1][0], B.HAIL_DELAY + B.HAIL_LASTS, 0.2))
+	var far := 0.0; for q: Array in fell: far = maxf(far, (q[1] as Vector3).distance_to(zero))
+	check("все внутри круга: самая дальняя %.2f м от середины и бьёт ещё на %.1f" % [far, B.HAIL_BITE], far + B.HAIL_BITE <= B.HAIL_RADIUS + 0.01)
+	check("простоял в нём всё время: урон %.0f, замёрз через %.1f с" % [got(Hit.Kind.ICE), ice_in], got(Hit.Kind.ICE) >= 20.0 and got(Hit.Kind.ICE) <= 50.0 and ice_in > 1.0)
+	check("в счёте один каст и одно попадание: %s" % duel.score.words("hail"), duel.score.words("hail") == "1 из 1")
+	var sum := 0.0; var most := 0.0
+	for i in 8: await fresh(8.0); hail_at(zero, []); await wait(3.8); sum += got(Hit.Kind.ICE) / 8.0; most = maxf(most, got(Hit.Kind.ICE))
+	check("в среднем по стоящему %.0f, больше всего %.0f" % [sum, most], sum > 22.0 and sum < 42.0 and most <= 55.0)
+	await fresh(8.0); hail_at(zero, []); await wait(0.3); f.global_position.x += B.HAIL_RADIUS + B.BODY_RADIUS + 0.02; await wait(3.6); check("вышел за край метки: урона %.1f" % got(Hit.Kind.ICE), got(Hit.Kind.ICE) == 0.0)
+	await fresh(8.0); var walk := Hands.new(); walk.does = func(it: Intent) -> void: it.aim = h.chest(); it.move = Vector2(1, 0)
+	hail_at(zero, []); await wait(0.25); f.set_brain(walk); await wait(3.4); check("увидел метку и просто пошёл прочь: урона %.1f" % got(Hit.Kind.ICE), got(Hit.Kind.ICE) <= 5.0); f.set_brain(Brain.new())
+	await fresh(14.0); await cast("hail"); await wait(0.5); s = Combat.fields(self)[0]; check("дальше %.0f м не ставится: %.2f" % [B.HAIL_REACH, s.global_position.distance_to(h.global_position)], near(s.global_position.distance_to(h.global_position), B.HAIL_REACH, 0.05))
+	await fresh(8.0); hail_at(h.global_position, []); await wait(3.8); check("хозяина под своим градом бьёт: %.0f" % own, own >= 15.0)
+	await fresh(8.0); f.global_position.x = 9.0; var z := fire_at(-2.0); await wait(0.05); var left := z.time_left(); fell = []; hail_at(zero, fell); await wait(1.6); var ate := left - z.time_left() - 1.6; check("гасит под собой огонь: за %d глыб минус %.1f с" % [fell.size(), ate], ate > 0.5)
+	await fresh(8.0); f.global_position.x = 9.0; var v := vortex_at(zero); v.life = 9.0; hail_at(zero, []); await wait(1.6); check("вихрь под градом леденеет: %.2f" % v.frost, v.frost > 0.6)
+	await fresh(8.0); s = hail_at(zero, []); check("пока только метка, разрез над ней не леденеет", not Combat.ice_across(h, Vector3(-3, 1, -2), Vector3(3, 1, -2))); await wait(0.8); check("а сквозь град леденеет", Combat.ice_across(h, Vector3(-3, 1, -2), Vector3(3, 1, -2)) and not Combat.ice_across(h, Vector3(-3, 1, 3), Vector3(3, 1, 3)))
+	await fresh(8.0); s = hail_at(zero, []); await wait(0.6); s.blow(Vector3.RIGHT, f); await wait(1.2); check("порыв снёс град на %.1f м, теперь он чужой" % s.global_position.distance_to(zero), near(s.global_position.distance_to(zero), B.HAIL_DRIFT, 0.3) and s.source == f)
+	await fresh(8.0); fell = []; s = hail_at(zero, fell); await wait(0.7); Combat.heat(self, zero, zero, 2.0, 1.0, h); await wait(3.4); check("фаербол его подтопил: глыб %d вместо 20" % fell.size(), fell.size() < 16 and fell.size() > 10)
+	for q: Array in [[Mage.Mode.ICE, "лёд"], [Mage.Mode.FIRE, "огонь"]]:
+		await fresh(8.0); h.set_mode(q[0]); fell = []; s = hail_at(zero, fell); var wide: float = s.radius; await wait(4.0); check("режим %s: круг %.2f м, глыб %d, по стоящему %.0f" % [q[1], wide, fell.size(), got(Hit.Kind.ICE)], fell.size() > 24 and got(Hit.Kind.ICE) > sum if q[0] == Mage.Mode.ICE else fell.size() < 10 and got(Hit.Kind.ICE) < sum)
+	h.set_mode(Mage.Mode.NONE)
+	await fresh(8.0); act = "hail"; await wait(0.3); h.take_hit(Hit.make(Hit.Kind.BOLT, 5.0, f, h.chest())); act = ""; await wait(0.4); check("удар сбил каст: в мире %d" % Combat.fields(self).size(), Combat.fields(self).is_empty() and h.casting == null)
+	await fresh(8.0); s = hail_at(zero, []); await wait(0.9); var stay := s.danger(zero, Vector3.ZERO, 0.4); var go := s.danger(zero + Vector3(2.4, 0, 0), Vector3(4.6, 0, 0), 0.4); var out := s.danger(zero + Vector3(4, 0, 0), Vector3.ZERO, 0.4); check("врагам видно, где опасно: в середине %.1f, выходит %.1f, снаружи %.1f" % [stay, go, out], stay >= 3.0 and go == 0.0 and out == 0.0)
+	# над колонной глыбы бьются о неё, а не проходят насквозь
+	await behind_stone(); var way := (f.global_position - h.global_position).normalized(); var col := Combat.ray(h, h.chest(), f.chest()); fell = []; hail_at(Field.flat(col.position) + way * 0.5, fell); await wait(3.8); check("о колонну разбилось %d из %d" % [fell.filter(func(q: Array) -> bool: return q[2]).size(), fell.size()], fell.any(func(q: Array) -> bool: return q[2]))
+	await fresh(8.0); hail_at(zero, []); await wait(1.0); await fresh(8.0); await wait(0.6); check("новый бой: град кончился, урона %.1f" % got(Hit.Kind.ICE), Combat.fields(self).is_empty() and got(Hit.Kind.ICE) == 0.0)
+	await wait(3.0); check("за собой всё убрал: осталось %d" % litter(), litter() == 0)

@@ -281,6 +281,21 @@ const SHACKLES_RADIUS := Vector2(0.30, 0.45)
 const SHACKLES_DAMAGE := Vector2(6.0, 14.0)
 const SHACKLES_CHILL := Vector2(0.25, 0.60)
 static var SHACKLES_BIND := Vector2(0.8, 2.4)   ## столько секунд ноги примёрзли: колдовать можно, идти и рваться нельзя
+const HAIL_COST := 32.0
+const HAIL_CAST := 0.45
+const HAIL_RECOVER := 0.16
+const HAIL_MOVE := 0.40
+const HAIL_REACH := 11.0
+const HAIL_RADIUS := 2.6           ## дальше этого от середины глыба не достанет
+const HAIL_DELAY := 0.6            ## метка видна столько до первой глыбы
+const HAIL_LASTS := 3.0            ## и столько сыплется
+const HAIL_EVERY := 0.15           ## столько между глыбами. Круг шире, глыбы чаще: густота одна
+const HAIL_SHADOW := 0.35          ## тень глыбы видна столько до удара
+const HAIL_BITE := 0.7             ## во столько метров вокруг бьёт одна глыба
+const HAIL_DAMAGE := 5.0
+const HAIL_CHILL := 0.22
+const HAIL_COOLS := 0.12           ## столько холода каждая глыба даёт огню на земле и вихрю
+const HAIL_DRIFT := 2.2            ## порыв ветра сносит град на столько метров
 
 # ========== лёд, земля: стена, мороз, холод вокруг ==========
 

@@ -40,12 +40,14 @@ def main():
             for k, x in j["by"].items():
                 by[k] = by.get(k, 0) + x
 
+        froze = {q: by.get(f"{q} заморожен", 0) / fights for q in "AB"}
+
         def side(q):
             # чего маг не умеет, того и в строке нет
-            use = [("снаряд", "снаряд попал"), ("фаербол", "фаербол задел"), ("столб", "столб попал"), ("лезвие", "лезвие попало"), ("вихрь", "вихрь поймал")]
+            use = [("снаряд", "снаряд попал"), ("фаербол", "фаербол задел"), ("столб", "столб попал"), ("лезвие", "лезвие попало"), ("вихрь", "вихрь поймал")] + [(k, k + " попал") for k in ("icicle", "shackles", "hail", "shatter", "ice_wall", "frost", "ice_beam")]
             return ", ".join(f"{k} {100 * by.get(f'{q} {hit}', 0) / by[f'{q} {k}']:.0f}% ({by[f'{q} {k}'] / time * 60:.1f}/мин)" for k, hit in use if by.get(f"{q} {k}"))
 
-        print(f"{v or 'без поправок'}\n   A победил {sum(j['wa'] for j in got)} из {fights}, бой {time / fights:.0f} с\n   A: {side('A')}\n   B: {side('B')}")
+        print(f"{v or 'без поправок'}\n   A победил {sum(j['wa'] for j in got)} из {fights}, бой {time / fights:.0f} с\n   A: {side('A')}\n   B: {side('B')}" + (f"\n   заморожен за бой: A {froze['A']:.1f}, B {froze['B']:.1f}" if any(froze.values()) else ""))
         for _, error in part:
             if error:
                 print("   ОШИБКА", error[0])

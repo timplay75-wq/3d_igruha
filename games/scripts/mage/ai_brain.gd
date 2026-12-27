@@ -11,7 +11,7 @@ extends Brain
 ##   5. _dodge     рывок или щит, если шагом не уйти
 ##   6. _throw_worth  перед броском фаербола смотрит, где он взорвётся и кого заденет
 
-enum Plan { NONE, BOLTS, FIREBALL, FLAME, PILLAR, MELEE, DRINK, RECOVER, BLADE, GUST, VORTEX }
+enum Plan { NONE, BOLTS, FIREBALL, FLAME, PILLAR, MELEE, DRINK, RECOVER, BLADE, GUST, VORTEX, ICICLE, SHACKLES, HAIL, SHATTER, WALL, FROST, BEAM }   ## ледяные ведёт IceWits
 enum Drill { STAND, SHIELD, DODGE, FIGHT }   ## на тренировке: стоит, стоит под щитом, уворачивается, дерётся
 
 class Seen:
@@ -48,10 +48,12 @@ const SCHOOL_KNOWS := {              ## четыре скилла и щит, к�
 	AILevel.School.FIRE: [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE],
 	AILevel.School.WIND: [Plan.BOLTS, Plan.BLADE, Plan.GUST, Plan.VORTEX, Plan.MELEE],
 	AILevel.School.BOTH: [Plan.BLADE, Plan.FIREBALL, Plan.FLAME, Plan.VORTEX, Plan.MELEE],
+	AILevel.School.ICE: [Plan.MELEE],      ## ледяные скиллы добавляет IceWits: у каждого уровня свои
 }
 var knows_shield := true
 var bounds := Rect2()                 ## за это место не выходит, x и z. Пусто: ходит где хочет
 var drill := Drill.FIGHT
+var ice: IceWits                      ## голова ледяного мага
 var lesson := Lesson.new()           ## на тренировке: какой скилл велено повторять
 
 var plan := Plan.NONE
@@ -109,6 +111,7 @@ var _press_shield := false
 var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
+	ice = IceWits.new(self, mage)
 	_rng.randomize()
 	_noise.seed = _rng.randi()
 	_noise.frequency = 1.0
@@ -127,7 +130,7 @@ func fight(target: Mage, level: AILevel) -> void:
 	mage.potions_max = level.potions
 	mage.swift = level.swift
 	mage.dash_back = level.dash_back
-	knows.assign(SCHOOL_KNOWS[level.school])
+	knows.assign(SCHOOL_KNOWS[level.school] + (IceWits.skills(level.rank) if level.school == AILevel.School.ICE else []))
 	if not foe.hurt.is_connected(_on_foe_hurt):
 		foe.hurt.connect(_on_foe_hurt)
 		foe.shield_broken.connect(func(_h: Hit) -> void: _boost_until = _now + 1.6)
@@ -146,7 +149,7 @@ func restart() -> void:
 	_strafe = 1.0 if _rng.randf() < 0.5 else -1.0
 	_opening = lvl.habit > 0.6
 	for s in _log: _snap(s)
-	for p: int in [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE, Plan.BLADE, Plan.GUST, Plan.VORTEX]: _style[p] = lerpf(_rng.randf_range(0.72, 1.35), 1.0, lvl.habit) * float(lvl.taste.get(p, 1.0))
+	for p: int in [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE, Plan.BLADE, Plan.GUST, Plan.VORTEX] + IceWits.ID.keys(): _style[p] = lerpf(_rng.randf_range(0.72, 1.35), 1.0, lvl.habit) * float(lvl.taste.get(p, 1.0))
 	_guard = clampf(lvl.shield_skill * _rng.randf_range(0.6, 1.7), 0.0, 0.95)
 
 func _on_hurt(h: Hit, _d: float) -> void:
@@ -185,6 +188,7 @@ func think(it: Intent, dt: float) -> void:
 	_tick_mood(dt)
 	plan_time += dt
 	_gap -= dt
+	if not lesson.on() and drill != Drill.DODGE: ice.tick(dt)
 	if plan == Plan.NONE and _gap <= 0.0 and (mage.act == Mage.Act.NONE): _choose()
 	_steer_in -= dt
 	if _steer_in <= 0.0:
@@ -304,6 +308,7 @@ func _tick_mood(dt: float) -> void:
 # ================================================================ 3. что делать
 ## Сколько маны нужно, чтобы план имел смысл.
 func _price(p: Plan) -> float:
+	if IceWits.has(p): return ice.price(p)
 	match p:
 		Plan.FIREBALL: return 58.0
 		Plan.FLAME: return 48.0
@@ -319,7 +324,7 @@ func _choose() -> void:
 	if drill == Drill.DODGE: _begin(Plan.RECOVER); return
 	if _opening:
 		_opening = false
-		var first := Plan.VORTEX if knows.has(Plan.VORTEX) else Plan.FIREBALL
+		var first := ice.opening() if ice.on() else Plan.VORTEX if knows.has(Plan.VORTEX) else Plan.FIREBALL
 		if knows.has(first): _begin(first); return
 	var d := _foe_dist()
 	var m := mage.mana
@@ -330,7 +335,7 @@ func _choose() -> void:
 	var busy := 1.0 if _foe_busy() else 0.0
 	var under_fire := 1.0 if _incoming() > 0 else 0.0
 	var foe_dry := 1.0 if _seen.mana < 25.0 else 0.0
-	var foe_slow := 1.0 if _seen.act in [Mage.Act.CHARGE, Mage.Act.DRILL, Mage.Act.DRINK, Mage.Act.FLAME, Mage.Act.PILLAR, Mage.Act.STAGGER] else 0.0
+	var foe_slow := _chosen_slow()
 	var foe_shield := 1.0 if _seen.shield else 0.0
 	# враг быстро идёт на меня: метка окажется у него под ногами
 	var closing := clampf(-_flat(_seen.vel).dot(_flat(_last_pos - mage.global_position).normalized()) / Balance.SPEED, 0.0, 1.0) if los else 0.0
@@ -363,6 +368,7 @@ func _choose() -> void:
 		u[Plan.VORTEX] = (0.46 if d > 2.2 and d < 11.0 and los else 0.06) + foe_slow * 0.2 * lvl.punish + 0.1 * push + foe_shield * 0.15 + (0.12 if knows.has(Plan.FLAME) and m > 78.0 else 0.0)
 	# враг возле моего вихря: фаербол туда взорвётся сильнее
 	if u.has(Plan.FIREBALL) and _bomb_near_foe(): u[Plan.FIREBALL] += 0.45 * lvl.punish
+	ice.weigh(u, d, push, boost)
 	if mage.hp < 58.0 and mage.potions > 0:
 		var safe := d > 7.5 or not los or _seen.mana < 14.0 or boost > 0.0
 		u[Plan.DRINK] = (0.45 + (1.0 - mage.hp / 58.0) * 1.1) * (1.2 if safe else 0.75)
@@ -395,6 +401,9 @@ func _choose() -> void:
 		_begin(Plan.RECOVER)
 	else:
 		_begin(pick)
+
+## Враг почти стоит: колдует, пьёт или оглушён.
+func _chosen_slow() -> float: return 1.0 if _seen.act in [Mage.Act.CHARGE, Mage.Act.DRILL, Mage.Act.DRINK, Mage.Act.FLAME, Mage.Act.PILLAR, Mage.Act.STAGGER] else 0.0
 
 ## Смотрит ли сейчас, не заденет ли своих. Когда магов несколько, смотрит почти всегда и ученик, иначе они перебьют свой отряд раньше героя.
 func _spares() -> bool: return not _own.is_empty() and _rng.randf() < (lvl.mates if _peers.is_empty() else maxf(lvl.mates, 0.9))
@@ -433,6 +442,7 @@ func _begin(p: Plan) -> void:
 	_mindful = _spares()
 	plan_time = 0.0
 	_lead = clampf(lvl.lead + _rng.randf_range(-0.35, 0.2), 0.0, 1.1)
+	if IceWits.has(p): ice.begin(p)
 	match p:
 		Plan.BOLTS: _shots = _rng.randi_range(1, 3) + int(_mood * 2.0) + (1 if _foe_busy() else 0)
 		Plan.BLADE: _shots = 1 + int(_mood * 1.6)
@@ -512,6 +522,7 @@ func _end_plan(gap := -1.0) -> void:
 func _do_plan(it: Intent) -> void:
 	var d := _foe_dist()
 	var los := _seen.los
+	if IceWits.has(plan): ice.run(plan, it)
 	match plan:
 		Plan.BOLTS:
 			if _shots <= 0 or mage.mana < Balance.BOLT_COST or plan_time > 3.5: _end_plan()
@@ -608,7 +619,7 @@ func _do_plan(it: Intent) -> void:
 				else: _end_plan(0.05)
 			elif mage.mana > 72.0 or plan_time > _flame_for + 3.2: _end_plan(0.05)
 			elif drill == Drill.DODGE: pass
-			elif _foe_busy() and (knows.has(Plan.BOLTS) or d < Balance.BLADE_RANGE) and mage.mana > 18.0 and _chance(lvl.punish * 3.0): _begin(Plan.BOLTS if knows.has(Plan.BOLTS) else Plan.BLADE)
+			elif _foe_busy() and (knows.has(Plan.BOLTS) or ice.on() or d < Balance.BLADE_RANGE) and mage.mana > 18.0 and _chance(lvl.punish * 3.0): _begin(Plan.BOLTS if knows.has(Plan.BOLTS) else Plan.ICICLE if ice.on() else Plan.BLADE)
 			elif d < 2.0 and knows.has(Plan.MELEE) and _chance(3.6): _begin(Plan.MELEE)
 	if not knows_shield: _press_shield = false; return
 	# щит: держим, пока по нам стреляют
@@ -640,6 +651,7 @@ func _want_dist() -> float:
 		Plan.BOLTS: want = lerpf(10.0, 6.2, _mood)
 		Plan.DRINK: want = 12.0
 		Plan.RECOVER: want = 11.5 if mage.hp < 40.0 or _save_for == Plan.NONE else (5.5 if _save_for == Plan.FLAME else lerpf(10.0, 7.0, _mood))
+	if IceWits.has(plan): want = ice.want_dist(plan)
 	# пока есть рыцари, маг держится за их спинами. Напористый лезет вперёд и при них
 	if _backs and plan != Plan.BLADE and lvl.temper != AILevel.Temper.BOLD: want = maxf(want, 8.0)
 	if plan != Plan.DRINK and mage.hp >= 40.0: want = minf(want, lvl.keeps.y)
@@ -1028,7 +1040,9 @@ func _take_aim(it: Intent, dt: float) -> void:
 		Plan.BLADE: fly = d / Balance.BLADE_SPEED + Balance.BLADE_WINDUP
 		Plan.VORTEX: fly = minf(d / Balance.VORTEX_SPEED, 1.2)
 		Plan.PILLAR: fly = Balance.PILLAR_DELAY + maxf(0.0, Balance.PILLAR_CAST - mage.act_time) * 0.8
+	if IceWits.has(plan) and not lesson.on(): fly = ice.fly(plan, d)
 	var target := _last_pos + vel * fly * _lead
+	if IceWits.has(plan): target = ice.target(plan, target)
 	if plan == Plan.PILLAR:
 		if vel.length() > 2.0: target = _last_pos + vel * fly * minf(_lead, 0.85)
 		# второй столб туда, куда враг побежит от первого

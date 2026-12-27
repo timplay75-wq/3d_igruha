@@ -21,7 +21,7 @@ func _ready() -> void:
 	Settings.map = map; duel.parade()
 	Roster.list.clear()
 	for f in foes.split(",", false):
-		if f.begins_with("mage"): Roster.add("mage", int(f.right(1)), randi() % 3)
+		if f.begins_with("mage"): Roster.add("mage", int(f[4]), int(f[6]) if f.length() > 6 else randi() % 3)          # mage3-3: третий уровень, лёд
 		else: Roster.add(f)
 	duel.menu.open(where)
 	var page := duel.menu._root as Placement

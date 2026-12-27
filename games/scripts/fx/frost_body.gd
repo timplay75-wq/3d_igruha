@@ -342,6 +342,7 @@ static func block(kind := 0) -> ArrayMesh:
 
 ## Иней сбили разом: его унёс удар, а не тепло.
 static func shed(m: Fighter) -> void:
+	if m.visual() == null: return
 	for n in m.visual().get_children(): if n is FrostBody: (n as FrostBody)._level = 0.0
 
 ## Показать всё разом под чёрным экраном: видеокарта собирает шейдеры заранее. Потом само уберётся.

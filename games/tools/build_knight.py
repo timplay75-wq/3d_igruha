@@ -11,7 +11,7 @@ STEEL=hexc('#7f8894'); STEEL_D=hexc('#4c545f'); IRON=hexc('#363c46'); RED=hexc('
 def one(src,bone):
     return lambda V:W4(src,len(V)).add(bone,np.ones(len(V))).out()
 
-def helmet(src):
+def helmet(src,crest=True):
     """Глухой шлем с клювом: щель темнеет, в ней два огонька, поэтому сверху видно, куда он смотрит."""
     n=16; rows=[(1.470,.108,.112,.048),(1.505,.126,.134,.052),(1.61,.131,.143,.055),(1.70,.134,.147,.056),(1.775,.130,.141,.052),(1.845,.106,.116,.046),(1.892,.060,.068,.040),(1.910,.006,.008,.038)]
     def ring(y,rx,rz,zc,out=0.0):
@@ -35,8 +35,9 @@ def helmet(src):
         return ring_part(src,P,one(src,'Head'),color,False,emis,False,0)
     ps.append(slit(1.688,1.722,0.004,0.80,hexc('#0b0d10'),0.0))
     for s in(-1,1): ps.append(blob(src,[s*0.045,1.705,0.056+0.151*math.cos(0.32)+0.036],0.0135,'Head',EYES,1.0,squash=(1.3,0.6,0.6)))
-    # обод по низу и гребень от лба к затылку
-    ps.append(ring_part(src,[ring(1.500,.126,.134,.052,.010),ring(1.468,.112,.117,.048,.012)],one(src,'Head'),STEEL_D))
+    ps.append(ring_part(src,[ring(1.500,.126,.134,.052,.010),ring(1.468,.112,.117,.048,.012)],one(src,'Head'),STEEL_D))   # обод по низу
+    if not crest: return ps
+    # гребень от лба к затылку
     top=[(0.165,1.800),(0.120,1.870),(0.040,1.915),(-0.050,1.895),(-0.100,1.810)]
     rings=[]
     for i,(z,y) in enumerate(top):
@@ -64,7 +65,7 @@ def pauldron(src,side):
         ps.append(ring_part(src,rings,bw,STEEL if k==0 else STEEL_D))
     return ps
 
-def sword(src,hooded,grow=1.32):
+def sword(src,hooded,grow=1.32,wide=1.15):
     """меч из набора лежит в правом кулаке остриём вперёд; здесь он длиннее и шире, иначе с высоты камеры его не видно"""
     j=hooded.j; GL,_=globals_(j)
     at=lambda nm:[k for k,n in enumerate(j['nodes']) if n.get('name')==nm][0]
@@ -73,7 +74,7 @@ def sword(src,hooded,grow=1.32):
     hold=(M@np.array([0,0.68,0,1]))[:3]                                    # середина рукояти
     for p in j['meshes'][j['nodes'][at('Sword')]['mesh']]['primitives']:
         V=hooded.g.acc(p['attributes']['POSITION']).astype(float); F=hooded.g.acc(p['indices']).reshape(-1).astype(int)
-        V=(M[:3,:3]@V.T).T+M[:3,3]; V=(V-hold)*[grow*1.15,grow*1.15,grow]+hold+shift
+        V=(M[:3,:3]@V.T).T+M[:3,3]; V=(V-hold)*[grow*wide,grow*wide,grow]+hold+shift
         nm=j['materials'][p['material']]['name']; i=F
         J=np.zeros((len(i),4),int); J[:,0]=src.joints.index('Wrist.R'); W=np.zeros((len(i),4)); W[:,0]=1
         ps.append(flat(V[i],J,W,{'Metal':BLADE,'Brown2':LEATHER,'Metal_Dark':STEEL_D}[nm],0.0,0.03,(0,1,1,1)))

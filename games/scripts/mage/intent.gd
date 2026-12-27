@@ -28,6 +28,8 @@ var potion := false
 var swing := false
 var chop := false
 var lunge := false
+var bash := false                     ## удар щитом
+var shot := false                     ## натянуть лук и выстрелить
 
 ## Скиллы из отдельных файлов (Spells): id: держит ли. Читать и писать можно как обычные: intent.set("ice_wall", true).
 var more := {}
@@ -45,4 +47,4 @@ func clear() -> void:
 	bolt = false; fireball = false; flame = false; pillar = false; punch = false
 	blade = false; gust = false; vortex = false; sweep = false; rift = false; wave = false; drill = false
 	dash = false; shield = false; potion = false
-	swing = false; chop = false; lunge = false
+	swing = false; chop = false; lunge = false; bash = false; shot = false

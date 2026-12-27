@@ -95,6 +95,13 @@ const TABLE: Array[Array] = [
 	["foe_gait", FOES, "Повадки", [
 		["одинаковые", {FOE_GAIT = false}],
 		["у стихий разные", {FOE_GAIT = true}]], 1],
+	["foe_mates", FOES, "По своим, если их много", [
+		["вполсилы", {FOE_MATES = 0.5}],
+		["в полную", {FOE_MATES = 1.0}],
+		["не ранят", {FOE_MATES = 0.0}]], 0],
+	["mage_look", FOES, "Облик", [
+		["прежний", {MAGE_MEN = false}],
+		["новый, мужчины", {MAGE_MEN = true}]], 1],
 	["wind_fire", WIND, "Ветер и огонь", [
 		["раздувают друг друга", {WIND_FEEDS_FIRE = true}],
 		["сами по себе", {WIND_FEEDS_FIRE = false}]], 0],
@@ -183,6 +190,25 @@ const TABLE: Array[Array] = [
 	["kn_own", KNIGHTS, "Меч задевает своих", [
 		["да", {KNIGHT_HITS_OWN = true}],
 		["нет", {KNIGHT_HITS_OWN = false}]], 0],
+	["bk_lets", KNIGHTS, "Щит рыцаря пропускает", [
+		["треть урона", {BUCKLER_LETS = 0.3}],
+		["ничего", {BUCKLER_LETS = 0.0}],
+		["половину", {BUCKLER_LETS = 0.5}]], 0],
+	["br_hp", KNIGHTS, "Снарядов на сильного", [
+		["12", {BRUTE_HP = 108.0}],
+		["9", {BRUTE_HP = 81.0}],
+		["16", {BRUTE_HP = 144.0}]], 0],
+	["br_steady", KNIGHTS, "Сильного рыцаря сбивает", [
+		["только сильное", {BRUTE_STEADY = true}],
+		["как всех", {BRUTE_STEADY = false}]], 0],
+	["ar_once", KNIGHTS, "Лучники целятся разом", [
+		["двое", {ARCHERS_AT_ONCE = 2}],
+		["один", {ARCHERS_AT_ONCE = 1}],
+		["все", {ARCHERS_AT_ONCE = 99}]], 0],
+	["ar_far", KNIGHTS, "Лучник держится", [
+		["в 7,5 м", {ARCHER_FAR = 7.5}],
+		["в 9 м", {ARCHER_FAR = 9.0}],
+		["в 6 м", {ARCHER_FAR = 6.0}]], 0],
 	["cold_time", ICE, "Замёрзший стоит", [
 		["1,2 с", {FREEZE_TIME = 1.2}],
 		["0,8 с", {FREEZE_TIME = 0.8}],

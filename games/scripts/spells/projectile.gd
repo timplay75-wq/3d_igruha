@@ -23,7 +23,7 @@ var charge := 0.0
 var vel := Vector3.ZERO
 var radius := 0.2
 var life := 1.0
-var source: Mage
+var source: Fighter                    ## маг, а у стрелы лучник
 var born := 0.0
 var dead := false
 var burnt := false                     ## сгорел над горящей землёй
@@ -100,6 +100,8 @@ func blast() -> float: return Balance.fireball_blast(charge) * wide * boom
 
 ## Режет насквозь, а не бьёт в одного.
 func cuts() -> bool: return kind >= Kind.BLADE and kind <= Kind.DRILL
+## Обычная стрела: ломается о любую магию, а сама её не гасит.
+func flimsy() -> bool: return false
 
 ## Половина ширины дуги у руки, половина раскрытой, и на скольких метрах она раскрывается.
 func _shape() -> Vector3:
@@ -149,7 +151,7 @@ func _physics_process(dt: float) -> void:
 			best = 0.5
 			normal = Vector3.UP
 			eaten = true
-			if charge >= Balance.VORTEX_BOOM_AT: v.arm(source)
+			if charge >= Balance.VORTEX_BOOM_AT: v.arm(source as Mage)
 			else: v.feed(lerpf(0.35, 0.8, charge))
 	var by := Combat.eaten_by(self, from, from + step, radius, kind, school) if best > 1.0 else null
 	if by: best = 0.5; normal = Vector3.UP; eaten = true; burnt = by.hot()
@@ -237,6 +239,7 @@ func _reaches(from: Vector3, dir: Vector3, far: float, at: Vector3, r: float) ->
 ## Разрез встретил в воздухе чужой снаряд или любой фаербол.
 func _clash(from: Vector3, dir: Vector3, far: float) -> bool:
 	var met := Combat.cut_air(self, source, func(p: Projectile) -> bool: return _reaches(from, dir, far, p.global_position, p.radius + 0.25))
+	met = met.filter(func(p: Projectile) -> bool: return not p.flimsy())
 	if met.is_empty(): return false
 	if kind == Kind.BLADE: _burst(Vector3.UP, null); return true
 	for p in met:

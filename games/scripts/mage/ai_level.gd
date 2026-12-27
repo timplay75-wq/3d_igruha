@@ -4,8 +4,13 @@ extends RefCounted
 
 enum School { FIRE, WIND, BOTH }
 const SCHOOLS: Array[String] = ["Огонь", "Ветер", "Огонь и ветер"]
+const ICONS: Array[Array] = [["flame"], ["vortex"], ["flame", "vortex"]]      ## значки стихии в меню
+enum Temper { PLAIN, CAREFUL, BOLD }
+const TEMPERS: Array[String] = ["Обычный", "Осторожный", "Напористый"]
+const TEMPER_NOTES: Array[String] = ["то давит, то отходит", "держится далеко, за щитом и за спинами рыцарей", "идёт вплотную и не отпускает"]
 
 var school := School.FIRE
+var temper := Temper.PLAIN
 var title := ""
 var reaction := 0.30              ## секунд от события до того, как маг его «увидел»
 var aim_error := 4.0              ## градусов
@@ -17,6 +22,9 @@ var miss_mark := 0.3              ## как часто зевает метку �
 var shield_skill := 0.5
 var punish := 0.6                 ## как охотно наказывает за каст, зелье, пустую ману
 var aggression := 0.55
+var mood := Vector2(0, 1)         ## в каких пределах меняется его напор
+var keeps := Vector2(0, 99)       ## не ближе и не дальше этого от врага, если план сам не зовёт вплотную
+var taste := {}                   ## во сколько раз охотнее берётся за приём
 var gap := 0.55                   ## пауза между решениями
 var feint := 0.0                  ## ложный замах фаербола
 var cover := 0.4                  ## любит прятаться за колонны
@@ -30,14 +38,16 @@ var nimble := false               ## мечется: рывком вперёд, 
 var swift := 1.0                  ## ходит быстрее или медленнее
 var dash_back := 1.0              ## рывок возвращается быстрее
 var potions := 2
-# вид: цвет мантии, каймы и рост
+# вид: уровень 1, 2, 3, цвет мантии, каймы и рост
+var rank := 1
 var robe := Vector3.ONE
 var trim := Vector3.ONE
 var tall := 1.0
 
-static func get_level(i: int, of := School.FIRE) -> AILevel:
+static func get_level(i: int, of := School.FIRE, how := Temper.PLAIN) -> AILevel:
 	var l := AILevel.new()
-	match clampi(i, 1, 3):
+	l.rank = clampi(i, 1, 3)
+	match l.rank:
 		1:
 			l.title = "Ученик огня"
 			l.reaction = 0.40; l.aim_error = 7.0; l.aim_speed = 6.5; l.lead = 0.45
@@ -75,4 +85,25 @@ static func get_level(i: int, of := School.FIRE) -> AILevel:
 		l.title = [["Ученик ветра", "Боевой маг ветра", "Архимаг бури"], ["Ученик двух стихий", "Маг огня и ветра", "Архимаг огненной бури"]][0 if wind else 1][clampi(i, 1, 3) - 1]
 		if wind: l.robe = [Vector3(1.0, 1.3, 1.3), Vector3(1.0, 0.9, 0.9), Vector3(0.4, 0.34, 0.4)][clampi(i, 1, 3) - 1]
 		l.trim = Vector3.ONE
+	l._behave(how)
 	return l
+
+## Характер не делает мага ни сильнее, ни слабее: меняется только, где он держится и за что берётся охотнее.
+func _behave(how: Temper) -> void:
+	temper = how
+	var p := AIBrain.Plan
+	match how:
+		Temper.CAREFUL:
+			aggression *= 0.55
+			mood = Vector2(0.0, 0.4)
+			keeps = Vector2(8.5, 99)
+			shield_skill = minf(0.95, shield_skill + 0.25)
+			cover = minf(1.0, cover + 0.35)
+			taste = {p.MELEE: 0.35, p.FLAME: 0.45, p.BLADE: 0.6, p.BOLTS: 1.15, p.FIREBALL: 1.2, p.PILLAR: 1.2, p.VORTEX: 1.2, p.GUST: 1.2}
+		Temper.BOLD:
+			aggression = minf(1.0, aggression + 0.35)
+			mood = Vector2(0.6, 1.0)
+			keeps = Vector2(0, 5.2)
+			gap *= 0.85
+			cover *= 0.3
+			taste = {p.MELEE: 1.5, p.FLAME: 1.4, p.BLADE: 1.3, p.BOLTS: 0.85, p.FIREBALL: 0.9, p.PILLAR: 0.8}

@@ -22,12 +22,18 @@ func cast(k: String, s := 0.06) -> void: act = k; await wait(s); act = ""
 func fire_at(z: float) -> FirePillar:
 	var p := FirePillar.spawn(h, Vector3(0, 0, z)); p.age = Balance.PILLAR_DELAY; return p
 func open(kit: Array[String]) -> void:
-	Rules.use("new"); Kit.slots.assign(kit); Settings.reset_keys(false); Settings.knights = 0
+	Rules.use("new"); Kit.slots.assign(kit); Settings.reset_keys(false); Settings.map = "arena"; Settings.grow = true; crew(1)
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
 	h = duel.hero; f = duel.foe
 	duel.menu.close(); duel.start(1); await wait(1.7)
 	f.set_brain(Brain.new())
+## Кто выйдет в следующий бой: маг такой силы (0 без мага), столько рыцарей с мечом и кто ещё.
+func crew(mage: int, men := 0, more: Array = []) -> void:
+	var all := []
+	if mage > 0: all.append({kind = "mage", level = mage})
+	for i in men: all.append({kind = "sword"})
+	Roster.list = Roster.clean(all + more)
 ## Дальше руки героя водит сценарий: держит то, что в act, и смотрит на врага.
 func take_hands() -> void:
 	var b := Hands.new(); b.does = func(it: Intent) -> void:

@@ -42,6 +42,13 @@ func setup(s: Skeleton3D, b: Node3D, shader: Shader) -> void:
 			else: _idx.append_array([a, a + 1, a + W + 1, a, a + W + 1, a + W])
 	_p.resize(W * H); _q.resize(W * H)
 	snap()
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = _p
+	arr[Mesh.ARRAY_TEX_UV] = _uv
+	arr[Mesh.ARRAY_INDEX] = _idx
+	_am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE)
+	_am.surface_set_material(0, mat)
 
 func _pin(x: int, root: Transform3D, chest: Transform3D) -> Vector3:
 	var u := float(x) / (W - 1) * 2.0 - 1.0
@@ -67,7 +74,7 @@ func snap() -> void:
 
 func _process(dt: float) -> void:
 	if skel == null or not is_visible_in_tree(): return
-	_left += minf(dt, 0.05)
+	_left += minf(dt, 0.1)               # на редких кадрах плащ не отстаёт от хозяина лентой
 	var root := body.get_global_transform_interpolated()
 	var chest := _chest_pose()
 	if _p[0].distance_to(_pin(0, root, chest)) > 3.0: snap()
@@ -125,12 +132,5 @@ func _link(a: int, b: int, rest: float, fa: bool, fb: bool) -> void:
 	elif fb: _p[a] += e
 	else: _p[a] += e * 0.5; _p[b] -= e * 0.5
 
-func _draw_mesh() -> void:
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = _p
-	arr[Mesh.ARRAY_TEX_UV] = _uv
-	arr[Mesh.ARRAY_INDEX] = _idx
-	_am.clear_surfaces()
-	_am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	_am.surface_set_material(0, mat)
+## Сетка одна на всю игру, каждый кадр меняются только места точек. Собирать её заново для видеокарты дорого.
+func _draw_mesh() -> void: _am.surface_update_vertex_region(0, 0, _p.to_byte_array())

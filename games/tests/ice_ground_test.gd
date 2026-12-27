@@ -97,7 +97,7 @@ func _wall_ai() -> void:
 	var build := func(at: Vector3) -> IceWall: var w := IceWall.raise(h, "ice_wall", at); w.life = 1e6; return w
 	# рыцарь рубит стену мечом
 	await _go(0, 1); duel.squad.set_physics_process(false); k.set_brain(Brain.new()); h.global_position = Vector3(0, 0, 4); k.global_position = Vector3(0, 0, -0.2); k.yaw = 0.0; var w: IceWall = await build.call(Vector3(0, 0, 1)); await wait(0.3); k._set_act(Knight.Act.SWING); await wait(0.6)
-	check("меч оставил зарубку: снял %.0f" % (w.hp_max - w.hp), near(w.hp_max - w.hp, Knight.numbers(Knight.Act.SWING).damage, 0.1)); k.set_brain(_knight_head()); duel.squad.set_physics_process(true)
+	check("меч оставил зарубку: снял %.0f" % (w.hp_max - w.hp), near(w.hp_max - w.hp, k.blow(Knight.Act.SWING).damage, 0.1)); k.set_brain(_knight_head()); duel.squad.set_physics_process(true)
 	var times := []
 	for i in 3:
 		await _go(0, 1); h.global_position = Vector3(0, 0, 2); k.global_position = Vector3(i - 1.0, 0, -5); build.call(Vector3(0, 0, 0)); var n := 0; var hp := h.hp

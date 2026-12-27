@@ -17,10 +17,20 @@ static func spawn(src: Mage, at: Vector3) -> FirePillar:
 	p.position = at
 	p.radius = Balance.PILLAR_RADIUS * src.size(Spells.School.FIRE)
 	p.burn = Balance.PILLAR_BURN_TIME * src.lasts(Spells.School.FIRE)
-	src.get_parent().add_child(p)
-	p.add_to_group("pillars")
-	p.reset_physics_interpolation()
+	p._put(src.get_parent())
 	return p
+
+## Столб сам по себе, ничей: гейзер арены.
+static func wild(parent: Node, at: Vector3) -> FirePillar:
+	var p := FirePillar.new()
+	p.position = at
+	p._put(parent)
+	return p
+
+func _put(parent: Node) -> void:
+	parent.add_child(self)
+	add_to_group("pillars")
+	reset_physics_interpolation()
 
 func time_to_burst() -> float: return Balance.PILLAR_DELAY - age
 ## Сколько ещё гореть земле.

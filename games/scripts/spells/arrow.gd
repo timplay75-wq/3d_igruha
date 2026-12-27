@@ -1,0 +1,85 @@
+class_name Arrow
+extends Projectile
+## Стрела лучника. Летит прямо и быстро, бьёт первого, в кого попала, и сбивает каст. Мана-щит её держит.
+## Огонь её сжигает, порыв разворачивает, вихрь подхватывает. Встретила мана-снаряд: пропадают оба, а остальная магия ломает её и летит дальше.
+
+var blow := {}                        ## урон, толчок и оглушение: числа выстрела
+var snapped := false                  ## сломана в воздухе
+
+static func loose(who: Fighter, numbers: Dictionary) -> Arrow:
+	var p := Arrow.new()
+	p.kind = Kind.BOLT                 # порыв, разрезы и ИИ видят в ней обычный снаряд
+	p.source = who
+	p.born = who.clock
+	p.blow = numbers
+	p.vel = who.facing() * Balance.ARROW_SPEED
+	p.radius = Balance.ARROW_RADIUS
+	p.life = Balance.ARROW_RANGE / Balance.ARROW_SPEED
+	# лучник у стены: стрела не должна родиться за ней
+	p.position = who.chest() + who.facing() * maxf(0.0, Combat.free_distance(who, who.chest(), who.facing(), 0.7) - 0.05)
+	who.get_parent().add_child(p)
+	p.add_to_group("projectiles")
+	p.reset_physics_interpolation()
+	return p
+
+func flimsy() -> bool: return true
+
+func _physics_process(dt: float) -> void:
+	if dead: return
+	if Balance.VORTEX_BEND > 0.0: _draw_in(dt)
+	var from := global_position
+	var step := vel * dt
+	var best := 2.0
+	var target: Fighter = null
+	var normal := -vel.normalized()
+	var w := Combat.ray(self, from, from + step)
+	if not w.is_empty():
+		best = from.distance_to(w.position) / step.length()
+		normal = w.normal
+	for m in Combat.fighters(self):
+		if m == source or not m.alive() or not Balance.KNIGHT_HITS_OWN and not source.against(m): continue
+		var t := _sweep(from, step, m.global_position, radius + m.hit_radius())
+		if t < best: best = t; target = m; normal = (from + step * t - m.chest()).normalized()
+	life -= dt
+	var to := from + step * minf(best, 1.0)
+	var v := Combat.vortex_on_way(self, from, to)
+	burnt = _in_fire(from, to) or v != null and v.heat > 0.3
+	eaten = v != null and not burnt
+	if burnt or eaten or _meets(from, step, dt): best = minf(best, 0.5); target = null; normal = Vector3.UP
+	global_position = from + step * minf(best, 1.0)
+	if best <= 1.0: _burst(normal, target)
+	elif life <= 0.0: _burst(Vector3.UP, null)
+
+## Горящая земля и струя огнемёта. Над самым краем огня она проскочит.
+func _in_fire(from: Vector3, to: Vector3) -> bool:
+	_fire += Combat.fire_on_way(self, from, to)
+	return _fire > Balance.ARROW_BURNS or Combat.fighters(self).any(func(m: Fighter) -> bool: return m is Mage and (m as Mage).in_flame(to, radius))
+
+## Встретила в воздухе магию, неважно чью.
+func _meets(from: Vector3, step: Vector3, dt: float) -> bool:
+	for n in get_tree().get_nodes_in_group("projectiles"):
+		var p := n as Projectile
+		if p == self or p.dead or p.flimsy(): continue
+		if p.cuts():
+			if not p._reaches(p.global_position, p.vel.normalized(), p.vel.length() * dt, from, Balance.ARROW_MEETS): continue
+		elif _sweep(from, step - p.vel * dt, p.global_position, p.radius + Balance.ARROW_MEETS) > 1.0: continue
+		if p.kind == Kind.BOLT: p.shatter()
+		if p.kind == Kind.FIREBALL: burnt = true
+		else: snapped = true
+		return true
+	return false
+
+func shatter() -> void:
+	snapped = true
+	_burst(Vector3.UP, null)
+
+func _burst(normal: Vector3, target: Fighter) -> void:
+	dead = true
+	remove_from_group("projectiles")
+	burst.emit(global_position, normal, target)
+	if target:
+		var h := Hit.make(Hit.Kind.ARROW, blow.damage, source, global_position)
+		h.push = vel.normalized() * blow.push
+		h.stagger = blow.stagger
+		target.take_hit(h)
+	queue_free()

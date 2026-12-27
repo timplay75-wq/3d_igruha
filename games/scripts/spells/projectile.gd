@@ -58,6 +58,8 @@ static func spawn(src: Mage, k: Kind, c: float) -> Projectile:
 
 ## Режет насквозь, а не бьёт в одного.
 func cuts() -> bool: return kind >= Kind.BLADE
+## Обычная стрела: ломается о любую магию, а сама её не гасит.
+func flimsy() -> bool: return false
 
 ## Половина ширины дуги у руки, половина раскрытой, и на скольких метрах она раскрывается.
 func _shape() -> Vector3:
@@ -146,6 +148,7 @@ func _reaches(from: Vector3, dir: Vector3, far: float, at: Vector3, r: float) ->
 ## Разрез встретил в воздухе чужой снаряд или любой фаербол.
 func _clash(from: Vector3, dir: Vector3, far: float) -> bool:
 	var met := Combat.cut_air(self, source, func(p: Projectile) -> bool: return _reaches(from, dir, far, p.global_position, p.radius + 0.25))
+	met = met.filter(func(p: Projectile) -> bool: return not p.flimsy())
 	if met.is_empty(): return false
 	if kind == Kind.BLADE: _burst(Vector3.UP, null); return true
 	for p in met:

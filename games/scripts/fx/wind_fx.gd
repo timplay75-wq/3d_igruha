@@ -346,7 +346,7 @@ static func storm(s: WindStorm) -> void:
 	var size := [0.0]                  # вид дорастает до настоящего размера за миг
 	var live := func(dt: float) -> void:
 		var hue := c.lerp(Fx.FIRE, clampf(s.heat * 1.4, 0.0, 1.0)).lerp(IceFx.of(s.source), clampf(s.frost * 1.4, 0.0, 1.0))
-		var r := s.radius() * smoothstep(0.0, 0.22, size[0])
+		var r := s.radius() * maxf(smoothstep(0.0, 0.22, size[0]), 0.01)       # ровно ноль нельзя: движок ругается на сжатые в точку частицы
 		size[0] += dt
 		turned[0] += dt * lerpf(0.45, 0.95, s.spin)
 		wall.scale = Vector3(r, lerpf(1.3, 2.9, s.spin), r)

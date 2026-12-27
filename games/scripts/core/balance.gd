@@ -269,6 +269,18 @@ const ICE_BEAM_TICK := 0.10
 const ICE_BEAM_COOLS := 1.0        ## столько холода в секунду огню на земле, вихрю и ледяной стене
 const ICE_BEAM_TURN := 110.0       ## градусов в секунду: за тем, кто бежит вокруг, не успеть
 const ICE_BEAM_MOVE := 0.50
+const SHACKLES_COST_START := 12.0
+const SHACKLES_COST_FULL := 40.0   ## всего за полный заряд, вместе со стартом
+const SHACKLES_CHARGE := 1.2       ## секунд до полного
+const SHACKLES_MIN := 0.25         ## быстрее этого не бросить
+const SHACKLES_MOVE := 0.50
+const SHACKLES_RANGE := 18.0
+# дальше пары: без заряда и с полным
+const SHACKLES_SPEED := Vector2(17.0, 20.0)
+const SHACKLES_RADIUS := Vector2(0.30, 0.45)
+const SHACKLES_DAMAGE := Vector2(6.0, 14.0)
+const SHACKLES_CHILL := Vector2(0.25, 0.60)
+static var SHACKLES_BIND := Vector2(0.8, 2.4)   ## столько секунд ноги примёрзли: колдовать можно, идти и рваться нельзя
 
 # ========== лёд, земля: стена, мороз, холод вокруг ==========
 

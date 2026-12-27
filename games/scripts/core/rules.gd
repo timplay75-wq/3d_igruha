@@ -203,6 +203,10 @@ const TABLE: Array[Array] = [
 		["2 с", {ICE_BEAM_CHILL = 0.55}],
 		["1,3 с", {ICE_BEAM_CHILL = 0.8}],
 		["3 с", {ICE_BEAM_CHILL = 0.35}]], 0],
+	["shackles_hold", MORE, "Оковы держат ноги", [
+		["до 2,4 с", {SHACKLES_BIND = Vector2(0.8, 2.4)}],
+		["до 1,6 с", {SHACKLES_BIND = Vector2(0.6, 1.6)}],
+		["до 3,2 с", {SHACKLES_BIND = Vector2(1.0, 3.2)}]], 0],
 	# === лёд, земля ===
 	# === огонь ===
 	# === ветер ===

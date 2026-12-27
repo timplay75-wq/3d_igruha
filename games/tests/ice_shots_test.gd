@@ -25,6 +25,7 @@ func _ready() -> void:
 	h.spell_cast.connect(func(id: String) -> void: shots[id] = shots.get(id, 0) + 1)
 	if does("icicle"): await _icicle()
 	if does("ice_beam"): await _ice_beam()
+	if does("shackles"): await _shackles()
 	finish()
 
 ## Холод на теле: иней, глыба, поза, лёд на ногах. И всё за собой убирает.
@@ -113,3 +114,27 @@ func _ice_beam() -> void:
 	check("врагу под лучом опасно: стоять %.1f, вбок %.1f, хозяину %.1f" % [line.danger(f.global_position, Vector3.ZERO, 0.4), line.danger(f.global_position, Vector3(4.6, 0, 0), 0.4), line.danger(h.global_position, Vector3.ZERO, 0.4)], line.danger(f.global_position, Vector3.ZERO, 0.4) > 2.0 and line.danger(f.global_position, Vector3(4.6, 0, 0), 0.4) < 1.0 and line.danger(h.global_position, Vector3.ZERO, 0.4) == 0.0)
 	h.reset(h.global_position, f.global_position); act = ""; await wait(0.1); check("новый бой посреди луча: в мире пусто", Combat.fields(self).is_empty())
 	await wait(2.5); check("за собой всё убрал: осталось %d" % litter(), litter() == 0)
+
+func _shackles() -> void:
+	print("оковы")
+	var B := Balance
+	await fresh(9.0); var mana := h.mana; act = "shackles"; await wait(0.6); var half := h.casting.charging(); check("копит: за 0,6 с заряд %.2f" % half, near(half, 0.5, 0.03)); act = ""; await wait(0.02)
+	await fresh(9.0); await wait(0.2); mana = h.mana; act = "shackles"; await wait(B.SHACKLES_CHARGE + 0.05); var spent := mana - h.mana + B.MANA_REGEN * (B.SHACKLES_CHARGE + 0.05)
+	check("полный стоит %.1f маны, заряд %.2f" % [spent, h.casting.charging()], near(spent, B.SHACKLES_COST_FULL, 1.5) and h.casting.charging() == 1.0); act = ""; await wait(0.03)
+	var p: Projectile = flying()[0]; check("полные летят %.0f м/с, радиус %.2f" % [p.vel.length(), p.radius], near(p.vel.length(), B.SHACKLES_SPEED.y, 0.1) and near(p.radius, B.SHACKLES_RADIUS.y, 0.01))
+	await wait(0.45); check("попали: урон %.1f, холода %.2f, ноги держат ещё %.2f с" % [got(Hit.Kind.ICE), f.chill, f.bound_left], near(got(Hit.Kind.ICE), B.SHACKLES_DAMAGE.y, 0.1) and near(f.chill, B.SHACKLES_CHILL.y, 0.02) and near(f.bound_left, B.SHACKLES_BIND.y, 0.3)); check("кольцо на ногах, счёт %s" % duel.score.words("shackles"), f.visual().has_node("Shackles"))
+	var walk := Hands.new(); walk.does = func(it: Intent) -> void: it.aim = h.chest(); it.move = Vector2(1, 0); it.dash = true; it.bolt = true
+	f.set_brain(walk); var at := f.global_position; await wait(1.0); check("не идёт и не рвётся: ушёл на %.2f м, а снаряды летят: %.0f урона мне" % [at.distance_to(f.global_position), own], at.distance_to(f.global_position) < 0.05 and own > 0.0); await wait(1.6)
+	check("отпустило: идёт, кольца нет", at.distance_to(f.global_position) > 0.3 and not f.visual().has_node("Shackles")); f.set_brain(Brain.new())
+	await fresh(7.0); await wait(0.2); mana = h.mana; await cast("shackles"); await wait(0.25); spent = mana - h.mana + B.MANA_REGEN * 0.31; await wait(0.5); var c := B.SHACKLES_MIN / B.SHACKLES_CHARGE
+	check("быстрое нажатие: %.0f маны, урон %.1f, ноги держат %.2f с" % [spent, got(Hit.Kind.ICE), f.bound_left], near(spent, lerpf(B.SHACKLES_COST_START, B.SHACKLES_COST_FULL, c), 1.5) and near(got(Hit.Kind.ICE), lerpf(B.SHACKLES_DAMAGE.x, B.SHACKLES_DAMAGE.y, c), 0.3) and f.bound_left > 0.4 and f.bound_left < 1.2)
+	await fresh(7.0); f.shield = true; await cast("shackles", 1.3); await wait(0.6); check("щит не пустил: ноги свободны, холода %.2f, щит цел %s" % [f.chill, f.shield], f.bound_left == 0.0 and f.shield and near(f.chill, B.SHACKLES_CHILL.y * B.SHIELD_COLD, 0.02) and not f.visual().has_node("Shackles")); f.shield = false
+	await fresh(9.0); act = "shackles"; await wait(0.8); h.take_hit(Hit.make(Hit.Kind.BOLT, 5.0, f, h.chest())); act = ""; await wait(0.1); check("удар сбил заряд: в воздухе %d" % flying().size(), flying().is_empty() and h.casting == null)
+	await fresh(9.0); fire_at(3.0); await cast("shackles", 1.3); await wait(0.6); check("над огнём растаяли: урона %.1f" % got(Hit.Kind.ICE), got(Hit.Kind.ICE) == 0.0 and f.bound_left == 0.0)
+	await fresh(9.0); var v := vortex_at(Vector3(0, 0, 3)); await cast("shackles", 1.3); await wait(0.6); check("вихрь съел их и заледенел: лёд %.2f" % v.frost, v.frost > 0.8 and f.bound_left == 0.0)
+	await fresh(7.0); await cast("shackles", 1.3); await wait(0.5); burn(); await wait(0.1); check("огонь освободил ноги", f.bound_left == 0.0 and not f.visual().has_node("Shackles"))
+	await fresh(7.0); await cast("shackles", 1.3); await wait(0.5); await fresh(7.0); await wait(0.1); check("новый бой: кольца нет", not f.visual().has_node("Shackles") and f.bound_left == 0.0)
+	h.mana = 14.0; act = "shackles"; await wait(1.4); check("маны мало: копит, на сколько хватает: заряд %.2f" % h.casting.charging(), h.casting.charging() > 0.3 and h.casting.charging() < 1.0); act = ""
+	for q: Array in [[Mage.Mode.ICE, B.MODE_STRONG, B.MODE_WIDE], [Mage.Mode.FIRE, B.MODE_WEAK, B.MODE_NARROW]]:
+		await fresh(9.0); h.set_mode(q[0]); await cast("shackles", 1.3); await wait(0.03); p = flying()[0]; var r := p.radius; await wait(0.5); check("режим %s: урон %.1f, радиус %.2f, ноги %.1f с" % [Mage.Mode.keys()[q[0]], got(Hit.Kind.ICE), r, f.bound_left], near(got(Hit.Kind.ICE), B.SHACKLES_DAMAGE.y * q[1], 0.1) and near(r, B.SHACKLES_RADIUS.y * q[2], 0.01) and near(f.bound_left, B.SHACKLES_BIND.y * q[1], 0.3))
+	h.set_mode(Mage.Mode.NONE); await fresh(7.0); await wait(3.0); check("за собой всё убрали: осталось %d" % litter(), litter() == 0)

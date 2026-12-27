@@ -15,10 +15,12 @@ static func _mesh(m: Mesh, mt: Material) -> MeshInstance3D:
 
 ## Рука, которой маг колдует сейчас: 0 левая, 1 правая.
 static func _lead(v: MageVisual) -> int: return 0 if v._hand > 0.0 else 1
-## Рука выбрасывается вперёд, как после мана-снаряда. Звать до spell_cast: потом ведущей станет другая.
-static func fling(m: Mage) -> void:
+## Рука выбрасывается вперёд, как после мана-снаряда, а если both, то обе. Звать до spell_cast: потом ведущей станет другая.
+static func fling(m: Mage, both := false) -> void:
 	var v := m.visual()
-	if v: v._thrust[_lead(v)] = 1.0
+	if v == null: return
+	if both: v._throw = 1.0
+	else: v._thrust[_lead(v)] = 1.0
 
 # ================================================================ сосулька
 ## Острая гранёная сосулька длиной 1 вдоль -Z: остриё впереди, сзади венчик коротких.
@@ -106,7 +108,7 @@ static func _snow(c: Color, n: int, life: float, r: float, size: float) -> GPUPa
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 	pm.emission_sphere_radius = r
 	pm.scale_curve = Fx.shared("cv_spark", func() -> CurveTexture: return Fx.curve([Vector2(0, 1), Vector2(0.6, 0.7), Vector2(1, 0)])) as CurveTexture
-	var p := Fx.particles(n, life, Fx.quad(Vector2(0.13, 0.13)), Fx.shared("snow%s" % c.to_html(), func() -> ShaderMaterial: return Fx.mat(Fx.SH_GLOW, {color = c.lerp(Color.WHITE, 0.45), energy = 3.0, power = 2.6})), pm)
+	var p := Fx.particles(n, life, Fx.quad(Vector2(0.13, 0.13)), Fx.shared("snow%s" % c.to_html(), func() -> ShaderMaterial: return Fx.mat(Fx.SH_GLOW, {color = c.lerp(Color.WHITE, 0.45), energy = 1.7, power = 2.4})), pm)
 	p.visibility_aabb = AABB(Vector3(-30, -3, -30), Vector3(60, 9, 60))
 	return p
 
@@ -214,7 +216,7 @@ class Beam extends Node3D:
 		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 		pm.emission_box_extents = Vector3(0.10, 0.10, 1.0)
 		pm.scale_curve = Fx.shared("cv_spark", func() -> CurveTexture: return Fx.curve([Vector2(0, 1), Vector2(0.6, 0.7), Vector2(1, 0)])) as CurveTexture
-		_rime = Fx.particles(60, 0.55, Fx.quad(Vector2(0.12, 0.12)), Fx.shared("snow%s" % c.to_html(), func() -> ShaderMaterial: return Fx.mat(Fx.SH_GLOW, {color = c.lerp(Color.WHITE, 0.45), energy = 3.0, power = 2.6})), pm)
+		_rime = Fx.particles(60, 0.55, Fx.quad(Vector2(0.12, 0.12)), Fx.shared("snow%s" % c.to_html(), func() -> ShaderMaterial: return Fx.mat(Fx.SH_GLOW, {color = c.lerp(Color.WHITE, 0.45), energy = 1.7, power = 2.4})), pm)
 		add_child(_rime)
 		var cm := ParticleProcessMaterial.new()
 		cm.direction = Vector3(0, 0.35, -1)
@@ -334,3 +336,193 @@ class Beam extends Node3D:
 		tw.tween_callback(func() -> void: for m: Node3D in [_core, _ray, _flare]: m.hide())
 		tw.tween_interval(0.8)
 		tw.tween_callback(queue_free)
+
+# ================================================================ оковы
+## Звено кольца: гранёная дужка с шипом наружу. Кольцо радиусом 1 лежит на земле, звено смотрит вдоль +X.
+static func _link() -> ArrayMesh:
+	return Fx.shared("ice_link", func() -> ArrayMesh:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var half := PI / Ring.LINKS * 0.93
+		var rows: Array = []
+		for q: Array in [[-1.0, 0.09, 0.08], [-0.45, 0.19, 0.17], [0.45, 0.19, 0.17], [1.0, 0.09, 0.08]]:
+			var a: float = q[0] * half
+			var out := Vector3(cos(a), 0, sin(a))
+			rows.append([out * (1.0 + q[1]), out + Vector3.UP * q[2], out * (1.0 - q[1]), out + Vector3.DOWN * q[2]])
+		for i in 3:
+			for k in 4:
+				var j := (k + 1) % 4
+				for v: Vector3 in [rows[i][k], rows[i + 1][k], rows[i + 1][j], rows[i][k], rows[i + 1][j], rows[i][j]]: st.add_vertex(v)
+		for r: Array in [rows[0], rows[3]]: for v: Vector3 in [r[0], r[1], r[2], r[0], r[2], r[3]]: st.add_vertex(v)
+		# шип наружу и зуб внутрь
+		for q: Array in [[1.12, 1.62, 0.13], [0.88, 0.62, 0.09]]:
+			var foot: Array[Vector3] = [Vector3(q[0], 0, -q[2]), Vector3(q[0], q[2] * 0.8, 0), Vector3(q[0], 0, q[2]), Vector3(q[0], -q[2] * 0.8, 0)]
+			for k in 4: for v: Vector3 in [foot[k], foot[(k + 1) % 4], Vector3(q[1], 0, 0)]: st.add_vertex(v)
+		st.generate_normals()
+		return st.commit()) as ArrayMesh
+
+## Ледяное кольцо из восьми звеньев: собирается в руках, летит, смыкается на ногах.
+class Ring extends Node3D:
+	const LINKS := 8
+	var c := Fx.ICE
+	var see: MageVisual
+	var size := 0.4                   ## радиус, м
+	var spin := 5.0
+	var built := 0.0
+	var _links: Array[MeshInstance3D] = []
+	var _turn := Node3D.new()
+	var _glow: MeshInstance3D
+	var _light := OmniLight3D.new()
+	var _pull: GPUParticles3D
+
+	static func make(color: Color) -> Ring:
+		var r := Ring.new()
+		r.c = color
+		r.add_child(r._turn)
+		r._turn.rotation.x = 0.16
+		for i in LINKS:
+			var hub := Node3D.new()
+			hub.rotation.y = TAU * i / LINKS
+			r._turn.add_child(hub)
+			var l := IceShotsFx._mesh(IceShotsFx._link(), IceFx.ice_shared(color, 1.9))
+			hub.add_child(l)
+			r._links.append(l)
+		r._glow = IceShotsFx._mesh(Fx.quad(Vector2.ONE), Fx.mat(Fx.SH_GLOW, {color = color, energy = 0.7}))
+		r.add_child(r._glow)
+		r._light.light_color = color
+		r._light.omni_range = 4.0
+		r.add_child(r._light)
+		return r
+
+	## Собирается между ладонями мага.
+	static func in_hands(m: Mage) -> Ring:
+		var v := m.visual()
+		if v == null: return null
+		var r := make(IceFx.of(m))
+		r.see = v
+		r.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE_SURFACE
+		pm.emission_sphere_radius = 1.0
+		pm.radial_velocity_min = -3.0
+		pm.radial_velocity_max = -2.0
+		pm.gravity = Vector3.ZERO
+		pm.particle_flag_align_y = true
+		pm.scale_min = 0.08
+		pm.scale_max = 0.22
+		pm.scale_curve = Fx.curve([Vector2(0, 0), Vector2(0.4, 1), Vector2(1, 0.2)])
+		r._pull = Fx.particles(26, 0.38, IceFx.splinter(), IceFx.ice_shared(r.c, 1.6), pm)
+		r._pull.local_coords = true
+		r.add_child(r._pull)
+		r.build(0.0)
+		v.add_child(r)
+		return r
+
+	func hold(mid: Vector3, k: float, _dt: float) -> void:
+		build(k)
+		position = see.to_local(mid) + Vector3(0, 0.05, 0.14 + size * 0.7)
+		_pull.emitting = k < 0.999
+		spin = lerpf(3.0, 11.0, k)
+
+	## k: какая доля кольца собрана. Каждое следующее звено прилетает снаружи и встаёт на место.
+	func build(k: float) -> void:
+		built = k
+		size = lerpf(0.20, Balance.SHACKLES_RADIUS.y * 1.05, k)
+		for i in LINKS:
+			var on := clampf(k * (LINKS + 0.5) - i, 0.0, 1.0) if k > 0.0 else 0.0
+			on = 1.0 - pow(1.0 - on, 3.0)
+			_links[i].visible = on > 0.0
+			_links[i].position = Vector3((1.0 - on) * 1.6, (1.0 - on) * 0.8, 0)
+			_links[i].scale = Vector3.ONE * lerpf(0.3, 1.0, on)
+		_shine(k)
+
+	func _shine(k: float) -> void:
+		_turn.scale = Vector3.ONE * size
+		_glow.scale = Vector3.ONE * size * 4.0
+		(_glow.material_override as ShaderMaterial).set_shader_parameter("energy", lerpf(0.22, 0.48, k))
+		_light.light_energy = lerpf(0.4, 2.4, k)
+
+	func _process(dt: float) -> void: _turn.rotate_object_local(Vector3.UP, spin * dt)
+
+	## Собрано целиком: вспышка и круг по земле.
+	func ping() -> void:
+		Fx.glow(global_position, c.lerp(Color.WHITE, 0.4), 2.2, 0.2, 2.6)
+		Fx.ring(see.who.global_position, 1.8, c, 0.35, 2.4)
+
+	func paint(color: Color) -> void:
+		c = color
+		for l in _links: l.material_override = IceFx.ice_shared(color, 1.9)
+		(_glow.material_override as ShaderMaterial).set_shader_parameter("color", color)
+		_light.light_color = color
+
+	func smash() -> void:
+		IceFx.shards(global_position, Vector3.UP, c, int(8 + 14 * built), 5.0, 90.0, 0.34, 0.6)
+		IceFx.mist(global_position, 0.5, 6, 0.7, c, 0.2)
+		Sfx.play("icicle_hit", global_position, -2.0, 0.85)
+
+static func shackles(p: Projectile) -> void:
+	var r := Ring.make(IceFx.of(p.source))
+	r.build(1.0)
+	r.size = p.radius * 1.12
+	r.spin = 13.0
+	r._shine(1.0)
+	p.add_child(r)
+	var tail := _mesh(Fx.shared("shackles_tail", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(1.0, 1.9); q.center_offset = Vector3(0, 0, 0.9); return q), null)
+	tail.basis = Basis.looking_at(p.vel.normalized()) * Basis.from_scale(Vector3(p.radius * 1.9, 1, 1))
+	p.add_child(tail)
+	var paint := func() -> void:
+		var c := IceFx.of(p.source)
+		r.paint(c)
+		tail.material_override = Fx.shared("ictail%s" % c.to_html(), func() -> ShaderMaterial: return Fx.mat(Fx.SH_BOLT, {color = c, energy = 1.5}))
+	paint.call()
+	var snow := _snow(IceFx.of(p.source), 34, 0.5, p.radius, 0.9)
+	p.add_child(snow)
+	p.turned.connect(func() -> void: Fx._turned(p); paint.call())
+	p.burst.connect(func(at: Vector3, normal: Vector3, target: Fighter) -> void:
+		_leave(snow, 0.7)
+		var c := IceFx.of(p.source)
+		if p.burnt or p.eaten: IceFx.mist(at, 0.8, 10, 0.9, WHITE, 0.26); Sfx.play("ice_hiss", at); return
+		if target and not target.shielded(): _clasp(target, p.radius, c); Sfx.play("shackles_hit", at, lerpf(-3.0, 1.0, p.charge)); return
+		IceFx.shards(at, normal, c, int(12 + 10 * p.charge), 7.5, 70.0, 0.42, 0.65)
+		IceFx.mist(at, 0.6, 6, 0.7, c, 0.2)
+		Fx.glow(at, c, 1.8, 0.16, 2.4)
+		Sfx.play("icicle_hit", at, 1.0, 0.8))
+
+## Кольцо падает к ногам, раскрывается и смыкается. Стоит, пока держат оковы, потом лопается.
+static func _clasp(m: Fighter, r: float, c: Color) -> void:
+	var v := m.visual()
+	if v == null: return
+	var old := v.get_node_or_null("Shackles")             # попали ещё раз: кольцо на ногах одно
+	if old: v.remove_child(old); old.queue_free()
+	var k := Ring.make(c)
+	k.name = "Shackles"
+	k.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	k.build(1.0)
+	k.size = r * 1.12
+	k._shine(1.0)
+	k.spin = 16.0
+	k.position = Vector3(0, Balance.CHEST, 0)
+	v.add_child(k)
+	Fx.glow(m.chest(), c, 1.9, 0.14, 2.4)
+	Fx.add_shake(0.14)
+	var grow := func(x: float) -> void: k.size = x; k._shine(1.0)
+	var tw := k.create_tween()
+	tw.set_parallel()
+	tw.tween_property(k, "position:y", 0.24, 0.13).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_method(grow, k.size, 0.95, 0.13)
+	tw.chain().tween_method(grow, 0.95, 0.46, 0.09).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
+	tw.chain().tween_callback(func() -> void:
+		k.spin = 0.0
+		k._light.light_energy = 1.0
+		Fx.ring(m.global_position, 1.5, c, 0.26, 2.6)
+		IceFx.shards(m.global_position + Vector3.UP * 0.25, Vector3.UP, c, 12, 5.0, 85.0, 0.28, 0.5))
+	var tick := Fx.Ticker.new()
+	k.add_child(tick)
+	var age := [0.0, 0.0]                                 # сколько живёт кольцо и сколько ещё держать, каким видели в прошлый раз
+	tick.each = func(dt: float) -> void:
+		age[0] += dt
+		if m.bound_left > 0.0: age[1] = m.bound_left; return
+		if age[0] < 0.05: return
+		# кончилось само, а не потому, что начался новый бой или ноги подожгли
+		if age[1] < 0.1 and m.alive(): IceFx.shards(k.global_position, Vector3.UP, c, 16, 5.5, 90.0, 0.34, 0.6)
+		k.queue_free()

@@ -1,8 +1,8 @@
 extends Node3D
 ## Бои бота за героя против рыцарей, без картинки. Проверяет, сколько рыцарей он тянет, и ловит ошибки.
 ## godot --headless --fixed-fps 60 --path . res://tests/crowd.tscn -- n=10 knights=3 mage=0 sips=0 seed=1 map=outpost
-## Другие враги: foes=shield,archer,heavy вместо knights=
-var n := 10; var many := 3; var lv := 0; var school := 0; var sips := false; var react := 0.28; var alert := 0.65; var seed_ := 1; var limit := 150.0; var trace := false; var map := "arena"; var place: Place; var kinds: Array[String] = []
+## Другие враги: foes=shield,archer,heavy вместо knights=. Сколько стоит процессору толпа: endless=1 limit=20 n=1
+var n := 10; var many := 3; var lv := 0; var school := 0; var sips := false; var react := 0.28; var alert := 0.65; var seed_ := 1; var limit := 150.0; var trace := false; var map := "arena"; var place: Place; var kinds: Array[String] = []; var endless := false; var since := 0; var steps := 0
 var body_of := {sword = Knight, shield = ShieldKnight, heavy = HeavyKnight, archer = Archer}
 var hero: Mage; var foe: Mage; var knights: Array[Knight] = []; var squad := Squad.new(); var bot := CrowdBot.new(); var t := 0.0; var round_ := 0; var cov: Array[Vector3] = []
 var res := []; var got := {}; var blows := {}; var own := 0.0; var broken := 0; var by_mage := 0.0; var from_mage := 0.0; var worst := 0; var stuck := 0.0; var _was := {}; var died := {}; var thrown := {}; var mates := {}
@@ -22,6 +22,8 @@ func _ready() -> void:
 			"seed": seed_ = int(kv[1])
 			"trace": trace = kv[1] == "1"
 			"map": map = kv[1]
+			"limit": limit = float(kv[1])
+			"endless": endless = kv[1] == "1"
 			"err": bot.err = float(kv[1])
 			"idle": bot.idle = float(kv[1])
 			_:
@@ -66,9 +68,10 @@ func _start() -> void:
 	if foe: foe.potions_max = 0; foe.reset(Duel.FOE_AT + Vector3(0, 0, -2.5) if out == null else Vector3(0, 0, -21.6), from); foe.control = true; (foe.brain as AIBrain).restart()
 	for i in many: knights[i].reset(Squad.start_at(i, many, from, 8.4) if out == null else Place.flat(out.posts(false)[i].global_position), from); knights[i].control = true
 	squad.gather(knights, hero, foe)
+	if endless: since = Time.get_ticks_usec(); for f in Combat.fighters(self): f.endless_hp = true
 func _physics_process(dt: float) -> void:
 	if round_ == 0: return
-	t += dt
+	t += dt; steps += 1
 	worst = maxi(worst, knights.filter(func(k: Knight) -> bool: return k.winding()).size())
 	for k in knights:
 		if k.alive() and hero.alive() and k.act == Knight.Act.NONE and Squad.head(k).role == KnightBrain.Role.PRESS and k.global_position.distance_to(hero.global_position) > 3.5 and k.velocity.length() < 0.5: stuck += dt
@@ -80,6 +83,7 @@ func _physics_process(dt: float) -> void:
 	var wins := res.filter(func(r: Array) -> bool: return r[0]).size(); var time := 0.0; var hp := 0.0; var alive := 0.0
 	for r: Array in res: time += r[1]; hp += r[2]; alive += r[3]
 	print("ИТОГ %s %d маг %d зелья %d: победил %d из %d, бой %.0f с, осталось здоровья %.0f, врагов %.1f, вместе замахивались %d, стояли без дела %.1f с" % [",".join(kinds) if kinds.size() > 0 else "рыцарей", many, lv, int(sips), wins, n, time / n, hp / n, alive / n, worst, stuck])
+	if endless: print("  шаг боя %.2f мс" % ((Time.get_ticks_usec() - since) / 1000.0 / steps))
 	if foe: print("  от мага рыцарям ", mates)
 	print("  умерли от ", died, " герой делал ", thrown)
 	print("  получил ", got, "\n  удары ", blows, " сбито ", broken, " урон своим мечом %d, от мага рыцарям %d, от мага герою %d" % [own, by_mage, from_mage])

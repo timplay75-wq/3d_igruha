@@ -699,7 +699,7 @@ func _fan(angle := Balance.SWEEP_ANGLE, inner := 0.16) -> ArrayMesh:
 
 ## Взмах: режущий край проносится от плеча до плеча. hand: с какой стороны начал, 1 или -1.
 func sweep(who: Mage, got: Array[Fighter], lit: bool, hand: float) -> void:
-	var c := FIRE if lit else wind_of(who)
+	var c := WindFx.tint(who, who.swept_with)
 	var at := who.global_position + Vector3.UP * 1.05
 	for i in 3:
 		var m := MeshInstance3D.new()
@@ -719,7 +719,7 @@ func sweep(who: Mage, got: Array[Fighter], lit: bool, hand: float) -> void:
 		var d := who.facing().rotated(Vector3.UP, deg_to_rad(Balance.SWEEP_ANGLE) * (i - 2) / 2.2)
 		sparks(at + d * Balance.SWEEP_RANGE * 0.8, d.cross(Vector3.UP) * -hand, c, 7, 9.0, 25.0, 1.2, 0.3, 2.0)
 		dust(Vector3(at.x, 0.2, at.z) + d * 2.4, d, 4, 5.0, 1.2, 0.55)
-		if lit: fire_burst(at + d * Balance.SWEEP_RANGE * 0.7, 0.6, 7, 3.0, 0.4)
+		WindFx.shed(at + d * Balance.SWEEP_RANGE * 0.7, d + Vector3.UP * 0.4, who, who.swept_with)
 	add_shake(0.16)
 	for m in got: _slit(m, (m.global_position - who.global_position).normalized(), c, lit, true)
 
@@ -830,7 +830,7 @@ func rift(r: Rift) -> void:
 	tw.tween_method(func(k: float) -> void: lm.set_shader_parameter("thick", k), 0.25, 0.7, Balance.RIFT_DELAY).set_ease(Tween.EASE_IN)
 	var l := light(r.global_position + Vector3.UP * 0.8, c, 0.1, 6.0, Balance.RIFT_DELAY + 0.4)
 	r.struck.connect(func(got: Array[Fighter]) -> void:
-		var hue := FIRE if r.lit else c
+		var hue := WindFx.tint(r.source, WindFx.of_rift(r))
 		lm.set_shader_parameter("color", hue)
 		lm.set_shader_parameter("energy", 9.0)
 		var out := r.create_tween().set_parallel()
@@ -854,7 +854,7 @@ func rift(r: Rift) -> void:
 			var at := r.global_position + r.along * half * (i - 2) * 0.42
 			sparks(at + Vector3.UP * 0.3, Vector3.UP, hue, 9, 11.0, 22.0, 1.2, 0.4, 8.0)
 			dust(at + Vector3.UP * 0.2, Vector3.UP, 4, 3.0, 1.1, 0.6)
-			if r.lit: fire_burst(at + Vector3.UP * 0.5, 0.7, 8, 3.5, 0.5)
+			WindFx.shed(at + Vector3.UP * 0.5, Vector3.UP, r.source, WindFx.of_rift(r))
 		add_shake(0.22)
 		for m in got: _slit(m, Vector3.UP, hue, r.lit, true))
 
@@ -1175,9 +1175,10 @@ func stand(at: Vector3, dir: Vector3) -> void:
 	ring(at, 1.2, Color(0.9, 0.88, 0.82), 0.28, 1.8)
 	for side: float in [-1.0, 1.0]: dust(at + Vector3.UP * 0.2 + dir.cross(Vector3.UP) * side * 0.4, (dir + dir.cross(Vector3.UP) * side * 0.6).normalized(), 7, 6.0, 1.0, 0.5)
 
-## Порыв: веер полос от рук, а с горящей земли волна огня.
+## Порыв: веер полос от рук, а с горящей земли волна огня. В режиме он сам гонит пламя или снег.
 func gust(who: Mage, at: Vector3, dir: Vector3, waves: Array[Vector3]) -> void:
-	var air := wind_of(who)
+	var air := WindFx.tint(who, who.gale())
+	WindFx.drive(who, at, dir)
 	for i in 3:
 		var m := MeshInstance3D.new()
 		m.mesh = shared("crescent", _crescent)

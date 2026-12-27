@@ -19,9 +19,56 @@ static func slit(at: Vector3, along: Vector3, params: Dictionary) -> MeshInstanc
 static func _dial(m: MeshInstance3D, what: String) -> Callable:
 	return func(k: float) -> void: (m.material_override as ShaderMaterial).set_shader_parameter(what, k)
 
+## Цвет ветра: 1 горит, -1 ледяной, 0 просто ветер хозяина.
+static func tint(m: Mage, with: int) -> Color: return Fx.FIRE if with > 0 else IceFx.of(m) if with < 0 else Fx.wind_of(m)
+
+static func of_rift(r: Rift) -> int: return 1 if r.lit else -1 if r.iced else 0
+
+## Что осыпается с горящего или ледяного лезвия: язычки пламени или ледяная крошка.
+static func shed(at: Vector3, dir: Vector3, m: Mage, with: int, n := 7) -> void:
+	if with > 0: Fx.fire_burst(at, 0.55, n, 3.0, 0.42); Fx.sparks(at, dir, Fx.FIRE, n, 6.0, 50.0, 0.8, 0.55, 7.0)
+	elif with < 0: IceFx.shards(at, dir, IceFx.of(m), n, 5.5, 55.0, 0.24, 0.6); IceFx.mist(Vector3(at.x, 0.35, at.z), 0.6, 3, 0.7, IceFx.of(m), 0.14)
+
+## Порыв в режиме: язык пламени или снежный заряд вырывается из рук и гаснет там же, где кончается порыв.
+static func drive(m: Mage, at: Vector3, dir: Vector3) -> void:
+	var with := m.gale()
+	if with == 0: return
+	var c := tint(m, with)
+	if with > 0:
+		_jet(at, dir, 70, 0.46, Fx.quad(Vector2.ONE), Fx.fire_mat(1.7, 0.25), Vector2(0.45, 1.15))
+		Fx.sparks(at, dir, c, 30, 16.0, Balance.GUST_ANGLE * 0.8, 1.0, 0.6, 5.0)
+	else:
+		_jet(at, dir, 26, 0.55, Fx.quad(Vector2.ONE), IceFx.mist_mat(c, 0.20), Vector2(0.6, 1.5))
+		_jet(at, dir, 60, 0.50, IceFx.splinter(), IceFx.ice_shared(c, 1.6), Vector2(0.12, 0.32), true)
+	Fx.light(at + dir * 2.0, c, 6.0, 7.0, 0.35)
+
+## Струя веером: частицы вылетают разом, каждая со своей скоростью, и тормозят, не вылетая за дальность порыва.
+static func _jet(at: Vector3, dir: Vector3, n: int, life: float, mesh: Mesh, m: Material, size: Vector2, points := false) -> void:
+	var pm := ParticleProcessMaterial.new()
+	var speed := Balance.GUST_RANGE * 2.0 / life
+	pm.direction = dir
+	pm.spread = Balance.GUST_ANGLE * 0.85
+	pm.flatness = 0.75
+	pm.initial_velocity_min = speed * 0.25
+	pm.initial_velocity_max = speed
+	pm.damping_min = speed / life
+	pm.damping_max = speed / life
+	pm.gravity = Vector3(0, 0.8, 0)
+	pm.scale_min = size.x
+	pm.scale_max = size.y
+	pm.particle_flag_align_y = points
+	if not points: pm.angle_min = -180.0; pm.angle_max = 180.0
+	pm.scale_curve = Fx.shared("cv_jet", func() -> CurveTexture: return Fx.curve([Vector2(0, 0.25), Vector2(0.45, 1), Vector2(1, 0.75)])) as CurveTexture
+	var p := Fx.particles(n, life, mesh, m, pm)
+	p.one_shot = true
+	p.explosiveness = 0.85
+	Fx._add(p, at)
+	p.emitting = true
+	Fx._die(p, life + 0.3)
+
 ## Рассечение: на уровне груди вспыхивает черта, раскрывается веретеном от конца до конца и смыкается. На земле под ней тень: видно место.
 static func rift(r: Rift) -> void:
-	var c := Fx.wind_of(r.source)
+	var c := tint(r.source, r.source.gale())
 	var at := r.global_position + Vector3.UP * Balance.CHEST
 	var line := slit(at, r.along, {color = c, far = Balance.RIFT_LONG, energy = 9.0, reach = 0.05, halo = 0.5})
 	var shade := MeshInstance3D.new()
@@ -37,7 +84,7 @@ static func rift(r: Rift) -> void:
 	shade.create_tween().tween_method(_dial(shade, "opacity"), 0.0, 0.5, 0.08)
 	for n: Node in [line, shade]: r.tree_exiting.connect(n.queue_free)
 	r.struck.connect(func(got: Array[Fighter]) -> void:
-		var hue := Fx.FIRE if r.lit else c
+		var hue := tint(r.source, of_rift(r))
 		tw.kill()
 		for q: Array in [["color", hue], ["reach", 1.0], ["energy", 5.0]]: (line.material_override as ShaderMaterial).set_shader_parameter(q[0], q[1])
 		var go := line.create_tween()
@@ -57,7 +104,7 @@ static func rift(r: Rift) -> void:
 		for i in 5:
 			var p := at + r.along * Balance.RIFT_LONG * 0.21 * (i - 2)
 			Fx.sparks(p, r.along * (1.0 if i >= 2 else -1.0), hue, 6, 13.0, 7.0, 1.0, 0.24, 0.0)
-			if r.lit: Fx.fire_burst(p, 0.5, 7, 2.5, 0.45)
+			shed(p, r.along * (1.0 if i >= 2 else -1.0) + Vector3.UP * 0.5, r.source, of_rift(r))
 		Fx.add_shake(0.22)
 		for m in got: cut(m, r.along, hue, r.lit))
 
@@ -74,10 +121,9 @@ static func cut(m: Fighter, along: Vector3, c: Color, lit: bool) -> void:
 	Fx.hit_stop(0.05)
 
 # ------------------------------------------------------------ волна
-## Цвет ветра в руках: свой, а в огненном и ледяном режиме огненный и ледяной.
+## Цвет ветра в руках: свой, а в огненном и ледяном режиме огненный и ледяной. Разрез и волна берут стихию режима всегда, остальные по правилу.
 static func hue(m: Mage) -> Color:
-	if m.mode == Mage.Mode.FIRE and Balance.WIND_FEEDS_FIRE: return Fx.FIRE
-	return IceFx.of(m) if m.mode == Mage.Mode.ICE and Balance.WIND_TAKES_ICE else Fx.wind_of(m)
+	return tint(m, 1 if m.mode == Mage.Mode.FIRE and Balance.WIND_FEEDS_FIRE else -1 if m.mode == Mage.Mode.ICE and Balance.WIND_TAKES_ICE else 0)
 
 ## Дуга, как у разреза: остриём вперёд (-Z), половина ширины единица.
 static func arc(c: Color, energy: float, at := Vector3.ZERO) -> MeshInstance3D:

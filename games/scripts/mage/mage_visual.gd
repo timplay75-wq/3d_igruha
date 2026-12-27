@@ -581,6 +581,7 @@ func _cast_fx(dt: float) -> void:
 		elif act == Mage.Act.BOLT and (i == 0) == (_hand > 0.0): want = 3.0
 		elif _thrust[i] > 0.0: want = 2.4 * _thrust[i]
 		elif mage.alive() and mage.control: want = 0.25 * mage.mana / Balance.MANA
+		if col == Fx.WIND: col = WindFx.hue(mage)
 		var was: float = hand_glow_mat[i].get_shader_parameter("energy")
 		hand_glow_mat[i].set_shader_parameter("energy", lerpf(was, want, _ease(26.0, dt)))
 		hand_glow_mat[i].set_shader_parameter("color", col)

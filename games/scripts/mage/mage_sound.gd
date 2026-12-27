@@ -54,16 +54,19 @@ func _ready() -> void:
 			Sfx.play("bolt_wall", p.global_position, 0.0, 0.75)
 			rest.sliced.connect(func(m: Fighter) -> void: _cut(m, true)))
 		p.sliced.connect(func(m: Fighter) -> void: _cut(m, p.kind != Projectile.Kind.BLADE)))
-	mage.swept.connect(func(got: Array[Fighter], _lit: bool) -> void:
+	mage.swept.connect(func(got: Array[Fighter], lit: bool) -> void:
 		_here("sweep")
+		if lit: _here("flame_start", -2.0, 1.4)
 		for m in got: _cut(m, true))
 	mage.rift_placed.connect(func(r: Rift) -> void:
 		Sfx.play("rift_open", r.global_position)
 		r.struck.connect(func(got: Array[Fighter]) -> void:
 			Sfx.play("rift_cut", r.global_position, 2.0)
+			if r.lit: Sfx.play("flame_start", r.global_position, -2.0, 1.4)
 			for m in got: _cut(m, true)))
 	mage.gusted.connect(func(waves: Array[Vector3]) -> void:
 		_here("gust")
+		if mage.gale() > 0: _here("flame_start", -1.0, 1.2)
 		for w in waves: Sfx.play("pillar_burst", w, -4.0, 1.25))
 	mage.vortex_placed.connect(func(v: Vortex) -> void:
 		var l := Sfx.loop("vortex_loop", v, -4.0)

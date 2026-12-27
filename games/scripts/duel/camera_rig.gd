@@ -12,7 +12,7 @@ const OFFSET := Vector3(0, 13.6, 9.2)
 var target: Node3D
 var zoom := 1.0                       ## колесо мыши
 var cinema := false                   ## заставка: медленный облёт двора
-var stage := Vector3.ZERO             ## вокруг чего летает на заставке
+var show_at := Vector3.ZERO           ## вокруг чего летает на заставке
 var _t := 0.0
 
 func _ready() -> void:
@@ -26,7 +26,7 @@ func _process(dt: float) -> void:
 	fov = 40.0 if cinema else view
 	if cinema:
 		var a := 0.28 + sin(_t * 0.09) * 0.10
-		look_at_from_position(stage + Vector3(sin(a) * 8.6, 2.9 + sin(_t * 0.13) * 0.35, cos(a) * 8.6), stage + Vector3(0.55, 1.35, 0))
+		look_at_from_position(show_at + Vector3(sin(a) * 8.6, 2.9 + sin(_t * 0.13) * 0.35, cos(a) * 8.6), show_at + Vector3(0.55, 1.35, 0))
 		return
 	var at := target.get_global_transform_interpolated().origin
 	at.y = look_height

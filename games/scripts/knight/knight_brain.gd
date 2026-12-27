@@ -19,7 +19,9 @@ var errand := Vector3.INF             ## послан сюда: идёт и не
 var role := Role.FLANK
 var role_time := 0.0
 var post := 0                         ## который по счёту в своей роли
+var ward: Mage                        ## кого прикрывает
 var slot := 0.0                       ## с какой стороны героя его место, пока заходит с боков
+var ring := Squad.FAR                 ## и на каком расстоянии
 var blows := 0                        ## сколько раз ударил за эту очередь
 var turn_blows := 1
 
@@ -190,8 +192,8 @@ func _goal() -> Array:
 	var off := -_off()
 	var at := squad.ahead(clampf((off.length() - 1.2) / (Balance.SPEED * me.swift) * 0.7, 0.0, 1.3))
 	var way := off.normalized() if off.length() > 0.05 else Vector3.BACK
-	if role == Role.GUARD: return [squad.guard_post(post), 0.25]
-	if role == Role.FLANK: return [Place.now.around(at, Vector3(sin(slot), 0, cos(slot)), Squad.FAR), 0.5]
+	if role == Role.GUARD: return [squad.guard_post(ward, post), 0.25]
+	if role == Role.FLANK: return [Place.now.around(at, Vector3(sin(slot), 0, cos(slot)), ring), 0.5]
 	if mood == Mood.WALK: return [Place.now.around(at, way.rotated(Vector3.UP, 0.5 * _side), 3.2), 0.4]
 	if _rest > 0.25: return [Place.now.around(at, way.rotated(Vector3.UP, 0.45 * _side), 2.7), 0.3]
 	# двое подходят с разных сторон, а не плечом к плечу
@@ -203,8 +205,6 @@ func _goal() -> Array:
 			if his.length() < off.length() + 1.0 and absf(apart) < 70.0:
 				return [at + way.rotated(Vector3.UP, deg_to_rad(70.0 - absf(apart)) * (1.0 if apart >= 0.0 else -1.0)) * 1.9, 0.3]
 	return [at, 0.75 + me.hit_radius() + foe.hit_radius()]
-
-func _inside(p: Vector3) -> Vector3: return Place.now.hold(p, 1.0)
 
 func _steer() -> Vector3:
 	var at := _flat(me.global_position)

@@ -1,7 +1,7 @@
 extends Node
 ## Снимает игру по сценарию в картинки. Нужен только разработчику.
 ## godot --path . res://tests/film.tscn -- window do=fireball at=0.5,1.2 out=/tmp/shots
-var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var school := 0; var fast := false; var knight: Knight; var kn := 0; var kind := "sword"
+var what := "fight"; var at: Array[float] = []; var out := "/tmp/shots"; var zoom := 1.0; var t := -1.0; var duel: Duel; var shot := 0; var foe_ai := false; var crop := false; var yaw := 0.0; var cam := ""; var tm := -1; var tag := ""; var near := 6.5; var page := "title"; var lv := 2; var school := 0; var fast := false; var knight: Knight; var kn := 0; var kind := "sword"; var who := ""
 class Script_ extends Brain:
 	var f: Callable
 	func think(it: Intent, _dt: float) -> void: f.call(it)
@@ -22,6 +22,8 @@ func _ready() -> void:
 			"kn": kn = int(kv[1])
 			"kind": kind = kv[1]
 			"school": school = int(kv[1])
+			"map": Settings.map = kv[1]
+			"who": who = kv[1]   # кто против героя: mage:3:1:2 (сила, стихия, характер), sword, archer…
 			"kit": Kit.slots.assign(Kit.READY[int(kv[1])][1])
 	seed(7)
 	# на сборочной машине нет видеокарты: сглаживание и тени попроще
@@ -30,13 +32,17 @@ func _ready() -> void:
 	get_viewport().positional_shadow_atlas_size = 1024
 	DirAccess.make_dir_recursive_absolute(out)
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if Settings.map != "arena" and not Array(OS.get_cmdline_user_args()).any(func(q: String) -> bool: return q.begins_with("map=")): Settings.map = "arena"
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
 	if what != "hud" and what != "fight" and what != "menu" and what != "death" and what != "lose" and what != "behind" and what != "train": (duel.get_node("Interface") as CanvasLayer).visible = false
 	duel.camera.zoom = zoom
 	if tm >= 0: (duel.get_node("WorldEnvironment") as WorldEnvironment).environment.tonemap_mode = tm
-	duel.pick = lv; duel.pack = kn
+	Settings.level = lv; Settings.school = school; Settings.knights = kn
+	if who != "":
+		Roster.list = Roster.clean(Array(who.split(",")).map(func(q: String) -> Dictionary:
+			var p := (q + ":0:0:0").split(":"); return {kind = p[0], level = int(p[1]), school = int(p[2]), temper = int(p[3])}))
 	if what == "menu":
 		duel.parade()
 		duel.menu.open(page)
@@ -44,7 +50,7 @@ func _ready() -> void:
 		return
 	duel.menu.close()
 	if what == "train": duel.train()
-	else: Settings.school = school as AILevel.School; duel.start(lv)
+	else: duel.start()
 	duel.time = 9.0
 	# снять сразу после того, как порыв развернул снаряд: заранее этот миг не угадать
 	if what == "turned": at = [99.0]; duel.foe.bolt_fired.connect(func(p: Projectile) -> void: p.turned.connect(func() -> void: at[0] = minf(at[0], t + 0.09)))

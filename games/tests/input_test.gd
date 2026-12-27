@@ -5,7 +5,7 @@ var duel: Duel; var ok := 0; var bad := 0; var got := {}; var dealt := 0.0; var 
 func _process(_dt: float) -> void: if keep: duel.foe.hp = 100.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	Settings.reset_keys(false); Settings.level = 1; Settings.knights = 0; Rules.use("new"); Kit.slots.assign(Kit.FIRE); Settings.school = AILevel.School.FIRE
+	Settings.reset_keys(false); Settings.map = "arena"; Roster.list = Roster.clean([{kind = "mage"}]); Settings.grow = true; Rules.use("new"); Kit.slots.assign(Kit.FIRE)
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame

@@ -22,7 +22,7 @@ func _ready() -> void:
 		add_child(c)
 	duel.free()
 	var fx := Node3D.new(); add_child(fx); Fx.world = fx
-	var place := Place.make(o.map); add_child(place)
+	var place := Maps.build(o.map); add_child(place)
 	var hero := HERO.instantiate() as Mage; add_child(hero)
 	if place is Outpost: (place as Outpost).hero = hero; (place as Outpost).layout = int(o.posts)
 	for i in int(o.mages):

@@ -7,11 +7,14 @@ const SH_STONE := preload("res://assets/shaders/stone.gdshader")
 
 static var now: Place                 ## карта, на которой сейчас бой
 
-var title := "Арена"
+var id := ""                          ## имя карты в Maps.LIST
+var title := ""
+var hero: Fighter                     ## за кем следит карта: у аванпоста, например, крыша
+var layout := 0                       ## расстановка стражи, если карта предлагает несколько
 var covers: Array[Vector3] = []       ## столбы, за которыми можно укрыться: x, z центр, y радиус
 var hero_at := Vector3.ZERO           ## где герой начинает бой
 var foe_at := Vector3.ZERO            ## и куда он при этом смотрит
-var stage := Vector3.ZERO             ## где все стоят на заставке
+var show_at := Vector3.ZERO           ## где все стоят на заставке и вокруг чего летает камера
 var _fires: Array[OmniLight3D] = []
 var _t := 0.0
 
@@ -40,19 +43,34 @@ func hidden(_p: Vector3) -> bool: return false
 ## Последняя точка на пути от from к to, не закрытая крышей.
 func in_sight(_from: Vector3, to: Vector3) -> Vector3: return to
 
+## Чтобы стоять в p, не задевая колонн.
+func beside(p: Vector3, size := 0.7) -> Vector3:
+	for c in covers:
+		var off := flat(p) - Vector3(c.x, 0, c.z)
+		if off.length() < c.y + size: p = Vector3(c.x, 0, c.z) + (off.normalized() if off.length() > 0.05 else Vector3.BACK) * (c.y + size)
+	return hold(p, 0.8)
+
+# ------------------------------------------------------------ свет
+## Своё небо и своя луна. По умолчанию как на арене.
+func light_up(_env: Environment, _moon: DirectionalLight3D) -> void: pass
+
 # ------------------------------------------------------------ вещи и следы
 ## Что-то сломалось или взорвалось. loud: на сколько метров это слышно.
 signal sounded(at: Vector3, loud: float)
 ## Новый бой: сломанное снова целое.
-func fresh() -> void: pass
+func restart() -> void: pass
 ## Вещи с этим коллайдером больше нет: на её месте можно ходить.
 func opened(_s: CollisionShape3D) -> void: pass
 
 # ------------------------------------------------------------ охрана
 ## Враги стоят на постах и сначала о герое не знают. Кто кого заметил, следит Garrison.
 var posted := false
-## Стандартное место i-го из n: рыцаря или мага.
-func spot(_i: int, _n: int, _mage: bool) -> Vector3: return hold(foe_at, 1.0)
+## Стандартное место i-го из n: рыцаря или мага. Рыцари дугами перед героем, маги в ряд там, куда он смотрит.
+func spot(i: int, n: int, mage: bool) -> Vector3:
+	var away := flat(foe_at - hero_at)
+	if mage: return beside(foe_at + away.normalized().cross(Vector3.UP) * (i - (n - 1) * 0.5) * 3.0)
+	var turn := Vector3.FORWARD.signed_angle_to(away, Vector3.UP)
+	return beside(hero_at + (Squad.start_at(i, n, Vector3.ZERO, away.length() - 1.0)).rotated(Vector3.UP, turn))
 ## Куда смотрит часовой, который стоит в p.
 func watch(p: Vector3) -> Vector3: return p + Vector3.BACK * 5.0
 ## Пока герой на этой земле, за ним гонятся. Ушёл с неё, возвращаются на места.
@@ -97,14 +115,6 @@ func _fire(at: Node3D, size := 1.0, reach := 7.5, energy := 3.0, shadow := true)
 	l.set_meta("energy", energy)
 	at.add_child(l)
 	_fires.append(l)
-
-## Собирает карту: сцена с моделью и своим скриптом.
-static func make(id: String) -> Place:
-	var p: Place = Outpost.new() if id == "outpost" else Arena.new()
-	var m := (load("res://assets/models/%s.glb" % id) as PackedScene).instantiate()
-	m.name = "Model"
-	p.add_child(m)
-	return p
 
 func _process(dt: float) -> void:
 	_t += dt

@@ -15,7 +15,7 @@ func shot(what: String) -> void:
 	get_viewport().get_texture().get_image().save_png("%s_%02d_%s.png" % [o.out, n, what]); n += 1
 	get_viewport().disable_3d = true
 func thing(id: String) -> Things.Thing: return place.things.all.filter(func(t: Things.Thing) -> bool: return t.id == id)[0]
-func scene(id: String) -> bool: act = ""; place.fresh(); for k in men: k.control = false; k.appear(false)
+func scene(id: String) -> bool: act = ""; place.restart(); for k in men: k.control = false; k.appear(false)
 	return o.only == "" or o.only == id
 func put(p: Vector3, to: Vector3) -> void: hero.reset(p, to); hero.control = true; aim = to + Vector3.UP * Balance.CHEST; await wait(0.5)
 func _ready() -> void:
@@ -26,7 +26,7 @@ func _ready() -> void:
 	for id: String in ["WorldEnvironment", "Moon"]: var c := duel.get_node(id); duel.remove_child(c); c.owner = null; add_child(c)
 	duel.free()
 	var fx := Node3D.new(); add_child(fx); Fx.world = fx
-	place = Place.make("outpost") as Outpost; add_child(place)
+	place = Maps.build("outpost") as Outpost; add_child(place)
 	hero = HERO.instantiate() as Mage; add_child(hero); hero.is_player = true; hero.endless_hp = true; hero.endless_mana = true; place.hero = hero
 	for i in 3: var k := KNIGHT.instantiate() as Knight; add_child(k); k.set_brain(Brain.new()); men.append(k)
 	var b := Hands.new(); b.does = func(it: Intent) -> void: it.aim = aim; it.ground = Place.flat(aim); if act != "": it.set(act, true)

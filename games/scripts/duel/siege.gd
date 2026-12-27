@@ -32,7 +32,6 @@ func setup(d: Duel, screen: Node, under: Node) -> void:
 func begin() -> void:
 	trophy.close()
 	on = Place.now.posted
-	Place.now.fresh()
 	marks.visible = on
 	if on: garrison.post(duel.hero, duel.enemies(), duel.squad, _free())
 	else: garrison.stop()

@@ -61,7 +61,9 @@ var _lunged := false              ## в этом плане уже рвался 
 var _opening := false             ## первый ход боя у опытного мага всегда один и тот же
 var _flame_for := 1.0
 var _feinting := false
-var _own: Array[Fighter] = []       ## свои, пока живы: рыцари рядом с магом
+var _own: Array[Fighter] = []       ## свои, пока живы
+var _backs := false                  ## среди них есть рыцари с мечами: за их спинами маг и держится
+var _peers: Array[Fighter] = []      ## а это другие маги: от них он держится в стороне
 var _mindful := false             ## в этом плане смотрит, чтобы их не задеть
 var _careless := false            ## этот фаербол бросает не глядя
 var _ball_at := Vector3.INF       ## куда лучше бросить фаербол; INF = хорошего броска сейчас нет
@@ -135,7 +137,7 @@ func restart() -> void:
 	_strafe = 1.0 if _rng.randf() < 0.5 else -1.0
 	_opening = lvl.habit > 0.6
 	for s in _log: _snap(s)
-	for p: int in [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE, Plan.BLADE, Plan.GUST, Plan.VORTEX]: _style[p] = lerpf(_rng.randf_range(0.72, 1.35), 1.0, lvl.habit)
+	for p: int in [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE, Plan.BLADE, Plan.GUST, Plan.VORTEX]: _style[p] = lerpf(_rng.randf_range(0.72, 1.35), 1.0, lvl.habit) * float(lvl.taste.get(p, 1.0))
 	_guard = clampf(lvl.shield_skill * _rng.randf_range(0.6, 1.7), 0.0, 0.95)
 
 func _on_hurt(h: Hit, _d: float) -> void:
@@ -157,6 +159,8 @@ func think(it: Intent, dt: float) -> void:
 		return
 	_quiet += dt
 	_own = Combat.fighters(mage).filter(func(m: Fighter) -> bool: return m != mage and m.alive() and not mage.against(m))
+	_backs = _own.any(func(m: Fighter) -> bool: return m is Knight and not m is Archer)
+	_peers = _own.filter(func(m: Fighter) -> bool: return m is Mage)
 	# с запасом в шаг: пока он замахивается, край экрана не должен его спрятать
 	_shown = not view.is_valid() or view.call(mage.global_position + (mage.global_position - foe.global_position).normalized() * 1.2) <= 0.0
 	_observe(dt)
@@ -265,7 +269,7 @@ func _tick_mood(dt: float) -> void:
 	_mood_for -= dt
 	if _mood_for <= 0.0:
 		_mood_for = _rng.randf_range(3.0, 7.0)
-		_mood = clampf(lvl.aggression + _rng.randf_range(-0.55, 0.5), 0.0, 1.0)
+		_mood = clampf(lvl.aggression + _rng.randf_range(-0.55, 0.5), lvl.mood.x, lvl.mood.y)
 		if mage.hp < 35.0: _mood *= 0.6
 	_strafe_for -= dt * (3.0 if _seen.act == Mage.Act.DRILL else 1.0)      # под прицелом сверла мечется
 	if _strafe_for <= 0.0:
@@ -345,7 +349,7 @@ func _choose() -> void:
 		elif u.has(k): u[k] *= _style[k]
 	# рядом со своими: сам вперёд не лезет и не бьёт по месту, где они стоят
 	if not _own.is_empty():
-		if u.has(Plan.MELEE) and d > 2.5: u[Plan.MELEE] *= 0.3
+		if u.has(Plan.MELEE) and d > 2.5 and _backs and lvl.temper != AILevel.Temper.BOLD: u[Plan.MELEE] *= 0.3
 		if _rng.randf() < lvl.mates:
 			if u.has(Plan.BOLTS) and _own_on_way(mage.global_position, _last_pos, 0.3): u[Plan.BOLTS] *= 0.5
 			if u.has(Plan.FLAME) and _own_near(d, 24.0): u[Plan.FLAME] *= 0.2
@@ -606,10 +610,12 @@ func _want_dist() -> float:
 		Plan.BOLTS: want = lerpf(10.0, 6.2, _mood)
 		Plan.DRINK: want = 12.0
 		Plan.RECOVER: want = 11.5 if mage.hp < 40.0 or _save_for == Plan.NONE else (5.5 if _save_for == Plan.FLAME else lerpf(10.0, 7.0, _mood))
-	# пока есть рыцари, маг держится за их спинами
-	if not _own.is_empty() and plan != Plan.BLADE: want = maxf(want, 8.0)
+	# пока есть рыцари, маг держится за их спинами. Напористый лезет вперёд и при них
+	if _backs and plan != Plan.BLADE and lvl.temper != AILevel.Temper.BOLD: want = maxf(want, 8.0)
+	if plan != Plan.DRINK and mage.hp >= 40.0: want = minf(want, lvl.keeps.y)
+	want = maxf(want, minf(lvl.keeps.x, Balance.BLADE_RANGE * 0.9) if plan == Plan.BLADE else lvl.keeps.x)
 	# опытный маг не стоит на длине струи, пока врагу есть чем жечь
-	if lvl.punish > 0.5 and _seen.mana > 25.0 and plan != Plan.BLADE and not knows.has(Plan.BLADE): want = maxf(want, Balance.FLAME_RANGE + 1.0)
+	if lvl.punish > 0.5 and _seen.mana > 25.0 and plan != Plan.BLADE and not knows.has(Plan.BLADE) and lvl.temper != AILevel.Temper.BOLD: want = maxf(want, Balance.FLAME_RANGE + 1.0)
 	return want
 
 func _steer() -> Vector3:
@@ -649,6 +655,8 @@ func _steer() -> Vector3:
 		s -= Place.now.over(p, 1.75) * 1.4
 		s -= _beyond(p) * 4.0
 		if view.is_valid(): s -= minf(view.call(p), 4.0) * 1.1
+		# двое магов рядом это подарок для одного фаербола
+		for q in _peers: s -= maxf(0.0, 4.5 - _flat(q.global_position - p).length()) * 0.55
 		# укрытие
 		if hide_at != Vector3.INF:
 			s -= _flat(hide_at - p).length() * 0.9

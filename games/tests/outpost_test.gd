@@ -14,7 +14,7 @@ func clean() -> void:
 func _ready() -> void:
 	trace = OS.get_cmdline_user_args().has("trace")
 	Rules.use("new")
-	var t0 := Time.get_ticks_msec(); o = Place.make("outpost") as Outpost; add_child(o); var took := Time.get_ticks_msec() - t0
+	var t0 := Time.get_ticks_msec(); o = Maps.build("outpost") as Outpost; add_child(o); var took := Time.get_ticks_msec() - t0
 	h = body(Mage.new(), "Герой") as Mage; h.is_player = true; f = body(Mage.new(), "Маг") as Mage
 	for i in 4: men.append(body(Knight.new(), "Рыцарь%d" % (i + 1)) as Knight)
 	add_child(squad); o.hero = h
@@ -110,7 +110,7 @@ func _follow() -> void:
 		["из зала назад к костру", at(6.5, -20), [at(0, -10), at(0, 5), at(-8, 10), at(0, 18)], [at(-2.7, -17.4), at(2.7, -17.4), at(-2.5, -11.7), at(6, -12)]]]:
 		await clean(); stand(h, run_[1]); way.assign(run_[2])
 		for i in 4: stand(men[i], run_[3][i], run_[1])
-		squad.gather(men, h, null)
+		squad.gather(men, h, [])
 		var still := [0.0, 0.0, 0.0, 0.0]; var longest := 0.0; var t := 0.0; var far := 0.0
 		while (not way.is_empty() or t < 1.0) and t < 40.0:
 			await get_tree().physics_frame; t += 1.0 / 120.0
@@ -149,7 +149,8 @@ func _guard_up(lay: int, n: int, mage: bool, from := Vector3.INF) -> void:
 		if i < n: stand(men[i], o.spot(i, n, false)); foes.append(men[i])
 	f.appear(mage); f.endless_hp = false
 	if mage: f.potions_max = 2; stand(f, o.spot(0, 1, true)); foes.append(f); brain.fight(h, AILevel.get_level(2)); brain.restart()
-	squad.gather(men.slice(0, n), h, f if mage else null)
+	var with: Array[Mage] = []; if mage: with.append(f)
+	squad.gather(men.slice(0, n), h, with)
 	gar.post(h, foes, squad)
 func _go(to: Array, limit := 30.0) -> float:
 	way.assign(to); var t := 0.0

@@ -1,6 +1,6 @@
 extends Node
 ## Бот проходит аванпост от костра до знамени в настоящей игре, без картинки. Показывает, не застревает ли кто и насколько это трудно. Запуск:
-## godot --headless --fixed-fps 60 --path . res://tests/raid.tscn -- map=outpost n=4 knights=4 mage=2 posts=0 [log=1]
+## godot --headless --fixed-fps 60 --path . res://tests/raid.tscn -- n=4 knights=4 mage=2 posts=0 [log=1]
 class Raider extends CrowdBot:
 	var all := Callable(); var stay := false
 	func _near(f: Fighter) -> bool:
@@ -29,12 +29,11 @@ var duel: Duel; var o := {"n": "4", "knights": "4", "mage": "2", "posts": "0", "
 var bot := Raider.new(); var t := 0.0; var res: Array = []; var _say := 0.0; var _still := {}; var worst := 0.0; var who := ""
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): var kv := a.split("="); o[kv[0]] = kv[1]
-	Settings.knights = int(o.knights); Settings.level = int(o.mage); Settings.seen_intro = true
+	Settings.map = "outpost"; Settings.posts = int(o.posts); Settings.knights = int(o.knights); Settings.level = int(o.mage)
 	Kit.slots.assign(["bolt", "fireball", "flame", "vortex", "shield"]); Rules.use("new")
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
 	for i in 5: await get_tree().process_frame
-	duel.pack = int(o.knights); duel.pick = int(o.mage); (duel.arena as Outpost).layout = int(o.posts)
-	duel.menu.close(); duel.start(int(o.mage))
+	duel.menu.close(); duel.start()
 	bot.all = func() -> Array: return duel.enemies().filter(func(f: Fighter) -> bool: return f.alive())
 	bot.sips = true; duel.hero.set_brain(bot)
 	duel.siege.trophy.taken.connect(func() -> void: _end(true))
@@ -60,4 +59,4 @@ func _physics_process(dt: float) -> void:
 	if o.log == "1" and _say > 2.0:
 		_say = 0.0
 		print("  %.0f с: герой %d (%.1f %.1f) %s" % [t, duel.hero.hp, duel.hero.global_position.x, duel.hero.global_position.z, " | ".join(duel.siege.garrison.guards.map(func(g: Garrison.Guard) -> String: return "%s %d %s (%.1f %.1f)" % ["маг" if g.who is Mage else "р", g.who.hp, Garrison.Mood.keys()[g.mood], g.who.global_position.x, g.who.global_position.z] if g.who.alive() else "-"))])
-	if t > float(o.limit): print("  время вышло, герой (%.1f %.1f)" % [duel.hero.global_position.x, duel.hero.global_position.z]); _end(false, "ВРЕМЯ"); duel.start(int(o.mage))
+	if t > float(o.limit): print("  время вышло, герой (%.1f %.1f)" % [duel.hero.global_position.x, duel.hero.global_position.z]); _end(false, "ВРЕМЯ"); duel.start()

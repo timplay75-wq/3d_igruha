@@ -24,8 +24,6 @@ const HALL := [Vector2(-2.7, -17.4), Vector2(2.7, -17.4), Vector2(-2.5, -11.7), 
 const MAGES := [Vector2(0, -21.75), Vector2(-5.9, -22.5), Vector2(5.3, -22.5), Vector2(-7.0, -16.0), Vector2(6.5, -16.2), Vector2(0, -13.2)]
 const FLAMES := {"Fire_camp": [1.15, 9.0, 3.6], "Fire_hearth": [1.1, 9.0, 3.4], "Fire_torch_1": [0.5, 6.0, 2.2], "Fire_torch_2": [0.5, 6.0, 2.2], "Fire_hall_1": [1.0, 9.0, 3.2], "Fire_hall_2": [1.0, 9.0, 3.2], "Fire_hall_4": [1.0, 9.0, 3.2]}
 
-var hero: Node3D                      ## за кем следит крыша
-var layout := 0                       ## расстановка стражи, номер из POSTS
 var in_yard := false                  ## герой прошёл ворота
 var inside := false                   ## герой под крышей
 var _free := PackedFloat32Array()     ## сколько от клетки до ближайшей стены или вещи
@@ -49,10 +47,9 @@ var _sat := 0.0                       ## сидел ли на нём маг в �
 
 func _ready() -> void:
 	posted = true
-	title = "Аванпост"
 	hero_at = _spot("At_Hero")
 	foe_at = Vector3(hero_at.x, 0, hero_at.z - 5.0)
-	stage = Vector3(0, 0, 18.0)
+	show_at = Vector3(0, 0, 18.0)
 	banner_at = _spot("At_Banner") + Vector3(0, 0, 0.3)
 	rest_at = _spot("At_Rest")
 	_throne = find_child("Chair_mage", true, false) as Node3D
@@ -95,7 +92,7 @@ func chair(k: float) -> void:
 	_throne.position.z = _throne_at - 0.6 * (1.0 - smoothstep(0.0, 1.0, k))
 
 # ------------------------------------------------------------ вещи
-func fresh() -> void:
+func restart() -> void:
 	things.mend()
 	var was := _lost.keys()
 	_lost.clear()

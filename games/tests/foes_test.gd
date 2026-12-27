@@ -33,7 +33,7 @@ func _ready() -> void:
 	if part in ["", "doors"]: await _doors()
 	if part == "doors": finish(); return
 	await open(Kit.FIRE)
-	f.set_brain(AIBrain.new()); duel.pack = 1; duel.start(0); await wait(1.7)
+	f.set_brain(AIBrain.new()); crew(0, 1); duel.start(); await wait(1.7)
 	duel.squad.set_physics_process(false); duel.knights[0].appear(false); duel.set_physics_process(false); duel.set_process(false)
 	var hh := Hands.new(); hh.does = func(it: Intent) -> void:
 		it.aim = k.chest() + turn; it.ground = k.global_position + turn
@@ -123,7 +123,7 @@ func _archer() -> void:
 	for x in team: sq.count(x); (x as Archer).loosed.connect(func(p: Arrow) -> void: fired.append([duel.time, x, duel.camera.outside(x.global_position), p]))
 	h.reset(Vector3(0, 0, 3), Vector3(0, 0, -5)); h.control = true
 	for i in 3: team[i].reset(Vector3(-4.0 + 4.0 * i, 0, -5), h.global_position); team[i].control = true
-	sq.gather(team, h, null); duel.set_process(true); var hits_ := 0; h.hurt.connect(func(x: Hit, _d: float) -> void: if x.kind == Hit.Kind.ARROW: hits.arrow = hits.get("arrow", 0) + 1)
+	sq.gather(team, h, []); duel.set_process(true); var hits_ := 0; h.hurt.connect(func(x: Hit, _d: float) -> void: if x.kind == Hit.Kind.ARROW: hits.arrow = hits.get("arrow", 0) + 1)
 	for i in 150: await wait(0.1); most = maxi(most, team.filter(func(x: Knight) -> bool: return x.winding()).size())
 	hits_ = hits.get("arrow", 0); var gap := 9.0; for i in range(1, fired.size()): gap = minf(gap, fired[i][0] - fired[i - 1][0])
 	check("трое за 15 с: выстрелов %d, попали %d, целились разом %d, промежуток %.2f" % [fired.size(), hits_, most, gap], fired.size() >= 9 and hits_ >= fired.size() * 0.6 and most == 2)
@@ -131,7 +131,7 @@ func _archer() -> void:
 	check("стреляют только с экрана: дальше всего за краем %.2f м" % out_, out_ < 0.6)
 	check("держатся в %s м" % [team.map(func(x: Knight) -> String: return "%.1f" % x.global_position.distance_to(h.global_position))], team.all(func(x: Knight) -> bool: var d := x.global_position.distance_to(h.global_position); return d > 5.0 and d < 10.5))
 	for i in [1, 2]: team[i].reset(Vector3(12 * (i * 2 - 3), 0, 0), Vector3.ZERO); team[i].control = false; team[i].appear(false)
-	team[0].reset(h.global_position + Vector3(0, 0, -2.5), h.global_position); sq.gather([team[0]], h, null); await wait(2.2)
+	team[0].reset(h.global_position + Vector3(0, 0, -2.5), h.global_position); sq.gather([team[0]], h, []); await wait(2.2)
 	check("вплотную отбежал на %.1f м" % team[0].global_position.distance_to(h.global_position), team[0].global_position.distance_to(h.global_position) > 5.5)
 	team[0].reset(Vector3(0, 0, 11.5), h.global_position); h.reset(Vector3(0, 0, 0.5), Vector3(0, 0, -5)); fired.clear(); await wait(6.0)
 	check("за нижним краем экрана не стреляет, выходит на вид: выстрелов %d, за краем на %.1f" % [fired.size(), duel.camera.outside(team[0].global_position)], fired.size() > 0 and fired.all(func(x: Array) -> bool: return x[2] <= 0.0))
@@ -140,7 +140,7 @@ func _archer() -> void:
 func _doors() -> void:
 	Rules.use("new")
 	var fx := Node3D.new(); add_child(fx); Fx.world = fx
-	var o := Place.make("outpost") as Outpost; add_child(o)
+	var o := Maps.build("outpost") as Outpost; add_child(o)
 	var hero := Mage.new(); hero.is_player = true; hero.endless_hp = true; add_child(hero); hero.set_brain(Brain.new()); o.hero = hero
 	var a := Foes.make("archer"); var s := Foes.make("shield"); var sq := Squad.new(); add_child(sq); var team: Array[Knight] = [a, s]; var fired := []
 	for x in team: add_child(x); Squad.head(x).covers = o.covers; x.appear(true)
@@ -148,14 +148,14 @@ func _doors() -> void:
 	var set_out := func(at: Vector3, archer_at: Vector3, shield_at: Vector3) -> void:
 		fired.clear(); hero.reset(at, archer_at); a.reset(archer_at, at); s.reset(shield_at, at)
 		for x: Fighter in [hero, a, s]: x.control = true
-		sq.gather(team, hero, null)
+		sq.gather(team, hero, [])
 	for i in 3: await get_tree().physics_frame
 	set_out.call(Vector3(1.0, 0, 6), Vector3(0, 0, -6), Vector3(0.5, 0, -3)); await wait(8.0)
 	check("из коридора вышел на вид и стреляет: выстрелов %d, из-под крыши %d" % [fired.size(), fired.filter(func(x: Array) -> bool: return x[0]).size()], fired.size() > 0 and not fired.any(func(x: Array) -> bool: return x[0]))
 	check("щитоносец прошёл в дверь к герою: до него %.1f м" % s.global_position.distance_to(hero.global_position), s.global_position.distance_to(hero.global_position) < 3.5)
 	set_out.call(Vector3(0, 0, -15), Vector3(7, 0, -21), Vector3(0, 0, -11)); await wait(8.0)
 	check("в зале: выстрелов %d с %.1f м" % [fired.size(), fired[0][2] if fired.size() > 0 else 0.0], fired.size() > 1)
-	a.reset(Vector3(6, 0, -20), hero.global_position); a.control = true; hero.reset(Vector3(4, 0, -20), a.global_position); sq.gather([a], hero, null); await wait(2.0)
+	a.reset(Vector3(6, 0, -20), hero.global_position); a.control = true; hero.reset(Vector3(4, 0, -20), a.global_position); sq.gather([a], hero, []); await wait(2.0)
 	check("в углу зала от героя убежал на %.1f м" % a.global_position.distance_to(hero.global_position), a.global_position.distance_to(hero.global_position) > 4.0)
 	Fx.world = null
 	for x: Node in [a, s, sq, hero, o, fx]: x.queue_free()

@@ -38,7 +38,7 @@ func _ready() -> void:
 				elif kv[0].begins_with("A.") or kv[0].begins_with("B."): tune[kv[0]] = float(kv[1])   # поправить голову: A.reaction=0.35
 	Engine.physics_ticks_per_second = 60
 	seed(seed_)
-	var arena := Place.make("arena")
+	var arena := Maps.build("arena")
 	add_child(arena)
 	a = _mage(); b = _mage()
 	for m: Mage in [a, b]:

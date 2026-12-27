@@ -1,6 +1,6 @@
 extends Node
 ## Настоящая игра на аванпосте по сценарию, снимки в нужные мгновения. Нужен экран:
-## godot --path . --fixed-fps 10 --resolution 960x540 res://tests/siege_film.tscn -- map=outpost out=/tmp/outpost/s [only=зал] [knights=4] [mage=2] [posts=0]
+## godot --path . --fixed-fps 10 --resolution 960x540 res://tests/siege_film.tscn -- out=/tmp/outpost/s [only=зал] [knights=4] [mage=2] [posts=0]
 ## Между снимками трёхмерная картинка выключена, поэтому быстро.
 const Hands := preload("res://tests/hands.gd")
 var duel: Duel; var h: Mage; var o := {"out": "/tmp/siege", "only": "", "knights": "4", "mage": "2", "posts": "0"}; var way: Array[Vector3] = []; var act := ""; var aim := Vector3.INF; var n := 0
@@ -22,15 +22,14 @@ func until(what: Callable, limit := 15.0) -> void:
 	while not what.call() and t < limit: await get_tree().process_frame; t += 0.1
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): var kv := a.split("="); o[kv[0]] = kv[1]
-	Settings.knights = int(o.knights); Settings.level = int(o.mage); Settings.seen_intro = true
+	Settings.map = "outpost"; Settings.posts = int(o.posts); Settings.knights = int(o.knights); Settings.level = int(o.mage)
 	Kit.slots.assign(["bolt", "fireball", "flame", "vortex", "shield"]); Rules.use("new")
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
 	get_viewport().scaling_3d_scale = 0.6
 	while not duel.menu.visible: await get_tree().process_frame
-	h = duel.hero; duel.pack = int(o.knights); duel.pick = int(o.mage)
-	(duel.arena as Outpost).layout = int(o.posts)
+	h = duel.hero
 	duel.parade(); await frames(4); duel.menu.hide(); await shot("заставка"); duel.menu.show(); await shot("меню")
-	duel.menu.close(); duel.start(int(o.mage))
+	duel.menu.close(); duel.start()
 	var b := Hands.new(); b.does = func(it: Intent) -> void:
 		var p := Place.flat(h.global_position)
 		it.aim = aim if aim != Vector3.INF else h.chest() + Vector3.FORWARD * 3.0; it.ground = Place.flat(it.aim)

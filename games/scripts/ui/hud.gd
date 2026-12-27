@@ -54,14 +54,8 @@ func setup(d: Duel) -> void:
 		_draw_console()
 		layer = self)
 	add_child(console)
-	for q: Fighter in [hero, d.foe] + d.knights:
-		_hp_old[q] = q.hp
-		_hp_wait[q] = 0.0
-		_shaken[q] = 0.0
-		if q != hero: q.hurt.connect(func(h: Hit, dealt: float) -> void:
-			if h.kind == Hit.Kind.BURN: return
-			_hp_wait[q] = 0.45
-			if h.source == hero: _hit_mark = 1.0; _shaken[q] = minf(1.0, dealt / 25.0))
+	_meet(hero)
+	d.joined.connect(_meet)
 	hero.hurt.connect(func(h: Hit, dealt: float) -> void:
 		if h.kind == Hit.Kind.BURN: return
 		_hurt = clampf(_hurt + 0.25 + dealt / 45.0, 0.0, 1.0)
@@ -73,6 +67,16 @@ func setup(d: Duel) -> void:
 	hero.dashed.connect(func(_d: Vector3) -> void: _dash_flash = 1.0)
 	hero.healed.connect(func(_x: float) -> void: _heal = 1.0)
 	duel.said.connect(say)
+
+## Этого бойца ещё не видели: заводим ему полоску.
+func _meet(q: Fighter) -> void:
+	_hp_old[q] = q.hp
+	_hp_wait[q] = 0.0
+	_shaken[q] = 0.0
+	if q != hero: q.hurt.connect(func(h: Hit, dealt: float) -> void:
+		if h.kind == Hit.Kind.BURN: return
+		_hp_wait[q] = 0.45
+		if h.source == hero: _hit_mark = 1.0; _shaken[q] = minf(1.0, dealt / 25.0))
 
 func say(big: String, small: String, time: float) -> void:
 	_big = big; _small = small; _say_t = 0.0; _say_len = time

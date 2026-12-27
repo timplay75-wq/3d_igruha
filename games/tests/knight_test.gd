@@ -23,9 +23,9 @@ func kill(m: Fighter) -> void: m.take_hit(Hit.make(Hit.Kind.PILLAR, 500.0, h, m.
 func names(l: Array) -> String: return ", ".join(l.map(func(m: Fighter) -> String: return m.name))
 func _ready() -> void:
 	await open(Kit.FIRE)
-	f.set_brain(AIBrain.new()); duel.pack = 2; duel.start(0); await wait(1.7)
+	f.set_brain(AIBrain.new()); crew(0, 2); duel.start(); await wait(1.7)
 	k = duel.knights[0]; q = duel.knights[1]; f = duel.foe; duel.squad.set_physics_process(false)
-	check("вышли только двое рыцарей: %s, бой с «%s»" % [names(duel.enemies()), duel.against()], duel.enemies().size() == 2 and on_field(k) and on_field(q) and not on_field(f) and not on_field(duel.knights[2]) and duel.against() == "2 рыцаря" and k.control)
+	check("вышли только двое рыцарей: %s, бой с «%s»" % [names(duel.enemies()), duel.against()], duel.enemies().size() == 2 and on_field(k) and on_field(q) and not on_field(f) and duel.knights.size() == 2 and duel.against() == "2 рыцаря" and k.control)
 	var hh := Hands.new(); hh.does = func(it: Intent) -> void:
 		it.aim = k.chest() + turn; it.ground = k.global_position + turn; it.move = Vector2(side, 0)
 		if act != "": it.set(act, true)
@@ -96,24 +96,24 @@ func _ready() -> void:
 	await _duels()
 	finish()
 func _go(mage: int, men: int) -> void:
-	duel.pack = men; duel.start(mage); await wait(1.7)
+	crew(mage, men); duel.start(); await wait(1.7)
+func then(s: Duel.State) -> String: return Roster.words(duel._after(s))
 ## Мозги вместо рук по сценарию.
 func _think() -> void:
-	for x in duel.knights:
-		var b := KnightBrain.new(); x.set_brain(b); b.covers = duel.arena.covers; b.view = duel.camera.outside
+	for x in duel.knights: x.set_brain(KnightBrain.new()); duel._brief(x)
 	var a := AIBrain.new(); f.set_brain(a); a.covers = duel.arena.covers; a.view = duel.camera.outside; duel.squad.set_physics_process(true)
 func _duels() -> void:
 	_think()
 	await _go(0, 2); await kill(k); var mid := duel.state; await kill(q)
-	check("победа только когда упали оба, дальше %s" % duel._after(S.WON), mid == S.FIGHT and duel.state == S.WON and duel._after(S.WON) == Vector2i(0, 3))
+	check("победа только когда упали оба, дальше %s" % then(S.WON), mid == S.FIGHT and duel.state == S.WON and then(S.WON) == "3 рыцаря")
 	duel.next(); await wait(1.7)
 	check("следующий бой: %s" % duel.against(), duel.band == 3 and duel.enemies().size() == 3 and duel.state == S.FIGHT)
-	await kill(h); check("после смерти те же: %s" % duel._after(S.LOST), duel.state == S.LOST and duel._after(S.LOST) == Vector2i(0, 3))
+	await kill(h); check("после смерти те же: %s" % then(S.LOST), duel.state == S.LOST and then(S.LOST) == "3 рыцаря")
 	await _go(0, 4); for i in 4: await kill(duel.knights[i])
-	check("после четверых они же: %s" % duel._after(S.WON), duel.state == S.WON and duel._after(S.WON) == Vector2i(0, 4))
+	check("после четверых: %s" % then(S.WON), duel.state == S.WON and then(S.WON) == "5 рыцарей")
 	await _go(1, 2); check("маг и двое: %s" % duel.against(), duel.enemies().size() == 3 and on_field(f) and duel.against() == "Ученик и 2 рыцаря" or duel.against().begins_with("Ученик"))
 	await kill(f); mid = duel.state; await kill(k); await kill(q)
-	check("пал маг, рыцари дерутся; потом победа, дальше %s" % duel._after(S.WON), mid == S.FIGHT and duel.state == S.WON and duel._after(S.WON) == Vector2i(2, 2))
+	check("пал маг, рыцари дерутся; потом победа, дальше %s" % then(S.WON), mid == S.FIGHT and duel.state == S.WON and then(S.WON) == "Боевой маг и 2 рыцаря")
 	await _go(0, 0); check("совсем без врагов не бывает: %s" % duel.against(), duel.enemies().size() == 1)
 	await _go(3, 0); check("маг один: %s" % duel.against(), duel.enemies().size() == 1 and on_field(f) and not on_field(k))
 	# четверо против стоящего героя: разом замахиваются не больше двоих, удары не приходят вместе
@@ -128,7 +128,7 @@ func _duels() -> void:
 	h.endless_hp = false
 	# тренировка
 	for d: Array in [[AIBrain.Drill.STAND, "стоят"], [AIBrain.Drill.DODGE, "ходят"]]:
-		duel.pick = 0; duel.pack = 3; duel.drill = d[0]; duel.train(); await wait(0.6); lands.clear(); var from := duel.knights.slice(0, 3).map(func(x: Knight) -> Vector3: return x.global_position); await wait(3.0)
+		crew(0, 3); duel.drill = d[0]; duel.train(); await wait(0.6); lands.clear(); var from := duel.knights.slice(0, 3).map(func(x: Knight) -> Vector3: return x.global_position); await wait(3.0)
 		var went := 0.0
 		for i in 3: went = maxf(went, duel.knights[i].global_position.distance_to(from[i]))
 		check("на тренировке %s: прошли до %.1f м, ударов %d" % [d[1], went, lands.size()], lands.is_empty() and (went < 0.3 if d[1] == "стоят" else went > 1.0))

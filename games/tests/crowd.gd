@@ -31,7 +31,7 @@ func _ready() -> void:
 				else: (Balance as GDScript).set(kv[0], float(kv[1]) if kv[1].contains(".") else int(kv[1]))   # число из Balance прямо: KNIGHT_HP=60.0
 	Engine.physics_ticks_per_second = 60
 	seed(seed_)
-	place = Place.make(map); add_child(place); cov = place.covers
+	place = Maps.build(map); add_child(place); cov = place.covers
 	hero = _body(Mage.new()) as Mage; hero.is_player = true; hero.set_brain(bot); bot.sips = sips; bot.react = react; bot.alert = alert; bot.covers = cov
 	hero.hurt.connect(func(h: Hit, d: float) -> void: var k: String = Hit.Kind.keys()[h.kind]; got[k] = got.get(k, 0.0) + d; if h.source == foe and foe: from_mage += d)
 	if lv > 0:
@@ -63,11 +63,12 @@ func _start() -> void:
 	t = 0.0; round_ += 1
 	for g: String in ["projectiles", "pillars", "vortexes", "rifts"]: for x in get_tree().get_nodes_in_group(g): x.queue_free()
 	var out := place as Outpost
-	var from := Duel.HERO_AT if out == null else Vector3(0, 0, 9)
-	hero.reset(from, Duel.FOE_AT); hero.control = true
-	if foe: foe.potions_max = 0; foe.reset(Duel.FOE_AT + Vector3(0, 0, -2.5) if out == null else Vector3(0, 0, -21.6), from); foe.control = true; (foe.brain as AIBrain).restart()
+	var from := place.hero_at if out == null else Vector3(0, 0, 9)
+	hero.reset(from, place.foe_at); hero.control = true
+	if foe: foe.potions_max = 0; foe.reset(place.foe_at + Vector3(0, 0, -2.5) if out == null else Vector3(0, 0, -21.6), from); foe.control = true; (foe.brain as AIBrain).restart()
 	for i in many: knights[i].reset(Squad.start_at(i, many, from, 8.4) if out == null else out.spot(i, many, false), from); knights[i].control = true
-	squad.gather(knights, hero, foe)
+	var with: Array[Mage] = []; if foe: with.append(foe)
+	squad.gather(knights, hero, with)
 	if endless: since = Time.get_ticks_usec(); for f in Combat.fighters(self): f.endless_hp = true
 func _physics_process(dt: float) -> void:
 	if round_ == 0: return

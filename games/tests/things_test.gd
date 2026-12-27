@@ -10,12 +10,12 @@ func gone() -> Array: return o.things.all.filter(func(t: Things.Thing) -> bool: 
 func stand(m: Fighter, p: Vector3, look: Vector3) -> void: m.appear(true); m.reset(p, look); m.control = true
 func anew() -> void:
 	for g: String in ["projectiles", "pillars", "vortexes", "rifts"]: for n in get_tree().get_nodes_in_group(g): n.remove_from_group(g); n.queue_free()
-	act = ""; took.clear(); o.fresh()
+	act = ""; took.clear(); o.restart()
 	for m: Fighter in men + [f]: m.control = false; m.appear(false)
 	await get_tree().physics_frame
 func _ready() -> void:
 	Rules.use("new")
-	o = Place.make("outpost") as Outpost; add_child(o)
+	o = Maps.build("outpost") as Outpost; add_child(o)
 	h = body(Mage.new(), "Герой") as Mage; h.is_player = true; f = body(Mage.new(), "Маг") as Mage
 	for i in 3: men.append(body(Knight.new(), "Рыцарь%d" % (i + 1)) as Knight)
 	o.hero = h; f.set_brain(Brain.new()); for k in men: k.set_brain(Brain.new()); k.hurt.connect(func(x: Hit, d: float) -> void: took[k.name] = took.get(k.name, 0.0) + d; took.kind = Hit.Kind.keys()[x.kind])
@@ -45,7 +45,7 @@ func _grid() -> void:
 		if (solid[c] == 0) != (n2[c] == c): walls += 1
 	check("после поломок сетка та же, что посчитанная заново: расхождений %d, %d, %d; дольше всего %d мкс" % [bad, ways, walls, worst], bad == 0 and ways == 0 and walls == 0 and worst < 12000)
 	check("на месте стола мага теперь ходят", n2[o._index(o._id(at(0, -20.5)))] == o._index(o._id(at(0, -20.5))) and near[o._index(o._id(at(0, -20.5)))] != o._index(o._id(at(0, -20.5))))
-	o._free = f2; o._near = n2; o.fresh(); bad = 0
+	o._free = f2; o._near = n2; o.restart(); bad = 0
 	for c in f2.size(): if absf(o._free[c] - free[c]) > 0.001 or (o._near[c] == c) != (near[c] == c): bad += 1
 	check("новый бой: сетка как в начале, расхождений %d" % bad, bad == 0)
 # ---------------------------------------------------------------- куски

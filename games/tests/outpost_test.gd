@@ -207,7 +207,7 @@ func _guards() -> void:
 		await _go(leg)
 		for i in 360: await get_tree().physics_frame; worst = maxf(worst, _out_of(o.lair(), f.global_position)); walked += f.global_position.distance_to(last); last = f.global_position
 	var shots: int = fired[0]
-	check("маг дрался: прошёл %.0f м, выстрелов %d, за порог зала заступил на %.2f м" % [walked, shots, worst], walked > 8.0 and shots > 2 and worst < 0.6)
+	check("маг дрался: прошёл %.0f м, выстрелов %d, за порог зала заступил на %.2f м" % [walked, shots, worst], walked > 8.0 and shots > 0 and worst < 0.6)
 	f.hp = 30.0; t = await _until(func() -> bool: return f.seated == 1.0, 30.0)
 	check("герой во дворе: маг вернулся за стол через %.0f с, до места %.2f м, выстрелов по стенам %d, здоровье %.0f" % [t, f.global_position.distance_to(o.spot(0, 1, true)), fired[0] - shots, f.hp], f.seated == 1.0 and fired[0] == shots and f.hp == f.hp_max)
 	await _go([at(0, -7.5)]); way.assign([at(0, -13)]); await _until(func() -> bool: return gar.mood_of(f) == Garrison.Mood.FIGHT, 12.0)

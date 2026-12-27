@@ -217,10 +217,10 @@ const TABLE: Array[Array] = [
 		["4 с", {FREEZE_AGAIN = 4.0}],
 		["2 с", {FREEZE_AGAIN = 2.0}],
 		["7 с", {FREEZE_AGAIN = 7.0}]], 0],
-	["cold_crack", ICE, "Удар по замёрзшему", [
-		["в 1,4 раза больнее", {CRACK_DAMAGE = 1.4}],
-		["как обычно", {CRACK_DAMAGE = 1.0}],
-		["вдвое больнее", {CRACK_DAMAGE = 2.0}]], 0],
+	["cold_crack", ICE, "Удар по замёрзшему больнее", [
+		["в 1,4 раза", {CRACK_DAMAGE = 1.4}],
+		["нет", {CRACK_DAMAGE = 1.0}],
+		["вдвое", {CRACK_DAMAGE = 2.0}]], 0],
 	["cold_wind", ICE, "Лёд и ветер", [
 		["смешиваются", {WIND_TAKES_ICE = true}],
 		["сами по себе", {WIND_TAKES_ICE = false}]], 0],
@@ -233,7 +233,7 @@ const TABLE: Array[Array] = [
 		["до 2,4 с", {SHACKLES_BIND = Vector2(0.8, 2.4)}],
 		["до 1,6 с", {SHACKLES_BIND = Vector2(0.6, 1.6)}],
 		["до 3,2 с", {SHACKLES_BIND = Vector2(1.0, 3.2)}]], 0],
-	["shatter_eats", MORE, "Раскол забирает холод с врага", [
+	["shatter_eats", MORE, "Раскол съедает холод", [
 		["да", {SHATTER_EATS = true}],
 		["нет, можно повторить", {SHATTER_EATS = false}]], 0],
 	# === лёд, земля ===
@@ -274,8 +274,8 @@ const TABLE: Array[Array] = [
 	["mode_wind", MODES, "Ветер в режиме", [
 		["сразу горит или морозит", {MODE_WIND = true}],
 		["обычный", {MODE_WIND = false}]], 0],
-	["mode_own", MODES, "Своя стихия в режиме", [
-		["в 1,3 раза сильнее", {MODE_STRONG = 1.3}],
+	["mode_own", MODES, "Своя стихия сильнее", [
+		["в 1,3 раза", {MODE_STRONG = 1.3}],
 		["в 1,5", {MODE_STRONG = 1.5}],
 		["в 1,15", {MODE_STRONG = 1.15}]], 0],
 	["sweep_pace", WIND, "Взмах", [

@@ -9,8 +9,9 @@ extends Node
 ##   cam    game (как в игре), hero, foe (вблизи), side (сбоку на всю дорожку), mid (угол как в игре, но в середине кадра место между магами: mid=0.5 доля пути до врага;
 ##          low=0.4 камера ниже и кадр красивее); zoom для game и mid
 ##   map    карта из maps.gd; stand=x,z где на ней стоит герой, враг от него в сторону away (градусы, 0 вглубь)
-##   lv     сила врага 1..3, school его стихия; with=sword,shield,archer,heavy кто ещё рядом с ним; fight=1 они и маг дерутся сами
+##   lv     сила врага 1..3, school его стихия; with=sword,shield,archer,heavy кто ещё рядом с ним; fight=1 они и маг дерутся сами, fight=men только они
 ##   nice   1 сглаживание и тени как в игре: для картинок, которые увидит игрок
+##   hud=1  с экраном боя; kit=hail,ice_wall,... какие скиллы на нём стоят
 ##   plan   res://tests/plans/<имя>.gd: свой сценарий. Там могут быть start(stage), hero(stage, it), foe(stage, it); время в stage.t
 ##   out    куда положить картинку; wide ширина одного кадра (800)
 const Hands := preload("res://tests/hands.gd")
@@ -19,6 +20,7 @@ var at: Array[float] = []; var plan: Object; var shots: Array[Image] = []; var b
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): var kv := s.split("=", true, 1); arg[kv[0]] = kv[1]
 	for x in (arg.at as String).split(","): at.append(float(x))
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	seed(7); Duel.hurry = true
 	if arg.plan != "": plan = (load(arg.plan) as GDScript).new()
 	if arg.nice != "1":
@@ -32,16 +34,17 @@ func _ready() -> void:
 	var crew: Array = [{kind = "mage", level = int(arg.lv), school = int(arg.school)}]
 	for k in (arg.with as String).split(",", false): crew.append({kind = k})
 	Roster.list = Roster.clean(crew)
+	if arg.has("kit"): Kit.slots.assign((arg.kit as String).split(","))
 	duel.menu.close(); duel.start()
 	while duel.state != Duel.State.FIGHT: await get_tree().physics_frame
-	if arg.fight != "1": duel.squad.set_physics_process(false)
+	if arg.fight == "0": duel.squad.set_physics_process(false)
 	for m: Mage in ([duel.hero, duel.foe] if arg.fight != "1" else [duel.hero]):
 		var b := Hands.new(); b.does = _act.bind(m); m.set_brain(b)
 	if arg.stand != "": var q := (arg.stand as String).split(","); duel.hero.global_position = Vector3(float(q[0]), 0, float(q[1])); duel.hero.reset_physics_interpolation()
 	var way := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(float(arg.away)))
 	duel.foe.global_position = duel.hero.global_position + way * float(arg.near) + way.cross(Vector3.UP) * 0.8; duel.foe.reset_physics_interpolation()
 	for i in duel.knights.size():
-		var k := duel.knights[i]; if arg.fight != "1": k.set_brain(Brain.new())
+		var k := duel.knights[i]; if arg.fight == "0": k.set_brain(Brain.new())
 		k.global_position = duel.foe.global_position + way.cross(Vector3.UP) * 1.9 * (i / 2 + 1) * (1.0 if i % 2 == 0 else -1.0) - way * 0.6; k.reset_physics_interpolation()
 		k.yaw = atan2(-way.x, -way.z)
 	duel.hero.set_mode(int(arg.mode) as Mage.Mode); if arg.foe == "1": duel.foe.set_mode(int(arg.mode) as Mage.Mode)
@@ -58,15 +61,20 @@ func _act(it: Intent, m: Mage) -> void:
 		if arg.do != "": it.set(arg.do, t >= 0.0 and t < float(arg.hold))
 	var f := "hero" if m == duel.hero else "foe"
 	if plan and plan.has_method(f): plan.call(f, self, it)
-func _physics_process(dt: float) -> void: if live: t += dt
+func _physics_process(dt: float) -> void: if live and not busy: t += dt
+## Между снимками рисуем мелко и без теней, только чтобы жили частицы; сам снимок в полном качестве, и мир на это время стоит.
+func _fine(on: bool) -> void:
+	get_viewport().scaling_3d_scale = 1.0 if on else 0.3
+	(duel.get_node("Moon") as DirectionalLight3D).shadow_enabled = on
 func _process(_dt: float) -> void:
 	Engine.time_scale = 1.0
-	if live and t > draw and not RenderingServer.render_loop_enabled: RenderingServer.render_loop_enabled = true; get_viewport().disable_3d = false
+	if live and t > draw and not RenderingServer.render_loop_enabled: RenderingServer.render_loop_enabled = true; get_viewport().disable_3d = false; _fine(false)
 	if arg.cam != "game": _look()
 	if not live or busy or shots.size() >= at.size() or t < at[shots.size()]: return
-	busy = true
-	await RenderingServer.frame_post_draw
-	var i := get_viewport().get_texture().get_image(); i.convert(Image.FORMAT_RGB8); i.resize(int(arg.wide), int(arg.wide) * i.get_height() / i.get_width(), Image.INTERPOLATE_BILINEAR); shots.append(i); busy = false
+	busy = true; get_tree().paused = true; _fine(true)
+	for k in 2: await RenderingServer.frame_post_draw
+	var i := get_viewport().get_texture().get_image(); i.convert(Image.FORMAT_RGB8); i.resize(int(arg.wide), int(arg.wide) * i.get_height() / i.get_width(), Image.INTERPOLATE_BILINEAR); shots.append(i)
+	_fine(false); get_tree().paused = false; busy = false
 	if shots.size() < at.size(): return
 	var cols := mini(shots.size(), 2 if shots.size() <= 4 else 3); var rows := ceili(float(shots.size()) / cols); var w := i.get_width(); var h := i.get_height()
 	var sheet := Image.create(w * cols + 4 * (cols - 1), h * rows + 4 * (rows - 1), false, Image.FORMAT_RGB8); sheet.fill(Color.WHITE)

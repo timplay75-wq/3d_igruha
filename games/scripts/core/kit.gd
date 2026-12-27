@@ -40,7 +40,9 @@ const KEYS: Array[String] = ["bolt", "fireball", "flame", "pillar", "shield"]
 const FIRE: Array[String] = ["bolt", "fireball", "flame", "pillar", "shield"]
 const BOTH: Array[String] = ["blade", "fireball", "flame", "vortex", "shield"]
 const WIND: Array[String] = ["bolt", "blade", "gust", "vortex", "shield"]
-const READY: Array[Array] = [["Огонь", FIRE], ["Огонь и ветер", BOTH], ["Ветер", WIND]]
+const ICE: Array[String] = ["bolt", "shackles", "ice_beam", "ice_wall", "shield"]
+const COLD: Array[String] = ["blade", "shackles", "ice_beam", "vortex", "shield"]
+const READY: Array[Array] = [["Огонь", FIRE], ["Огонь и ветер", BOTH], ["Ветер", WIND], ["Лёд", ICE], ["Лёд и ветер", COLD]]
 
 static var slots: Array[String] = BOTH.duplicate()
 

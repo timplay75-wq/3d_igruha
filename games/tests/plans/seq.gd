@@ -21,9 +21,11 @@ func start(s: Node) -> void:
 			m.take_hit(h))
 func _press(s: Node, it: Intent, k: String, me: Mage, to: Mage) -> void:
 	if s.arg.has("mp"): me.endless_mana = true; me.hp = maxf(me.hp, 60.0)
+	var last := 1.0
 	for q: Dictionary in plans[k]:
-		if s.t < q.t - 0.05 or s.t >= q.t + q.hold: continue
-		if s.t >= q.t: it.set(q.id, true)
-		if q.to != 1.0: it.ground = me.global_position.lerp(to.global_position, q.to); it.aim = it.ground + Vector3.UP * 0.9
+		if s.t < q.t - 0.05: break
+		last = q.to          # прицел держим до следующего нажатия: скилл смотрит на него, когда рука ударит
+		if s.t >= q.t and s.t < q.t + q.hold: it.set(q.id, true)
+	if last != 1.0: it.ground = me.global_position.lerp(to.global_position, last); it.aim = it.ground + Vector3.UP * 0.9
 func hero(s: Node, it: Intent) -> void: _press(s, it, "h", s.duel.hero, s.duel.foe)
 func foe(s: Node, it: Intent) -> void: _press(s, it, "f", s.duel.foe, s.duel.hero)

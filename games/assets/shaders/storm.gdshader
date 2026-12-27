@@ -20,7 +20,7 @@ void vertex() {
 	VERTEX.xz += vec2(cos(a), sin(a)) * 0.05 * UV.y;
 }
 void fragment() {
-	float up = UV.y;
+	float up = clamp(UV.y, 0.0, 1.0);                          // на ребре трубы UV уходит далеко за край, и подошва вспыхивала белым шаром
 	float x = UV.x + turned;
 	float n = texture(noise_tex, vec2(x * 2.0 + up * 0.30, up * 1.5)).r * 0.55 + texture(noise_tex, vec2(x * 5.0 + up * 0.70, up * 3.6 + 0.37)).g * 0.45;
 	float cut = mix(0.60, 0.47, grow);

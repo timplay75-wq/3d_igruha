@@ -28,6 +28,7 @@ func _ready() -> void:
 		RenderingServer.directional_shadow_atlas_set_size(1024, true); get_viewport().positional_shadow_atlas_size = 1024
 	# пока снимать нечего, кадры не рисуем: на машине без видеокарты каждый стоит треть секунды. Нужен --fixed-fps
 	RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true
+	Settings.map = arg.get("map", "arena")                 # иначе возьмёт карту прошлой съёмки
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
 	(duel.get_node("Interface") as CanvasLayer).visible = arg.has("hud"); duel.camera.zoom = float(arg.zoom)
@@ -37,7 +38,7 @@ func _ready() -> void:
 	if arg.has("kit"): Kit.slots.assign((arg.kit as String).split(","))
 	duel.menu.close(); duel.start()
 	while duel.state != Duel.State.FIGHT: await get_tree().physics_frame
-	if arg.fight == "0": duel.squad.set_physics_process(false)
+	if arg.fight == "0": duel.squad.set_physics_process(false); duel.siege.garrison.set_physics_process(false)
 	for m: Mage in ([duel.hero, duel.foe] if arg.fight != "1" else [duel.hero]):
 		var b := Hands.new(); b.does = _act.bind(m); m.set_brain(b)
 	if arg.stand != "": var q := (arg.stand as String).split(","); duel.hero.global_position = Vector3(float(q[0]), 0, float(q[1])); duel.hero.reset_physics_interpolation()

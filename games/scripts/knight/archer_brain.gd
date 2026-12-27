@@ -31,14 +31,17 @@ func think(it: Intent, dt: float) -> void:
 func _aim() -> Vector3:
 	# бежит спиной к герою, а не пятится
 	if _flee > 0.0 and me.act == Knight.Act.NONE and _move.length() > 0.1: return me.chest() + _move * 3.0
-	return foe.chest() + _flat(foe.velocity) * clampf(_off().length() / Balance.ARROW_SPEED, 0.0, 0.6) * _lead
+	# метит туда, где герой будет, когда стрела долетит: после того как линия побелеет, он уже не доворачивает
+	var shot := me.blow(Knight.Act.SHOT)
+	var left: float = minf(shot.windup - me.act_time, shot.lock) if me.winding() else shot.lock
+	return foe.chest() + _flat(foe.velocity) * clampf(left + _off().length() / Balance.ARROW_SPEED, 0.0, 0.8) * _lead
 
 func _strike(it: Intent) -> void:
 	if _rest > 0.0 or _flee > 0.0 or rad_to_deg(me.facing().angle_to(_off())) > 20.0: return
 	if _off().length() > Balance.ARROW_RANGE * 0.6 or _hidden() or not _sees() or not _clear(Knight.Act.SHOT) or not squad.may_strike(me, Knight.Act.SHOT): return
 	it.shot = true
 	squad.strikes(me, Knight.Act.SHOT)
-	_lead = _rng.randf_range(0.55, 1.0)
+	_lead = _rng.randf_range(0.70, 1.05)
 	_rest = me.blow(Knight.Act.SHOT).time + _rng.randf_range(0.7, 1.5)
 
 ## Его самого не видно на экране игрока: стрелять оттуда нечестно.

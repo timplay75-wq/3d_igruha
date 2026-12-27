@@ -14,6 +14,9 @@ signal blow_broken(a: Act)            ## замах сбили
 var act := Act.NONE
 var backhand := false                 ## взмах слева направо: удары подряд идут с разных сторон
 
+var lunge_rest := 1.0                 ## во сколько раз дольше обычного отдыхает между рывками
+var hard_share := 0.28                ## какую долю ударов вблизи бьёт самым сильным
+
 var _blow := {}                       ## числа этого удара из Balance.BLOWS
 var _fell := false
 var _got: Array[Fighter] = []         ## кого этот удар уже задел

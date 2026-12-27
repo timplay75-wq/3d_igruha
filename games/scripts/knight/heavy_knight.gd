@@ -9,6 +9,7 @@ func _measure() -> void:
 	super()
 	hp_max = Balance.BRUTE_HP
 	swift *= Balance.BRUTE_SWIFT
+	lunge_rest = Balance.BRUTE_LUNGES
 	heft = Balance.BRUTE_HEFT
 	drawn = 1.0
 

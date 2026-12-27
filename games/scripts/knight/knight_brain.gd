@@ -83,7 +83,7 @@ func think(it: Intent, dt: float) -> void:
 	_lunge_in -= dt
 	# герой только что отпрыгнул: сразу снова он не успеет, самое время рвануть второму
 	var m := foe as Mage
-	if m and m.act == Mage.Act.DASH: _open_until = _now + 0.45; _lunge_in = minf(_lunge_in, Balance.LUNGE_EVERY * 0.35)
+	if m and m.act == Mage.Act.DASH: _open_until = _now + 0.45; _lunge_in = minf(_lunge_in, Balance.LUNGE_EVERY * 0.35 * me.lunge_rest)
 	it.aim = _aim()
 	if not foe.alive() or _now < _wake or mood == Mood.STAND: return
 	_brave_for -= dt
@@ -114,7 +114,7 @@ func _aim() -> Vector3:
 
 # ================================================================ удары
 func _pick_next() -> void:
-	var heavy := 0.28 + 0.15 * mini(_stopped, 2)
+	var heavy := me.hard_share + 0.15 * mini(_stopped, 2)
 	_next = me.hard_blow() if _rng.randf() < heavy else Knight.Act.SWING
 
 func _strike(it: Intent) -> void:
@@ -141,7 +141,7 @@ func _go(it: Intent, a: Knight.Act) -> void:
 	squad.strikes(me, a)
 	_ready_at = INF
 	blows += 1
-	if a == Knight.Act.LUNGE: _lunge_in = _rng.randf_range(Balance.LUNGE_EVERY, Balance.LUNGE_EVERY * 1.8)
+	if a == Knight.Act.LUNGE: _lunge_in = _rng.randf_range(Balance.LUNGE_EVERY, Balance.LUNGE_EVERY * 1.8) * me.lunge_rest
 	# быстрые удары идут по два и по три подряд, после тяжёлого дух переводит дольше
 	if a == Knight.Act.SWING and _combo < 2 and _rng.randf() < 0.5: _combo += 1; _pick_next(); return
 	_combo = 0

@@ -281,14 +281,15 @@ static var BLOWS_OF := {
 # щитоносец: пока не бьёт, держит щит перед собой. Сзади и сбоку он обычный рыцарь, только слабее
 static var BUCKLER_HP := 45.0
 const BUCKLER_SWIFT := 0.88
-const BUCKLER_TURN := 2.8         ## радиан в секунду со щитом: рывком можно забежать за спину
-const BUCKLER_ANGLE := 75.0       ## градусов в каждую сторону закрывает щит
+static var BUCKLER_TURN := 2.2         ## радиан в секунду со щитом: рывком можно забежать за спину
+static var BUCKLER_ANGLE := 60.0       ## градусов в каждую сторону закрывает щит
 static var BUCKLER_LETS := 0.3    ## доля урона от магии, которая проходит сквозь щит
 const BUCKLER_LETS_MELEE := 0.1   ## и от ударов вблизи
 const BUCKLER_BREAK_AT := 38.0    ## удар сильнее отбрасывает щит в сторону, порыв и сверло тоже
 const BUCKLER_LEAK := 0.5         ## от такого удара проходит столько
 const BUCKLER_REEL := 0.6         ## на столько его оглушает
 const BUCKLER_OPEN := 1.6         ## и столько он открыт
+static var BUCKLER_LUNGES := 2.5  ## рвётся во столько раз реже, чем рыцарь с мечом
 
 # сильный рыцарь: больше, медленнее, меч тяжёлый и достаёт дальше
 static var BRUTE_HP := 108.0
@@ -297,6 +298,7 @@ const BRUTE_HEFT := 1.6
 const BRUTE_RADIUS := 0.50
 const BRUTE_TALL := 1.20
 static var BRUTE_STEADY := true   ## слабые попадания не сбивают ни один его удар
+static var BRUTE_LUNGES := 1.7    ## рвётся во столько раз реже, чем рыцарь с мечом
 
 # лучник
 static var ARCHER_HP := 36.0      ## четыре мана-снаряда

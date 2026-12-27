@@ -52,6 +52,7 @@ const SCHOOL_KNOWS := {              ## четыре скилла и щит, к�
 var knows_shield := true
 var bounds := Rect2()                 ## за это место не выходит, x и z. Пусто: ходит где хочет
 var drill := Drill.FIGHT
+var lesson := Lesson.new()           ## на тренировке: какой скилл велено повторять
 
 var plan := Plan.NONE
 var plan_time := 0.0
@@ -132,7 +133,13 @@ func fight(target: Mage, level: AILevel) -> void:
 		foe.shield_broken.connect(func(_h: Hit) -> void: _boost_until = _now + 1.6)
 		foe.swept.connect(func(_got: Array[Fighter], _lit: bool) -> void: _swept = true)
 
+## Тренировка: повторяй этот скилл с такой паузой. Пусто: снова решай сам.
+func teach(id: String, gap: float) -> void:
+	if id != lesson.id: plan = Plan.NONE; _save_for = Plan.NONE
+	lesson.give(id, gap, mage)
+
 func restart() -> void:
+	lesson.post = mage.global_position; lesson.restart()
 	plan = Plan.NONE; _gap = _rng.randf_range(0.3, 0.9); _threats.clear(); _boost_until = 0.0; _quiet = 0.0; _lost = 0.0
 	_aim = foe.global_position; _last_pos = foe.global_position; _pending_dash = Vector3.ZERO; _press_shield = false; _shield_need = 0.0
 	_ball_at = Vector3.INF; _cut_off = false; _escape_at = INF; _swept = false; _feed = null; _bomb = null; _vortex = null
@@ -171,6 +178,8 @@ func think(it: Intent, dt: float) -> void:
 		it.aim = _aim + Vector3.UP * Balance.CHEST
 		it.ground = _aim
 		it.shield = mage.shield != (drill == Drill.SHIELD) and (mage.shield or mage.mana > 40.0) and mage.act != Mage.Act.STAGGER
+		lesson.walk_back(it, mage)
+		lesson.run(it, dt, mage)
 		return
 	_notice()
 	_tick_mood(dt)
@@ -185,6 +194,7 @@ func think(it: Intent, dt: float) -> void:
 	_dodge(it)
 	_do_plan(it)
 	_take_aim(it, dt)
+	lesson.run(it, dt, mage, drill == Drill.DODGE or _seen.los and _foe_dist() < lesson.near() + 1.5)
 	# бросок уходит ровно туда, куда маг смотрел, когда решался: доворот в этот миг бросал шар в колонну
 	if mage.act == Mage.Act.CHARGE and not it.fireball: it.aim = mage.chest() + mage.facing() * 8.0
 
@@ -305,6 +315,7 @@ func _price(p: Plan) -> float:
 	return 0.0
 
 func _choose() -> void:
+	if lesson.on(): return
 	if drill == Drill.DODGE: _begin(Plan.RECOVER); return
 	if _opening:
 		_opening = false
@@ -617,6 +628,7 @@ func _do_plan(it: Intent) -> void:
 func _want_dist() -> float:
 	var want := lerpf(10.0, 5.0, _mood)
 	if drill == Drill.DODGE: return want
+	if lesson.on(): return lesson.near()
 	match plan:
 		Plan.MELEE: return 0.9
 		Plan.FLAME: return mage.flame_range() * 0.53
@@ -765,7 +777,7 @@ func _dodge(it: Intent) -> void:
 	if _now >= _escape_at:
 		_escape_at = INF
 		if _foe_dist() < 2.8 and mage.dash_charges >= 1.0: _go_dash(it, _away()); return
-	if knows.has(Plan.GUST) and _gust_back(it): return
+	if not lesson.on() and knows.has(Plan.GUST) and _gust_back(it): return
 	# сверло летит быстрее любой реакции, поэтому рваться вбок надо, пока враг его докручивает
 	if _seen.los and _seen.act == Mage.Act.DRILL and _seen.charge > 0.85 and mage.dash_charges >= 1.0 and _chance(2.4 * lvl.dodge_big): _go_dash(it, _side_dash()); return
 	# взмах: кто успел заметить замах, отскакивает, а опытный маг, увидев его раз, близко уже не подпускает
@@ -1010,7 +1022,7 @@ func _take_aim(it: Intent, dt: float) -> void:
 	var d := _foe_dist()
 	var vel := _flat(_seen.vel).limit_length(Balance.SPEED) if _seen.los else Vector3.ZERO
 	var fly := 0.0
-	match plan:
+	match Lesson.LIKE.get(lesson.id, Plan.NONE) if lesson.on() else plan:
 		Plan.BOLTS: fly = d / Balance.BOLT_SPEED + Balance.BOLT_WINDUP
 		Plan.FIREBALL: fly = d / Balance.fireball_speed(mage.charge)
 		Plan.BLADE: fly = d / Balance.BLADE_SPEED + Balance.BLADE_WINDUP

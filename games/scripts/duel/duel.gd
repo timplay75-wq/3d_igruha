@@ -37,6 +37,9 @@ var training := false
 var drill := AIBrain.Drill.DODGE      ## что делает маг на тренировке
 var endless_hp := true
 var endless_mana := false
+var foe_skill := ""                   ## какой скилл маги повторяют на тренировке. Пусто: решают сами
+var foe_gap := 2.0                    ## с какой паузой
+var foe_mode := Mage.Mode.NONE        ## огненные у них атаки, ледяные или обычные
 var score: Score                      ## попадания героя
 var foe_scores := {}                  ## маг: его попадания
 var _pool := {}                       ## вид врага: все такие, кого уже создали
@@ -299,7 +302,10 @@ func _place() -> void:
 		team[i].control = false
 		team[i].reset(posts[i], arena.watch(posts[i]) if arena.posted else arena.hero_at)
 		team[i].visual().reset()
-	for m in mages: if m.brain is AIBrain: ai(m).restart()
+	for m in mages:
+		if not m.brain is AIBrain: continue
+		ai(m).restart()
+		if training: m.set_mode(foe_mode)                              # reset режим погасил
 	squad.gather(knights.duplicate(), hero, mages)
 	siege.begin()
 
@@ -309,12 +315,14 @@ func _set_up() -> void:
 		var f := team[i]
 		f.endless_hp = training and endless_hp
 		if f is Mage:
-			(f as Mage).endless_mana = training and endless_mana
+			(f as Mage).endless_mana = training and (endless_mana or foe_skill != "")
 			f.mercy = Balance.FOE_MATES if mages.size() > 1 else 1.0
 			f.visual().dress(level_of(i))
 			if not f.brain is AIBrain: continue
 			ai(f as Mage).fight(hero, level_of(i))
 			ai(f as Mage).drill = drill if training else AIBrain.Drill.FIGHT
+			ai(f as Mage).teach(foe_skill if training else "", foe_gap)
+			(f as Mage).set_mode(foe_mode if training else Mage.Mode.NONE)
 		else: Squad.head(f as Knight).mood = [KnightBrain.Mood.STAND, KnightBrain.Mood.STAND, KnightBrain.Mood.WALK, KnightBrain.Mood.FIGHT][drill] if training else KnightBrain.Mood.FIGHT
 	hero.endless_hp = training and endless_hp
 	hero.endless_mana = training and endless_mana
@@ -386,10 +394,11 @@ func train() -> void:
 	if training: _write("тренировка")
 	_choose()
 	training = true
+	if menu.last == "rules": menu.last = "practice"                     # пока никуда не заходил, клавиша ведёт к заданию
 	_begin()
 	_go()
 	Sfx.music(0.6)
-	said.emit("Тренировка", "%s открывает правила, противников и магию" % Settings.hint("rules"), 4.0)
+	said.emit("Тренировка", "%s открывает задание магу, противников и магию" % Settings.hint("rules"), 4.0)
 
 ## Совсем без врагов боя не бывает.
 func _choose() -> void:

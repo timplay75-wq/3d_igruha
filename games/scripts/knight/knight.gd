@@ -106,6 +106,7 @@ func _strike() -> void:
 		var to := intent.aim - global_position
 		to.y = 0
 		_left = clampf(to.length() - 0.75, 1.6, Balance.LUNGE_FAR)
+		Combat.strike(self, chest(), _way, _blow.reach + 0.3, _blow.damage, Spells.School.MANA)   # меч рубит и поставленную магом стену
 		blow_fell.emit(act)
 	if act_time < _blow.windup + _blow.lasts: _cut()
 	elif act_time >= _blow.time: _set_act(Act.NONE)
@@ -165,6 +166,8 @@ func _flinch(h: Hit) -> void:
 		_set_act(Act.STAGGER)
 
 func _fall() -> void: _set_act(Act.DEAD)
+func _stiffen(sec: float) -> void: _stagger = sec; _set_act(Act.STAGGER)
+func _loosen() -> void: if act == Act.STAGGER: _set_act(Act.NONE)
 
 # ------------------------------------------------------------ ходьба
 func move_mult() -> float:

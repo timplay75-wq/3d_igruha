@@ -3,7 +3,8 @@ extends Fighter
 ## Маг: мана, касты, рывок, кулаки, зелья, щит. Одинаковый для игрока и врага. Тело, толчки и урон в Fighter.
 ## Картинка и звук живут отдельно (MageVisual) и только слушают сигналы.
 
-enum Act { NONE, BOLT, CHARGE, FLAME, PILLAR, PUNCH, DRINK, DASH, STAGGER, DEAD, BLADE, GUST, VORTEX, SWEEP, RIFT, WAVE, DRILL }
+enum Act { NONE, BOLT, CHARGE, FLAME, PILLAR, PUNCH, DRINK, DASH, STAGGER, DEAD, BLADE, GUST, VORTEX, SWEEP, RIFT, WAVE, DRILL, SPELL }
+enum Mode { NONE, FIRE, ICE }
 enum Skill { BOLT, FIREBALL, FLAME, PILLAR, SHIELD, BLADE, GUST, VORTEX, SWEEP, RIFT, WAVE, DRILL }
 
 signal act_started(a: Act)
@@ -25,9 +26,13 @@ signal punch_landed(target: Fighter, index: int)
 signal dashed(dir: Vector3)
 signal healed(amount: float)
 signal no_mana(skill: Skill)
+signal spell_cast(id: String)         ## скилл из своего файла сработал
+signal mode_changed(m: Mode)
 signal backfired(power: float)       ## сбитый заряд взорвался в руках
 
 var endless_mana := false
+var mode := Mode.NONE                 ## огненный или ледяной режим
+var casting: Spell                    ## какой скилл из своего файла сейчас колдует
 var seated := 0.0                     ## 1 сидит за столом, 0 стоит: решает Garrison, картинка только показывает
 
 var mana := Balance.MANA
@@ -45,6 +50,8 @@ var pillar_point := Vector3.ZERO
 var rift_point := Vector3.ZERO
 var punch_index := 0
 
+var swept_with := 0                   ## что было в последнем взмахе: 1 огонь, -1 лёд, 0 один ветер
+
 var _dash_dir := Vector3.ZERO
 var _bolt_ready := 0.0                ## и снаряд, и разрез: быстрые броски идут в одном темпе
 var _struck := false                  ## порыв или взмах уже ударил
@@ -55,6 +62,7 @@ var _punch_done := false
 var _healed := false
 var _flame_tick := 0.0
 var _no_mana_at := -9.0
+var _spells := {}                     ## id: Spell, создаются по первому нажатию
 var _held := {bolt = false, fireball = false, flame = false, pillar = false, punch = false, blade = false, gust = false, vortex = false, sweep = false, rift = false, wave = false, drill = false}
 var _buf := {bolt = 0.0, fireball = 0.0, flame = 0.0, pillar = 0.0, punch = 0.0, blade = 0.0, gust = 0.0, vortex = 0.0, sweep = 0.0, rift = 0.0, wave = 0.0, drill = 0.0, dash = 0.0, shield = 0.0, potion = 0.0}
 
@@ -65,6 +73,8 @@ func reset(at: Vector3, look: Vector3) -> void:
 	if shield: _drop_shield()
 	flaming = false
 	_set_act(Act.NONE)
+	for q: Spell in _spells.values(): q.reset()
+	set_mode(Mode.NONE)
 	super(at, look)
 
 # ------------------------------------------------------------ полезное снаружи
@@ -75,6 +85,7 @@ func shielded() -> bool: return shield
 func is_casting() -> bool:
 	return act == Act.CHARGE or act == Act.PILLAR or act == Act.FLAME or act == Act.DRINK or act == Act.BOLT or act == Act.BLADE or act >= Act.GUST
 func skill_cost(s: Skill) -> float:
+	if s >= Spells.FIRST: return spell(Spells.id_of(s)).cost()
 	match s:
 		Skill.BOLT: return Balance.BOLT_COST
 		Skill.FIREBALL: return Balance.FIREBALL_COST_START
@@ -89,17 +100,46 @@ func skill_cost(s: Skill) -> float:
 		Skill.DRILL: return Balance.DRILL_COST_START
 	return Balance.SHIELD_RAISE
 
+func spell(id: String) -> Spell:
+	if not _spells.has(id): _spells[id] = Spells.make(id, self)
+	return _spells[id]
+
+func holds(id: String) -> bool: return _held.get(id, false)
+
+func set_mode(m: Mode) -> void:
+	if mode == m: return
+	mode = m
+	mode_changed.emit(m)
+
+## Насколько режим усиливает (больше 1) или ослабляет удары этой стихии.
+func power(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_STRONG, Balance.MODE_WEAK)
+## То же для размера и для того, сколько держится.
+func size(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_WIDE, Balance.MODE_NARROW)
+func lasts(s: Spells.School) -> float: return _by_mode(s, 1.0, Balance.MODE_SHORT)
+
+## Какая стихия в его ветре: 1 огонь, -1 лёд, 0 никакой. Её даёт режим. fresh: для новых скиллов, правило «порыв, взмах и рассечение» не про них.
+func gale(fresh := false) -> int:
+	if not Balance.MODE_WIND or not Balance.WIND_TEMPER and not fresh: return 0
+	if mode == Mode.FIRE and Balance.WIND_FEEDS_FIRE: return 1
+	return -1 if mode == Mode.ICE and Balance.WIND_TAKES_ICE else 0
+
+func _by_mode(s: Spells.School, mine: float, other: float) -> float:
+	if mode == Mode.NONE or s != Spells.School.FIRE and s != Spells.School.ICE: return 1.0
+	return mine if (s == Spells.School.FIRE) == (mode == Mode.FIRE) else other
+
 # ------------------------------------------------------------ тик
 func _live(dt: float) -> void:
 	_read_presses(dt)
 	_turn(dt)
 	_upkeep(dt)
 	if not alive(): return
+	for q: Spell in _spells.values(): q.tick(dt)
 	_run_act(dt)
 	_try_start()
 
 func _read_presses(dt: float) -> void:
 	for k: String in _buf: _buf[k] = maxf(0.0, _buf[k] - dt)
+	for k: String in intent.more: if not _held.has(k): _held[k] = false; _buf[k] = 0.0
 	for k: String in _held:
 		var now: bool = intent.get(k)
 		if now and not _held[k]: _buf[k] = Balance.INPUT_BUFFER
@@ -117,7 +157,7 @@ func _turn(dt: float) -> void:
 	if act == Act.FLAME:
 		yaw = rotate_toward(yaw, want, deg_to_rad(Balance.FLAME_TURN) * dt)
 	else:
-		yaw = rotate_toward(yaw, want, 22.0 * dt)
+		yaw = rotate_toward(yaw, want, (casting.turn() if casting else 22.0) * dt)
 
 func _upkeep(dt: float) -> void:
 	mana = Balance.MANA if endless_mana else minf(Balance.MANA, mana + Balance.MANA_REGEN * dt)
@@ -131,13 +171,17 @@ func _upkeep(dt: float) -> void:
 # ------------------------------------------------------------ действия
 func _set_act(a: Act) -> void:
 	if act == Act.FLAME and a != Act.FLAME: flaming = false
+	if casting and a != Act.SPELL:
+		var was := casting
+		casting = null
+		was.stop(a == Act.STAGGER or a == Act.DEAD)
 	act = a
 	act_time = 0.0
 	if a != Act.CHARGE and a != Act.DRILL: charge = 0.0
 	if a != Act.NONE: act_started.emit(a)
 
 func _try_start() -> void:
-	if _buf.dash > 0.0 and act != Act.DASH and act != Act.STAGGER and dash_charges >= 1.0:
+	if _buf.dash > 0.0 and act != Act.DASH and act != Act.STAGGER and bound_left <= 0.0 and dash_charges >= 1.0:
 		_buf.dash = 0.0
 		_start_dash()
 		return
@@ -149,6 +193,10 @@ func _try_start() -> void:
 			shield = true
 			shield_raised.emit()
 		else: _lack(Skill.SHIELD)
+	for k: String in _held:
+		if not Spells.has(k) or _buf[k] <= 0.0 or act == Act.STAGGER or act == Act.DASH or not spell(k).instant(): continue
+		_buf[k] = 0.0
+		spell(k).press()
 	if act != Act.NONE or clock < _hands_free_at: return
 	if _wants("punch"): _start_punch()
 	elif _buf.potion > 0.0:
@@ -164,6 +212,7 @@ func _try_start() -> void:
 			_flame_tick = 0.0
 			_set_act(Act.FLAME)
 		else: _buf.flame = 0.0; _lack(Skill.FLAME)
+	elif _start_spell(): pass
 	elif _wants("gust"):
 		if _pay(Skill.GUST): _struck = false; _set_act(Act.GUST)
 	elif _wants("vortex"):
@@ -180,6 +229,20 @@ func _try_start() -> void:
 		if _pay(Skill.BLADE): _set_act(Act.BLADE)
 	elif _wants("bolt") and clock >= _bolt_ready:
 		if _pay(Skill.BOLT): _set_act(Act.BOLT)
+
+func _start_spell() -> bool:
+	for k: String in _held:
+		if not Spells.has(k) or not _wants(k) or spell(k).instant() or not spell(k).ready(): continue
+		if not _pay(Spells.number(k) as Skill): _buf[k] = 0.0; continue
+		_buf[k] = 0.0
+		_set_act(Act.SPELL)
+		casting = spell(k)
+		casting.begin()
+		return true
+	return false
+
+## Руки освободятся через sec секунд. Для скиллов из своих файлов.
+func rest(sec: float) -> void: _hands_free_at = maxf(_hands_free_at, clock + sec)
 
 func _wants(k: String) -> bool:
 	return _held[k] or _buf[k] > 0.0
@@ -242,6 +305,8 @@ func _run_act(dt: float) -> void:
 				rift_placed.emit(r)
 			elif act_time >= Balance.RIFT_CAST + Balance.RIFT_RECOVER: _set_act(Act.NONE)
 		Act.CHARGE, Act.DRILL: _run_charge(dt)
+		Act.SPELL:
+			if casting and casting.run(dt) and act == Act.SPELL: _set_act(Act.NONE)
 		Act.FLAME: _run_flame(dt)
 		Act.PILLAR:
 			if act_time < Balance.PILLAR_CAST: _aim_pillar()
@@ -288,6 +353,9 @@ func _run_charge(dt: float) -> void:
 		if drill: shove(-facing() * Balance.DRILL_RECOIL * c); blade_fired.emit(p)
 		else: fireball_thrown.emit(p)
 
+## Докуда бьёт струя в чистом поле.
+func flame_range() -> float: return Balance.FLAME_RANGE * size(Spells.School.FIRE)
+
 func _run_flame(dt: float) -> void:
 	if act_time < Balance.FLAME_WINDUP: return
 	if (not _held.flame and act_time > Balance.FLAME_WINDUP + 0.2) or mana <= 0.0 or not control:
@@ -297,17 +365,18 @@ func _run_flame(dt: float) -> void:
 	flaming = true
 	mana = maxf(0.0, mana - Balance.FLAME_COST * dt)
 	var from := chest()
-	flame_reach = Combat.free_distance(self, from, facing(), Balance.FLAME_RANGE)
+	flame_reach = Combat.free_distance(self, from, facing(), flame_range())
 	_flame_tick -= dt
 	if _flame_tick > 0.0: return
 	_flame_tick += Balance.FLAME_TICK
 	for v in Combat.vortexes(self):
-		if _in_cone(v.global_position, v.radius() * 0.7, minf(Balance.FLAME_RANGE, flame_reach + 0.5), Balance.FLAME_ANGLE): v.feed(Balance.VORTEX_HEAT * Balance.FLAME_TICK)
+		if _in_cone(v.global_position, v.radius() * 0.7, minf(flame_range(), flame_reach + 0.5), Balance.FLAME_ANGLE): v.feed(Balance.VORTEX_HEAT * Balance.FLAME_TICK)
+	Combat.heat(self, from, from + facing() * (flame_reach + 0.4), 0.3, Balance.FLAME_TICK, self)
 	for m in Combat.fighters(self):
 		if m == self or not m.alive(): continue
 		var to := m.chest() - from
 		var d := to.length()
-		if d - m.hit_radius() > Balance.FLAME_RANGE or d - m.hit_radius() > flame_reach + 0.5: continue
+		if d - m.hit_radius() > flame_range() or d - m.hit_radius() > flame_reach + 0.5: continue
 		var slack := rad_to_deg(atan2(m.hit_radius(), maxf(d, 0.3)))
 		if rad_to_deg(facing().angle_to(to)) > Balance.FLAME_ANGLE + slack: continue
 		if Combat.wall_between(self, from, m.chest()): continue
@@ -333,10 +402,11 @@ func in_flame(at: Vector3, r: float) -> bool: return flaming and _in_cone(at, r,
 func _blow() -> void:
 	var waves: Array[Vector3] = []
 	var hot := {}
-	if Balance.WIND_FEEDS_FIRE:
+	var with := gale()
+	if Balance.WIND_FEEDS_FIRE and with >= 0:
 		for p in get_tree().get_nodes_in_group("pillars"):
 			var z := p as FirePillar
-			if not z.burning() or not _in_cone(z.global_position, Balance.PILLAR_RADIUS, Balance.GUST_RANGE, Balance.GUST_ANGLE * 0.6): continue
+			if not z.burning() or not _in_cone(z.global_position, z.radius, Balance.GUST_RANGE, Balance.GUST_ANGLE * 0.6): continue
 			waves.append(z.global_position)
 			z.fan()
 			# волна идёт по ветру от огня: полоса шириной с сам огонь
@@ -346,18 +416,23 @@ func _blow() -> void:
 				off.y = 0
 				var along := off.dot(facing())
 				var side := (off - facing() * along).length()
-				if along < -Balance.PILLAR_RADIUS or along > Balance.PILLAR_RADIUS + Balance.FAN_WAVE_LENGTH or side > Balance.PILLAR_RADIUS + m.hit_radius(): continue
+				if along < -z.radius or along > z.radius + Balance.FAN_WAVE_LENGTH or side > z.radius + m.hit_radius(): continue
 				if not Combat.wall_between(self, z.global_position + Vector3.UP, m.chest()): hot[m] = true
 	_blown.clear()
 	_sweep_air()
+	var far := global_position + facing() * Balance.GUST_RANGE
+	for q in Combat.fields(self): if q.covers(global_position, far, 0.8): q.blow(facing(), self)
+	if with > 0: Combat.heat(self, global_position, far, 0.8, Balance.GUST_GIVES, self)
+	elif with < 0: Combat.cool(self, global_position, far, 0.8, Balance.GUST_GIVES, self)
 	for m in Combat.fighters(self):
 		if m == self or not m.alive(): continue
 		var near := _in_cone(m.global_position, m.hit_radius(), Balance.GUST_RANGE, Balance.GUST_ANGLE)
 		if not near and not hot.has(m): continue
 		var to := m.global_position - global_position
 		to.y = 0
-		var h := Hit.make(Hit.Kind.GUST, (Balance.GUST_DAMAGE if near else 0.0) + (Balance.FAN_WAVE if hot.has(m) else 0.0), self, m.chest() - to.normalized() * m.hit_radius())
-		h.burns = hot.has(m)
+		var h := Hit.make(Hit.Kind.GUST, (Balance.GUST_DAMAGE + (Balance.GUST_FIRE if with > 0 else 0.0) if near else 0.0) + (Balance.FAN_WAVE if hot.has(m) else 0.0), self, m.chest() - to.normalized() * m.hit_radius())
+		h.burns = hot.has(m) or near and with > 0
+		h.chill = Balance.GUST_CHILL if near and with < 0 else 0.0
 		if near:
 			h.push = to.normalized() * Balance.GUST_PUSH * lerpf(1.0, 0.55, clampf(to.length() / Balance.GUST_RANGE, 0.0, 1.0))
 			h.stagger = Balance.GUST_STAGGER
@@ -380,14 +455,17 @@ func _sweep_air() -> void:
 		_blown.append(v)
 		v.vel = facing() * maxf(v.vel.length(), Balance.VORTEX_SPEED * 2.0)
 		v.life += Balance.GUST_FEEDS_VORTEX
+		if gale() > 0: v.feed(Balance.GUST_GIVES)
 
 ## Взмах: широкая дуга перед собой режет всё сразу.
 func _sweep() -> void:
-	var lit := Combat.fire_across(self, global_position, global_position + facing() * Balance.SWEEP_RANGE)
+	swept_with = Combat.tempered(self, global_position, global_position + facing() * Balance.SWEEP_RANGE, gale())
 	var power := 1.0
 	for p in Combat.cut_air(self, self, func(q: Projectile) -> bool: return _in_cone(q.global_position, q.radius, Balance.SWEEP_RANGE, Balance.SWEEP_ANGLE)):
-		if p.kind == Projectile.Kind.FIREBALL: lit = true
+		if p.kind == Projectile.Kind.FIREBALL: swept_with = mini(1, swept_with + 1)
 		else: power = maxf(Balance.CUT_LEAST, power - Balance.CUT_WEAKENS)
+	var lit := swept_with > 0
+	Combat.strike(self, chest(), facing(), Balance.SWEEP_RANGE, Balance.SWEEP_DAMAGE, Spells.School.FIRE if lit else Spells.School.WIND)
 	var got: Array[Fighter] = []
 	for m in Combat.fighters(self):
 		if m != self and m.alive() and _in_cone(m.global_position, m.hit_radius(), Balance.SWEEP_RANGE, Balance.SWEEP_ANGLE): got.append(m)
@@ -398,6 +476,7 @@ func _sweep() -> void:
 		var h := Hit.make(Hit.Kind.BLADE, Balance.SWEEP_DAMAGE * power * (Balance.BLADE_LIT if lit else 1.0), self, m.chest() - to.normalized() * m.hit_radius())
 		h.push = to.normalized() * Balance.SWEEP_PUSH
 		h.burns = lit
+		h.chill = Balance.SWEEP_CHILL if swept_with < 0 else 0.0
 		m.take_hit(h)
 
 func _aim_rift() -> void:
@@ -436,6 +515,7 @@ func _start_punch() -> void:
 		if to.length() > 1.0 and facing().angle_to(to) < 1.2: _push = to.normalized() * Balance.PUNCH_LUNGE
 
 func _land_punch() -> void:
+	Combat.strike(self, chest(), facing(), Balance.PUNCH_RANGE, Balance.PUNCH_DAMAGE[punch_index], Spells.School.MANA)
 	for m in Combat.fighters(self):
 		if m == self or not m.alive(): continue
 		var to := m.global_position - global_position
@@ -472,6 +552,7 @@ func _guard(h: Hit) -> float:
 	if not heavy and cost < mana:
 		mana -= cost
 		_push += h.push * 0.35 / heft
+		_take_cold(h, Balance.SHIELD_COLD)
 		if h.push.length() * 0.35 >= Balance.SLAM_PUSH: _pushed_by = h.source
 		shield_hit.emit(h)
 		return -1.0
@@ -488,7 +569,15 @@ func _guard(h: Hit) -> float:
 	shield_broken.emit(h)
 	return dmg
 
+## Устоит ли под этим ударом то, чем он занят: слабый удар сильный каст не сбивает.
+func _stands(h: Hit) -> bool:
+	if act == Act.SWEEP: return h.amount < Balance.SWEEP_STEADY and h.stagger <= Balance.SWEEP_STUN
+	return act == Act.SPELL and casting != null and casting.stands(h)
+
 func _flinch(h: Hit) -> void:
+	if _stands(h):
+		if h.breaks_cast: stood.emit(h.push.normalized())
+		return
 	if h.breaks_cast and is_casting():
 		var was := act
 		var power := charge
@@ -503,6 +592,14 @@ func _flinch(h: Hit) -> void:
 func _fall() -> void:
 	if shield: _drop_shield()
 	_set_act(Act.DEAD)
+
+func _stiffen(sec: float) -> void:
+	var was := act
+	_stagger = sec
+	_set_act(Act.STAGGER)
+	if was != Act.NONE and was != Act.STAGGER and was != Act.DASH: cast_broken.emit(was)
+
+func _loosen() -> void: if act == Act.STAGGER: _set_act(Act.NONE)
 
 func _backfire(power: float) -> void:
 	backfired.emit(power)
@@ -527,10 +624,13 @@ func move_mult() -> float:
 		Act.FLAME: k = Balance.FLAME_MOVE
 		Act.PILLAR: k = Balance.PILLAR_MOVE
 		Act.PUNCH: k = 0.45
+		Act.SPELL: if casting: k = casting.walk()
 		Act.DRINK: k = 0.40
 		Act.STAGGER, Act.DEAD: k = 0.0
 	if clock < _bolt_ready: k = minf(k, Balance.BOLT_MOVE)
 	return k * (Balance.SHIELD_MOVE if shield else 1.0) * super()
 
-func _darting() -> bool: return act == Act.DASH
-func _dart() -> Vector3: return _dash_dir * (Balance.DASH_DISTANCE / Balance.DASH_TIME) * lerpf(1.4, 0.6, clampf(act_time / Balance.DASH_TIME, 0.0, 1.0))
+func _darting() -> bool: return act == Act.DASH or casting != null and casting.carries()
+func _dart() -> Vector3:
+	if casting: return casting.carry()
+	return _dash_dir * (Balance.DASH_DISTANCE / Balance.DASH_TIME) * lerpf(1.4, 0.6, clampf(act_time / Balance.DASH_TIME, 0.0, 1.0))

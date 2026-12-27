@@ -11,7 +11,7 @@ signal joined(who: Fighter)           ## такого врага ещё не б�
 
 const INTRO := 1.5
 const MAGE := preload("res://scenes/mage_enemy.tscn")
-const LITTER: Array[String] = ["projectiles", "pillars", "vortexes", "rifts"]   ## что остаётся от прошлого боя
+const LITTER: Array[String] = ["projectiles", "pillars", "vortexes", "rifts", "fields"]   ## что остаётся от прошлого боя
 
 static var hurry := false             ## съёмка для проверок: без прогрева эффектов, он там занимает полминуты
 
@@ -269,6 +269,7 @@ func _warm_up() -> void:
 		Fx.fizzle(at, Fx.FIRE, 1.0)
 		Fx.punch_hit(at, Vector3.RIGHT, true)
 		for c: Color in [Fx.MANA_HERO, Fx.MANA_FOE, Fx.HEAL]: Fx.sparks(at, Vector3.UP, c)
+		for id: String in Spells.FILES: hero.spell(id).warm()
 		for i in 12: await get_tree().process_frame
 		for f in all: f.visual().warm(false); f.visible = f.is_in_group("fighters")
 		for g in LITTER: for n in get_tree().get_nodes_in_group(g): n.queue_free()

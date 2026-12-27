@@ -15,6 +15,23 @@ const SKILLS := {
 	sweep = ["Взмах", Mage.Skill.SWEEP, "ветер", "широкая дуга перед тобой режет всё сразу"],
 	rift = ["Рассечение", Mage.Skill.RIFT, "ветер", "линия под прицелом, через миг режет всё на ней"],
 	wave = ["Волна", Mage.Skill.WAVE, "ветер", "серп в 4 метра шириной, насквозь"],
+	icicle = ["Сосулька", 100, "лёд", "держи, летят подряд; с четвёртой враг замёрзнет"],
+	ice_wall = ["Ледяная стена", 101, "лёд", "закрывает путь; огонь её рушит, ветер хуже"],
+	frost = ["Мороз по земле", 102, "лёд", "наледь бежит вперёд, на ней ноги вязнут"],
+	chill = ["Холод вокруг", 103, "лёд", "включить и выключить, студит всех рядом"],
+	ice_beam = ["Ледяной луч", 104, "лёд", "держи на враге, и он замёрзнет"],
+	shackles = ["Оковы", 105, "лёд", "заряди и отпусти: враг примёрзнет к месту"],
+	hail = ["Град", 106, "лёд", "глыбы льда под прицел, три секунды; бьёт и тебя"],
+	shatter = ["Раскол", 107, "лёд", "разбивает замёрзших и озябших, колет лёд вокруг"],
+	ice_mode = ["Ледяной режим", 108, "лёд", "ветер морозит, лёд сильнее, огонь слабее"],
+	fire_mode = ["Огненный режим", 109, "огонь", "ветер горит, огонь сильнее, лёд слабее"],
+	fire_wall = ["Стена огня", 110, "огонь", "полоса пламени поперёк пути"],
+	meteor = ["Метеор", 111, "огонь", "падает под прицел, долго, зато больно"],
+	fire_ring = ["Огненное кольцо", 112, "огонь", "вал огня от тебя во все стороны"],
+	phoenix = ["Жар феникса", 113, "огонь", "рывок сквозь врага, след горит"],
+	hurricane = ["Ураган", 114, "ветер", "держи: всех вокруг несёт и режет; отпустишь, расшвыряет"],
+	blade_fan = ["Веер разрезов", 115, "ветер", "пять разрезов веером, в сторону не уйти"],
+	wind_step = ["Шаг ветра", 116, "ветер", "далёкий рывок за ману, сбивает всех на пути"],
 }
 enum { TITLE, SKILL, SCHOOL, NOTE }
 
@@ -23,7 +40,9 @@ const KEYS: Array[String] = ["bolt", "fireball", "flame", "pillar", "shield"]
 const FIRE: Array[String] = ["bolt", "fireball", "flame", "pillar", "shield"]
 const BOTH: Array[String] = ["blade", "fireball", "flame", "vortex", "shield"]
 const WIND: Array[String] = ["bolt", "blade", "gust", "vortex", "shield"]
-const READY: Array[Array] = [["Огонь", FIRE], ["Огонь и ветер", BOTH], ["Ветер", WIND]]
+const ICE: Array[String] = ["bolt", "shackles", "ice_beam", "ice_wall", "shield"]
+const COLD: Array[String] = ["blade", "shackles", "ice_beam", "vortex", "shield"]
+const READY: Array[Array] = [["Огонь", FIRE], ["Огонь и ветер", BOTH], ["Ветер", WIND], ["Лёд", ICE], ["Лёд и ветер", COLD]]
 
 static var slots: Array[String] = BOTH.duplicate()
 
@@ -56,6 +75,7 @@ static func key(id: String) -> String:
 
 ## Сколько стоит, словами. Числа берём из Balance: их меняют правила.
 static func cost(id: String) -> String:
+	if Spells.has(id): return Spells.make(id, null).price()
 	match id:
 		"shield": return "ману снимают удары"
 		"fireball": return "до %d маны за полный" % roundi(Balance.FIREBALL_COST_FULL)
@@ -64,4 +84,4 @@ static func cost(id: String) -> String:
 	return "%d маны" % roundi({"bolt": Balance.BOLT_COST, "pillar": Balance.PILLAR_COST, "blade": Balance.BLADE_COST, "vortex": Balance.VORTEX_COST, "gust": Balance.GUST_COST, "sweep": Balance.SWEEP_COST, "rift": Balance.RIFT_COST, "wave": Balance.WAVE_COST}[id])
 
 static func color(id: String) -> Color:
-	return {"мана": Look.MANA, "огонь": Look.FIRE, "ветер": Look.WIND}[SKILLS[id][SCHOOL]]
+	return {"мана": Look.MANA, "огонь": Look.FIRE, "ветер": Look.WIND, "лёд": Look.ICE}[SKILLS[id][SCHOOL]]

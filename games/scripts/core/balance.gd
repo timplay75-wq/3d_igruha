@@ -121,11 +121,13 @@ const CUT_WEAKENS := 0.3          ## столько силы отнимает к
 const CUT_LEAST := 0.4            ## слабее этого уже не станет
 
 static var SWEEP_COST := 35.0     ## взмах: широкая дуга перед собой режет всё сразу, ничего не летит
-static var SWEEP_DAMAGE := 30.0
+static var SWEEP_DAMAGE := 24.0
 const SWEEP_RANGE := 4.5
 const SWEEP_ANGLE := 80.0         ## градусов в каждую сторону
-static var SWEEP_WINDUP := 0.32   ## при замахе короче 0,3 архимаг не успевает отскочить, и взмах бьёт наверняка
-static var SWEEP_TIME := 0.80
+static var SWEEP_WINDUP := 0.24   ## при замахе короче 0,3 архимаг не успевает отскочить, и взмах бьёт наверняка: поэтому и урон меньше прежних 30
+static var SWEEP_TIME := 0.60
+static var SWEEP_STEADY := 12.0   ## удар слабее этого взмах не сбивает; 0 = сбивает любой
+const SWEEP_STUN := 0.2           ## если только не оглушает дольше этого
 const SWEEP_PUSH := 7.0
 const SWEEP_MOVE := 0.60
 
@@ -137,6 +139,7 @@ static var RIFT_THICK := 0.40     ## половина толщины
 static var RIFT_CAST := 0.15
 static var RIFT_DELAY := 0.22
 const RIFT_RECOVER := 0.30
+static var RIFT_IN_AIR := true    ## вид: черта в воздухе или щель в земле
 
 static var WAVE_COST := 40.0      ## волна: серп в четыре метра проносится насквозь. Уйти от неё труднее всего, поэтому и дороже
 static var WAVE_DAMAGE := 30.0
@@ -145,8 +148,9 @@ static var WAVE_RANGE := 8.0
 const WAVE_BIRTH := 0.8
 const WAVE_WIDTH := 2.0
 const WAVE_OPEN := 2.5
-static var WAVE_WINDUP := 0.32
-const WAVE_RECOVER := 0.40
+static var WAVE_WINDUP := 0.28
+static var WAVE_RECOVER := 0.28
+static var WAVE_ROUND := true     ## колонна прорезает в волне дыру, а не гасит её целиком
 const WAVE_MOVE := 0.50
 
 # ---------- сверло: долго закручивается, летит почти мгновенно, прошивает всё, кроме камня ----------
@@ -225,6 +229,263 @@ const FAN_DAMAGE := 6.0           ## лезвие или порыв по гор�
 const FAN_WAVE := 14.0            ## порыв над горящей землёй гонит волну огня
 const FAN_WAVE_LENGTH := 3.5      ## на столько дальше края огня
 const FAN_EATS := 2.0             ## и земля догорает на столько секунд раньше
+
+# ---------- холод: копится в бойце, замедляет, а накопившись целиком, замораживает ----------
+const CHILL_MOVE := 0.50          ## во столько раз медленнее идёт, когда холод почти полный
+const CHILL_STAYS := 1.0          ## столько секунд без нового холода он держится
+const CHILL_FADES := 0.35         ## потом уходит, доля в секунду
+static var FREEZE_TIME := 1.2     ## накопился целиком: столько стоит замёрзшим
+static var FREEZE_AGAIN := 4.0    ## и столько потом его не заморозить снова
+const CRACK_AT := 18.0            ## удар по замёрзшему не слабее этого (или кулак) разбивает лёд
+static var CRACK_DAMAGE := 1.4    ## и бьёт во столько раз больнее
+const SHIELD_COLD := 0.35         ## такая доля холода проходит сквозь мана-щит, а оковы не проходят совсем
+
+# ---------- лёд, ветер и огонь ----------
+static var WIND_TAKES_ICE := true ## ветер подхватывает холод: разрез и вихрь становятся ледяными
+const ICED_CHILL := 1.0           ## сколько холода несёт ледяной разрез
+const VORTEX_CHILL := 0.16        ## полностью ледяной вихрь, четыре раза в секунду
+const ICE_EATS_VORTEX := 1.2      ## холод силой 1 отнимает у вихря столько секунд
+const ICE_EATS_FIRE := 3.0        ## и у горящей земли
+
+# ---------- огненный и ледяной режимы ----------
+static var MODE_STRONG := 1.3     ## своя стихия бьёт во столько раз сильнее
+static var MODE_WEAK := 0.7       ## чужая слабее
+static var MODE_WIDE := 1.15      ## своя шире
+static var MODE_NARROW := 0.75    ## чужая меньше
+static var MODE_SHORT := 0.65     ## и держится меньше
+const MODE_VORTEX := 0.45         ## вихрь сразу настолько горячий или ледяной
+
+# ========== лёд, снаряды: сосулька, луч, оковы, град, раскол ==========
+const ICICLE_COST := 12.0
+const ICICLE_DAMAGE := 9.0
+const ICICLE_CHILL := 0.30         ## четыре подряд замораживают
+const ICICLE_SPEED := 26.0
+const ICICLE_RADIUS := 0.18
+const ICICLE_RANGE := 20.0
+const ICICLE_WINDUP := 0.14
+const ICICLE_TIME := 0.55          ## темп: держишь клавишу, и летят одна за другой
+const ICE_BEAM_START := 5.0
+const ICE_BEAM_COST := 26.0        ## маны в секунду
+const ICE_BEAM_WINDUP := 0.20
+const ICE_BEAM_RANGE := 9.0
+const ICE_BEAM_WIDE := 0.15        ## от середины до края, м
+const ICE_BEAM_DPS := 9.0
+static var ICE_BEAM_CHILL := 0.55  ## холода в секунду: две секунды подряд, и замёрз
+const ICE_BEAM_TICK := 0.10
+const ICE_BEAM_COOLS := 1.0        ## столько холода в секунду огню на земле, вихрю и ледяной стене
+const ICE_BEAM_TURN := 110.0       ## градусов в секунду: за тем, кто бежит вокруг, не успеть
+const ICE_BEAM_MOVE := 0.50
+const SHACKLES_COST_START := 12.0
+const SHACKLES_COST_FULL := 40.0   ## всего за полный заряд, вместе со стартом
+const SHACKLES_CHARGE := 1.2       ## секунд до полного
+const SHACKLES_MIN := 0.25         ## быстрее этого не бросить
+const SHACKLES_MOVE := 0.50
+const SHACKLES_RANGE := 18.0
+# дальше пары: без заряда и с полным
+const SHACKLES_SPEED := Vector2(17.0, 20.0)
+const SHACKLES_RADIUS := Vector2(0.30, 0.45)
+const SHACKLES_DAMAGE := Vector2(6.0, 14.0)
+const SHACKLES_CHILL := Vector2(0.25, 0.60)
+static var SHACKLES_BIND := Vector2(0.8, 2.4)   ## столько секунд ноги примёрзли: колдовать можно, идти и рваться нельзя
+const HAIL_COST := 32.0
+const HAIL_CAST := 0.45
+const HAIL_RECOVER := 0.16
+const HAIL_MOVE := 0.40
+const HAIL_REACH := 11.0
+const HAIL_RADIUS := 2.6           ## дальше этого от середины глыба не достанет
+const HAIL_DELAY := 0.6            ## метка видна столько до первой глыбы
+const HAIL_LASTS := 3.0            ## и столько сыплется
+const HAIL_EVERY := 0.15           ## столько между глыбами. Круг шире, глыбы чаще: густота одна
+const HAIL_SHADOW := 0.35          ## тень глыбы видна столько до удара
+const HAIL_BITE := 0.7             ## во столько метров вокруг бьёт одна глыба
+const HAIL_DAMAGE := 5.0
+const HAIL_CHILL := 0.22
+const HAIL_COOLS := 0.12           ## столько холода каждая глыба даёт огню на земле и вихрю
+const HAIL_DRIFT := 2.2            ## порыв ветра сносит град на столько метров
+const SHATTER_COST := 22.0
+const SHATTER_WINDUP := 0.25
+const SHATTER_RECOVER := 0.24
+const SHATTER_MOVE := 0.25
+const SHATTER_REACH := 7.0
+const SHATTER_SPEED := 24.0        ## так быстро волна бежит по земле, м/с
+const SHATTER_FROZEN := 26.0       ## по замёрзшему; лёд на нём треснет и сам умножит удар
+const SHATTER_COLD := Vector2(6.0, 16.0)   ## по озябшему: столько всегда и ещё столько за полный холод
+const SHATTER_BOUND := 8.0         ## и столько сверху, если ноги примёрзли
+const SHATTER_PLAIN := 5.0         ## остальным
+const SHATTER_NEAR := 3.0          ## и только ближе этого
+static var SHATTER_EATS := true    ## весь холод на враге уходит в удар: второй раз по нему бить уже нечем
+const SHATTER_SPIKES := 8          ## на столько сосулек разлетается ледяной вихрь
+
+# ========== лёд, земля: стена, мороз, холод вокруг ==========
+const WALL_COST := 28.0
+const WALL_CAST := 0.35
+const WALL_RECOVER := 0.20
+const WALL_MOVE := 0.45
+const WALL_REACH := 8.0           ## дальше этого от себя не поставить
+const WALL_NEAR := 1.3            ## и ближе тоже: в себя она не растёт
+const WALL_LONG := 4.5
+const WALL_HIGH := 2.2
+const WALL_THICK := 0.5
+const WALL_GROW := 0.25           ## вырастает волной от середины к краям
+static var WALL_LIFE := 9.0
+const WALL_HP := 60.0
+const WALL_MOST := 2              ## столько стен у одного мага, дальше старая осыпается
+const WALL_FIRE := 2.2            ## огонь бьёт её во столько раз больнее: полный фаербол сносит сразу
+const WALL_WIND := 0.4            ## ветер слабее, а вихрь её не берёт совсем
+const WALL_FLAME := 40.0          ## столько прочности в секунду снимает огнемёт
+const WALL_HEALS := 14.0          ## холод силой 1 чинит на столько
+const WALL_PUSH := 7.0            ## м/с: кто стоял на её месте, того выталкивает наружу
+const WALL_SHARDS := 11           ## раскол: столько осколков летит веером от того, кто расколол
+const WALL_SHARD_DAMAGE := 7.0
+const WALL_SHARD_CHILL := 0.2
+const WALL_SHARD_SPEED := 19.0
+const WALL_SHARD_FAR := 8.0
+const WALL_FAN := 26.0            ## градусов в каждую сторону
+const KNIGHT_HACKS := 20.0        ## столько прочности в секунду рыцарь рассчитывает снять мечом: дольше обходить, рубит
+
+const FROST_COST := 22.0
+const FROST_CAST := 0.30
+const FROST_RECOVER := 0.18
+const FROST_MOVE := 0.4
+const FROST_LONG := 8.0
+const FROST_FROM := 0.6           ## начинается чуть впереди ног: сам маг на своей наледи не стоит, пока не зайдёт
+const FROST_NARROW := 1.4         ## ширина у ног
+const FROST_WIDE := 2.6           ## и в конце полного пути
+const FROST_SPEED := 14.0
+const FROST_DAMAGE := 12.0        ## кого накрыло фронтом
+const FROST_CHILL := 0.35
+static var FROST_LIFE := 5.0      ## столько лежит
+const FROST_HOLDS := 0.6          ## пока стоишь на ней, холод подтягивается до этого и не уходит
+const FROST_GRIP := 1.6           ## так быстро, за секунду
+const FROST_MELTS := 5.0          ## жар силой 1 (полный фаербол) отнимает столько секунд
+const FROST_GUST_DAMAGE := 6.0    ## порыв сдувает с неё ледяную крошку
+const FROST_GUST_CHILL := 0.3
+const FROST_GUST_FAR := 3.0       ## и несёт её на столько дальше края
+const FROST_GUST_EATS := 1.0      ## а сама наледь от этого тоньше: на столько секунд меньше
+const FROST_SPIKES := 14.0        ## раскол: шипы разом бьют всех, кто на ней
+
+const CHILL_COST := 8.0
+static var CHILL_DRAIN := 13.0    ## маны в секунду: вровень с возвратом, поэтому она почти не копится
+const CHILL_RADIUS := 3.2
+const CHILL_TICK := 0.25          ## так часто студит
+const CHILL_RATE := 0.35          ## холода в секунду: рядом с ним замерзают примерно за три
+const CHILL_DPS := 3.0
+const CHILL_DOUSES := 2.5         ## с такой силой он за секунду остужает горящую землю, которую задел
+const CHILL_EATS_BALL := 0.35     ## и столько заряда влетевший чужой фаербол
+const CHILL_FEARS := 1.2          ## жар силой 1 прогоняет столько холода из круга
+const CHILL_RECOVERS := 0.5       ## а возвращается он с такой скоростью, долей в секунду
+
+# ========== огонь: стена, метеор, кольцо, феникс ==========
+const FIREWALL_COST := 30.0       ## стена огня: полоса поперёк прицела сначала лежит меткой, потом горит стеной
+const FIREWALL_CAST := 0.40
+const FIREWALL_RECOVER := 0.18
+const FIREWALL_MOVE := 0.40
+const FIREWALL_REACH := 9.0       ## дальше этого от себя не поставить
+const FIREWALL_LONG := 6.0
+const FIREWALL_HALF := 0.55       ## половина толщины
+const FIREWALL_DELAY := 0.60      ## от метки до огня
+const FIREWALL_SPREAD := 0.20     ## и за столько он добегает от середины до краёв
+const FIREWALL_DAMAGE := 10.0     ## кого застал, когда вспыхнул
+static var FIREWALL_BURN := 4.5   ## сколько потом горит
+const FIREWALL_DPS := 12.0
+static var FIREWALL_EATS := true  ## мана-снаряды и сосульки в ней сгорают, фаерболы пролетают
+const FAN_SPEED := 15.0           ## волна, которую порыв погнал с горящей полосы, м/с
+
+const METEOR_COST := 45.0         ## метеор: долго и дорого, зато от него не закрыться, только уйти с метки
+const METEOR_CAST := 0.90         ## пока руки подняты, его ещё можно сбить
+const METEOR_RECOVER := 0.20
+const METEOR_MOVE := 0.35
+const METEOR_REACH := 13.0
+static var METEOR_FALL := 0.85    ## от метки до удара: с середины уйдёшь только рывком, с края и шагом
+const METEOR_RADIUS := 3.2
+const METEOR_DAMAGE := 60.0       ## в самой середине; щит ломает
+const METEOR_EDGE := 0.45         ## и такая доля у края
+const METEOR_PUSH := 12.0
+const METEOR_STUN := 0.50
+const METEOR_MELTS := 4.0         ## жар для ледяного: во столько раз сильнее полного фаербола, сносит и на краю
+const METEOR_BURN := 2.5          ## потом столько горит земля
+const METEOR_BURN_RADIUS := 1.6
+const METEOR_DPS := 14.0
+const FIRERING_COST := 30.0       ## огненное кольцо: ответ тем, кто обступил
+const FIRERING_CAST := 0.40       ## присел и набирает огонь: стоит на месте, и его можно сбить
+const FIRERING_RECOVER := 0.22
+const FIRERING_RADIUS := 5.5
+const FIRERING_SPEED := 13.0      ## с такой скоростью бежит вал
+const FIRERING_DAMAGE := 18.0     ## вплотную
+const FIRERING_EDGE := 12.0       ## у самого края
+const FIRERING_PUSH := 8.5        ## прижатого к камню ударит о камень
+const FIRERING_STUN := 0.25
+const FIRERING_HEAT := 1.0        ## жар для вихрей и льда: как полный фаербол
+static var FIRERING_BREAKS := false      ## ломает ли щит
+const PHOENIX_COST := 32.0        ## жар феникса: пронестись сквозь врагов
+const PHOENIX_CAST := 0.18        ## крылья раскрываются, в этот миг его ещё можно сбить
+const PHOENIX_TIME := 0.32        ## столько летит
+const PHOENIX_FAR := 7.0          ## и столько метров
+const PHOENIX_RECOVER := 0.16
+const PHOENIX_DAMAGE := 20.0
+const PHOENIX_REACH := 0.55       ## на столько метров вбок достаёт крыльями
+const PHOENIX_PUSH := 5.0
+const PHOENIX_STUN := 0.25
+const PHOENIX_HEAT := 0.6         ## жар для вихрей и льда на пути
+const PHOENIX_TRAIL := 2.5        ## столько горит след
+const PHOENIX_HALF := 0.45        ## половина его ширины
+const PHOENIX_BEHIND := 0.85      ## след кончается за спиной, сам он в нём не стоит
+const PHOENIX_DPS := 10.0
+static var PHOENIX_DASH := false  ## тратит ли заряд рывка
+
+# ========== ветер: ураган, веер, шаг ==========
+static var WIND_TEMPER := true    ## порыв, взмах и рассечение берут стихию из режима, а лёд на пути их леденит. Горят взмах и рассечение как разрез, BLADE_LIT
+const GUST_FIRE := 4.0            ## огненный порыв: на столько больнее, и поджигает
+const GUST_GIVES := 0.35          ## и столько жара или холода отдаёт тому, что лежит на пути. 1: полный фаербол
+const GUST_CHILL := 0.35          ## ледяные порыв, взмах и рассечение: сколько холода несут
+const SWEEP_CHILL := 0.50
+const RIFT_CHILL := 0.60
+
+const HURRICANE_COST := 10.0      ## ураган: старт, а дальше за каждую секунду, пока держишь
+const HURRICANE_DRAIN := 24.0
+const HURRICANE_RADIUS := 2.0     ## сразу и когда раскрутился, метров
+const HURRICANE_RADIUS_FULL := 4.5
+const HURRICANE_GROW := 1.5       ## раскручивается столько секунд
+const HURRICANE_LEAST := 0.30     ## короче не бывает
+const HURRICANE_RECOVER := 0.22
+const HURRICANE_MOVE := 0.45
+static var HURRICANE_DPS := 8.0   ## четыре раза в секунду понемногу, каст этим не сбить
+const HURRICANE_BREAK := 12.0     ## сам он сбивается только таким ударом и сильнее
+const HURRICANE_DRAG := 6.0       ## несёт по кругу и затягивает, м/с. Идущий выйдет наружу, но не сразу
+const HURRICANE_PULL := 2.0
+static var HURRICANE_THROW := 22.0 ## отпустил полностью раскрученный: так швыряет наружу, м/с. О камень больно
+const HURRICANE_SLAP := 4.0       ## и столько урона сам бросок
+const HURRICANE_STUN := 0.25
+const HURRICANE_CHILL := 0.35     ## ледяной: холода в секунду. Огненный бьёт как горящий разрез, BLADE_LIT
+const HURRICANE_TAKES := 2.0      ## набирает жар или холод от того, что внутри, за секунду
+const HURRICANE_COOLS := 0.25     ## и теряет, когда ушёл
+static var HURRICANE_EATS := true ## гасит снаряды, а фаербол закручивает и бросает во врага
+const HURRICANE_TURNS := 14.0     ## как быстро заворачивает фаербол, рад/с
+
+const BLADE_FAN_COST := 31.0      ## веер: пять обычных разрезов разом
+const BLADE_FAN_WINDUP := 0.30
+const BLADE_FAN_RECOVER := 0.30
+const BLADE_FAN_COUNT := 5
+const BLADE_FAN_ANGLE := 72.0     ## от крайнего до крайнего, градусов
+const BLADE_FAN_RANGE := 6.0
+const BLADE_FAN_DUE: Array[float] = [1.0, 0.5, 0.0]   ## сколько одна цель получает от первого, второго и всех остальных
+
+const WIND_STEP_COST := 20.0      ## шаг ветра: дальше рывка вдвое, зарядов не тратит, но стоит маны
+const WIND_STEP_WINDUP := 0.08
+const WIND_STEP_FAR := 8.0        ## пронесёт на столько метров, если не упрётся в камень
+const WIND_STEP_TIME := 0.28
+const WIND_STEP_WIDE := 0.70      ## сбивает всех, кто к его пути ближе этого, не считая ширины их тела
+const WIND_STEP_DAMAGE := 6.0
+const WIND_STEP_PUSH := 14.0      ## вбок, м/с
+const WIND_STEP_STUN := 0.25
+const WIND_STEP_CHILL := 0.40     ## ледяной
+static var WIND_STEP_AIMED := false ## летит туда, куда целится, а не туда, куда идёт
+
+# ========== режимы: цена и время ==========
+static var MODE_COST := 12.0      ## включить огненный или ледяной режим
+static var MODE_DRAIN := 5.0      ## и потом столько в секунду
+const MODE_DRY := 1.0             ## маны осталось меньше этого: режим гаснет сам
+static var MODE_WIND := true      ## ветер в режиме сразу горит или морозит
 
 # ---------- горение ----------
 const BURN_DPS := 2.0

@@ -31,7 +31,18 @@ var lunge := false
 var bash := false                     ## удар щитом
 var shot := false                     ## натянуть лук и выстрелить
 
+## Скиллы из отдельных файлов (Spells): id: держит ли. Читать и писать можно как обычные: intent.set("ice_wall", true).
+var more := {}
+
+func _set(what: StringName, v: Variant) -> bool:
+	if not Spells.has(what): return false
+	more[String(what)] = v
+	return true
+
+func _get(what: StringName) -> Variant: return more.get(String(what), false) if Spells.has(what) else null
+
 func clear() -> void:
+	more.clear()
 	move = Vector2.ZERO
 	bolt = false; fireball = false; flame = false; pillar = false; punch = false
 	blade = false; gust = false; vortex = false; sweep = false; rift = false; wave = false; drill = false

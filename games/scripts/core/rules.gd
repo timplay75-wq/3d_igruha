@@ -5,6 +5,9 @@ class_name Rules
 
 const WIND := "Ветер"                  ## появился в 0.4.0, поэтому первый вариант здесь просто предлагаемый
 const FOES := "Маги"
+const ICE := "Лёд"                     ## появились в 0.8.0
+const MODES := "Режимы"
+const MORE := "Новые скиллы"
 const KNIGHTS := "Рыцари"              ## появились в 0.5.0, первый вариант здесь тоже предлагаемый
 
 ## id, раздел, название, варианты [подпись, числа], какой предлагаю
@@ -206,7 +209,91 @@ const TABLE: Array[Array] = [
 		["в 7,5 м", {ARCHER_FAR = 7.5}],
 		["в 9 м", {ARCHER_FAR = 9.0}],
 		["в 6 м", {ARCHER_FAR = 6.0}]], 0],
+	["cold_time", ICE, "Замёрзший стоит", [
+		["1,2 с", {FREEZE_TIME = 1.2}],
+		["0,8 с", {FREEZE_TIME = 0.8}],
+		["1,8 с", {FREEZE_TIME = 1.8}]], 0],
+	["cold_again", ICE, "Снова замёрзнет через", [
+		["4 с", {FREEZE_AGAIN = 4.0}],
+		["2 с", {FREEZE_AGAIN = 2.0}],
+		["7 с", {FREEZE_AGAIN = 7.0}]], 0],
+	["cold_crack", ICE, "Удар по замёрзшему больнее", [
+		["в 1,4 раза", {CRACK_DAMAGE = 1.4}],
+		["нет", {CRACK_DAMAGE = 1.0}],
+		["вдвое", {CRACK_DAMAGE = 2.0}]], 0],
+	["cold_wind", ICE, "Лёд и ветер", [
+		["смешиваются", {WIND_TAKES_ICE = true}],
+		["сами по себе", {WIND_TAKES_ICE = false}]], 0],
+	# === лёд, снаряды ===
+	["beam_cold", MORE, "Ледяной луч морозит за", [
+		["2 с", {ICE_BEAM_CHILL = 0.55}],
+		["1,3 с", {ICE_BEAM_CHILL = 0.8}],
+		["3 с", {ICE_BEAM_CHILL = 0.35}]], 0],
+	["shackles_hold", MORE, "Оковы держат ноги", [
+		["до 2,4 с", {SHACKLES_BIND = Vector2(0.8, 2.4)}],
+		["до 1,6 с", {SHACKLES_BIND = Vector2(0.6, 1.6)}],
+		["до 3,2 с", {SHACKLES_BIND = Vector2(1.0, 3.2)}]], 0],
+	["shatter_eats", MORE, "Раскол съедает холод", [
+		["да", {SHATTER_EATS = true}],
+		["нет, можно повторить", {SHATTER_EATS = false}]], 0],
+	# === лёд, земля ===
+	["wall_life", MORE, "Ледяная стена стоит", [
+		["9 с", {WALL_LIFE = 9.0}],
+		["6 с", {WALL_LIFE = 6.0}],
+		["14 с", {WALL_LIFE = 14.0}]], 0],
+	["frost_life", MORE, "Наледь лежит", [
+		["5 с", {FROST_LIFE = 5.0}],
+		["3 с", {FROST_LIFE = 3.0}],
+		["8 с", {FROST_LIFE = 8.0}]], 0],
+	["chill_drain", MORE, "Холод вокруг тянет ману", [
+		["13 в секунду", {CHILL_DRAIN = 13.0}],
+		["9 в секунду", {CHILL_DRAIN = 9.0}],
+		["17 в секунду", {CHILL_DRAIN = 17.0}]], 0],
+	# === огонь ===
+	["fw_bolts", MORE, "Снаряд сквозь стену огня", [["сгорает", {FIREWALL_EATS = true}], ["пролетает", {FIREWALL_EATS = false}]], 0],
+	["fw_burn", MORE, "Стена огня горит", [["4,5 секунды", {FIREWALL_BURN = 4.5}], ["3 секунды", {FIREWALL_BURN = 3.0}], ["7 секунд", {FIREWALL_BURN = 7.0}]], 0],
+	["mt_fall", MORE, "Метеор падает", [["0,85 секунды", {METEOR_FALL = 0.85}], ["1,1 секунды", {METEOR_FALL = 1.1}], ["0,7 секунды", {METEOR_FALL = 0.7}]], 0],
+	["fr_shield", MORE, "Щит против кольца огня", [["держит", {FIRERING_BREAKS = false}], ["ломается", {FIRERING_BREAKS = true}]], 0],
+	["px_dash", MORE, "Жар феникса тратит рывок", [["нет", {PHOENIX_DASH = false}], ["да", {PHOENIX_DASH = true}]], 0],
+	# === ветер ===
+	["hurricane_eats", MORE, "Ураган и снаряды", [
+		["гасит, фаербол бросает", {HURRICANE_EATS = true}],
+		["снаряды проходят", {HURRICANE_EATS = false}]], 0],
+	["wind_step_way", MORE, "Шаг ветра несёт", [
+		["туда, куда идёшь", {WIND_STEP_AIMED = false}],
+		["туда, куда целишься", {WIND_STEP_AIMED = true}]], 0],
+	# === режимы и правки ветра ===
+	["mode_cost", MODES, "Режим стоит", [
+		["5 маны в секунду", {MODE_COST = 12.0, MODE_DRAIN = 5.0}],
+		["ничего", {MODE_COST = 0.0, MODE_DRAIN = 0.0}],
+		["9 в секунду", {MODE_COST = 12.0, MODE_DRAIN = 9.0}]], 0],
+	["mode_other", MODES, "Чужая стихия в режиме", [
+		["слабее и меньше", {MODE_WEAK = 0.7, MODE_NARROW = 0.75, MODE_SHORT = 0.65}],
+		["только слабее", {MODE_WEAK = 0.7, MODE_NARROW = 1.0, MODE_SHORT = 1.0}],
+		["как обычно", {MODE_WEAK = 1.0, MODE_NARROW = 1.0, MODE_SHORT = 1.0}]], 0],
+	["mode_wind", MODES, "Ветер в режиме", [
+		["сразу горит или морозит", {MODE_WIND = true}],
+		["обычный", {MODE_WIND = false}]], 0],
+	["mode_own", MODES, "Своя стихия сильнее", [
+		["в 1,3 раза", {MODE_STRONG = 1.3}],
+		["в 1,5", {MODE_STRONG = 1.5}],
+		["в 1,15", {MODE_STRONG = 1.15}]], 0],
+	["sweep_pace", WIND, "Взмах", [
+		["быстрее, крепче", {SWEEP_WINDUP = 0.24, SWEEP_TIME = 0.60, SWEEP_DAMAGE = 24.0, SWEEP_STEADY = 12.0}],
+		["как было", {SWEEP_WINDUP = 0.32, SWEEP_TIME = 0.80, SWEEP_DAMAGE = 30.0, SWEEP_STEADY = 0.0}],
+		["быстрый, слабый", {SWEEP_WINDUP = 0.16, SWEEP_TIME = 0.45, SWEEP_DAMAGE = 20.0, SWEEP_STEADY = 12.0}]], 0],
+	["rift_look", WIND, "Рассечение выглядит", [
+		["линия в воздухе", {RIFT_IN_AIR = true}],
+		["щель в земле, как было", {RIFT_IN_AIR = false}]], 0],
+	["wave_pace", WIND, "Волна", [
+		["быстрее, колонна её делит", {WAVE_WINDUP = 0.28, WAVE_RECOVER = 0.28, WAVE_ROUND = true}],
+		["как было, колонна гасит", {WAVE_WINDUP = 0.32, WAVE_RECOVER = 0.40, WAVE_ROUND = false}]], 0],
+	["wind_temper", WIND, "Порыв, взмах, рассечение", [
+		["горят и леденеют", {WIND_TEMPER = true}],
+		["как было", {WIND_TEMPER = false}]], 0],
 ]
+## Эти разделы на своих страницах, а не в общих «Правилах боя».
+const APART := [WIND, FOES, KNIGHTS, ICE, MODES, MORE]
 
 enum { ID, GROUP, TITLE, VARIANTS, ADVICE }
 
@@ -264,7 +351,7 @@ static func text() -> String:
 	for r in TABLE:
 		if r[GROUP] != last: last = r[GROUP]; out += "\n%s\n" % last
 		var i: int = chosen[r[ID]]
-		out += "  %s: %s%s\n" % [r[TITLE], r[VARIANTS][i][0], " (как было)" if i == 0 and not r[GROUP] in [WIND, FOES, KNIGHTS] else ""]
+		out += "  %s: %s%s\n" % [r[TITLE], r[VARIANTS][i][0], " (как было)" if i == 0 and not r[GROUP] in APART else ""]
 	return out.strip_edges()
 
 ## Коротко: номера вариантов по порядку строк, 1 это как было.

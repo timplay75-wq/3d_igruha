@@ -13,7 +13,7 @@ func key(k: int, down: bool) -> void:
 func got(k: Hit.Kind) -> float: return hits.get(k, 0.0)
 ## Чистая сцена: герой смотрит на врага, между ними dist метров.
 func fresh(dist: float) -> void:
-	for g: String in ["projectiles", "pillars", "vortexes", "rifts"]: for n in get_tree().get_nodes_in_group(g): n.remove_from_group(g); n.queue_free()
+	for g: String in ["projectiles", "pillars", "vortexes", "rifts", "fields"]: for n in get_tree().get_nodes_in_group(g): n.remove_from_group(g); n.queue_free()
 	f.reset(Vector3(0, 0, -2), Vector3(0, 0, 9)); h.reset(Vector3(0, 0, -2 + dist), f.position)
 	h.control = true; f.control = true; act = ""
 	await get_tree().physics_frame
@@ -34,6 +34,8 @@ func crew(mage: int, men := 0, more: Array = []) -> void:
 	if mage > 0: all.append({kind = "mage", level = mage})
 	for i in men: all.append({kind = "sword"})
 	Roster.list = Roster.clean(all + more)
+## i-й рыцарь с мечом, даже если в бою его нет.
+func man(i := 0) -> Knight: return duel._fighter("sword", i) as Knight
 ## Дальше руки героя водит сценарий: держит то, что в act, и смотрит на врага.
 func take_hands() -> void:
 	var b := Hands.new(); b.does = func(it: Intent) -> void:

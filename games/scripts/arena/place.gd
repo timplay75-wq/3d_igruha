@@ -128,6 +128,12 @@ func posts(crew: Array[Dictionary]) -> Array[Vector3]:
 			elif q.kind == "archer": p += away * 1.8
 			out.append(beside(p, out))
 	return out
+## Сколько метров от p в сторону dir под ногами земля: дальше яма или край. Стены не в счёт, их видит луч. cold: и до лавы, лёд на ней не держится.
+func land(_p: Vector3, _dir: Vector3, far: float, _cold := false) -> float: return far
+## Точка над пропастью.
+func chasm(_p: Vector3) -> bool: return false
+## Сколько метров идти отсюда к to с обходом всего, что мешает. INF: не дойти.
+func steps(from: Vector3, to: Vector3) -> float: return from.distance_to(to)
 ## Появилось препятствие (ледяная стена): пусть враги идут в обход. id любой, по нему же убрать.
 func block_way(_id: Variant, _a: Vector3, _b: Vector3, _thick := 0.6) -> void: pass
 func free_way(_id: Variant) -> void: pass

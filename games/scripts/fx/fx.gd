@@ -6,6 +6,7 @@ const MANA_HERO := Color(0.20, 0.62, 1.0)
 const MANA_FOE := Color(0.66, 0.30, 1.0)
 const FIRE := Color(1.0, 0.42, 0.10)
 const WIND := Color(0.56, 1.0, 0.82)
+const ICE := Color(0.55, 0.85, 1.0)
 const HEAL := Color(0.55, 1.0, 0.45)
 const STEEL := Color(0.80, 0.88, 1.0)
 
@@ -367,7 +368,7 @@ func fireball(p: Projectile) -> void:
 			q.emitting = false
 			_die(q, 0.8)
 		if p.eaten: _swallowed(at, p.charge)
-		else: explosion(at, Balance.fireball_blast(p.charge) * p.boom, minf(1.0, p.charge * p.boom), target != null))
+		else: explosion(at, p.blast(), minf(1.0, p.charge * p.boom), target != null))
 
 ## Фаербол вошёл в вихрь: ветер подхватил огонь, взрыва нет.
 func _swallowed(at: Vector3, power: float) -> void:
@@ -402,7 +403,7 @@ func explosion(at: Vector3, radius: float, power: float, direct := false) -> voi
 # ------------------------------------------------------------ столб огня
 func pillar(p: FirePillar) -> void:
 	var rune := MeshInstance3D.new()
-	var half := Balance.PILLAR_RADIUS / 0.94
+	var half := p.radius / 0.94
 	rune.mesh = shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
 	rune.scale = Vector3(half, 1, half)
 	rune.position.y = 0.04
@@ -432,7 +433,7 @@ func pillar(p: FirePillar) -> void:
 	pm.particle_flag_align_y = true
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
 	pm.emission_ring_axis = Vector3.UP
-	pm.emission_ring_radius = Balance.PILLAR_RADIUS
+	pm.emission_ring_radius = p.radius
 	pm.emission_ring_inner_radius = 0.2
 	pm.emission_ring_height = 0.0
 	var emb := particles(34, 0.5, quad(Vector2(0.05, 0.34)), spark_mat(FIRE), pm)
@@ -440,7 +441,7 @@ func pillar(p: FirePillar) -> void:
 	p.erupted.connect(func() -> void: _erupt(p, rune, rm, l, emb))
 
 func _erupt(p: FirePillar, rune: MeshInstance3D, rm: ShaderMaterial, l: OmniLight3D, emb: GPUParticles3D) -> void:
-	var r := Balance.PILLAR_RADIUS
+	var r := p.radius
 	var at := p.global_position
 	for k in 2:
 		var c := MeshInstance3D.new()
@@ -475,7 +476,7 @@ func _erupt(p: FirePillar, rune: MeshInstance3D, rm: ShaderMaterial, l: OmniLigh
 	l.light_energy = 13.0
 	var lt := l.create_tween()
 	lt.tween_property(l, "light_energy", 3.4, 0.45)
-	lt.tween_interval(Balance.PILLAR_BURN_TIME - 0.6)
+	lt.tween_interval(p.burn - 0.6)
 	lt.tween_property(l, "light_energy", 0.0, 0.4)
 	# земля горит. Если огонь не пускает снаряды, он стоит стеной в рост мага, и это сразу видно
 	var wall := Balance.FIRE_STOPS_BOLTS
@@ -512,7 +513,7 @@ func _erupt(p: FirePillar, rune: MeshInstance3D, rm: ShaderMaterial, l: OmniLigh
 	var rt := rune.create_tween()
 	rm.set_shader_parameter("fill", 0.0)
 	rt.tween_method(func(v: float) -> void: rm.set_shader_parameter("alpha", v), 0.8, 0.5, 0.35)
-	rt.tween_interval(Balance.PILLAR_BURN_TIME - 0.55)
+	rt.tween_interval(p.burn - 0.55)
 	rt.tween_callback(func() -> void:
 		f.emitting = false
 		if f2: f2.emitting = false)
@@ -624,13 +625,13 @@ func blade(p: Projectile) -> void:
 		_heal(trail[0])
 		trail[0] = _cut(p, color[0])
 		sparks(p.global_position, p.vel.normalized(), color[0], 14, 9.0, 50.0, 1.1, 0.3))
-	p.caught_fire.connect(func() -> void:
-		color[0] = FIRE
-		for mt in paint: mt.set_shader_parameter("color", FIRE)
-		(trail[0].material_override as ShaderMaterial).set_shader_parameter("color", FIRE)
-		l.light_color = FIRE
-		l.light_energy = 4.0
-		fire_burst(p.global_position, 0.6, 12, 3.0, 0.4)
+	_wear(p, color[0], func(c: Color) -> void:
+		color[0] = c
+		for mt in paint: mt.set_shader_parameter("color", c)
+		(trail[0].material_override as ShaderMaterial).set_shader_parameter("color", c)
+		l.light_color = c
+		l.light_energy = 4.0 if c == FIRE else 5.0 if big else 2.4,
+	func() -> Node:
 		var pm := ParticleProcessMaterial.new()
 		pm.direction = Vector3.UP
 		pm.spread = 40.0
@@ -641,9 +642,15 @@ func blade(p: Projectile) -> void:
 		pm.emission_box_extents = Vector3(0.9, 0.05, 0.12)
 		var f := particles(90, 0.3, quad(Vector2.ONE), fire_mat(1.6, 0.1), pm)
 		f.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 9, 24))
-		root.add_child(f))
+		root.add_child(f)
+		return f,
+	func() -> Node:
+		var ice := IceGroundFx.crest(IceFx.of(p.source), big)
+		root.add_child(ice)
+		return ice)
 	p.sliced.connect(func(m: Fighter) -> void:
-		_slit(m, p.vel.normalized(), color[0], p.lit, big))
+		_slit(m, p.vel.normalized(), color[0], p.lit, big)
+		if p.iced: IceFx.shards(m.chest(), p.vel.normalized() + Vector3.UP * 0.3, color[0], 26 if big else 14, 9.0, 45.0, 0.26, 0.6))
 	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Fighter) -> void:
 		live.call(0.0)
 		_heal(trail[0])
@@ -655,6 +662,38 @@ func blade(p: Projectile) -> void:
 		tw.tween_property(l, "light_energy", 0.0, 0.13)
 		tw.chain().tween_callback(root.queue_free)
 		if normal != Vector3.UP: dust(at, normal, 8, 2.5, 0.9, 0.5))
+
+## Разрез, волну и сверло на лету одевает огонь или лёд. paint красит всё в цвет, fire и ice надевают своё и отдают узел, который потом снимут.
+## Лёд и огонь гасят друг друга через пар: сначала остаётся просто ветер.
+func _wear(p: Projectile, own: Color, paint: Callable, fire: Callable, ice: Callable) -> void:
+	var now := [0, null, null]                             # 0 ветер, 1 огонь, 2 лёд; что надето; след на земле
+	var put := func(look: int) -> void:
+		if now[0] == look: return
+		now[0] = look
+		if is_instance_valid(now[1]): (now[1] as Node).queue_free()
+		if is_instance_valid(now[2]): (now[2] as IceGroundFx.Wake).end(); (now[2] as Node).queue_free()
+		now[1] = null
+		now[2] = null
+		var c := IceFx.of(p.source)
+		paint.call([own, FIRE, Color(c.r * 0.55, c.g * 0.80, c.b)][look])            # лёд берём синее самого льда: дуга яркая, иначе она просто белая
+		if look == 1:
+			fire_burst(p.global_position, 0.6, 12, 3.0, 0.4)
+			now[1] = fire.call()
+		elif look == 2:
+			IceFx.mist(p.global_position, 0.5, 4, 0.6, c, 0.2)
+			Sfx.play("wind_ice", p.global_position, -7.0 if p.kind == Projectile.Kind.BLADE else -3.0)
+			now[1] = ice.call()
+			now[2] = IceGroundFx.wake(p)
+	if p.lit: put.call(1)
+	elif p.iced: put.call(2)
+	p.caught_fire.connect(put.bind(1))
+	p.iced_over.connect(func() -> void:
+		if now[0] != 2: IceFx.shards(p.global_position, p.vel.normalized() + Vector3.UP * 0.4, IceFx.of(p.source), 12, 8.0, 60.0, 0.2, 0.5)
+		put.call(2))
+	p.went_out.connect(func() -> void:
+		put.call(0)
+		IceGroundFx.steam(p.global_position, 0.7, 10, 0.8)
+		Sfx.play("ice_steam", p.global_position, -5.0, 1.3))
 
 func _cut(p: Projectile, c: Color) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
@@ -698,7 +737,7 @@ func _fan(angle := Balance.SWEEP_ANGLE, inner := 0.16) -> ArrayMesh:
 
 ## Взмах: режущий край проносится от плеча до плеча. hand: с какой стороны начал, 1 или -1.
 func sweep(who: Mage, got: Array[Fighter], lit: bool, hand: float) -> void:
-	var c := FIRE if lit else wind_of(who)
+	var c := WindFx.tint(who, who.swept_with)
 	var at := who.global_position + Vector3.UP * 1.05
 	for i in 3:
 		var m := MeshInstance3D.new()
@@ -718,7 +757,7 @@ func sweep(who: Mage, got: Array[Fighter], lit: bool, hand: float) -> void:
 		var d := who.facing().rotated(Vector3.UP, deg_to_rad(Balance.SWEEP_ANGLE) * (i - 2) / 2.2)
 		sparks(at + d * Balance.SWEEP_RANGE * 0.8, d.cross(Vector3.UP) * -hand, c, 7, 9.0, 25.0, 1.2, 0.3, 2.0)
 		dust(Vector3(at.x, 0.2, at.z) + d * 2.4, d, 4, 5.0, 1.2, 0.55)
-		if lit: fire_burst(at + d * Balance.SWEEP_RANGE * 0.7, 0.6, 7, 3.0, 0.4)
+		WindFx.shed(at + d * Balance.SWEEP_RANGE * 0.7, d + Vector3.UP * 0.4, who, who.swept_with)
 	add_shake(0.16)
 	for m in got: _slit(m, (m.global_position - who.global_position).normalized(), c, lit, true)
 
@@ -810,8 +849,9 @@ func glint(at: Vector3, heavy: bool) -> void:
 		tw.tween_property(m, "scale", Vector3(0.05, 0.4, 1.0), 0.2).set_ease(Tween.EASE_IN)
 		tw.tween_callback(m.queue_free)
 
-## Рассечение: щель на земле раскрывается от середины к концам, потом из неё бьёт стена рассечённого воздуха.
+## Рассечение: линия в воздухе (WindFx.rift) или, как было раньше, щель на земле, из которой бьёт стена рассечённого воздуха.
 func rift(r: Rift) -> void:
+	if Balance.RIFT_IN_AIR: WindFx.rift(r); return
 	var c := wind_of(r.source)
 	var way := Basis(r.along, Vector3.UP, r.along.cross(Vector3.UP))
 	var half := Balance.RIFT_LONG * 0.5
@@ -828,7 +868,7 @@ func rift(r: Rift) -> void:
 	tw.tween_method(func(k: float) -> void: lm.set_shader_parameter("thick", k), 0.25, 0.7, Balance.RIFT_DELAY).set_ease(Tween.EASE_IN)
 	var l := light(r.global_position + Vector3.UP * 0.8, c, 0.1, 6.0, Balance.RIFT_DELAY + 0.4)
 	r.struck.connect(func(got: Array[Fighter]) -> void:
-		var hue := FIRE if r.lit else c
+		var hue := WindFx.tint(r.source, WindFx.of_rift(r))
 		lm.set_shader_parameter("color", hue)
 		lm.set_shader_parameter("energy", 9.0)
 		var out := r.create_tween().set_parallel()
@@ -852,7 +892,7 @@ func rift(r: Rift) -> void:
 			var at := r.global_position + r.along * half * (i - 2) * 0.42
 			sparks(at + Vector3.UP * 0.3, Vector3.UP, hue, 9, 11.0, 22.0, 1.2, 0.4, 8.0)
 			dust(at + Vector3.UP * 0.2, Vector3.UP, 4, 3.0, 1.1, 0.6)
-			if r.lit: fire_burst(at + Vector3.UP * 0.5, 0.7, 8, 3.5, 0.5)
+			WindFx.shed(at + Vector3.UP * 0.5, Vector3.UP, r.source, WindFx.of_rift(r))
 		add_shake(0.22)
 		for m in got: _slit(m, Vector3.UP, hue, r.lit, true))
 
@@ -912,12 +952,18 @@ func drill(p: Projectile) -> void:
 		born[0] = p.global_position
 		root.basis = Basis.looking_at(p.vel.normalized())
 		sparks(p.global_position, p.vel.normalized(), c[0], 18, 10.0, 50.0, 1.1, 0.3))
-	p.caught_fire.connect(func() -> void:
-		c[0] = FIRE
-		l.light_color = FIRE
-		for m in parts: (m.material_override as ShaderMaterial).set_shader_parameter("color", FIRE)
-		fire_burst(p.global_position, 0.6, 12, 3.0, 0.4))
-	p.sliced.connect(func(m: Fighter) -> void: _slit(m, p.vel.normalized(), c[0], p.lit, k > 0.5))
+	_wear(p, c[0], func(hue: Color) -> void:
+		c[0] = hue
+		l.light_color = hue
+		for m in parts: (m.material_override as ShaderMaterial).set_shader_parameter("color", hue),
+	func() -> Node: return null,
+	func() -> Node:
+		var ice := IceGroundFx.auger(IceFx.of(p.source), long, wide)
+		root.add_child(ice)
+		return ice)
+	p.sliced.connect(func(m: Fighter) -> void:
+		_slit(m, p.vel.normalized(), c[0], p.lit, k > 0.5)
+		if p.iced: IceFx.shards(m.chest(), p.vel.normalized() + Vector3.UP * 0.3, c[0], int(12 + 16 * k), 10.0, 40.0, 0.28, 0.6))
 	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Fighter) -> void:
 		if normal == Vector3.UP: return
 		# упёрлось в камень
@@ -960,7 +1006,7 @@ func vortex(v: Vortex) -> void:
 			c.cap_bottom = false
 			return c)
 		m.position.y = q[1] * 0.5 + 0.05
-		var mt := mat(SH_WIND, {color = air, spin = q[2], grow = 0.0, energy = 1.0})
+		var mt := mat(SH_WIND, {color = air, ice = IceFx.of(v.source), spin = q[2], grow = 0.0, energy = 1.0})
 		m.material_override = mt
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(m)
@@ -1001,6 +1047,10 @@ func vortex(v: Vortex) -> void:
 	var lines: GPUParticles3D = spin.call(34, 0.7, quad(Vector2(0.05, 0.34)), spark_mat(air, 2.2), 0.7, 1.5, 4.0)
 	var fire: GPUParticles3D = spin.call(64, 0.6, quad(Vector2.ONE), fire_mat(1.2, 0.15), 0.28, 0.62, 5.0)
 	fire.emitting = false
+	var cold := IceFx.of(v.source)
+	var ice: GPUParticles3D = spin.call(34, 0.9, IceFx.splinter(), IceFx.ice_shared(cold, 1.8), 0.22, 0.55, 3.0)
+	ice.emitting = false
+	var chilly := IceGroundFx.storm(v)
 	var far := Balance.VORTEX_REACH
 	var am := ParticleProcessMaterial.new()
 	am.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
@@ -1041,11 +1091,15 @@ func vortex(v: Vortex) -> void:
 			mt.set_shader_parameter("grow", grow)
 			mt.set_shader_parameter("fade", end)
 			mt.set_shader_parameter("heat", v.heat)
+			mt.set_shader_parameter("frost", v.frost)
 			mt.set_shader_parameter("energy", 1.0 + 0.8 * tight)
 		fire.emitting = v.heat > 0.12
 		fire.amount_ratio = clampf(v.heat * 1.2, 0.05, 1.0)
-		l.light_color = air.lerp(FIRE, minf(1.0, v.heat * 1.6))
-		l.light_energy = lerpf(1.2, 6.5, v.heat) * grow * end * (0.9 + 0.1 * sin(v.age * 31.0) * v.heat) + 12.0 * tight
+		ice.emitting = v.frost > 0.12
+		ice.amount_ratio = clampf(v.frost * 1.2, 0.05, 1.0)
+		chilly.call(dt)
+		l.light_color = air.lerp(FIRE, minf(1.0, v.heat * 1.6)).lerp(cold, v.frost)
+		l.light_energy = (lerpf(1.2, 6.5, v.heat) + 1.8 * v.frost) * grow * end * (0.9 + 0.1 * sin(v.age * 31.0) * v.heat) + 12.0 * tight
 		l.omni_range = lerpf(5.0, 9.0, v.heat) + 5.0 * tight
 	var tick := Ticker.new()
 	tick.each = live
@@ -1055,7 +1109,7 @@ func vortex(v: Vortex) -> void:
 	v.boomed.connect(func(at: Vector3, radius: float) -> void: body.visible = false; firestorm(at, radius))
 	v.ended.connect(func() -> void:
 		tick.queue_free()
-		for p in [dirt, lines, fire, draw]: p.emitting = false
+		for p in [dirt, lines, fire, ice, draw]: p.emitting = false
 		rim.visible = false
 		var tw := v.create_tween().set_parallel()
 		for mt in skins: tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 0.6, 0.0, 0.35)
@@ -1173,9 +1227,10 @@ func stand(at: Vector3, dir: Vector3) -> void:
 	ring(at, 1.2, Color(0.9, 0.88, 0.82), 0.28, 1.8)
 	for side: float in [-1.0, 1.0]: dust(at + Vector3.UP * 0.2 + dir.cross(Vector3.UP) * side * 0.4, (dir + dir.cross(Vector3.UP) * side * 0.6).normalized(), 7, 6.0, 1.0, 0.5)
 
-## Порыв: веер полос от рук, а с горящей земли волна огня.
+## Порыв: веер полос от рук, а с горящей земли волна огня. В режиме он сам гонит пламя или снег.
 func gust(who: Mage, at: Vector3, dir: Vector3, waves: Array[Vector3]) -> void:
-	var air := wind_of(who)
+	var air := WindFx.tint(who, who.gale())
+	WindFx.drive(who, at, dir)
 	for i in 3:
 		var m := MeshInstance3D.new()
 		m.mesh = shared("crescent", _crescent)
@@ -1194,8 +1249,10 @@ func gust(who: Mage, at: Vector3, dir: Vector3, waves: Array[Vector3]) -> void:
 	dust(Vector3(at.x, 0.25, at.z) + dir, dir, 12, 9.0, 1.3, 0.6)
 	add_shake(0.12)
 	for w in waves:
+		var wide := Balance.PILLAR_RADIUS
+		for p in get_tree().get_nodes_in_group("pillars"): if (p as FirePillar).global_position.is_equal_approx(w): wide = (p as FirePillar).radius
 		for i in 4:
-			var far := Balance.PILLAR_RADIUS * 0.4 + (Balance.PILLAR_RADIUS * 0.6 + Balance.FAN_WAVE_LENGTH) * i / 3.0
+			var far := wide * 0.4 + (wide * 0.6 + Balance.FAN_WAVE_LENGTH) * i / 3.0
 			get_tree().create_timer(0.05 * i, false).timeout.connect(func() -> void:
 				if world: fire_burst(w + dir * far + Vector3.UP * 0.5, 1.5, 14, 6.0, 0.55, 2.5))
 		light(w + dir * 2.0 + Vector3.UP, FIRE, 9.0, 8.0, 0.5)

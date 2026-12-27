@@ -41,6 +41,9 @@ var _side := 1.0
 var _move := Vector3.ZERO
 var _steer_in := 0.0
 var _seen := {}                       ## снаряд -> [когда заметит, будет ли отходить]
+var _hack: IceWall                    ## ледяная стена, которую он рубит: обойти её нельзя или дольше
+var _aside := 0.0                     ## ещё столько секунд отходит вбок: ударил бы и героя, и своего рядом
+var _aside_to := 1.0                  ## в какую сторону вокруг героя
 var _rng := RandomNumberGenerator.new()
 
 func take(who: Fighter) -> void:
@@ -66,6 +69,8 @@ func join(s: Squad) -> void:
 	_stopped = 0
 	_side = 1.0 if _rng.randf() < 0.5 else -1.0
 	_move = Vector3.ZERO
+	_hack = null
+	_aside = 0.0
 	_seen.clear()
 	_pick_next()
 
@@ -83,11 +88,13 @@ func think(it: Intent, dt: float) -> void:
 	_dt = dt
 	role_time += dt
 	_rest = maxf(0.0, _rest - dt)
+	_aside -= dt
 	_lunge_in -= dt
 	# герой только что отпрыгнул: сразу снова он не успеет, самое время рвануть второму
 	var m := foe as Mage
 	if m and m.act == Mage.Act.DASH: _open_until = _now + 0.45; _lunge_in = minf(_lunge_in, Balance.LUNGE_EVERY * 0.35 * me.lunge_rest)
-	it.aim = _aim() if errand == Vector3.INF else me.chest() + (_move if _move.length() > 0.1 else me.facing()) * 3.0
+	if is_instance_valid(_hack): it.aim = _hack.nearest(me.global_position)
+	else: it.aim = _aim() if errand == Vector3.INF else me.chest() + (_move if _move.length() > 0.1 else me.facing()) * 3.0
 	if not foe.alive() or _now < _wake or mood == Mood.STAND: return
 	_brave_for -= dt
 	if _brave_for <= 0.0:
@@ -121,6 +128,9 @@ func _pick_next() -> void:
 	_next = me.hard_blow() if _rng.randf() < heavy else Knight.Act.SWING
 
 func _strike(it: Intent) -> void:
+	if is_instance_valid(_hack) and not _hack.over:
+		if _rest <= 0.0 and _flat(_hack.nearest(me.global_position) - me.global_position).length() < 1.5 and rad_to_deg(me.facing().angle_to(_flat(_hack.nearest(me.global_position) - me.global_position))) < 25.0 and squad.may_strike(me, _next) and _clear(_next): _go(it, _next)
+		return
 	if role == Role.FLANK or _rest > 0.0 or role == Role.GUARD and _gap() > 2.4: return
 	var a := _next
 	var m := foe as Mage
@@ -130,8 +140,9 @@ func _strike(it: Intent) -> void:
 	var flees := _flat(foe.velocity).dot(_off().normalized()) > 2.0
 	if me.reaches(foe, a, 0.25) and not (flees and _gap() > 1.05):
 		if _ready_at == INF: _ready_at = _now + _rng.randf_range(0.02, 0.22)
-		if _now < _ready_at or not squad.may_strike(me, a) or not _clear(a): return
-		_go(it, a)
+		if _now < _ready_at or not squad.may_strike(me, a): return
+		if _clear(a): _go(it, a)
+		elif _aside <= 0.0: _step_aside()
 	else:
 		_ready_at = INF
 		if _lunge_in <= 0.0 and role == Role.PRESS and _can_lunge(): _go(it, Knight.Act.LUNGE)
@@ -186,6 +197,16 @@ func _clear(a: Knight.Act) -> bool:
 	if not Balance.KNIGHT_HITS_OWN: return true
 	return not Combat.fighters(me).any(func(q: Fighter) -> bool: return q != me and q.alive() and not me.against(q) and me.reaches(q, a, -0.15))
 
+## Двое встали рядом, и меч каждого задел бы соседа: так они простояли бы весь бой. Расходятся вокруг героя в разные стороны.
+func _step_aside() -> void:
+	var off := -_off()
+	var best := INF
+	for q in Combat.fighters(me):
+		if q == me or not q.alive() or me.against(q): continue
+		var d := q.global_position.distance_to(me.global_position)
+		if d < best: best = d; _aside_to = 1.0 if _flat(q.global_position - foe.global_position).signed_angle_to(off, Vector3.UP) >= 0.0 else -1.0
+	_aside = 0.35
+
 # ================================================================ куда идти
 ## Куда он хочет и на каком расстоянии от этого места остановится.
 func _goal() -> Array:
@@ -196,6 +217,7 @@ func _goal() -> Array:
 	if role == Role.FLANK: return [Place.now.around(at, Vector3(sin(slot), 0, cos(slot)), ring), 0.5]
 	if mood == Mood.WALK: return [Place.now.around(at, way.rotated(Vector3.UP, 0.5 * _side), 3.2), 0.4]
 	if _rest > 0.25: return [Place.now.around(at, way.rotated(Vector3.UP, 0.45 * _side), 2.7), 0.3]
+	if _aside > 0.0: return [Place.now.around(at, way.rotated(Vector3.UP, 0.7 * _aside_to), 0.7 + me.hit_radius() + foe.hit_radius()), 0.1]
 	# двое подходят с разных сторон, а не плечом к плечу
 	if off.length() > 2.2:
 		for q in squad.members:
@@ -206,12 +228,27 @@ func _goal() -> Array:
 				return [Place.now.hold(at + way.rotated(Vector3.UP, deg_to_rad(70.0 - absf(apart)) * (1.0 if apart >= 0.0 else -1.0)) * 1.9), 0.3]
 	return [at, 0.75 + me.hit_radius() + foe.hit_radius()]
 
+## Ледяную стену обходит с ближнего края. Если обойти нельзя или разбить быстрее, рубит.
+func _past_ice(at: Vector3, goal: Vector3) -> Vector3:
+	_hack = null
+	var way := IceWall.route(me, at, goal)
+	var longer := float(way[1]) - at.distance_to(goal)
+	if longer < 0.1: return way[0]
+	var w := IceWall.in_way(me, goal)
+	if w == null and way[1] == INF: w = IceWall.by(at)                  # за углом: её отсюда не видно
+	if w == null or longer / (Balance.SPEED * me.swift) < w.hp / Balance.KNIGHT_HACKS: return way[0]
+	_hack = w
+	return _flat(w.nearest(at))
+
 func _steer() -> Vector3:
 	var at := _flat(me.global_position)
 	var g := _goal() if errand == Vector3.INF else [errand, 0.2]
-	var next := Place.now.toward(at, g[0], me.hit_radius(), _side)
+	var past := _past_ice(at, g[0])
+	var next := Place.now.toward(at, past, me.hit_radius(), _side)
+	# стену, которую рубит, видно прямо: к ней вплотную, по карте там уже не пройти
+	if is_instance_valid(_hack) and IceWall.in_way(me, past) == _hack: next = past
 	var way := next - at
-	var there: bool = _flat(g[0]).distance_to(at) <= g[1] and next == g[0]
+	var there: bool = past == g[0] and next == past and _flat(g[0]).distance_to(at) <= g[1] or is_instance_valid(_hack) and next == past and way.length() < 1.0
 	var want := Vector3.ZERO if there else way.normalized()
 	var speed := Balance.SPEED * me.swift * maxf(me.move_mult(), 0.3)
 	var best := -1e9
@@ -259,6 +296,7 @@ func _danger(vel: Vector3) -> float:
 		# метку под ногами он тоже замечает не сразу
 		if z.fired or z.time_to_burst() < Balance.PILLAR_DELAY - 0.3: sum += Danger.fire(z, at, vel, 1.0) * (fear if z.fired else 0.8)
 	for v in Combat.vortexes(me): sum += Danger.vortex(v, at, vel, fear)
+	for q in Combat.fields(me): if q.age > 0.3: sum += q.danger(at, vel, me.hit_radius()) * fear      # новое под ногами тоже замечает не сразу
 	for n in get_tree().get_nodes_in_group("rifts"): sum += Danger.rift(n as Rift, Balance.RIFT_THICK + me.hit_radius() + 0.3, at, vel) * 0.7
 	for id: int in _seen:
 		var s: Array = _seen[id]
@@ -267,7 +305,7 @@ func _danger(vel: Vector3) -> float:
 		if p and not p.dead and not (p.kind == Projectile.Kind.BOLT and me.holds(p.global_position)): sum += Danger.projectile(p, me.hit_radius(), at, vel, 0.4)
 	# из струи огнемёта выходит вбок и подбирается сбоку
 	var m := foe as Mage
-	if m and m.act == Mage.Act.FLAME and not me.holds(m.global_position) and _off().length() < Balance.FLAME_RANGE + 1.0:
+	if m and m.act == Mage.Act.FLAME and not me.holds(m.global_position) and _off().length() < m.flame_range() + 1.0:
 		var off := _flat(at + vel * 0.4 - m.global_position)
 		var ang := rad_to_deg(m.facing().angle_to(off))
 		if ang < 30.0: sum += (1.0 - ang / 30.0) * 2.0 * (0.3 if _brave else 1.0)

@@ -41,7 +41,7 @@ func _ready() -> void:
 			Sfx.play("pillar_burst", p.global_position)
 			var l := Sfx.loop("ground_fire_loop", p, 0.0)
 			var tw := l.create_tween()
-			tw.tween_interval(Balance.PILLAR_BURN_TIME - 0.3)
+			tw.tween_interval(p.burn - 0.3)
 			tw.tween_property(l, "volume_db", -50.0, 0.9)
 			tw.tween_callback(l.queue_free)))
 	mage.blade_fired.connect(func(p: Projectile) -> void:
@@ -49,18 +49,24 @@ func _ready() -> void:
 		if drill: _here("drill", lerpf(-5.0, 3.0, p.charge), lerpf(1.25, 0.95, p.charge))
 		else: _here("wave" if p.kind == Projectile.Kind.WAVE else "blade", 0.0, 1.0 if mage.is_player else 0.9)
 		p.caught_fire.connect(func() -> void: Sfx.play("flame_start", p.global_position, -2.0, 1.4))
-		p.burst.connect(func(at: Vector3, n: Vector3, _t: Fighter) -> void: if drill and n != Vector3.UP: Sfx.play("bolt_wall", at, 3.0, 0.6))
+		p.burst.connect(func(at: Vector3, n: Vector3, _t: Fighter) -> void: if p.kind != Projectile.Kind.BLADE and n != Vector3.UP: Sfx.play("bolt_wall", at, 3.0 if drill else 1.0, 0.6))
+		p.parted.connect(func(rest: Projectile) -> void:
+			Sfx.play("bolt_wall", p.global_position, 0.0, 0.75)
+			rest.sliced.connect(func(m: Fighter) -> void: _cut(m, true)))
 		p.sliced.connect(func(m: Fighter) -> void: _cut(m, p.kind != Projectile.Kind.BLADE)))
-	mage.swept.connect(func(got: Array[Fighter], _lit: bool) -> void:
+	mage.swept.connect(func(got: Array[Fighter], lit: bool) -> void:
 		_here("sweep")
+		if lit: _here("flame_start", -2.0, 1.4)
 		for m in got: _cut(m, true))
 	mage.rift_placed.connect(func(r: Rift) -> void:
 		Sfx.play("rift_open", r.global_position)
 		r.struck.connect(func(got: Array[Fighter]) -> void:
 			Sfx.play("rift_cut", r.global_position, 2.0)
+			if r.lit: Sfx.play("flame_start", r.global_position, -2.0, 1.4)
 			for m in got: _cut(m, true)))
 	mage.gusted.connect(func(waves: Array[Vector3]) -> void:
 		_here("gust")
+		if mage.gale() > 0: _here("flame_start", -1.0, 1.2)
 		for w in waves: Sfx.play("pillar_burst", w, -4.0, 1.25))
 	mage.vortex_placed.connect(func(v: Vortex) -> void:
 		var l := Sfx.loop("vortex_loop", v, -4.0)
@@ -76,7 +82,7 @@ func _ready() -> void:
 			for q in [l, fire]: tw.tween_property(q, "volume_linear", 0.0, 0.5)))
 	mage.shield_raised.connect(func() -> void: _here("shield_up"))
 	mage.shield_dropped.connect(func() -> void: _here("shield_down"))
-	mage.shield_hit.connect(func(h: Hit) -> void: _here("shield_hit", -12.0 if h.kind == Hit.Kind.FLAME or h.kind == Hit.Kind.VORTEX else 0.0))
+	mage.shield_hit.connect(func(h: Hit) -> void: _here("shield_hit", -12.0 if h.drips() else 0.0))
 	mage.shield_broken.connect(func(_h: Hit) -> void: _here("shield_break"))
 	mage.punch_swung.connect(func(i: int) -> void: _here("swing_strong" if i == 2 else "swing"))
 	mage.punch_landed.connect(func(m: Fighter, i: int) -> void: Sfx.play("punch_strong" if i == 2 else "punch", m.chest()))
@@ -88,7 +94,7 @@ func _ready() -> void:
 	mage.slowed.connect(func() -> void: _here("shield_down", 2.0, 0.6))
 	mage.backfired.connect(func(power: float) -> void: _here("boom_small", 0.0, lerpf(1.1, 0.85, power)))
 	mage.hurt.connect(func(h: Hit, dealt: float) -> void:
-		if h.kind != Hit.Kind.BURN and h.kind != Hit.Kind.FLAME and h.kind != Hit.Kind.VORTEX: _here("hurt", clampf(dealt / 8.0 - 4.0, -4.0, 3.0)))
+		if not h.drips(): _here("hurt", clampf(dealt / 8.0 - 4.0, -4.0, 3.0)))
 	mage.died.connect(func(_h: Hit) -> void: _here("death"))
 	mage.no_mana.connect(func(_s: int) -> void: if mage.is_player: Sfx.flat("no_mana"))
 

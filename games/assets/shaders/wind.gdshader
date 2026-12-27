@@ -1,9 +1,11 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, cull_disabled, depth_draw_never, shadows_disabled;
-// Вихрь: воронка, по которой бегут полосы ветра. Чем больше heat, тем больше в полосах огня. UV.y: 0 верх, 1 низ.
+// Вихрь: воронка, по которой бегут полосы ветра. Чем больше heat, тем больше в полосах огня, чем больше frost, тем они белее и плотнее. UV.y: 0 верх, 1 низ.
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 color : source_color = vec3(0.62, 1.0, 0.86);
+uniform vec3 ice : source_color = vec3(0.55, 0.85, 1.0);
 uniform float heat = 0.0;
+uniform float frost = 0.0;
 uniform float grow = 1.0;        // 0 ещё не встал, 1 стоит
 uniform float fade = 1.0;
 uniform float spin = 1.0;
@@ -30,6 +32,11 @@ void fragment() {
 	fire = mix(fire, vec3(1.0, 0.85, 0.5), smoothstep(0.5, 1.0, h)) * 2.1;
 	float hot = smoothstep(0.0, 0.8, heat + (1.0 - up) * heat * 0.6);
 	vec3 c = mix(wind, fire, hot);
-	ALBEDO = c * a * energy * mix(0.62, 1.0, hot);
-	ALPHA = a * mix(0.34, 0.42, hot);
+	// лёд: по полосам идут изломы, как по замёрзшей струе, снизу он гуще
+	float cool = smoothstep(0.0, 0.7, frost + (1.0 - up) * frost * 0.5);
+	float chip = smoothstep(0.42, 0.62, texture(noise_tex, q * vec2(3.0, 2.0) + 0.6).b * 0.5 + line * 0.5);
+	vec3 snow = mix(ice * 0.62, vec3(0.90, 0.97, 1.0), clamp(line * 0.55 + chip * 0.45, 0.0, 1.0));
+	c = mix(c, snow, cool);
+	ALBEDO = c * a * energy * mix(mix(0.62, 1.0, hot), 0.80, cool);
+	ALPHA = a * mix(mix(0.34, 0.42, hot), 0.66, cool);
 }

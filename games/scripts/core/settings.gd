@@ -25,6 +25,8 @@ const ACTIONS := {
 	shield = ["Скилл 5", KEY_X, KEY_C],
 	potion = ["Зелье", KEY_Q, null],
 	rules = ["Правила боя", KEY_TAB, null],
+	tree = ["Древо навыков", KEY_K, null],
+	hero = ["Персонаж", KEY_I, null],
 }
 
 var volume := {master = 0.8, sfx = 0.9, music = 0.35}
@@ -145,7 +147,9 @@ func _load() -> void:
 	var c := ConfigFile.new()
 	if c.load(PATH) != OK: return
 	for a: String in ACTIONS:
-		if not c.has_section_key("keys", a): continue                # действие появилось в новой версии
+		if not c.has_section_key("keys", a):                         # действие появилось в новой версии
+			if ACTIONS[a][1] in _taken_keys(c): set_codes(a, [null, null])
+			continue
 		var v: Variant = c.get_value("keys", a)
 		if v is Array and (v as Array).size() == 2: set_codes(a, v)
 	for b: String in volume: volume[b] = clampf(float(c.get_value("sound", b, volume[b])), 0.0, 1.0)
@@ -153,6 +157,13 @@ func _load() -> void:
 	fullscreen = bool(c.get_value("game", "fullscreen", fullscreen))
 	level = clampi(int(c.get_value("game", "level", 1)), 0, 3)
 	seen_intro = bool(c.get_value("game", "seen_intro", seen_intro))
+
+## Клавиши, которые человек уже раздал сам: новое действие их не отбирает.
+static func _taken_keys(c: ConfigFile) -> Array:
+	var out := []
+	for a in c.get_section_keys("keys") if c.has_section("keys") else PackedStringArray():
+		if c.get_value("keys", a) is Array: out.append_array(c.get_value("keys", a))
+	return out
 
 # ------------------------------------------------------------ правила боя
 ## Отдельный файл: прежняя версия игры, сохраняя свои настройки, о правилах не знает и стёрла бы их.

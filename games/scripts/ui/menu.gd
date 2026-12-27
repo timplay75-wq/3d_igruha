@@ -4,6 +4,12 @@ extends Control
 
 signal closed
 
+## Большие отдельные страницы: подпись кнопки и файл. У каждой есть setup(duel) и сигнал done.
+const SCREENS := {
+	hero = ["Персонаж", "res://scripts/ui/hero_page.gd"],
+	tree = ["Древо навыков", "res://scripts/ui/tree_page.gd"],
+}
+
 var duel: Duel
 var _shade := ColorRect.new()
 var _page := ""
@@ -40,7 +46,7 @@ func setup(d: Duel) -> void:
 func is_open() -> bool: return visible
 
 func open(page: String) -> void:
-	if page == "rules" and _page != "rules": _straight = not visible
+	if (page == "rules" or SCREENS.has(page)) and _page != page: _straight = not visible
 	visible = true
 	_wait = {}
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -50,6 +56,12 @@ func open(page: String) -> void:
 	_shade.color = Color(0.02, 0.03, 0.05, {title = 0.0, rules = 0.72, kit = 0.72, wind = 0.72, knights = 0.72}.get(page, 0.55))
 	if _root: _root.queue_free()
 	_cards.clear()
+	if SCREENS.has(page):
+		_root = (load(SCREENS[page][1]) as GDScript).new()
+		_root.call("setup", duel)
+		_root.connect("done", _leave_straight)
+		add_child(_root)
+		return
 	_root = MarginContainer.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var edge := {left = 90, right = 90, top = 36, bottom = 36} if page in ["rules", "kit", "wind", "knights"] else {left = 130, right = 90, top = 90, bottom = 60}
@@ -205,6 +217,7 @@ func _title() -> void:
 	v.add_child(_button("В бой", func() -> void: close(); duel.start(), true))
 	v.add_child(_button("Тренировка", func() -> void: close(); duel.train()))
 	v.add_child(_button("Скиллы и стихии", func() -> void: open("kit")))
+	for id: String in SCREENS: v.add_child(_button(SCREENS[id][0], open.bind(id)))
 	v.add_child(_button("Правила боя", func() -> void: open("rules")))
 	v.add_child(_button("Управление", func() -> void: open("keys")))
 	v.add_child(_button("Звук и экран", func() -> void: open("options")))
@@ -235,6 +248,7 @@ func _pause() -> void:
 	v.add_child(_button("В бой" if duel.training else "Начать бой заново", func() -> void: close(); duel.start()))
 	if not duel.training: v.add_child(_button("Тренировка", func() -> void: close(); duel.train()))
 	v.add_child(_button("Скиллы и стихии", func() -> void: open("kit")))
+	for id: String in SCREENS: v.add_child(_button(SCREENS[id][0], open.bind(id)))
 	v.add_child(_button("Правила и противник" if duel.training else "Правила боя", func() -> void: open("rules")))
 	v.add_child(_button("Управление", func() -> void: open("keys")))
 	v.add_child(_button("Звук и экран", func() -> void: open("options")))
@@ -584,7 +598,7 @@ func _input(e: InputEvent) -> void:
 			"pause": close()
 			"keys", "options", "kit": Settings.save(); back()
 			"wind", "knights": open("kit")
-			"rules": _leave_rules()
+			"rules": _leave_straight()
 	elif _page == "kit" and not (e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT):
 		# мышь над скиллом, нажата клавиша места: ставим его прямо туда
 		for i in Kit.KEYS.size():
@@ -597,8 +611,8 @@ func _input(e: InputEvent) -> void:
 				return
 	elif _page == "rules" and e.is_action_pressed("rules"):
 		get_viewport().set_input_as_handled()
-		_leave_rules()
+		_leave_straight()
 
-func _leave_rules() -> void:
+func _leave_straight() -> void:
 	if _straight: close()
 	else: back()

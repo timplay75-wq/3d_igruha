@@ -45,13 +45,8 @@ func _physics_process(dt: float) -> void:
 	_in = 0.15
 	_share()
 
-## Где герой окажется через t секунд. От группы бегают по кругу вдоль стены, поэтому и считаем по кругу.
-func ahead(t: float) -> Vector3:
-	var p := Vector3(foe.global_position.x, 0, foe.global_position.z)
-	var r := p.length()
-	if r < 4.0: return p + _run * t
-	var way := p / r
-	return way.rotated(Vector3.UP, p.cross(_run).y / (r * r) * t) * clampf(r + way.dot(_run) * t, 0.0, Combat.ARENA_RADIUS - 1.8)
+## Где герой окажется через t секунд.
+func ahead(t: float) -> Vector3: return Place.now.ahead(Place.flat(foe.global_position), _run, t)
 
 func _share() -> void:
 	var rest := living()

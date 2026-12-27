@@ -8,7 +8,7 @@ func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("only="): only = s.trim_prefix("only=").split(",")
 	await open(Kit.WIND)
 	take_hands()
-	for part: String in ["sweep", "rift", "wave", "temper", "hurricane"]:
+	for part: String in ["sweep", "rift", "wave", "temper", "hurricane", "fan"]:
 		if only.is_empty() or part in only: await call("_" + part)
 	finish()
 ## Удар по мне посреди моего каста.
@@ -122,3 +122,33 @@ func _hurricane() -> void:
 	Rules.pick("hurricane_eats", 1); await fresh(7.0); act = "hurricane"; await wait(0.8); Projectile.spawn(f, Projectile.Kind.BOLT, 0.0, (h.chest() - f.chest()).normalized()); await wait(0.6); act = ""
 	check("правило «снаряды проходят»: мне %.0f" % own, own > 0.0); Rules.use("new"); await wait(1.8)
 	check("ураган всё за собой убрал", get_tree().get_nodes_in_group("fields").is_empty() and duel.score.used.hurricane > 0.0); print("    счёт: применил %d, попал %d" % [duel.score.used.hurricane, duel.score.hit.hurricane])
+# ------------------------------------------------------------ веер разрезов
+## Ещё один боец без рук и без вида: стоит и считает урон.
+func dummy(at: Vector3) -> Fighter:
+	var d := Fighter.new(); h.get_parent().add_child(d); d.control = true; d.global_position = at; return d
+## Стена поперёк двора: считает, сколько ей досталось.
+class Slab extends Field:
+	var took := 0.0
+	func struck(amount: float, _s: Spells.School, _at: Vector3, _who: Fighter) -> void: took += amount
+	func _ready() -> void:
+		var b := StaticBody3D.new(); b.collision_layer = Combat.LAYER_WORLD; var c := CollisionShape3D.new(); var x := BoxShape3D.new(); x.size = Vector3(14, 3, 0.5); c.shape = x; b.add_child(c); add_child(b)
+func _fan() -> void:
+	Kit.slots[0] = "blade_fan"; var full := Balance.BLADE_DAMAGE * 1.5
+	await fresh(1.6); duel.score.clear(); act = "blade_fan"; await wait(0.2); var early := blade(); act = ""; await wait(0.15); var m0 := h.mana; await wait(0.3)
+	check("веер вплотную: до замаха %.0f, потом урон %.1f, маны ушло %.0f, в счёте %s" % [early, blade(), 100.0 - m0 + Balance.MANA_REGEN * 0.35, duel.score.words("blade_fan")], early == 0.0 and near(blade(), full, 0.1) and near(m0, 70.4, 1.0) and duel.score.words("blade_fan") == "1 из 1" and own == 0.0)
+	for q: Array in [[5.6, 0.0, true, "прямо в 5,6 м"], [7.6, 0.0, false, "прямо в 7,6 м"], [5.0, 34.0, true, "сбоку на 34 градуса"], [5.0, 66.0, false, "сбоку на 66 градусов"], [2.0, 120.0, false, "за спиной"]]:
+		await fresh(q[0]); h.global_position = Vector3(0, 0, 2.8); f.global_position = h.global_position + Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(q[1])) * float(q[0]); turn = h.global_position + Vector3(0, 0, -5) - f.global_position
+		for m: Mage in [h, f]: m.reset_physics_interpolation()
+		await wait(0.12); await cast("blade_fan"); await wait(0.6); turn = Vector3.ZERO
+		check("враг %s: %.1f" % [q[3], blade()], (blade() > 0.0) == q[2] and blade() <= full + 0.1)
+	await fresh(5.0); var d := dummy(Vector3(1.9, 0, -1.4)); await cast("blade_fan"); await wait(0.6)
+	check("двое в веере: врагу %.1f, второму %.1f" % [blade(), 100.0 - d.hp], blade() >= Balance.BLADE_DAMAGE and d.hp < 100.0 and 100.0 - d.hp <= full + 0.1); d.queue_free()
+	for mode in [1, 2]:
+		await fresh(2.0); h.set_mode(mode as Mage.Mode); await cast("blade_fan"); await wait(0.6); var cold := 0.35 * Balance.ICED_CHILL * 1.5 * Balance.MODE_STRONG
+		check("веер, режим %d: урон %.1f, горит %s, холод %.2f" % [mode, blade(), f.burn_left > 0.0, f.chill], near(blade(), full * Balance.BLADE_LIT + Balance.FAN_DAMAGE if mode == 1 else full, 0.1) and (f.burn_left > 0.0) == (mode == 1) and near(f.chill, cold if mode == 2 else 0.0, 0.06))
+	await fresh(5.0); act = "blade_fan"; await wait(0.12); act = ""; poke(Hit.Kind.BOLT, 9.0); await wait(0.7); check("снаряд по замаху сбивает веер: %.0f" % blade(), blade() == 0.0 and h.casting == null)
+	await fresh(5.0); await cast("blade_fan"); await wait(0.26); var b := Projectile.spawn(f, Projectile.Kind.BOLT, 0.0, (h.chest() - f.chest()).normalized()); b.global_position = h.chest() + Vector3(0, 0, -1.6); await wait(0.5)
+	check("встречный снаряд гасит один разрез, остальные летят: мне %.0f, врагу %.1f" % [own, blade()], own == 0.0 and blade() >= Balance.BLADE_DAMAGE)
+	await fresh(5.0); var wall := Slab.new(); wall.place(f, "", Vector3(0, 0, 1.0)); await wait(0.05); await cast("blade_fan"); await wait(0.6)
+	check("пять разрезов в одну стену: ей %.1f, врагу за ней %.0f" % [wall.took, blade()], near(wall.took, full, 0.1) and blade() == 0.0); wall.queue_free()
+	await wait(0.4); check("веер всё за собой убрал", get_tree().get_nodes_in_group("projectiles").is_empty())

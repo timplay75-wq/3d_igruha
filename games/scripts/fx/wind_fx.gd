@@ -1,5 +1,5 @@
 class_name WindFx
-## Эффекты сильного ветра: разрез воздуха, ураган, шаг ветра и то, как ветер горит и леденеет. Общие кирпичики в Fx и IceFx.
+## Эффекты сильного ветра: разрез воздуха, ураган, веер, шаг ветра и то, как ветер горит и леденеет. Общие кирпичики в Fx и IceFx.
 
 const SH_SLIT := preload("res://assets/shaders/slit.gdshader")
 const SH_SHADE := preload("res://assets/shaders/shade.gdshader")
@@ -411,3 +411,51 @@ static func _scatter(s: Storm, c: Color, got: Array[Fighter]) -> void:
 	if not got.is_empty() and s.spin > 0.5: Fx.hit_stop(0.045)
 	for m in got: Fx.sparks(m.chest(), (m.global_position - at).normalized(), c, 14, 13.0, 30.0, 1.2, 0.32, 2.0)
 	Sfx.play("hurricane_burst", at, lerpf(-6.0, 3.0, s.spin), lerpf(1.25, 0.95, s.spin))
+
+# ------------------------------------------------------------ веер разрезов
+## Замах веера: пять лезвий лежат в руках стопкой и раскрываются, остриями туда, куда полетят. ready: пока true, веер держится.
+static func unfold(m: Mage, on: Node3D, ready: Callable) -> void:
+	var c := hue(m)
+	var g := Node3D.new()
+	g.position = Vector3.UP * (Balance.CHEST + 0.05)
+	g.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var fan: Array[MeshInstance3D] = []
+	for i in Balance.BLADE_FAN_COUNT: fan.append(arc(c, 0.0)); g.add_child(fan[-1])
+	var air := pull(c, 0.9, 26, 0.26)
+	air.position.z = 0.7
+	g.add_child(air)
+	var side := deg_to_rad(Balance.BLADE_FAN_ANGLE) * 0.5
+	var tick := Fx.Ticker.new()
+	tick.each = func(_dt: float) -> void:
+		if not ready.call(): g.queue_free(); return
+		var f := clampf(m.act_time / Balance.BLADE_FAN_WINDUP, 0.0, 1.0)
+		var long := lerpf(0.26, 0.62, smoothstep(0.0, 0.9, f))
+		for i in fan.size():
+			var a := side * (2.0 * i / (fan.size() - 1) - 1.0) * smoothstep(0.12, 0.92, f)
+			var d := Vector3(sin(a), 0, cos(a))
+			# дуга стоит вдоль луча, выпуклой стороной наружу веера
+			fan[i].basis = Basis(d, Vector3.UP, d.cross(Vector3.UP)) * Basis.from_scale(Vector3(long, 1.0, long * (0.85 if i * 2 < fan.size() else -0.85)))
+			fan[i].position = d * (0.34 + long) + Vector3.UP * 0.05 * (i - 2) * (1.0 - f)
+			(fan[i].material_override as ShaderMaterial).set_shader_parameter("energy", lerpf(1.2, 6.0, f * f))
+	g.add_child(tick)
+	on.add_child(g)
+	tick.each.call(0.0)
+
+## Веер брошен: пять обычных разрезов, а свет и толчок одни на всех.
+static func fan(m: Mage, all: Array[Projectile]) -> void:
+	var c := hue(m)
+	for i in all.size():
+		var p := all[i]
+		Fx.blade(p)
+		for l: OmniLight3D in p.find_children("*", "OmniLight3D", true, false): l.visible = i == 0
+		# соседние дуги заходят одна на другую: каждая тусклее одиночной, иначе вместо веера белая полоса
+		for q: MeshInstance3D in p.find_children("*", "MeshInstance3D", true, false):
+			var mt := q.material_override as ShaderMaterial
+			if mt and mt.shader == Fx.SH_BLADE: mt.set_shader_parameter("energy", float(mt.get_shader_parameter("energy")) * 0.5)
+		p.caught_fire.connect(func() -> void: Sfx.play("flame_start", p.global_position, -7.0, 1.4))
+		p.sliced.connect(func(t: Fighter) -> void: Sfx.play("blade_hit", t.chest()))
+		if p.lit: p.caught_fire.emit()
+	Fx.light(m.muzzle() + m.facing() * 1.2, c, 4.0, 6.0, 0.18)
+	Fx.dust(m.global_position + m.facing() * 0.5 + Vector3.UP * 0.1, m.facing(), 12, 5.0, 1.1, 0.5)
+	Fx.add_shake(0.14)
+	Sfx.play("blade_fan", m.chest(), 0.0, 1.0 if m.is_player else 0.92)

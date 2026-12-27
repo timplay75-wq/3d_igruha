@@ -71,6 +71,7 @@ func _pierce() -> void:
 		h.push = (_way + (off.normalized() if off.length() > 0.05 else Vector3.ZERO)).normalized() * Balance.PHOENIX_PUSH
 		h.stagger = Balance.PHOENIX_STUN
 		h.burns = true
+		h.heavy = Balance.PHOENIX_BREAKS
 		h.again = _trail.scored
 		if mage.against(m): _trail.scored = true
 		FireFx.pierce(m, _way)

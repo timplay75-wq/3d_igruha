@@ -19,6 +19,7 @@ func _ready() -> void:
 		_rang = false
 		_creaked = false
 		if a == Knight.Act.CHOP: _here("armor", 0.0, 0.85)
+		elif a == Knight.Act.HOP: _here("dash", -5.0, 0.9)
 		elif a == Knight.Act.LUNGE or a == Knight.Act.BASH: _here("armor", -2.0, 1.1))
 	knight.blow_fell.connect(func(a: Knight.Act) -> void:
 		if a == Knight.Act.SHOT: return

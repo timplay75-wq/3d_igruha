@@ -6,6 +6,7 @@ signal struck(got: Array[Fighter])
 
 var source: Mage
 var along := Vector3.RIGHT              ## вдоль линии
+var long := Balance.RIFT_LONG           ## её длина, м
 var age := 0.0
 var fired := false
 var lit := false                       ## линия легла на огонь: разрез горит
@@ -29,7 +30,7 @@ func time_to_burst() -> float: return Balance.RIFT_DELAY - age
 func gap(p: Vector3) -> float:
 	var to := p - global_position
 	to.y = 0
-	return (to - along * clampf(to.dot(along), -Balance.RIFT_LONG * 0.5, Balance.RIFT_LONG * 0.5)).length()
+	return (to - along * clampf(to.dot(along), -long * 0.5, long * 0.5)).length()
 
 func _physics_process(dt: float) -> void:
 	age += dt
@@ -39,7 +40,7 @@ func _physics_process(dt: float) -> void:
 func _strike() -> void:
 	fired = true
 	remove_from_group("rifts")
-	var half := along * Balance.RIFT_LONG * 0.5
+	var half := along * long * 0.5
 	var with := Combat.tempered(self, global_position - half, global_position + half, source.gale())
 	var power := 1.0
 	for p in Combat.cut_air(self, source, func(q: Projectile) -> bool: return gap(q.global_position) < Balance.RIFT_THICK + q.radius + 0.2):
@@ -54,5 +55,6 @@ func _strike() -> void:
 		var h := Hit.make(Hit.Kind.BLADE, Balance.RIFT_DAMAGE * power * (Balance.BLADE_LIT if lit else 1.0), source, m.chest())
 		h.push = along.cross(Vector3.UP) * (1.0 if along.cross(Vector3.UP).dot(m.global_position - global_position) > 0.0 else -1.0) * 4.0
 		h.burns = lit
+		h.heavy = Balance.CUTS_BREAK
 		h.chill = Balance.RIFT_CHILL if iced else 0.0
 		m.take_hit(h)

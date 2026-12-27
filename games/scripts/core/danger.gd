@@ -39,8 +39,31 @@ static func vortex(v: Vortex, me: Vector3, vel: Vector3, care: float) -> float:
 		if dist < r: worst = maxf(worst, (3.0 + 3.0 * v.heat) * (1.3 - 0.6 * k) * (1.0 - dist / r) + 0.6)
 	return worst * care
 
-## size: радиус тела. bends: насколько учитывать, что мана-снаряд ещё довернёт.
-static func projectile(pr: Projectile, size: float, me: Vector3, vel: Vector3, bends: float) -> float:
+## Замах, который сейчас кончится ударом. Чем глубже в зоне и чем дальше до её края, тем хуже: выход ищет сам steer.
+static func cast(m: Mage, size: float, me: Vector3, vel: Vector3) -> float:
+	var z := m.zone()
+	if z.is_empty() or z.left < 0.0: return 0.0
+	var way := m.facing()
+	var far := _flat(me - m.global_position).length()
+	var to := _flat(me + vel * clampf(z.left + far / z.get("speed", 999.0), 0.1, 0.8) - m.global_position)
+	var out: float = z.far + size + 0.2 - to.length()                 # столько до дальнего края
+	if out <= 0.0: return 0.0
+	var side := 0.0                                                   # а столько до бокового
+	var deep := 1.0
+	if z.has("angle"):
+		var over := deg_to_rad(z.angle) - way.angle_to(to)
+		side = to.length() * (sin(minf(over, PI * 0.5)) if over > 0.0 else over) + size + 0.2
+		deep = 2.5
+	else:
+		var along := to.dot(way)
+		if along < -size: return 0.0
+		deep = lerpf(z.get("narrow", z.wide), z.wide, clampf(along / 2.5, 0.0, 1.0)) + size + 0.2
+		side = deep - (to - way * along).length()
+	if side <= 0.0: return 0.0
+	return 3.0 * clampf(minf(side, out) / deep, 0.0, 1.0) + 0.6
+
+## size: радиус тела. ends: помнить, что разрез гаснет в конце пути, и от него можно отступить за край. bends: насколько учитывать, что мана-снаряд ещё довернёт.
+static func projectile(pr: Projectile, size: float, me: Vector3, vel: Vector3, bends: float, ends := false) -> float:
 	var rel := _flat(me - pr.global_position)
 	var w := vel - _flat(pr.vel)
 	var t := clampf(-rel.dot(w) / maxf(w.length_squared(), 0.01), 0.0, 1.3)
@@ -49,7 +72,12 @@ static func projectile(pr: Projectile, size: float, me: Vector3, vel: Vector3, b
 	if pr.cuts():
 		if rel.length() - size > pr.life * pr.vel.length() + pr.radius: return 0.0   # не долетит
 		var wide := (maxf(pr.radius, Balance.WAVE_WIDTH) if pr.kind == Projectile.Kind.WAVE else pr.radius) + size + 0.25
-		return 2.8 * (1.0 - dist / wide) + 0.4 if dist < wide else 0.0
+		var bad := 2.8 * (1.0 - dist / wide) + 0.4 if dist < wide else 0.0
+		if ends:
+			var left := maxf(pr.life, 0.0)
+			var out := left * _flat(pr.vel).length() + size + 0.2 - (rel + vel * left).dot(_flat(pr.vel).normalized())   # столько до дальнего края
+			bad *= clampf(out, 0.0, 1.0)
+		return bad
 	if pr.kind == Projectile.Kind.SHARD:
 		var wide := pr.radius + size + 0.35
 		return (2.4 + minf(2.6, pr.damage / 20.0 + pr.bind + pr.freeze)) * (1.0 - dist / wide) + 0.4 if dist < wide else 0.0

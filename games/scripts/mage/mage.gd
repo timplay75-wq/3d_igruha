@@ -79,7 +79,8 @@ func reset(at: Vector3, look: Vector3) -> void:
 
 # ------------------------------------------------------------ полезное снаружи
 func visual() -> MageVisual: return get_node_or_null("Visual") as MageVisual
-func muzzle() -> Vector3: return chest() + facing() * 0.62
+const MUZZLE := 0.62                  ## снаряд вылетает на столько впереди мага, поэтому и достаёт дальше
+func muzzle() -> Vector3: return chest() + facing() * MUZZLE
 func hit_radius() -> float: return Balance.SHIELD_RADIUS if shield else Balance.BODY_RADIUS
 func shielded() -> bool: return shield
 func is_casting() -> bool:
@@ -353,6 +354,19 @@ func _run_charge(dt: float) -> void:
 		if drill: shove(-facing() * Balance.DRILL_RECOIL * c); blade_fired.emit(p)
 		else: fireball_thrown.emit(p)
 
+## Куда придётся удар, который он сейчас замахивает: по этому враги уходят заранее. Пусто: уходить не от чего.
+## far: докуда достанет, left: через сколько ударит, speed: как быстро летит, cost: сколько стоит.
+## Полоса: wide половина ширины, narrow она же у самой руки. Веер: angle градусов в каждую сторону.
+func zone() -> Dictionary:
+	match act:
+		Act.WAVE: return {far = Balance.WAVE_RANGE + MUZZLE, wide = Balance.WAVE_WIDTH, narrow = Balance.WAVE_BIRTH, speed = Balance.WAVE_SPEED, left = Balance.WAVE_WINDUP - act_time, cost = Balance.WAVE_COST}
+		Act.BLADE: return {far = Balance.BLADE_RANGE + MUZZLE, wide = Balance.BLADE_WIDTH, narrow = Balance.BLADE_BIRTH, speed = Balance.BLADE_SPEED, left = Balance.BLADE_WINDUP - act_time, cost = Balance.BLADE_COST}
+		Act.SWEEP: if not _struck: return {far = Balance.SWEEP_RANGE, angle = Balance.SWEEP_ANGLE, left = Balance.SWEEP_WINDUP - act_time, cost = Balance.SWEEP_COST}
+		Act.DRILL: if charge > 0.3: return {far = Balance.DRILL_RANGE + MUZZLE, wide = Balance.DRILL_RADIUS, speed = Balance.drill_speed(charge), left = 0.2, cost = Balance.DRILL_COST_START}
+		Act.CHARGE: if charge > 0.4: return {far = 14.0, wide = Balance.fireball_radius(charge) + 0.5, speed = Balance.fireball_speed(charge), left = 0.2, cost = Balance.FIREBALL_COST_START}
+		Act.SPELL: if casting: return casting.zone()
+	return {}
+
 ## Докуда бьёт струя в чистом поле.
 func flame_range() -> float: return Balance.FLAME_RANGE * size(Spells.School.FIRE)
 
@@ -476,6 +490,7 @@ func _sweep() -> void:
 		var h := Hit.make(Hit.Kind.BLADE, Balance.SWEEP_DAMAGE * power * (Balance.BLADE_LIT if lit else 1.0), self, m.chest() - to.normalized() * m.hit_radius())
 		h.push = to.normalized() * Balance.SWEEP_PUSH
 		h.burns = lit
+		h.heavy = Balance.CUTS_BREAK
 		h.chill = Balance.SWEEP_CHILL if swept_with < 0 else 0.0
 		m.take_hit(h)
 
@@ -559,6 +574,7 @@ func _guard(h: Hit) -> float:
 	# щит не выдержал: часть урона проходит, мана улетает
 	if heavy:
 		dmg *= Balance.SHIELD_LEAK
+		h.bind = 0.0                                              # оковы сомкнулись на щите, а не на ногах
 		mana = maxf(0.0, mana - Balance.SHIELD_BREAK_MANA)
 	else:
 		dmg -= mana / Balance.SHIELD_PER_DAMAGE

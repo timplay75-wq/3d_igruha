@@ -19,6 +19,7 @@ func _measure() -> void:
 	swift *= Balance.BUCKLER_SWIFT
 	lunge_rest = Balance.BUCKLER_LUNGES
 	hard_share = 0.5
+	hops = false
 
 func reset(at: Vector3, look: Vector3) -> void:
 	_open_until = 0.0

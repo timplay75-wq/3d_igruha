@@ -242,7 +242,7 @@ func _notice() -> void:
 		if Combat.wall_between(mage, mage.chest(), pr.global_position): continue
 		var t := Threat.new()
 		t.node = pr
-		t.big = pr.kind == Projectile.Kind.FIREBALL or pr.kind == Projectile.Kind.WAVE
+		t.big = pr.kind == Projectile.Kind.FIREBALL or pr.kind == Projectile.Kind.WAVE or pr.heavy
 		# замах фаербола и волны маг видел заранее, поэтому к броску готов
 		var k := 0.55 if t.big else (0.8 if pr.cuts() else 1.0)
 		t.notice_at = _now + lvl.reaction * k * _rng.randf_range(0.8, 1.3)
@@ -740,6 +740,8 @@ func _danger(p: Vector3, vel: Vector3) -> float:
 		elif t.node is Field: sum += (t.node as Field).danger(me, vel, mage.hit_radius())
 		else:
 			sum += _fire_danger(t.node as FirePillar, me, vel)
+	# в группе маг, как и рыцари, уходит с линии ещё по замаху. Один на один дерётся по-прежнему
+	if Balance.KNIGHT_READS and not _own.is_empty() and _seen.los and _seen.act == foe.act: sum += Danger.cast(foe, mage.hit_radius(), me, vel) * lvl.dodge_big
 	if _seen.los and _seen.act == Mage.Act.FLAME:
 		var off := _flat(p - _seen.pos)
 		var deep := foe.flame_range() + 1.0 - off.length()
@@ -836,7 +838,7 @@ func _dodge(it: Intent) -> void:
 				if mage.act == Mage.Act.CHARGE and mage.charge > 0.6 and c < 0.4: continue
 				_dash_from(it, pr)
 				return
-			elif t.big and can_shield and pr.charge < 0.55: _shield_need = _now + 0.6; _press_shield = true
+			elif t.big and can_shield and pr.charge < 0.55 and not pr.heavy: _shield_need = _now + 0.6; _press_shield = true
 		elif t.node is Rift:
 			var r := t.node as Rift
 			var left := r.time_to_burst()

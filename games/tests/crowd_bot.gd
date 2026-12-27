@@ -1,6 +1,8 @@
 class_name CrowdBot
 extends Brain
 ## Бот за героя против группы рыцарей: отходит, стреляет, жжёт подошедших, отскакивает от замахов. Только для проверки силы рыцарей.
+## area: чем бьёт по толпе: "wave" волна, "blade_fan" веер. Так с толпой дерётся живой игрок. Пусто: снаряды, фаербол и огнемёт.
+var area := ""
 var foes: Array[Fighter] = []; var react := 0.28; var alert := 0.65; var err := 4.5; var idle := 0.5; var sips := false; var covers: Array[Vector3] = []
 var _t := 0.0; var _move := Vector3.ZERO; var _in := 0.0; var _seen := {}; var _side := 1.0; var _turn := 2.0; var _target: Fighter; var _ball := 0.0; var _rng := RandomNumberGenerator.new(); var _aim := Vector3.ZERO; var _burst := 0.0; var _wait := 0.0; var _noise := FastNoiseLite.new()
 func _ready() -> void: _rng.seed = randi(); _noise.seed = randi(); _noise.frequency = 1.0
@@ -49,6 +51,7 @@ func think(it: Intent, dt: float) -> void:
 		if pr.source == mage or pr.kind != Projectile.Kind.FIREBALL or pr.charge < 0.4: continue
 		if Danger.projectile(pr, mage.hit_radius(), mage.global_position, _move * Balance.SPEED, 0.0) > 0.0 and mage.dash_charges >= 1.0 and _rng.randf() < dt * 6.0:
 			it.dash = true; var go := _open(pr.vel.normalized().cross(Vector3.UP) * _side); it.move = Vector2(go.x, go.z); return
+	if area != "" and _cut_crowd(it, live, at): return
 	if mage.act == Mage.Act.CHARGE:
 		_ball += dt; _wait = idle * _rng.randf_range(0.6, 1.4)
 		it.fireball = _ball < Balance.FIREBALL_CHARGE * 0.95 and d > 2.4 or _ball < 0.3
@@ -65,6 +68,25 @@ func think(it: Intent, dt: float) -> void:
 	if _clear(_target) and mage.mana > 9.0:
 		if _burst <= -0.9: _burst = _rng.randf_range(0.6, 1.6)
 		it.bolt = _burst > 0.0
+## Поворачивается туда, где одним ударом заденет больше всего врагов, и бьёт, когда хватает маны. true: занят этим.
+func _cut_crowd(it: Intent, live: Array[Fighter], at: Vector3) -> bool:
+	var wave := area == "wave"
+	if mage.act != Mage.Act.NONE and mage.act != Mage.Act.WAVE and mage.act != Mage.Act.SPELL: return false
+	if mage.act == Mage.Act.NONE and mage.mana < (Balance.WAVE_COST if wave else Balance.BLADE_FAN_COST) + 1.0: return false
+	var most := 0; var way := Vector3.ZERO
+	for f in live:
+		var dir := (_flat(f.global_position) - at).normalized()
+		var n := live.filter(func(q: Fighter) -> bool:
+			var to := _flat(q.global_position + q.velocity * 0.4) - at
+			if to.length() > (Balance.WAVE_RANGE if wave else Balance.BLADE_FAN_RANGE) - 0.3 or to.dot(dir) <= 0.0: return false
+			return to.cross(dir).length() < 1.7 if wave else rad_to_deg(dir.angle_to(to)) < 34.0).size()
+		if n > most: most = n; way = dir
+	if most == 0: return false
+	it.aim = mage.chest() + way * 5.0; it.ground = _flat(it.aim)
+	# один враг такой цены не стоит, если только он не вплотную
+	if mage.act == Mage.Act.NONE and (most >= mini(2, live.size()) or mage.mana > 90.0) and _wait <= 0.0: it.set(area, true)
+	return true
+
 func _clear(f: Fighter) -> bool: return not Combat.wall_between(mage, mage.chest(), f.chest())
 func _open(dir: Vector3) -> Vector3:
 	for a: float in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:

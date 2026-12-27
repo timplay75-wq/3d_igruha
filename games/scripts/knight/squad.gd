@@ -1,6 +1,8 @@
 class_name Squad
 extends Node
 ## Отряд рыцарей: кому сейчас бить, кто заходит с боков, кто прикрывает мага. Как идти и когда бить, решает KnightBrain.
+## Сообща (Balance.KNIGHT_TEAM): ждущие и лучники обступают героя со всех сторон поровну, чтобы одно заклинание не накрыло многих,
+## и стоят дальше, чем достают его удары по площади. Эти удары отряд узнаёт, когда герой применил их в этом бою.
 
 const GAP := 0.32                     ## удары разных рыцарей не приходят чаще: на каждый можно успеть ответить
 const TURN := 4.0                     ## дольше этого ждать удара от того, чья очередь, остальные не станут
@@ -9,6 +11,9 @@ const AHEAD := [0.0, 50.0, -50.0, 100.0, -100.0]     ## а от бегущего
 const FAR := 4.0                      ## и на каком расстоянии
 const SECOND := [60.0, -60.0, 102.0, -102.0, 152.0, -152.0]   ## кому не хватило места, встаёт вторым рядом между ними
 const ROW := 1.8                      ## ряд от ряда
+const RING := Vector2(4.8, 9.2)       ## сообща ждут не ближе и не дальше этого
+const NEAR := 2.4                     ## теснее этого рядом не стоят
+const RAYS := 36                      ## в стольких направлениях от героя ищут свободное место
 
 var foe: Fighter
 var mages: Array[Mage] = []           ## маги на той же стороне
@@ -19,6 +24,8 @@ var tally := {}                       ## чем и сколько раз бил�
 var _lands := {}                      ## рыцарь -> когда придёт его удар
 var _in := 0.0
 var _run := Vector3.ZERO              ## куда герой бежит, без мелких шажков
+var _tricks := {}                     ## удары героя по площади, которые отряд уже видел: [докуда достаёт, сколько стоит]
+var _spread_in := 0.0
 
 func gather(who: Array[Knight], target: Fighter, casters: Array[Mage]) -> void:
 	members = who
@@ -28,6 +35,8 @@ func gather(who: Array[Knight], target: Fighter, casters: Array[Mage]) -> void:
 	clock = 0.0
 	_in = 0.0
 	_run = Vector3.ZERO
+	_tricks.clear()
+	_spread_in = 0.0
 	for k in members: head(k).join(self)
 
 ## Где рыцарь стоит в начале боя: дугой перед героем, чтобы один фаербол не накрыл всех. Большой отряд встаёт рядами по пять.
@@ -42,7 +51,9 @@ func living() -> Array[Knight]: return members.filter(func(k: Knight) -> bool: r
 func _physics_process(dt: float) -> void:
 	clock += dt
 	_in -= dt
+	_spread_in -= dt
 	if foe == null: return
+	_study()
 	_run = _run.lerp(Vector3(foe.velocity.x, 0, foe.velocity.z), minf(1.0, dt * 4.0))
 	if _in > 0.0: return
 	_in = 0.15
@@ -52,6 +63,7 @@ func _physics_process(dt: float) -> void:
 func ahead(t: float) -> Vector3: return Place.now.ahead(Place.flat(foe.global_position), _run, t)
 
 func _share() -> void:
+	if Balance.KNIGHT_TEAM and _spread_in <= 0.0: _spread_in = 0.3; _spread.call_deferred()
 	# лучники держатся сами по себе, очередь на удар мечом не для них
 	var rest := living().filter(func(k: Knight) -> bool: return not k is Archer)
 	if rest.is_empty(): return
@@ -70,6 +82,9 @@ func _share() -> void:
 	rest.sort_custom(func(a: Knight, b: Knight) -> bool: return _eager(a, waiting) > _eager(b, waiting))
 	for i in most: head(rest.pop_front()).take_role(KnightBrain.Role.PRESS, i)
 	if rest.is_empty(): return
+	if Balance.KNIGHT_TEAM:
+		for k in rest: head(k).take_role(KnightBrain.Role.FLANK, 0)
+		return
 	var front := 0.0
 	var sum := Vector3.ZERO
 	for k in living(): if not k is Archer and head(k).role == KnightBrain.Role.PRESS: sum += _off(k).normalized()
@@ -85,6 +100,72 @@ func _share() -> void:
 		head(k).slot = front + deg_to_rad(place.x)
 		head(k).ring = FAR + place.y * ROW
 		head(k).take_role(KnightBrain.Role.FLANK, 0)
+
+# ------------------------------------------------------------ сообща
+## Запоминает, чем герой бьёт по площади.
+func _study() -> void:
+	var m := foe as Mage
+	if m == null: return
+	if m.act == Mage.Act.FLAME: _tricks[Mage.Act.FLAME] = [m.flame_range(), Balance.FLAME_START * 2.0]; return
+	var z := m.zone()
+	if z.is_empty() or not z.has("angle") and z.wide < 1.0: return
+	_tricks[m.casting.id if m.casting else m.act] = [z.far, z.cost]
+
+## Докуда герой достанет ударом по площади прямо сейчас, пока ему хватает маны. Мана кончилась: можно подойти.
+func reach() -> float:
+	var far := 0.0
+	for t: Array in _tricks.values(): if (foe as Mage).mana + Balance.MANA_REGEN * 0.6 >= t[1]: far = maxf(far, t[0])
+	return far
+
+## Чем больше отряд, тем дальше стоят ждущие. Маленькому далеко отходить нельзя: пока двое меняются, герой успевает отдышаться.
+func ring() -> float: return clampf(reach() + 0.9, RING.x, lerpf(RING.x, RING.y, clampf((living().size() - 4) / 4.0, 0.0, 1.0)))
+
+## Герой пьёт зелье или копит сильный удар: сейчас его можно наказать, и ждущие своей очереди больше не ждут.
+func opening() -> bool:
+	var m := foe as Mage
+	return Balance.KNIGHT_TEAM and m != null and (m.act == Mage.Act.DRINK or (m.act == Mage.Act.CHARGE or m.act == Mage.Act.DRILL) and m.charge > 0.25)
+
+## Раздаёт ждущим и лучникам направления вокруг героя поровну. Порядок по кругу не меняется, поэтому никто никому не перебегает дорогу.
+func _spread() -> void:
+	if foe == null: return
+	var who := living().filter(func(k: Knight) -> bool: return k is Archer or head(k).role == KnightBrain.Role.FLANK)
+	if who.is_empty(): return
+	var open := _open(who.size())
+	if open.is_empty(): return
+	var turn := func(k: Knight) -> float: var v := _off(k); return atan2(v.x, v.z)
+	who.sort_custom(func(a: Knight, b: Knight) -> bool: return turn.call(a) < turn.call(b))
+	var now := who.map(turn)
+	var n := who.size()
+	var best := INF
+	var places: Array[float] = []
+	for s in n * 3:                                                   # на сколько мест повернуть весь круг, с шагом в треть места
+		var sum := 0.0
+		var out: Array[float] = []
+		for i in n:
+			var a: float = open[int(fposmod(i + s / 3.0, n) / n * open.size())]
+			sum += absf(wrapf(a - now[i], -PI, PI))
+			out.append(a)
+		if sum < best: best = sum; places = out
+	# герой прижался к стене, и места вокруг мало: встают в два ряда через одного
+	var tight := open.size() * TAU / RAYS * ring() / n < NEAR
+	for i in n:
+		head(who[i]).slot = places[i]
+		head(who[i]).ring = ring() + (ROW * 1.2 if tight and i % 2 else 0.0)
+
+## Направления от героя, где есть куда встать и откуда его видно, по кругу. Где уже бьют свои, место оставляем им, если хватает остальных.
+func _open(need: int) -> Array[float]:
+	var at := Place.flat(foe.global_position)
+	var far := ring() * 0.8
+	var all: Array[float] = []
+	var free: Array[float] = []
+	var busy := living().filter(func(k: Knight) -> bool: return not k is Archer and head(k).role == KnightBrain.Role.PRESS)
+	for i in RAYS:
+		var a := -PI + TAU * i / RAYS
+		var dir := Vector3(sin(a), 0, cos(a))
+		if Place.now.over(at + dir * far, 0.7) > 0.0 or Combat.free_distance(foe, foe.chest(), dir, far) < far: continue
+		all.append(a)
+		if not busy.any(func(k: Knight) -> bool: return _off(k).angle_to(dir) < 0.3): free.append(a)
+	return free if free.size() >= need * 2 else all
 
 ## Места для n обходящих: угол в градусах и ряд.
 static func _places(n: int, first: Array) -> Array[Vector2]:
@@ -128,6 +209,8 @@ func _eager(k: Knight, waiting: bool) -> float:
 	var h := head(k)
 	var e := -_off(k).length() * 0.7
 	if k.striking(): return 99.0                                      # начатый удар не отбирают
+	# раненого подменяет тот, кто целее
+	if waiting and Balance.KNIGHT_TEAM and k.hp < k.hp_max * 0.35: e -= 3.0
 	if h.ready_to_hit(): e += 2.5
 	if h.role != KnightBrain.Role.PRESS: return e + minf(h.role_time, 6.0) * 0.5
 	if waiting and (h.blows >= h.turn_blows or h.role_time > TURN): return e - 4.0

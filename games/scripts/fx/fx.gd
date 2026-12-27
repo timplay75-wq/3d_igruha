@@ -274,6 +274,7 @@ func bolt(p: Projectile, c: Color) -> void:
 		g.material_override = shared("bglow%s" % k.to_html(), func() -> ShaderMaterial: return mat(SH_GLOW, {color = k, energy = 0.75}))
 		l.light_color = k
 	paint.call(c)
+	meets(p)
 	# порыв развернул: теперь это снаряд того, кто дунул, и цвет его
 	p.turned.connect(func() -> void: _turned(p); paint.call(_mana_of(p.source)))
 	p.burst.connect(func(at: Vector3, normal: Vector3, target: Fighter) -> void:
@@ -282,6 +283,17 @@ func bolt(p: Projectile, c: Color) -> void:
 		glow(at, now, 1.5 if target else 1.0, 0.18, 3.5)
 		sparks(at, normal, now, 14 if target else 9, 7.0, 65.0)
 		light(at, now, 3.0, 4.0, 0.2))
+
+## Столкнулся в воздухе с чужим снарядом: короткая вспышка между ними, искры в стороны поперёк пути.
+func meets(p: Projectile) -> void:
+	p.clashed.connect(func(at: Vector3) -> void:
+		var side := p.vel.normalized().cross(Vector3.UP)
+		glow(at, Color.WHITE, 2.2, 0.12, 3.2)
+		ring(Vector3(at.x, 0.05, at.z), 1.1, _mana_of(p.source), 0.22, 2.0)
+		for s: float in [1.0, -1.0]: sparks(at, side * s, Color.WHITE.lerp(_mana_of(p.source), 0.5), 9, 10.0, 28.0, 1.1, 0.28)
+		light(at, Color.WHITE, 4.0, 5.0, 0.16)
+		Sfx.play("bolt_wall", at, 2.0, 1.35)
+		add_shake(0.08))
 
 func _mana_of(m: Fighter) -> Color: return MANA_HERO if m.is_player else MANA_FOE
 
@@ -310,6 +322,7 @@ func orb_mesh() -> SphereMesh:
 
 func fireball(p: Projectile) -> void:
 	var r := p.radius
+	meets(p)
 	p.turned.connect(func() -> void: _turned(p))
 	var orb := MeshInstance3D.new()
 	orb.mesh = orb_mesh()
@@ -849,12 +862,14 @@ func glint(at: Vector3, heavy: bool) -> void:
 		tw.tween_property(m, "scale", Vector3(0.05, 0.4, 1.0), 0.2).set_ease(Tween.EASE_IN)
 		tw.tween_callback(m.queue_free)
 
-## Рассечение: линия в воздухе (WindFx.rift) или, как было раньше, щель на земле, из которой бьёт стена рассечённого воздуха.
+## Рассечение: росчерк ветра (WindFx.rift), разрыв в воздухе (WindFx.tear) или, как было совсем раньше, щель на земле, из которой бьёт стена рассечённого воздуха.
 func rift(r: Rift) -> void:
-	if Balance.RIFT_IN_AIR: WindFx.rift(r); return
+	match Balance.RIFT_LOOK:
+		0: WindFx.rift(r); return
+		1: WindFx.tear(r); return
 	var c := wind_of(r.source)
 	var way := Basis(r.along, Vector3.UP, r.along.cross(Vector3.UP))
-	var half := Balance.RIFT_LONG * 0.5
+	var half := r.long * 0.5
 	var line := MeshInstance3D.new()
 	line.mesh = shared("plane2", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(2, 2); return q)
 	line.basis = way * Basis.from_scale(Vector3(half, 1.0, 0.34))

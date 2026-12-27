@@ -63,6 +63,9 @@ func _first(q: Object) -> bool:
 
 # ------------------------------------------------------------ что с ним делают другие
 func hot() -> bool: return running()
+## Мана-снаряды и лёд в валу сгорают, фаерболы он пропускает.
+func eats(kind: Projectile.Kind, school: Spells.School) -> bool:
+	return Balance.FIRERING_EATS and running() and (kind == Projectile.Kind.BOLT or kind == Projectile.Kind.SHARD and school == Spells.School.ICE)
 func covers(p: Vector3, q: Vector3, w: float) -> bool:
 	return running() and gap(global_position, p, q) - w < front and maxf(flat(p - global_position).length(), flat(q - global_position).length()) + w > front - THICK
 

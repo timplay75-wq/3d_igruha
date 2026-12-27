@@ -236,6 +236,10 @@ const TABLE: Array[Array] = [
 		["до 2,4 с", {SHACKLES_BIND = Vector2(0.8, 2.4)}],
 		["до 1,6 с", {SHACKLES_BIND = Vector2(0.6, 1.6)}],
 		["до 3,2 с", {SHACKLES_BIND = Vector2(1.0, 3.2)}]], 0],
+	["shackles_break", MORE, "Оковы ломают щит", [
+		["с четверти заряда", {SHACKLES_HEAVY_AT = 0.25}],
+		["полные", {SHACKLES_HEAVY_AT = 1.0}],
+		["нет", {SHACKLES_HEAVY_AT = 9.0}]], 0],
 	["shatter_eats", MORE, "Раскол съедает холод", [
 		["да", {SHATTER_EATS = true}],
 		["нет, можно повторить", {SHATTER_EATS = false}]], 0],
@@ -254,9 +258,14 @@ const TABLE: Array[Array] = [
 		["17 в секунду", {CHILL_DRAIN = 17.0}]], 0],
 	# === огонь ===
 	["fw_bolts", MORE, "Снаряд сквозь стену огня", [["сгорает", {FIREWALL_EATS = true}], ["пролетает", {FIREWALL_EATS = false}]], 0],
+	["shots_meet", MORE, "Чужие снаряды в воздухе", [
+		["гасят друг друга", {SHOTS_MEET = true, FIRERING_EATS = true}],
+		["пролетают", {SHOTS_MEET = false, FIRERING_EATS = false}]], 0],
 	["fw_burn", MORE, "Стена огня горит", [["4,5 секунды", {FIREWALL_BURN = 4.5}], ["3 секунды", {FIREWALL_BURN = 3.0}], ["7 секунд", {FIREWALL_BURN = 7.0}]], 0],
 	["mt_fall", MORE, "Метеор падает", [["0,85 секунды", {METEOR_FALL = 0.85}], ["1,1 секунды", {METEOR_FALL = 1.1}], ["0,7 секунды", {METEOR_FALL = 0.7}]], 0],
-	["fr_shield", MORE, "Щит против кольца огня", [["держит", {FIRERING_BREAKS = false}], ["ломается", {FIRERING_BREAKS = true}]], 0],
+	["shield_more", MORE, "Щит ломают ещё", [
+		["взмах, рассечение, кольцо, феникс", {CUTS_BREAK = true, FIRERING_BREAKS = true, PHOENIX_BREAKS = true}],
+		["нет, как было", {CUTS_BREAK = false, FIRERING_BREAKS = false, PHOENIX_BREAKS = false}]], 0],
 	["px_dash", MORE, "Жар феникса тратит рывок", [["нет", {PHOENIX_DASH = false}], ["да", {PHOENIX_DASH = true}]], 0],
 	# === ветер ===
 	["hurricane_eats", MORE, "Ураган и снаряды", [
@@ -286,14 +295,24 @@ const TABLE: Array[Array] = [
 		["как было", {SWEEP_WINDUP = 0.32, SWEEP_TIME = 0.80, SWEEP_DAMAGE = 30.0, SWEEP_STEADY = 0.0}],
 		["быстрый, слабый", {SWEEP_WINDUP = 0.16, SWEEP_TIME = 0.45, SWEEP_DAMAGE = 20.0, SWEEP_STEADY = 12.0}]], 0],
 	["rift_look", WIND, "Рассечение выглядит", [
-		["линия в воздухе", {RIFT_IN_AIR = true}],
-		["щель в земле, как было", {RIFT_IN_AIR = false}]], 0],
+		["росчерк ветра", {RIFT_LOOK = 0}],
+		["разрыв в воздухе", {RIFT_LOOK = 1}],
+		["щель в земле", {RIFT_LOOK = 2}]], 0],
 	["wave_pace", WIND, "Волна", [
 		["быстрее, колонна её делит", {WAVE_WINDUP = 0.28, WAVE_RECOVER = 0.28, WAVE_ROUND = true}],
 		["как было, колонна гасит", {WAVE_WINDUP = 0.32, WAVE_RECOVER = 0.40, WAVE_ROUND = false}]], 0],
 	["wind_temper", WIND, "Порыв, взмах, рассечение", [
 		["горят и леденеют", {WIND_TEMPER = true}],
 		["как было", {WIND_TEMPER = false}]], 0],
+	["kn_team", KNIGHTS, "В группе", [
+		["действуют сообща", {KNIGHT_TEAM = true}],
+		["как было", {KNIGHT_TEAM = false}]], 0],
+	["kn_reads", KNIGHTS, "От заклинаний", [
+		["уходят по замаху", {KNIGHT_READS = true}],
+		["как было", {KNIGHT_READS = false}]], 0],
+	["kn_hops", KNIGHTS, "Рыцарь с мечом и лучник", [
+		["отскакивают раз в 5 с", {KNIGHT_HOPS = true}],
+		["не умеют, как было", {KNIGHT_HOPS = false}]], 0],
 ]
 ## Эти разделы на своих страницах, а не в общих «Правилах боя».
 const APART := [WIND, FOES, KNIGHTS, ICE, MODES, MORE]

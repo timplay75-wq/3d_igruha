@@ -873,7 +873,9 @@ func _lands_in_fire(dir: Vector3) -> bool:
 	var at := mage.global_position + dir * Balance.DASH_DISTANCE
 	for id: int in _threats:
 		var t: Threat = _threats[id]
-		if _now < t.notice_at or not is_instance_valid(t.node) or not t.node is FirePillar: continue
+		if _now < t.notice_at or not is_instance_valid(t.node): continue
+		if t.node is Field and (t.node as Field).hot() and (t.node as Field).covers(at, at, 0.4): return true
+		if not t.node is FirePillar: continue
 		var z := t.node as FirePillar
 		if (not z.fired or z.burning()) and _flat(at - z.global_position).length() < z.radius + 0.5: return true
 	return false

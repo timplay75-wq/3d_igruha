@@ -118,8 +118,21 @@ func rim_wall(high: Variant, from := 0, to := -1) -> void:
 		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + out * 0.3, outline): out = -out
 		var h: float = high.call((a + b) * 0.5) if high is Callable else float(high)
 		_walled[i] = true
-		_bar((a + b) * 0.5 + out, Vector2(a.distance_to(b) * 0.5 + 0.35, 0.42), (b - a).angle(), false)
+		var way := (b - a).normalized()
+		var more := _joint(i)
+		_bar((a - way * more.x + b + way * more.y) * 0.5 + out, Vector2((a.distance_to(b) + more.x + more.y) * 0.5, 0.42), way.angle(), false)
 		if h > 0.0: kit.masonry(a + out, b + out, h, 0.75)
+
+## Насколько загородка снаружи отрезка i длиннее его в начале и в конце, чтобы сойтись с соседними и не торчать внутрь в нишах.
+func _joint(i: int) -> Vector2:
+	var n := outline.size()
+	var area := 0.0
+	for k in n: area += outline[k].cross(outline[(k + 1) % n])
+	var ends: Array[float] = []
+	for k: int in [i, i + 1]:
+		var bend := (outline[k % n] - outline[(k + n - 1) % n]).angle_to(outline[(k + 1) % n] - outline[k % n]) * signf(area)
+		ends.append(minf(0.42 * tan(minf(bend, 2.0) * 0.5), 0.6) if bend > 0.0 else -minf(0.84 * tan(maxf(0.0, -bend - PI * 0.5)), 0.6))
+	return Vector2(ends[0], ends[1])
 
 ## Высота обычной наружной стены: на севере высокая, у камеры низкая.
 func north_high(p: Vector2) -> float:
@@ -239,7 +252,9 @@ func _fences() -> void:
 		var b := outline[(i + 1) % n]
 		var out := (b - a).normalized().orthogonal() * 0.4
 		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + out * 0.3, outline): out = -out
-		_shape(_low_body, Vector3(a.distance_to(b) + 0.4, TALL, 0.8), (a + b) * 0.5 + out, (b - a).angle())
+		var way := (b - a).normalized()
+		var more := _joint(i)
+		_shape(_low_body, Vector3(a.distance_to(b) + more.x + more.y, TALL, 0.8), (a - way * more.x + b + way * more.y) * 0.5 + out, way.angle())
 
 # ================================================================ поле и обход
 static func _to_line(p: Vector2, a: Vector2, b: Vector2) -> float: return Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p)
@@ -464,6 +479,11 @@ func danger(me: Vector3, vel: Vector3) -> float:
 		var h := heat(me + vel * k)
 		if h < 0.3: worst = maxf(worst, (7.0 - 5.0 * k) * clampf(1.0 - h / 0.3, 0.25, 1.0))
 	return sum + worst
+
+func well(me: Vector3) -> Vector3:
+	var out := Vector3.INF
+	for t in traps: if t is ManaSpring and t.global_position.distance_to(me) < out.distance_to(me): out = t.global_position
+	return out
 
 func restart() -> void:
 	for id: Variant in _guests.keys(): free_way(id)

@@ -204,8 +204,8 @@ func _observe(dt: float) -> void:
 		_last_pos = _seen.pos + _seen.vel.limit_length(Balance.SPEED) * lvl.reaction * 0.7
 	else:
 		_lost += dt
-		# среди стен слышно, куда он ушёл, иначе маг караулит пустое место
-		if _lost > 1.5 and Place.now.maze: _last_pos = _last_pos.move_toward(foe.global_position, 3.0 * dt)
+		# слышно, куда он ушёл, иначе маг караулит пустое место: за углом или за ледяной стеной
+		if _lost > 1.5: _last_pos = _last_pos.move_toward(foe.global_position, 3.0 * dt)
 
 func _foe_dist() -> float: return _flat(_last_pos - mage.global_position).length()
 func _flat(v: Vector3) -> Vector3: return Vector3(v.x, 0, v.z)
@@ -676,7 +676,7 @@ func _steer() -> Vector3:
 		if detour != Vector3.ZERO: s += dir.dot(detour) * 2.2 - maxf(0.0, want - 0.9 - dist) * 0.75
 		else: s -= maxf(0.0, absf(dist - want) - (0.2 if plan == Plan.MELEE else 0.9)) * (1.6 if plan == Plan.MELEE else 0.75)
 		if well != Vector3.INF: s -= clampf(_flat(well - p).length() - 1.0, 0.0, 6.0) * 0.6
-		s += dir.dot(tan) * w_strafe
+		s += dir.dot(tan) * w_strafe + dir.dot(round_) * 2.2
 		s += dir.dot(_move) * 0.35
 		if i == DIRS: s -= 0.35                                       # стоять на месте человеку скучно
 		# стены и край

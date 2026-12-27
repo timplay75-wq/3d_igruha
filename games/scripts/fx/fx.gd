@@ -811,8 +811,9 @@ func glint(at: Vector3, heavy: bool) -> void:
 		tw.tween_property(m, "scale", Vector3(0.05, 0.4, 1.0), 0.2).set_ease(Tween.EASE_IN)
 		tw.tween_callback(m.queue_free)
 
-## Рассечение: щель на земле раскрывается от середины к концам, потом из неё бьёт стена рассечённого воздуха.
+## Рассечение: линия в воздухе (WindFx.rift) или, как было раньше, щель на земле, из которой бьёт стена рассечённого воздуха.
 func rift(r: Rift) -> void:
+	if Balance.RIFT_IN_AIR: WindFx.rift(r); return
 	var c := wind_of(r.source)
 	var way := Basis(r.along, Vector3.UP, r.along.cross(Vector3.UP))
 	var half := Balance.RIFT_LONG * 0.5

@@ -136,7 +136,7 @@ func _drop() -> void:
 static func title(q: Dictionary) -> String: return Roster.RANKS[q.level - 1] if q.kind == Roster.MAGE else Foes.LIST[q.kind].title
 
 static func tint(q: Dictionary) -> Color:
-	if q.kind == "mage": return [Look.FIRE, Look.WIND, Color(0.93, 0.80, 0.42)][q.school]
+	if q.kind == "mage": return [Look.FIRE, Look.WIND, Color(0.93, 0.80, 0.42), Look.ICE][q.school]
 	return {sword = Color(0.78, 0.84, 0.92), shield = Color(0.45, 0.68, 0.98), heavy = Color(0.86, 0.46, 0.42), archer = Color(0.62, 0.86, 0.42)}[q.kind]
 
 ## Можно ли поставить сюда врага i.

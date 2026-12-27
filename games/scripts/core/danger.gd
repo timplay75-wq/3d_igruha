@@ -8,7 +8,7 @@ static func _flat(v: Vector3) -> Vector3: return Vector3(v.x, 0, v.z)
 static func fire(z: FirePillar, me: Vector3, vel: Vector3, care: float) -> float:
 	if z.fired and not z.burning(): return 0.0
 	var at := z.global_position
-	var r := Balance.PILLAR_RADIUS + 0.6
+	var r := z.radius + 0.6
 	if not z.fired:
 		var dist := _flat(me + vel * clampf(z.time_to_burst(), 0.15, 0.7) - at).length()
 		if dist < r: return 6.0 * (1.0 - dist / r) + 1.0
@@ -59,5 +59,5 @@ static func projectile(pr: Projectile, size: float, me: Vector3, vel: Vector3, b
 		var bend := 0.5 * Balance.BOLT_SPEED * deg_to_rad(Balance.BOLT_TURN) * t * t
 		var r := pr.radius + size + 0.30 + minf(bend, 0.9) * bends
 		return 2.6 * (1.0 - dist / r) + 0.4 if dist < r else 0.0
-	var blast := Balance.fireball_blast(pr.charge) * maxf(0.8, Balance.FIREBALL_NEAR + 0.1) + 0.5
+	var blast := pr.blast() * maxf(0.8, Balance.FIREBALL_NEAR + 0.1) + 0.5
 	return (3.0 + 6.0 * pr.charge) * (1.0 - dist / blast) + 0.6 if dist < blast else 0.0

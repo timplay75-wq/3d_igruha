@@ -84,7 +84,7 @@ func _physics_process(dt: float) -> void:
 	_go(dt)
 	for p in get_tree().get_nodes_in_group("pillars"):
 		var z := p as FirePillar
-		if z.burning() and _flat(z.global_position).length() < Balance.PILLAR_RADIUS + radius() * 0.5: feed(Balance.VORTEX_HEAT_GROUND * dt)
+		if z.burning() and _flat(z.global_position).length() < z.radius + radius() * 0.5: feed(Balance.VORTEX_HEAT_GROUND * dt)
 	for q in Combat.fields(self):
 		if not (q.hot() or q.cold()) or not q.covers(global_position, global_position, radius() * 0.5): continue
 		if q.hot(): feed(Balance.VORTEX_HEAT_GROUND * dt)

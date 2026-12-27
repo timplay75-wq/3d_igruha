@@ -41,6 +41,7 @@ var push := 2.0
 var stagger := 0.0
 var power := 1.0                       ## сила волны
 var boom := 1.0                        ## во сколько раз шире взрыв: ветер раздул
+var wide := 1.0                        ## фаербол в режиме крупнее или мельче обычного, и взрыв тоже
 var _fire := 0.0                       ## сколько метров снаряд уже пролетел над ней
 var _gone := 0.0                       ## сколько метров прошёл разрез: на первых он раскрывается
 var _met: Array[Node] = []             ## кого разрез уже рассёк и какой вихрь его уже отклонил
@@ -61,7 +62,8 @@ static func spawn(src: Mage, k: Kind, c: float, dir := Vector3.ZERO) -> Projecti
 		p.life = {Kind.BLADE: Balance.BLADE_RANGE, Kind.WAVE: Balance.WAVE_RANGE, Kind.DRILL: Balance.DRILL_RANGE}[k] / speed
 	else:
 		p.vel = dir * Balance.fireball_speed(c)
-		p.radius = Balance.fireball_radius(c)
+		p.wide = src.size(Spells.School.FIRE)
+		p.radius = Balance.fireball_radius(c) * p.wide
 		p.life = 2.6
 	if p.cuts():
 		p.school = Spells.School.WIND
@@ -86,6 +88,9 @@ func _enter(src: Mage, dir: Vector3, from: Vector3) -> Projectile:
 	p.add_to_group("projectiles")
 	p.reset_physics_interpolation()
 	return p
+
+## Радиус взрыва фаербола: заряд, режим хозяина и ветер, если раздул.
+func blast() -> float: return Balance.fireball_blast(charge) * wide * boom
 
 ## Режет насквозь, а не бьёт в одного.
 func cuts() -> bool: return kind >= Kind.BLADE and kind <= Kind.DRILL
@@ -279,7 +284,7 @@ func _passes(from: Vector3, step: Vector3, m: Fighter) -> float:
 	var t := o.dot(d) / d.length_squared()
 	if t <= 0.0 or t > 1.0: return 2.0
 	var gap := (o - d * t).length() - m.hit_radius()
-	if gap > Balance.fireball_blast(charge) * Balance.FIREBALL_NEAR: return 2.0
+	if gap > blast() * Balance.FIREBALL_NEAR: return 2.0
 	return 2.0 if Combat.wall_between(self, from, m.chest()) else t
 
 ## Когда отрезок входит в круг (в долях шага). 2.0 = не входит.
@@ -312,5 +317,5 @@ func _burst(normal: Vector3, target: Fighter) -> void:
 			h.push = vel.normalized() * push
 			target.take_hit(h)
 	elif kind == Kind.FIREBALL and not eaten:
-		Combat.explode(self, global_position, Balance.fireball_blast(charge) * boom, Balance.fireball_damage(charge), Hit.Kind.FIREBALL, source, target, lerpf(4.0, 10.0, charge), lerpf(0.18, 0.5, charge))
+		Combat.explode(self, global_position, blast(), Balance.fireball_damage(charge), Hit.Kind.FIREBALL, source, target, lerpf(4.0, 10.0, charge), lerpf(0.18, 0.5, charge))
 	queue_free()

@@ -279,7 +279,7 @@ func _danger(vel: Vector3) -> float:
 		if p and not p.dead: sum += Danger.projectile(p, me.hit_radius(), at, vel, 0.4)
 	# из струи огнемёта выходит вбок и подбирается сбоку
 	var m := foe as Mage
-	if m and m.act == Mage.Act.FLAME and _off().length() < Balance.FLAME_RANGE + 1.0:
+	if m and m.act == Mage.Act.FLAME and _off().length() < m.flame_range() + 1.0:
 		var off := _flat(at + vel * 0.4 - m.global_position)
 		var ang := rad_to_deg(m.facing().angle_to(off))
 		if ang < 30.0: sum += (1.0 - ang / 30.0) * 2.0 * (0.3 if _brave else 1.0)

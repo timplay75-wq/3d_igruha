@@ -41,7 +41,7 @@ func _ready() -> void:
 			Sfx.play("pillar_burst", p.global_position)
 			var l := Sfx.loop("ground_fire_loop", p, 0.0)
 			var tw := l.create_tween()
-			tw.tween_interval(Balance.PILLAR_BURN_TIME - 0.3)
+			tw.tween_interval(p.burn - 0.3)
 			tw.tween_property(l, "volume_db", -50.0, 0.9)
 			tw.tween_callback(l.queue_free)))
 	mage.blade_fired.connect(func(p: Projectile) -> void:

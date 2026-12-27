@@ -344,6 +344,9 @@ func _run_charge(dt: float) -> void:
 		if drill: shove(-facing() * Balance.DRILL_RECOIL * c); blade_fired.emit(p)
 		else: fireball_thrown.emit(p)
 
+## Докуда бьёт струя в чистом поле.
+func flame_range() -> float: return Balance.FLAME_RANGE * size(Spells.School.FIRE)
+
 func _run_flame(dt: float) -> void:
 	if act_time < Balance.FLAME_WINDUP: return
 	if (not _held.flame and act_time > Balance.FLAME_WINDUP + 0.2) or mana <= 0.0 or not control:
@@ -353,18 +356,18 @@ func _run_flame(dt: float) -> void:
 	flaming = true
 	mana = maxf(0.0, mana - Balance.FLAME_COST * dt)
 	var from := chest()
-	flame_reach = Combat.free_distance(self, from, facing(), Balance.FLAME_RANGE)
+	flame_reach = Combat.free_distance(self, from, facing(), flame_range())
 	_flame_tick -= dt
 	if _flame_tick > 0.0: return
 	_flame_tick += Balance.FLAME_TICK
 	for v in Combat.vortexes(self):
-		if _in_cone(v.global_position, v.radius() * 0.7, minf(Balance.FLAME_RANGE, flame_reach + 0.5), Balance.FLAME_ANGLE): v.feed(Balance.VORTEX_HEAT * Balance.FLAME_TICK)
+		if _in_cone(v.global_position, v.radius() * 0.7, minf(flame_range(), flame_reach + 0.5), Balance.FLAME_ANGLE): v.feed(Balance.VORTEX_HEAT * Balance.FLAME_TICK)
 	Combat.heat(self, from, from + facing() * (flame_reach + 0.4), 0.3, Balance.FLAME_TICK, self)
 	for m in Combat.fighters(self):
 		if m == self or not m.alive(): continue
 		var to := m.chest() - from
 		var d := to.length()
-		if d - m.hit_radius() > Balance.FLAME_RANGE or d - m.hit_radius() > flame_reach + 0.5: continue
+		if d - m.hit_radius() > flame_range() or d - m.hit_radius() > flame_reach + 0.5: continue
 		var slack := rad_to_deg(atan2(m.hit_radius(), maxf(d, 0.3)))
 		if rad_to_deg(facing().angle_to(to)) > Balance.FLAME_ANGLE + slack: continue
 		if Combat.wall_between(self, from, m.chest()): continue

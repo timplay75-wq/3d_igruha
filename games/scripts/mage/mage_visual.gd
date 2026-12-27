@@ -296,6 +296,7 @@ func _listen() -> void:
 		_throw = 1.0
 		Fx.gust(mage, mage.muzzle(), mage.facing(), waves))
 	mage.spell_cast.connect(func(_id: String) -> void: _hand = -_hand)
+	mage.mode_changed.connect(func(_m: Mage.Mode) -> void: _stretch_flame())
 	mage.dashed.connect(func(d: Vector3) -> void:
 		_ghosts = 3
 		_ghost_in = 0.0
@@ -325,7 +326,7 @@ func _listen() -> void:
 		Fx.add_shake(0.35)
 		Fx.hit_stop(0.05))
 	mage.backfired.connect(func(power: float) -> void:
-		Fx.explosion(mage.muzzle(), Balance.fireball_blast(power) * 0.6, power * 0.7, true))
+		Fx.explosion(mage.muzzle(), Balance.fireball_blast(power) * mage.size(Spells.School.FIRE) * 0.6, power * 0.7, true))
 	mage.healed.connect(func(_x: float) -> void:
 		_flash = 0.7; _flash_color = Fx.HEAL
 		Fx.sparks(mage.global_position + Vector3.UP * 0.4, Vector3.UP, Fx.HEAL, 26, 4.5, 40.0, 0.9, 0.9, -1.0)
@@ -341,6 +342,16 @@ func _shows_hit() -> bool: return mage.act != Mage.Act.PUNCH
 func _on_died(h: Hit) -> void:
 	super(h)
 	if h.push.length() > 0.5: Fx.sparks(mage.chest(), h.push.normalized(), mana_color, 30, 8.0, 60.0, 1.2, 0.8)
+
+## Струя огнемёта на экране той же длины, что бьёт: в режиме длиннее или короче.
+func _stretch_flame() -> void:
+	var k := mage.size(Spells.School.FIRE)
+	for q: Array in [[flame, 21.0], [flame_sparks, 25.0]]:
+		var pm := (q[0] as GPUParticles3D).process_material as ParticleProcessMaterial
+		pm.initial_velocity_min = 16.0 * k
+		pm.initial_velocity_max = q[1] * k
+		pm.damping_min = 25.0 * k
+		pm.damping_max = 30.0 * k
 
 ## Мантия и рост под уровень противника.
 func dress(l: AILevel) -> void:
@@ -582,7 +593,7 @@ func _cast_fx(dt: float) -> void:
 	if charging:
 		var c := mage.charge
 		var full := c >= 0.999
-		var r := lerpf(0.09, Balance.fireball_radius(1.0) * 0.82, pow(c, 0.8)) * (1.0 + (0.06 * sin(_t * 34.0) if full else 0.02 * sin(_t * 21.0)))
+		var r := lerpf(0.09, Balance.fireball_radius(1.0) * mage.size(Spells.School.FIRE) * 0.82, pow(c, 0.8)) * (1.0 + (0.06 * sin(_t * 34.0) if full else 0.02 * sin(_t * 21.0)))
 		var mid := (hl + hr) * 0.5
 		var at := Vector3(mid.x * 0.5, mid.y + 0.08, mid.z + 0.10 + r * 0.75)
 		orb.position = at
@@ -610,7 +621,7 @@ func _cast_fx(dt: float) -> void:
 	_jet = move_toward(_jet, 1.0 if mage.flaming else 0.0, dt * 9.0)
 	jet.visible = _jet > 0.01
 	if jet.visible:
-		var long := minf(4.2, maxf(0.5, mage.flame_reach)) * _jet
+		var long := minf(4.2 * mage.size(Spells.School.FIRE), maxf(0.5, mage.flame_reach)) * _jet
 		jet.basis = Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3(0.6 + 0.4 * _jet, long, 0.6 + 0.4 * _jet))
 		jet.position = Vector3(0, 0, long * 0.5)
 		jet_mat.set_shader_parameter("life", 0.12 + 0.3 * (1.0 - _jet))

@@ -356,6 +356,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action("rules") and not (e is InputEventKey and (e as InputEventKey).alt_pressed):
 		pause(menu.last)
 		get_viewport().set_input_as_handled()
+	elif e.is_action("tree") or e.is_action("hero"):
+		pause("tree" if e.is_action("tree") else "hero")
+		get_viewport().set_input_as_handled()
 	elif _asks_next(e): next()
 
 ## После боя любая клавиша зовёт следующий. На карте со стражей герой ещё ходит, поэтому только Enter.

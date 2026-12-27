@@ -282,7 +282,7 @@ func bolt(p: Projectile, c: Color) -> void:
 		sparks(at, normal, now, 14 if target else 9, 7.0, 65.0)
 		light(at, now, 3.0, 4.0, 0.2))
 
-func _mana_of(m: Mage) -> Color: return MANA_HERO if m.is_player else MANA_FOE
+func _mana_of(m: Fighter) -> Color: return MANA_HERO if m.is_player else MANA_FOE
 
 func _turned(p: Projectile) -> void:
 	glow(p.global_position, WIND, 1.8, 0.18, 2.6)
@@ -739,7 +739,7 @@ func _steel(at: Vector3, way: Basis, reach: float, angle: float, time: float, en
 ## Взмах мечом. hand: с какой стороны начал, 1 справа, -1 слева.
 func slash(who: Fighter, reach: float, angle: float, hand: float) -> void:
 	var way := Basis.looking_at(who.facing()) * Basis(Vector3.BACK, 0.10 * hand) * Basis.from_scale(Vector3(-hand, 1.0, 1.0))
-	_steel(who.global_position + Vector3.UP * 1.12, way, reach, angle, 0.10, 1.7)
+	_steel(who.global_position + Vector3.UP * 1.12 * who.tall(), way, reach, angle, 0.10, 1.7)
 
 ## Удар сверху: дуга от затылка до земли, в конце меч бьёт в камни.
 func chop(who: Fighter, reach: float, time: float) -> void:
@@ -747,7 +747,7 @@ func chop(who: Fighter, reach: float, time: float) -> void:
 	var side := f.cross(Vector3.UP)
 	# середина дуги смотрит вперёд и вверх, край идёт сверху вниз
 	var mid := (f + Vector3.UP * 0.75).normalized()
-	_steel(who.global_position + Vector3.UP * 0.95, Basis(mid.cross(side), side, -mid), reach, 66.0, time, 2.2)
+	_steel(who.global_position + Vector3.UP * 0.95 * who.tall(), Basis(mid.cross(side), side, -mid), reach, 66.0, time, 2.2)
 	get_tree().create_timer(time, false).timeout.connect(func() -> void:
 		if world == null or not is_instance_valid(who): return
 		var at := who.global_position + f * (reach - 0.35)

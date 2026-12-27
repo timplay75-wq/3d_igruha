@@ -84,7 +84,7 @@ func think(it: Intent, dt: float) -> void:
 	_lunge_in -= dt
 	# герой только что отпрыгнул: сразу снова он не успеет, самое время рвануть второму
 	var m := foe as Mage
-	if m and m.act == Mage.Act.DASH: _open_until = _now + 0.45; _lunge_in = minf(_lunge_in, Balance.LUNGE_EVERY * 0.35)
+	if m and m.act == Mage.Act.DASH: _open_until = _now + 0.45; _lunge_in = minf(_lunge_in, Balance.LUNGE_EVERY * 0.35 * me.lunge_rest)
 	it.aim = _aim() if errand == Vector3.INF else me.chest() + (_move if _move.length() > 0.1 else me.facing()) * 3.0
 	if not foe.alive() or _now < _wake or mood == Mood.STAND: return
 	_brave_for -= dt
@@ -109,21 +109,21 @@ func _gap() -> float: return _off().length() - foe.hit_radius()
 func _aim() -> Vector3:
 	var left := 0.1
 	if me.winding():
-		left = Knight.numbers(me.act).windup - me.act_time + 0.05
+		left = me.blow(me.act).windup - me.act_time + 0.05
 		if me.act == Knight.Act.LUNGE: left += maxf(0.0, _off().length() - 0.8) / Balance.LUNGE_SPEED
 	return foe.chest() + _flat(foe.velocity) * clampf(left, 0.0, 0.6) * 0.85
 
 # ================================================================ удары
 func _pick_next() -> void:
-	var heavy := 0.28 + 0.15 * mini(_stopped, 2)
-	_next = Knight.Act.CHOP if _rng.randf() < heavy else Knight.Act.SWING
+	var heavy := me.hard_share + 0.15 * mini(_stopped, 2)
+	_next = me.hard_blow() if _rng.randf() < heavy else Knight.Act.SWING
 
 func _strike(it: Intent) -> void:
 	if role == Role.FLANK or _rest > 0.0 or role == Role.GUARD and _gap() > 2.4: return
 	var a := _next
 	var m := foe as Mage
 	if m and m.act == Mage.Act.CHARGE: a = Knight.Act.SWING           # успеть сбить заряд
-	elif foe.shielded(): a = Knight.Act.CHOP                         # щит быстрым ударом не возьмёшь
+	elif foe.shielded() and me.hard_blow() == Knight.Act.CHOP: a = Knight.Act.CHOP   # мана-щит быстрым ударом не возьмёшь
 	# от бегущего меч отстаёт, такого достанет только выпад
 	var flees := _flat(foe.velocity).dot(_off().normalized()) > 2.0
 	if me.reaches(foe, a, 0.25) and not (flees and _gap() > 1.05):
@@ -137,24 +137,25 @@ func _strike(it: Intent) -> void:
 func _go(it: Intent, a: Knight.Act) -> void:
 	it.swing = a == Knight.Act.SWING
 	it.chop = a == Knight.Act.CHOP
+	it.bash = a == Knight.Act.BASH
 	it.lunge = a == Knight.Act.LUNGE
 	squad.strikes(me, a)
 	_ready_at = INF
 	blows += 1
-	if a == Knight.Act.LUNGE: _lunge_in = _rng.randf_range(Balance.LUNGE_EVERY, Balance.LUNGE_EVERY * 1.8)
+	if a == Knight.Act.LUNGE: _lunge_in = _rng.randf_range(Balance.LUNGE_EVERY, Balance.LUNGE_EVERY * 1.8) * me.lunge_rest
 	# быстрые удары идут по два и по три подряд, после тяжёлого дух переводит дольше
 	if a == Knight.Act.SWING and _combo < 2 and _rng.randf() < 0.5: _combo += 1; _pick_next(); return
 	_combo = 0
 	# после выпада он вплотную к герою и часто бьёт ещё раз
 	if a == Knight.Act.LUNGE and _rng.randf() < 0.65: _next = Knight.Act.SWING; return
-	_after(0.4, 0.9) if a != Knight.Act.CHOP else _after(0.7, 1.2)
+	_after(0.4, 0.9) if a != me.hard_blow() else _after(0.7, 1.2)
 
 ## Готов ударить прямо сейчас: такому отряд уступает очередь охотнее.
 func ready_to_hit() -> bool: return _rest <= 0.0 and me.act == Knight.Act.NONE and (_lunge_in <= 0.2 and _gap() < Balance.LUNGE_FAR + 0.5 or _gap() < 1.8)
 
 ## Отдых считается с конца удара.
 func _after(from: float, to: float) -> void:
-	_rest = _rng.randf_range(from, to) + (Knight.numbers(me.act).time - me.act_time if me.striking() else 0.0)
+	_rest = _rng.randf_range(from, to) + (me.blow(me.act).time - me.act_time if me.striking() else 0.0)
 	_pick_next()
 
 ## Рвётся, когда герой далеко, на экране и на пути никого. От бегущего рвётся охотнее.
@@ -201,7 +202,7 @@ func _goal() -> Array:
 			var apart := rad_to_deg(his.signed_angle_to(off, Vector3.UP))
 			if his.length() < off.length() + 1.0 and absf(apart) < 70.0:
 				return [at + way.rotated(Vector3.UP, deg_to_rad(70.0 - absf(apart)) * (1.0 if apart >= 0.0 else -1.0)) * 1.9, 0.3]
-	return [at, 1.15 + foe.hit_radius()]
+	return [at, 0.75 + me.hit_radius() + foe.hit_radius()]
 
 func _inside(p: Vector3) -> Vector3: return Place.now.hold(p, 1.0)
 
@@ -239,10 +240,13 @@ func _steer() -> Vector3:
 	return out
 
 func _under(k: Knight, p: Vector3) -> bool:
+	if k.act == Knight.Act.SHOT:
+		var bow := _flat(k.global_position)
+		return Geometry3D.get_closest_point_to_segment(p, bow, bow + k.facing() * Balance.ARROW_RANGE).distance_to(p) < 0.9
 	if k.act == Knight.Act.LUNGE:
 		var from := _flat(k.global_position)
 		return Geometry3D.get_closest_point_to_segment(p, from, from + k.facing() * (Balance.LUNGE_FAR + 1.0)).distance_to(p) < 1.2
-	var b := Knight.numbers(k.act)
+	var b := k.blow(k.act)
 	var to := p - _flat(k.global_position)
 	return to.length() < b.reach + 0.6 and rad_to_deg(k.facing().angle_to(to)) < b.angle + 12.0
 
@@ -260,10 +264,10 @@ func _danger(vel: Vector3) -> float:
 		var s: Array = _seen[id]
 		if _now < s[0] or not s[1]: continue
 		var p := instance_from_id(id) as Projectile
-		if p and not p.dead: sum += Danger.projectile(p, me.hit_radius(), at, vel, 0.4)
+		if p and not p.dead and not (p.kind == Projectile.Kind.BOLT and me.holds(p.global_position)): sum += Danger.projectile(p, me.hit_radius(), at, vel, 0.4)
 	# из струи огнемёта выходит вбок и подбирается сбоку
 	var m := foe as Mage
-	if m and m.act == Mage.Act.FLAME and _off().length() < Balance.FLAME_RANGE + 1.0:
+	if m and m.act == Mage.Act.FLAME and not me.holds(m.global_position) and _off().length() < Balance.FLAME_RANGE + 1.0:
 		var off := _flat(at + vel * 0.4 - m.global_position)
 		var ang := rad_to_deg(m.facing().angle_to(off))
 		if ang < 30.0: sum += (1.0 - ang / 30.0) * 2.0 * (0.3 if _brave else 1.0)

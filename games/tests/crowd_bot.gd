@@ -17,7 +17,7 @@ func think(it: Intent, dt: float) -> void:
 	# в кого бить: в ближнего, иногда в мага
 	if _target == null or not _target.alive() or _in <= 0.0:
 		_target = near
-		for f in live: if f is Mage and d > 4.5 and _rng.randf() < 0.5: _target = f
+		for f in live: if (f is Mage or f is Archer) and d > 4.5 and _rng.randf() < 0.5: _target = f
 	if _in <= 0.0: _in = 0.1; _move = _steer(at, live)
 	it.move = Vector2(_move.x, _move.z)
 	var lead := _flat(_target.velocity) * _flat(_target.global_position).distance_to(at) / (Balance.BOLT_SPEED if mage.act != Mage.Act.CHARGE else Balance.fireball_speed(1.0)) * 0.8
@@ -29,7 +29,14 @@ func think(it: Intent, dt: float) -> void:
 		if k == null or not k.winding(): _seen.erase(f); continue
 		if not _seen.has(f): _seen[f] = [_t + react + _rng.randf_range(-0.05, 0.08), _rng.randf() < alert]
 		var s: Array = _seen[f]
-		if _t < s[0] or not s[1] or _flat(k.global_position).distance_to(at) > Knight.numbers(k.act).reach + 0.9 + (4.0 if k.act == Knight.Act.LUNGE else 0.0): continue
+		if k.act == Knight.Act.SHOT:
+			# от лучника уходит вбок, когда линия побелела, и только если она идёт в него
+			if not s[1] or k.act_time < k.blow(k.act).windup - k.blow(k.act).lock + react * 0.5: continue
+			s[1] = false
+			var far := at - _flat(k.global_position)
+			if absf(far.cross(k.facing()).y) > 0.9 or mage.dash_charges < 1.0: continue
+			it.dash = true; var out := _open(k.facing().cross(Vector3.UP) * _side); it.move = Vector2(out.x, out.z); return
+		if _t < s[0] or not s[1] or _flat(k.global_position).distance_to(at) > k.blow(k.act).reach + 0.9 + (4.0 if k.act == Knight.Act.LUNGE else 0.0): continue
 		s[1] = false
 		if mage.dash_charges >= 1.0:
 			var away := (at - _flat(k.global_position)).normalized()

@@ -18,7 +18,7 @@ uniform float windy_trim = 0.0;
 varying vec3 local;
 void vertex() { local = VERTEX; }
 void fragment() {
-	vec3 n = normalize(FRONT_FACING ? NORMAL : -NORMAL);
+	vec3 n = normalize(NORMAL);                       // изнанку ткани Godot разворачивает к камере сам
 	vec3 c = pow(COLOR.rgb, vec3(2.2));
 	float e = 1.0 - COLOR.a;
 	c = mix(c, vec3(min(c.g, c.b), c.r * 0.72, c.r * 0.60), mix(windy, windy_trim, step(0.5, e)));

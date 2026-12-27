@@ -28,10 +28,12 @@ var potion := false
 var swing := false
 var chop := false
 var lunge := false
+var bash := false                     ## удар щитом
+var shot := false                     ## натянуть лук и выстрелить
 
 func clear() -> void:
 	move = Vector2.ZERO
 	bolt = false; fireball = false; flame = false; pillar = false; punch = false
 	blade = false; gust = false; vortex = false; sweep = false; rift = false; wave = false; drill = false
 	dash = false; shield = false; potion = false
-	swing = false; chop = false; lunge = false
+	swing = false; chop = false; lunge = false; bash = false; shot = false

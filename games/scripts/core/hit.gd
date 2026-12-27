@@ -2,7 +2,7 @@ class_name Hit
 extends RefCounted
 ## Одно попадание.
 
-enum Kind { BOLT, FIREBALL, PILLAR, FLAME, BURN, PUNCH, BLADE, GUST, VORTEX, SLAM, SWORD }
+enum Kind { BOLT, FIREBALL, PILLAR, FLAME, BURN, PUNCH, BLADE, GUST, VORTEX, SLAM, SWORD, ARROW }
 
 var kind := Kind.BOLT
 var amount := 0.0
@@ -14,6 +14,7 @@ var breaks_cast := true
 var burns := false                ## поджигает
 var heavy := false                ## ломает щит при любой силе
 var ground := false               ## жжёт горящая земля, а не струя
+var held := false                 ## пришлось в щит рыцаря: прошло мало, с ног не сбило
 
 var fanned := false               ## ветер раздул огонь на горящем
 

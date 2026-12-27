@@ -58,6 +58,21 @@ func _ready() -> void:
 	_load_roster()
 	apply()
 
+# ------------------------------------------------------------ выход
+## Выйти из игры.
+func leave() -> void:
+	settle()
+	get_tree().quit()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST: settle()
+
+## Движок зависает навсегда, если закрыть его, пока он собирает шейдеры (первый запуск, только что сменили карту): его потоки
+## засыпают, не дождавшись друг друга. Поэтому картинку останавливаем, чтобы не просила новых, а начатые даём дособрать.
+func settle() -> void:
+	RenderingServer.render_loop_enabled = false
+	WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(func() -> void: pass))
+
 # ------------------------------------------------------------ клавиши
 static func event_of(v: Variant) -> InputEvent:
 	if v == null: return null

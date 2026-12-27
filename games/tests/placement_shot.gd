@@ -32,4 +32,4 @@ func _ready() -> void:
 	for i in 4: await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s_%s%s.png" % [out, "placement" if where == "place" else where, map, tag])
-	get_tree().quit()
+	Settings.leave()

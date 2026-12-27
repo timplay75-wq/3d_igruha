@@ -29,6 +29,7 @@ var _tops := {}                       ## имя узла -> [материал, �
 var _cloth := {}                      ## знамя -> его материал
 
 func _ready() -> void:
+	maze = true
 	hero_at = _spot("At_Hero")
 	foe_at = Vector3(hero_at.x, 0, hero_at.z - 5.0)
 	covers = covers_of(self)

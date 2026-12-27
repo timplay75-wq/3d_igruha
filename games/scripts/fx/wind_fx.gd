@@ -72,3 +72,113 @@ static func cut(m: Fighter, along: Vector3, c: Color, lit: bool) -> void:
 	if lit: Fx.fire_burst(m.chest(), 0.5, 9, 3.0, 0.45)
 	Fx.add_shake(0.3)
 	Fx.hit_stop(0.05)
+
+# ------------------------------------------------------------ волна
+## Цвет ветра в руках: свой, а в огненном и ледяном режиме огненный и ледяной.
+static func hue(m: Mage) -> Color:
+	if m.mode == Mage.Mode.FIRE and Balance.WIND_FEEDS_FIRE: return Fx.FIRE
+	return IceFx.of(m) if m.mode == Mage.Mode.ICE and Balance.WIND_TAKES_ICE else Fx.wind_of(m)
+
+## Дуга, как у разреза: остриём вперёд (-Z), половина ширины единица.
+static func arc(c: Color, energy: float, at := Vector3.ZERO) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = Fx.shared("sickle", Fx._sickle)
+	m.material_override = Fx.mat(Fx.SH_BLADE, {color = c, energy = energy})
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.position = at
+	return m
+
+## Воздух тянется со всех сторон к одной точке: что-то сильное копится.
+static func pull(c: Color, radius: float, n := 30, life := 0.3) -> GPUParticles3D:
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE_SURFACE
+	pm.emission_sphere_radius = radius
+	pm.radial_velocity_min = -radius / life
+	pm.radial_velocity_max = -radius / life * 0.6
+	pm.tangential_accel_min = 10.0
+	pm.tangential_accel_max = 18.0
+	pm.gravity = Vector3.ZERO
+	pm.particle_flag_align_y = true
+	pm.scale_min = 0.4
+	pm.scale_max = 0.9
+	pm.scale_curve = Fx.curve([Vector2(0, 0), Vector2(0.4, 1), Vector2(1, 0.3)])
+	var p := Fx.particles(n, life, Fx.quad(Vector2(0.05, 0.34)), Fx.spark_mat(c, 3.0), pm)
+	p.local_coords = true
+	return p
+
+## Замах волны: серп копится у бедра за спиной, расходится на три дуги и в последний миг проносится вперёд. on: тело мага, side: с какого бока.
+static func gather(m: Mage, on: Node3D, side: float) -> void:
+	var c := hue(m)
+	var g := Node3D.new()
+	g.position = Vector3.UP * Balance.CHEST
+	g.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var fan: Array[MeshInstance3D] = []
+	for e: float in [6.0, 3.5, 3.5]: fan.append(arc(c, 0.0)); fan[-1].set_meta("e", e); g.add_child(fan[-1])
+	var air := pull(c, 1.1)
+	air.position.z = -0.5
+	g.add_child(air)
+	var tick := Fx.Ticker.new()
+	tick.each = func(_dt: float) -> void:
+		if m.act != Mage.Act.WAVE: g.queue_free(); return
+		var f := clampf(m.act_time / Balance.WAVE_WINDUP, 0.0, 1.0)
+		var wide := lerpf(0.35, 0.95, f)
+		# вперёд у тела смотрит +Z, у дуги -Z, отсюда пол-оборота
+		g.rotation.y = PI + side * deg_to_rad(lerpf(70.0, 128.0, smoothstep(0.0, 0.4, f)) * (1.0 - smoothstep(0.76, 1.0, f)))
+		for i in 3:
+			fan[i].scale = Vector3(wide, 1.0, wide)
+			fan[i].position = Vector3(0, [0.0, 0.42, -0.42][i] * f, -0.42 - 0.10 * f)
+			(fan[i].material_override as ShaderMaterial).set_shader_parameter("energy", float(fan[i].get_meta("e")) * (0.25 + 0.75 * f * f))
+	g.add_child(tick)
+	on.add_child(g)
+	tick.each.call(0.0)
+
+## Бросок волны. Из-под ног бьёт пыль, а дальше её ведёт rides.
+static func wave(p: Projectile) -> void:
+	Fx.add_shake(0.12)
+	Fx.dust(p.source.global_position + Vector3.UP * 0.1, -p.vel.normalized(), 10, 4.5, 1.0, 0.5)
+	_rides(p)
+
+## Чего нет у разреза: о камень волна высекает искры во всю ширину, колонна рассекает её надвое, а в конце пути дуги не застывают, а проносятся дальше и тают.
+static func _rides(p: Projectile) -> void:
+	p.turned.connect(func() -> void: _strikes(p, p.global_position, p.vel.normalized(), 2.6))
+	p.parted.connect(func(rest: Projectile) -> void:
+		Fx.blade(rest)
+		if rest.lit: rest.caught_fire.emit()
+		_rides(rest))
+	p.burst.connect(func(at: Vector3, normal: Vector3, _t: Fighter) -> void:
+		if normal == Vector3.UP: _spent(at, p.vel.normalized(), p.radius, _of(p)); return
+		_strikes(p, at, p.vel.normalized(), p.radius)
+		Fx.add_shake(0.2))
+
+## Волна ударила о камень: искры и пыль там, где она его коснулась.
+static func _strikes(p: Projectile, at: Vector3, dir: Vector3, wide: float) -> void:
+	for u: float in [-0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75]:
+		var off := dir.cross(Vector3.UP) * u * wide
+		var w := Combat.ray(p, at + off - dir * 0.6, at + off + dir * 1.4)
+		if not w.is_empty(): _scrape(w, dir, _of(p))
+
+static func _of(p: Projectile) -> Color: return Fx.FIRE if p.lit else IceFx.of(p.source) if p.iced else Fx.wind_of(p.source)
+
+## Лезвие ветра чиркнуло по камню: искры отлетают вбок и назад, сыплется пыль.
+static func _scrape(w: Dictionary, dir: Vector3, c: Color) -> void:
+	var n: Vector3 = w.normal
+	Fx.sparks(w.position, (n + dir.bounce(n) * 0.6).normalized(), c, 9, 10.0, 34.0, 1.1, 0.32, 12.0)
+	Fx.dust(w.position, n, 4, 2.6, 0.8, 0.55)
+
+## Волна выдохлась: три дуги отрываются от места, где кончился её путь, тормозят и тают, вперёд уносит последние струи.
+static func _spent(at: Vector3, dir: Vector3, wide: float, c: Color) -> void:
+	var g := Node3D.new()
+	g.basis = Basis.looking_at(dir)
+	var fan: Array[ShaderMaterial] = []
+	for y: float in [0.0, 0.42, -0.42]:
+		var a := arc(c, 5.0 if y == 0.0 else 3.0, Vector3(0, y, absf(y) * 0.35))
+		a.scale = Vector3(wide, 1.0, wide)
+		g.add_child(a)
+		fan.append(a.material_override)
+	Fx._add(g, at)
+	var tw := g.create_tween().set_parallel()
+	tw.tween_property(g, "position", at + dir * 1.7, 0.34).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(g, "scale", Vector3(1.10, 0.35, 1.0), 0.34)
+	for mt in fan: tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 1.0, 0.0, 0.32).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.chain().tween_callback(g.queue_free)
+	for u: float in [-0.7, 0.0, 0.7]: Fx.sparks(at + dir.cross(Vector3.UP) * u * wide, dir, c, 7, 12.0, 9.0, 1.0, 0.34, 0.0)

@@ -15,6 +15,7 @@ var cape: MageCape
 var _hand := 1.0                      ## какой рукой следующий снаряд
 var _thrust := [0.0, 0.0]             ## выброс руки вперёд: левая, правая
 var _throw := 0.0
+var _fling := 0.0                     ## волна: обе руки проносятся от бедра к другому боку
 var _slam := 0.0
 var _block := 0.0
 var _ghost_in := 0.0
@@ -283,10 +284,12 @@ func _listen() -> void:
 		Fx.pillar(p))
 	mage.blade_fired.connect(func(p: Projectile) -> void:
 		if p.kind == Projectile.Kind.BLADE: _thrust[0 if _hand > 0.0 else 1] = 1.0
+		elif p.kind == Projectile.Kind.WAVE: _fling = 1.0
 		else: _throw = 1.0
 		_hand = -_hand
 		if p.kind == Projectile.Kind.DRILL: Fx.drill(p); Fx.add_shake(0.3 * p.charge)
-		else: Fx.blade(p))
+		else: Fx.blade(p)
+		if p.kind == Projectile.Kind.WAVE: WindFx.wave(p))
 	mage.swept.connect(func(got: Array[Fighter], lit: bool) -> void: Fx.sweep(mage, got, lit, _hand))
 	mage.rift_placed.connect(func(r: Rift) -> void: Fx.rift(r))
 	mage.vortex_placed.connect(func(v: Vortex) -> void:
@@ -334,6 +337,7 @@ func _listen() -> void:
 func _on_act(a: Mage.Act) -> void:
 	match a:
 		Mage.Act.CHARGE, Mage.Act.DRILL: _ready_ping = false; _sharp_ping = false
+		Mage.Act.WAVE: WindFx.gather(mage, self, _hand)
 		Mage.Act.DASH: tree.set("parameters/punch/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 
 func _shows_hit() -> bool: return mage.act != Mage.Act.PUNCH
@@ -355,7 +359,7 @@ func dress(l: AILevel) -> void:
 func reset() -> void:
 	super()
 	_shatter = -1.0; _bubble_raise = 0.0; _hits.clear()
-	_thrust = [0.0, 0.0]; _throw = 0.0; _slam = 0.0; _block = 0.0; _ghosts = 0
+	_thrust = [0.0, 0.0]; _throw = 0.0; _fling = 0.0; _slam = 0.0; _block = 0.0; _ghosts = 0
 	if cape: cape.snap.call_deferred()
 
 func _add_ripple(h: Hit) -> void:
@@ -384,6 +388,7 @@ func _leaning(v: Vector3) -> Vector3: return v.normalized() * 0.42 if _darting()
 func _arms(dt: float) -> void:
 	for i in 2: _thrust[i] = maxf(0.0, _thrust[i] - dt * 5.0)
 	_throw = maxf(0.0, _throw - dt * 3.2)
+	_fling = maxf(0.0, _fling - dt * 3.0)
 	_slam = maxf(0.0, _slam - dt * 2.6)
 	_block = maxf(0.0, _block - dt * 2.4)
 	var twist := 0.0
@@ -438,11 +443,11 @@ func _arms(dt: float) -> void:
 					twist = -s * 0.60 if done else s * 0.75
 				k = 40.0 if done else 20.0
 			Mage.Act.WAVE:
-				# обе руки уходят за плечо, потом швыряют серп
-				var f := minf(1.0, mage.act_time / Balance.WAVE_WINDUP)
-				pos = Vector3(_hand * 0.28 + s * 0.15, 1.28 + 0.16 * f, 0.10); dir = Vector3(-_hand * 0.3, 0.9, 0.2); palm = Vector3(-_hand * 0.4, 0, 1); weight = 1.0; curl = 0.1
-				twist = -_hand * 0.55 * f; bend = -0.10 * f
-				k = 22.0
+				# обе руки уходят к бедру за спину, корпус скручен: там копится серп
+				var f := smoothstep(0.0, 0.6, mage.act_time / Balance.WAVE_WINDUP)
+				pos = Vector3(_hand * lerpf(0.28, 0.46, f) + s * 0.11, lerpf(1.16, 1.02, f), lerpf(0.26, -0.12, f)); dir = Vector3(_hand * 0.75, 0.25, 0.1); palm = Vector3(-_hand * 0.2, 0.1, 1); weight = 1.0; curl = 0.1
+				twist = -_hand * 0.85 * f; bend = 0.10 * f
+				k = 30.0
 			Mage.Act.RIFT:
 				# рука вверх и рубит сверху вниз
 				var chop := mage.act_time >= Balance.RIFT_CAST
@@ -516,6 +521,12 @@ func _arms(dt: float) -> void:
 			pos = pos.lerp(Vector3(s * 0.15, 1.18, 0.55), f); dir = Vector3(-s * 0.1, 0.6, 0.8); palm = Vector3(0, -0.2, 1); weight = maxf(weight, f); curl = 0.0
 			bend = 0.26 * f
 			k = 46.0
+		# волна: руки и корпус проносятся к другому боку вслед за серпом
+		if _fling > 0.0 and (act == Mage.Act.NONE or act == Mage.Act.BOLT):
+			var f := smoothstep(0.0, 0.6, _fling)
+			pos = pos.lerp(Vector3(_hand * 0.34 + s * 0.13, 1.20, 0.44), f); dir = Vector3(_hand * 0.7, 0.2, 0.7); palm = Vector3(_hand * 0.2, -0.3, 1); weight = maxf(weight, f); curl = 0.0
+			twist -= _hand * 0.55 * f; bend = 0.18 * f
+			k = 44.0
 		# столб: руки рывком вверх, огонь следом
 		if _slam > 0.0 and (act == Mage.Act.PILLAR or act == Mage.Act.NONE):
 			var f := smoothstep(0.0, 0.5, _slam)

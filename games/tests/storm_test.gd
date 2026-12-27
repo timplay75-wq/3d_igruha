@@ -8,7 +8,7 @@ func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("only="): only = s.trim_prefix("only=").split(",")
 	await open(Kit.WIND)
 	take_hands()
-	for part: String in ["sweep", "rift"]:
+	for part: String in ["sweep", "rift", "wave"]:
 		if only.is_empty() or part in only: await call("_" + part)
 	finish()
 ## Удар по мне посреди моего каста.
@@ -36,3 +36,17 @@ func _rift() -> void:
 		await cast("rift"); await wait(0.2); var drawn := Fx.world.get_child_count() - before; await wait(0.3); var dmg := blade(); await wait(1.6)
 		check("рассечение, вид %d: урон %.0f, до удара видно %d, потом убрано всё (%d)" % [look, dmg, drawn, Fx.world.get_child_count() - before], near(dmg, Balance.RIFT_DAMAGE) and drawn >= 1 and Fx.world.get_child_count() <= before)
 	Rules.use("new")
+# ------------------------------------------------------------ волна
+## Герой и враг по разные стороны колонны (-5.7, -3.9). off: на сколько враг в стороне от неё, aim: на сколько в стороне летит волна.
+func _behind(off: float, aim: float) -> void:
+	await fresh(6.0); h.global_position = Vector3(-1.6, 0, -3.9 + aim); f.global_position = Vector3(-8.2, 0, -3.9 + off); turn = Vector3(0, 0, aim - off)
+	for m: Mage in [h, f]: m.reset_physics_interpolation()
+	await wait(0.1); await cast("wave"); await wait(0.9); turn = Vector3.ZERO
+func _wave() -> void:
+	await fresh(5.0); var at := [h.clock, -1.0]; h.blade_fired.connect(func(_p: Projectile) -> void: at[1] = h.clock - at[0], CONNECT_ONE_SHOT)
+	await cast("wave"); await wait(0.42); act = "bolt"; await wait(0.2); act = ""; await wait(0.5)
+	check("волна вылетает через %.2f с, урон %.0f, следом сразу снаряд %.0f" % [at[1], blade(), got(Hit.Kind.BOLT)], near(at[1], 0.28, 0.03) and near(blade(), 30.0) and got(Hit.Kind.BOLT) > 0.0)
+	for q: Array in [[0.0, 0.0, 0.0, "прямо за колонной цел"], [1.5, 0.0, 30.0, "рядом с колонной достало крылом"], [0.0, 1.3, 0.0, "крыло сквозь колонну не бьёт"], [1.3, 1.3, 30.0, "мимо колонны серединой"]]:
+		await _behind(q[0], q[1]); check("волна и колонна, %s: %.0f" % [q[3], blade()], near(blade(), q[2]))
+	await wait(0.6); check("куски волны за собой убрали", get_tree().get_nodes_in_group("projectiles").is_empty())
+	Rules.pick("wave_pace", 1); await _behind(1.5, 0.0); check("правило «как было»: колонна гасит волну целиком: %.0f" % blade(), blade() == 0.0); Rules.use("new")

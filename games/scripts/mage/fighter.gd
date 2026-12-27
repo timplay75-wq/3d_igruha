@@ -76,6 +76,8 @@ func against(m: Fighter) -> bool: return m != null and m != self and m.is_player
 func facing() -> Vector3: return Vector3(sin(yaw), 0, cos(yaw))
 func chest() -> Vector3: return global_position + Vector3.UP * Balance.CHEST
 func hit_radius() -> float: return Balance.BODY_RADIUS
+## Во сколько раз он выше обычного человека.
+func tall() -> float: return 1.0
 func shielded() -> bool: return false
 func visual() -> BodyVisual: return get_node_or_null("Visual") as BodyVisual
 func braced() -> bool: return clock < _braced_until

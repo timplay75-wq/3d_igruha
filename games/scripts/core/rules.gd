@@ -180,6 +180,13 @@ const TABLE: Array[Array] = [
 	["kn_own", KNIGHTS, "Меч задевает своих", [
 		["да", {KNIGHT_HITS_OWN = true}],
 		["нет", {KNIGHT_HITS_OWN = false}]], 0],
+	["br_hp", KNIGHTS, "Снарядов на сильного", [
+		["12", {BRUTE_HP = 108.0}],
+		["9", {BRUTE_HP = 81.0}],
+		["16", {BRUTE_HP = 144.0}]], 0],
+	["br_steady", KNIGHTS, "Сильного рыцаря сбивает", [
+		["только сильное", {BRUTE_STEADY = true}],
+		["как всех", {BRUTE_STEADY = false}]], 0],
 ]
 
 enum { ID, GROUP, TITLE, VARIANTS, ADVICE }

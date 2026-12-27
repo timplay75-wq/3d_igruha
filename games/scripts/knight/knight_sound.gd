@@ -4,6 +4,8 @@ extends Node3D
 
 const GLINT := {Knight.Act.CHOP: ["sword_ready", 0.0, 0.9], Knight.Act.LUNGE: ["sword_ready", -5.0, 1.25]}
 
+@export var deep := 1.0                ## ниже единицы: голос и железо гуще
+
 var knight: Knight
 var _walked := 0.0
 var _last := Vector3.ZERO
@@ -25,7 +27,7 @@ func _ready() -> void:
 	knight.slammed.connect(func(at: Vector3, _n: Vector3) -> void: Sfx.play("punch_strong", at, 1.0, 0.8))
 	knight.died.connect(func(_h: Hit) -> void: _here("knight_death"))
 
-func _here(n: String, vol := 0.0, pitch := 1.0) -> void: Sfx.play(n, global_position, vol, pitch)
+func _here(n: String, vol := 0.0, pitch := 1.0) -> void: Sfx.play(n, global_position, vol, pitch * deep)
 
 func _process(_dt: float) -> void:
 	var a := knight.blow(knight.act) if knight.striking() else {}

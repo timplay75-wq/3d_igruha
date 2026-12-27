@@ -1,0 +1,45 @@
+"""Звуки льда: сосулька, луч, оковы, град, раскол и сам холод на телах. Чистый синтез, чужих записей нет.
+Запуск: python3 tools/build_audio_ice.py [assets/audio]"""
+import sys
+import synth
+from synth import *
+out(sys.argv[1] if len(sys.argv) > 1 else 'assets/audio', 61)
+
+def save(name, x, level, ogg=False):
+    """То же, что в synth, но хвост сходит на нет: звук не щёлкает в конце."""
+    if not ogg: n = min(len(x), int(0.03 * SR)); x = x.copy(); x[-n:] *= np.linspace(1, 0, n)
+    synth.save(name, x, level, ogg)
+
+def snap(d, k=0.012, lo=2200, hi=12000):
+    """Хлёсткий щелчок: лёд треснул."""
+    return band(noise(d, 0.0), lo, hi) * fall(d, k)
+
+def glass(d, base, k=0.2, n=5):
+    """Звон ледышки: тона вразнобой, поэтому не нота, а стекло."""
+    f = base * np.cumprod(np.concatenate([[1.0], synth.rng.uniform(1.22, 1.55, n - 1)]))
+    return ring(d, [x for x in f if x < 11000], k)
+
+def tinkle(d, n, lo, hi, first=0.0, last=1.0, k=0.05, loud=1.0):
+    """Осколки сыплются: n коротких звонов в случайные миги, к концу тише."""
+    y = np.zeros(int(d * SR))
+    for t in np.sort(synth.rng.uniform(first, last, n) ** 1.3 * d * 0.85):
+        g = glass(0.22, synth.rng.uniform(lo, hi), k, 3) * synth.rng.uniform(0.3, 1.0) * loud * (1 - 0.7 * t / d)
+        i = int(t * SR); m = min(len(g), len(y) - i); y[i:i + m] += g[:m]
+    return y
+
+# ---------- холод на телах ----------
+for i, k in enumerate((0.94, 1.06)):
+    d = 0.75
+    save(f'freeze_{i + 1}', mix(1.2 * snap(d, 0.010), 0.8 * sweep(0.24, 1500 * k, 8200 * k, 0.5, 0.1) * bell(0.24, 0.55, 1.3), 0.7 * crackle(d, 260, 1500, 9000) * fall(d, 0.13), 0.55 * at(0.05, glass(d - 0.05, 1750 * k, 0.22)), 0.7 * tone(d, 170, 62, 0.03) * fall(d, 0.07)), -11)
+for i, k in enumerate((0.92, 1.08)):
+    d = 1.15
+    save(f'ice_smash_{i + 1}', mix(1.4 * snap(d, 0.022, 900, 12000), 1.25 * tone(d, 150 * k, 44, 0.05) * fall(d, 0.16), 0.9 * band(noise(d, 0.6), 200, 2600) * fall(d, 0.07), 0.9 * crackle(d, 420, 1200, 9000) * fall(d, 0.20), 0.75 * glass(d, 1250 * k, 0.20, 6), 0.9 * tinkle(d, 26, 1900, 5200, 0.02, 1.0)), -8)
+for i, k in enumerate((0.95, 1.07)):
+    d = 0.85
+    save(f'ice_fall_{i + 1}', mix(0.5 * snap(d, 0.014, 1500), 0.9 * tinkle(d, 17, 2100 * k, 5200 * k), 0.45 * crackle(d, 150, 1500, 8000) * fall(d, 0.25)), -16)
+save('ice_hiss', mix(band(noise(0.9, 0.1), 2600, 9500) * bell(0.9, 0.06, 1.2) ** 1.4, 0.6 * band(noise(0.9, 0.6), 400, 1800) * bell(0.9, 0.05, 1.3) ** 2), -17)
+save('ice_grip', mix(1.0 * snap(0.6, 0.011, 1700), 0.6 * at(0.055, snap(0.5, 0.009, 2400)), 0.35 * at(0.11, snap(0.45, 0.008, 3000)), 0.6 * glass(0.6, 1350, 0.16), 0.9 * tone(0.6, 210, 85, 0.03) * fall(0.6, 0.06)), -12)
+d = 0.42; y = np.zeros(int(d * SR))
+for q in range(9):                                      # трещит всё чаще
+    i = int((1 - (1 - q / 9) ** 1.7) * 0.36 * SR); g = snap(0.05, 0.004 + 0.003 * synth.rng.random(), synth.rng.uniform(1400, 3000), 9000) * (0.45 + 0.55 * q / 9); y[i:i + len(g)] += g
+save('ice_creak', mix(y, 0.25 * sweep(d, 700, 1900, 0.25, 0.3) * rise(d, 1.5)), -17)

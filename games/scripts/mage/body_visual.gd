@@ -50,6 +50,7 @@ func _ready() -> void:
 	who.slowed.connect(func() -> void:
 		Fx.ring(who.global_position, 1.5, Color(0.35, 0.65, 1.0), 0.5, 2.6)
 		Fx.sparks(who.global_position + Vector3.UP * 0.2, Vector3.UP, Color(0.45, 0.7, 1.0), 22, 3.0, 80.0, 1.0, 0.7))
+	add_child(FrostBody.new())            # иней, глыба льда, лёд на ногах
 
 func _skin_mat() -> ShaderMaterial: return Fx.mat(SH_BODY)
 

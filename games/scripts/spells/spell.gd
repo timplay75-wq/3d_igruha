@@ -25,6 +25,7 @@ func turn() -> float: return 22.0     ## как быстро поворачив�
 func charging() -> float: return -1.0 ## 0..1: кольцо заряда у прицела; меньше нуля, кольца нет
 func carries() -> bool: return false  ## несёт сам, как рывок: ходьба и толчки не действуют
 func carry() -> Vector3: return Vector3.ZERO
+func stands(_h: Hit) -> bool: return false                 ## устоит под этим ударом: каст не сбит, урон и толчок как обычно
 
 # ------------------------------------------------------------ переключатель
 func instant() -> bool: return false  ## не занимает рук: сработал по нажатию, даже посреди другого каста

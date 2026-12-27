@@ -93,6 +93,10 @@ static func fire_across(n: Node, a: Vector3, b: Vector3, wide := 0.5) -> bool:
 	if fields(n).any(func(q: Field) -> bool: return q.hot() and q.covers(a, b, wide)): return true
 	return fighters(n).any(func(m: Fighter) -> bool: return m is Mage and (m as Mage).in_flame(b, wide))
 
+## Удар ветром от a до b прошёл сквозь огонь или лёд. was: что в нём было (Mage.gale). 1 горит, -1 леденит, противное только гасит.
+static func tempered(n: Node, a: Vector3, b: Vector3, was: int) -> int:
+	return clampi(was + int(fire_across(n, a, b)) - int(Balance.WIND_TEMPER and ice_across(n, a, b)), -1, 1)
+
 ## Сильный разрез прошёлся по воздуху: чужие снаряды гаснут, любой фаербол взрывается. Возвращает, что задело.
 static func cut_air(n: Node, who: Mage, touches: Callable) -> Array[Projectile]:
 	var out: Array[Projectile] = []

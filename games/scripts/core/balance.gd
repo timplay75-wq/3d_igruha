@@ -119,11 +119,13 @@ const CUT_WEAKENS := 0.3          ## столько силы отнимает к
 const CUT_LEAST := 0.4            ## слабее этого уже не станет
 
 static var SWEEP_COST := 35.0     ## взмах: широкая дуга перед собой режет всё сразу, ничего не летит
-static var SWEEP_DAMAGE := 30.0
+static var SWEEP_DAMAGE := 24.0
 const SWEEP_RANGE := 4.5
 const SWEEP_ANGLE := 80.0         ## градусов в каждую сторону
-static var SWEEP_WINDUP := 0.32   ## при замахе короче 0,3 архимаг не успевает отскочить, и взмах бьёт наверняка
-static var SWEEP_TIME := 0.80
+static var SWEEP_WINDUP := 0.24   ## при замахе короче 0,3 архимаг не успевает отскочить, и взмах бьёт наверняка: поэтому и урон меньше прежних 30
+static var SWEEP_TIME := 0.60
+static var SWEEP_STEADY := 12.0   ## удар слабее этого взмах не сбивает; 0 = сбивает любой
+const SWEEP_STUN := 0.2           ## если только не оглушает дольше этого
 const SWEEP_PUSH := 7.0
 const SWEEP_MOVE := 0.60
 
@@ -135,6 +137,7 @@ static var RIFT_THICK := 0.40     ## половина толщины
 static var RIFT_CAST := 0.15
 static var RIFT_DELAY := 0.22
 const RIFT_RECOVER := 0.30
+static var RIFT_IN_AIR := true    ## вид: черта в воздухе или щель в земле
 
 static var WAVE_COST := 40.0      ## волна: серп в четыре метра проносится насквозь. Уйти от неё труднее всего, поэтому и дороже
 static var WAVE_DAMAGE := 30.0
@@ -143,8 +146,9 @@ static var WAVE_RANGE := 8.0
 const WAVE_BIRTH := 0.8
 const WAVE_WIDTH := 2.0
 const WAVE_OPEN := 2.5
-static var WAVE_WINDUP := 0.32
-const WAVE_RECOVER := 0.40
+static var WAVE_WINDUP := 0.28
+static var WAVE_RECOVER := 0.28
+static var WAVE_ROUND := true     ## колонна прорезает в волне дыру, а не гасит её целиком
 const WAVE_MOVE := 0.50
 
 # ---------- сверло: долго закручивается, летит почти мгновенно, прошивает всё, кроме камня ----------
@@ -428,6 +432,52 @@ const PHOENIX_DPS := 10.0
 static var PHOENIX_DASH := false  ## тратит ли заряд рывка
 
 # ========== ветер: ураган, веер, шаг ==========
+static var WIND_TEMPER := true    ## порыв, взмах и рассечение берут стихию из режима, а лёд на пути их леденит. Горят взмах и рассечение как разрез, BLADE_LIT
+const GUST_FIRE := 4.0            ## огненный порыв: на столько больнее, и поджигает
+const GUST_GIVES := 0.35          ## и столько жара или холода отдаёт тому, что лежит на пути. 1: полный фаербол
+const GUST_CHILL := 0.35          ## ледяные порыв, взмах и рассечение: сколько холода несут
+const SWEEP_CHILL := 0.50
+const RIFT_CHILL := 0.60
+
+const HURRICANE_COST := 10.0      ## ураган: старт, а дальше за каждую секунду, пока держишь
+const HURRICANE_DRAIN := 24.0
+const HURRICANE_RADIUS := 2.0     ## сразу и когда раскрутился, метров
+const HURRICANE_RADIUS_FULL := 4.5
+const HURRICANE_GROW := 1.5       ## раскручивается столько секунд
+const HURRICANE_LEAST := 0.30     ## короче не бывает
+const HURRICANE_RECOVER := 0.22
+const HURRICANE_MOVE := 0.45
+static var HURRICANE_DPS := 8.0   ## четыре раза в секунду понемногу, каст этим не сбить
+const HURRICANE_BREAK := 12.0     ## сам он сбивается только таким ударом и сильнее
+const HURRICANE_DRAG := 6.0       ## несёт по кругу и затягивает, м/с. Идущий выйдет наружу, но не сразу
+const HURRICANE_PULL := 2.0
+static var HURRICANE_THROW := 22.0 ## отпустил полностью раскрученный: так швыряет наружу, м/с. О камень больно
+const HURRICANE_SLAP := 4.0       ## и столько урона сам бросок
+const HURRICANE_STUN := 0.25
+const HURRICANE_CHILL := 0.35     ## ледяной: холода в секунду. Огненный бьёт как горящий разрез, BLADE_LIT
+const HURRICANE_TAKES := 2.0      ## набирает жар или холод от того, что внутри, за секунду
+const HURRICANE_COOLS := 0.25     ## и теряет, когда ушёл
+static var HURRICANE_EATS := true ## гасит снаряды, а фаербол закручивает и бросает во врага
+const HURRICANE_TURNS := 14.0     ## как быстро заворачивает фаербол, рад/с
+
+const BLADE_FAN_COST := 31.0      ## веер: пять обычных разрезов разом
+const BLADE_FAN_WINDUP := 0.30
+const BLADE_FAN_RECOVER := 0.30
+const BLADE_FAN_COUNT := 5
+const BLADE_FAN_ANGLE := 72.0     ## от крайнего до крайнего, градусов
+const BLADE_FAN_RANGE := 6.0
+const BLADE_FAN_DUE: Array[float] = [1.0, 0.5, 0.0]   ## сколько одна цель получает от первого, второго и всех остальных
+
+const WIND_STEP_COST := 20.0      ## шаг ветра: дальше рывка вдвое, зарядов не тратит, но стоит маны
+const WIND_STEP_WINDUP := 0.08
+const WIND_STEP_FAR := 8.0        ## пронесёт на столько метров, если не упрётся в камень
+const WIND_STEP_TIME := 0.28
+const WIND_STEP_WIDE := 0.70      ## сбивает всех, кто к его пути ближе этого, не считая ширины их тела
+const WIND_STEP_DAMAGE := 6.0
+const WIND_STEP_PUSH := 14.0      ## вбок, м/с
+const WIND_STEP_STUN := 0.25
+const WIND_STEP_CHILL := 0.40     ## ледяной
+static var WIND_STEP_AIMED := false ## летит туда, куда целится, а не туда, куда идёт
 
 # ========== режимы: цена и время ==========
 static var MODE_COST := 12.0      ## включить огненный или ледяной режим

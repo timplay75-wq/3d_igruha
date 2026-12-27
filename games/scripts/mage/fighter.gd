@@ -5,7 +5,7 @@ extends CharacterBody3D
 
 signal hurt(hit: Hit, dealt: float)
 signal slammed(at: Vector3, n: Vector3)   ## отбросило в камень
-signal stood(dir: Vector3)             ## упёрся, и порыв его не швырнул
+signal stood(dir: Vector3)             ## упёрся: порыв его не швырнул или удар не сбил каст
 signal slowed                        ## три снаряда подряд, ноги вязнут
 signal froze(time: float)              ## замёрз целиком
 signal thawed(cracked: bool)            ## оттаял сам или лёд на нём разбили

@@ -49,6 +49,8 @@ var pillar_point := Vector3.ZERO
 var rift_point := Vector3.ZERO
 var punch_index := 0
 
+var swept_with := 0                   ## что было в последнем взмахе: 1 огонь, -1 лёд, 0 один ветер
+
 var _dash_dir := Vector3.ZERO
 var _bolt_ready := 0.0                ## и снаряд, и разрез: быстрые броски идут в одном темпе
 var _struck := false                  ## порыв или взмах уже ударил
@@ -113,6 +115,12 @@ func power(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_STRONG, B
 ## То же для размера и для того, сколько держится.
 func size(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_WIDE, Balance.MODE_NARROW)
 func lasts(s: Spells.School) -> float: return _by_mode(s, 1.0, Balance.MODE_SHORT)
+
+## Какая стихия в его ветре: 1 огонь, -1 лёд, 0 никакой. Её даёт режим. fresh: для новых скиллов, правило «порыв, взмах и рассечение» не про них.
+func gale(fresh := false) -> int:
+	if not Balance.WIND_TEMPER and not fresh: return 0
+	if mode == Mode.FIRE and Balance.WIND_FEEDS_FIRE: return 1
+	return -1 if mode == Mode.ICE and Balance.WIND_TAKES_ICE else 0
 
 func _by_mode(s: Spells.School, mine: float, other: float) -> float:
 	if mode == Mode.NONE or s != Spells.School.FIRE and s != Spells.School.ICE: return 1.0
@@ -393,7 +401,8 @@ func in_flame(at: Vector3, r: float) -> bool: return flaming and _in_cone(at, r,
 func _blow() -> void:
 	var waves: Array[Vector3] = []
 	var hot := {}
-	if Balance.WIND_FEEDS_FIRE:
+	var with := gale()
+	if Balance.WIND_FEEDS_FIRE and with >= 0:
 		for p in get_tree().get_nodes_in_group("pillars"):
 			var z := p as FirePillar
 			if not z.burning() or not _in_cone(z.global_position, Balance.PILLAR_RADIUS, Balance.GUST_RANGE, Balance.GUST_ANGLE * 0.6): continue
@@ -412,14 +421,17 @@ func _blow() -> void:
 	_sweep_air()
 	var far := global_position + facing() * Balance.GUST_RANGE
 	for q in Combat.fields(self): if q.covers(global_position, far, 0.8): q.blow(facing(), self)
+	if with > 0: Combat.heat(self, global_position, far, 0.8, Balance.GUST_GIVES, self)
+	elif with < 0: Combat.cool(self, global_position, far, 0.8, Balance.GUST_GIVES, self)
 	for m in Combat.fighters(self):
 		if m == self or not m.alive(): continue
 		var near := _in_cone(m.global_position, m.hit_radius(), Balance.GUST_RANGE, Balance.GUST_ANGLE)
 		if not near and not hot.has(m): continue
 		var to := m.global_position - global_position
 		to.y = 0
-		var h := Hit.make(Hit.Kind.GUST, (Balance.GUST_DAMAGE if near else 0.0) + (Balance.FAN_WAVE if hot.has(m) else 0.0), self, m.chest() - to.normalized() * m.hit_radius())
-		h.burns = hot.has(m)
+		var h := Hit.make(Hit.Kind.GUST, (Balance.GUST_DAMAGE + (Balance.GUST_FIRE if with > 0 else 0.0) if near else 0.0) + (Balance.FAN_WAVE if hot.has(m) else 0.0), self, m.chest() - to.normalized() * m.hit_radius())
+		h.burns = hot.has(m) or near and with > 0
+		h.chill = Balance.GUST_CHILL if near and with < 0 else 0.0
 		if near:
 			h.push = to.normalized() * Balance.GUST_PUSH * lerpf(1.0, 0.55, clampf(to.length() / Balance.GUST_RANGE, 0.0, 1.0))
 			h.stagger = Balance.GUST_STAGGER
@@ -442,15 +454,17 @@ func _sweep_air() -> void:
 		_blown.append(v)
 		v.vel = facing() * maxf(v.vel.length(), Balance.VORTEX_SPEED * 2.0)
 		v.life += Balance.GUST_FEEDS_VORTEX
+		if gale() > 0: v.feed(Balance.GUST_GIVES)
 
 ## Взмах: широкая дуга перед собой режет всё сразу.
 func _sweep() -> void:
-	var lit := Combat.fire_across(self, global_position, global_position + facing() * Balance.SWEEP_RANGE)
+	swept_with = Combat.tempered(self, global_position, global_position + facing() * Balance.SWEEP_RANGE, gale())
 	var power := 1.0
 	for p in Combat.cut_air(self, self, func(q: Projectile) -> bool: return _in_cone(q.global_position, q.radius, Balance.SWEEP_RANGE, Balance.SWEEP_ANGLE)):
-		if p.kind == Projectile.Kind.FIREBALL: lit = true
+		if p.kind == Projectile.Kind.FIREBALL: swept_with = mini(1, swept_with + 1)
 		else: power = maxf(Balance.CUT_LEAST, power - Balance.CUT_WEAKENS)
-	Combat.strike(self, chest(), facing(), Balance.SWEEP_RANGE, Balance.SWEEP_DAMAGE, Spells.School.WIND)
+	var lit := swept_with > 0
+	Combat.strike(self, chest(), facing(), Balance.SWEEP_RANGE, Balance.SWEEP_DAMAGE, Spells.School.FIRE if lit else Spells.School.WIND)
 	var got: Array[Fighter] = []
 	for m in Combat.fighters(self):
 		if m != self and m.alive() and _in_cone(m.global_position, m.hit_radius(), Balance.SWEEP_RANGE, Balance.SWEEP_ANGLE): got.append(m)
@@ -461,6 +475,7 @@ func _sweep() -> void:
 		var h := Hit.make(Hit.Kind.BLADE, Balance.SWEEP_DAMAGE * power * (Balance.BLADE_LIT if lit else 1.0), self, m.chest() - to.normalized() * m.hit_radius())
 		h.push = to.normalized() * Balance.SWEEP_PUSH
 		h.burns = lit
+		h.chill = Balance.SWEEP_CHILL if swept_with < 0 else 0.0
 		m.take_hit(h)
 
 func _aim_rift() -> void:
@@ -548,7 +563,15 @@ func _guard(h: Hit) -> float:
 	shield_broken.emit(h)
 	return dmg
 
+## Устоит ли под этим ударом то, чем он занят: слабый удар сильный каст не сбивает.
+func _stands(h: Hit) -> bool:
+	if act == Act.SWEEP: return h.amount < Balance.SWEEP_STEADY and h.stagger <= Balance.SWEEP_STUN
+	return act == Act.SPELL and casting != null and casting.stands(h)
+
 func _flinch(h: Hit) -> void:
+	if _stands(h):
+		if h.breaks_cast: stood.emit(h.push.normalized())
+		return
 	if h.breaks_cast and is_casting():
 		var was := act
 		var power := charge

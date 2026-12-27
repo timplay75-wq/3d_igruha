@@ -49,18 +49,24 @@ func _ready() -> void:
 		if drill: _here("drill", lerpf(-5.0, 3.0, p.charge), lerpf(1.25, 0.95, p.charge))
 		else: _here("wave" if p.kind == Projectile.Kind.WAVE else "blade", 0.0, 1.0 if mage.is_player else 0.9)
 		p.caught_fire.connect(func() -> void: Sfx.play("flame_start", p.global_position, -2.0, 1.4))
-		p.burst.connect(func(at: Vector3, n: Vector3, _t: Fighter) -> void: if drill and n != Vector3.UP: Sfx.play("bolt_wall", at, 3.0, 0.6))
+		p.burst.connect(func(at: Vector3, n: Vector3, _t: Fighter) -> void: if p.kind != Projectile.Kind.BLADE and n != Vector3.UP: Sfx.play("bolt_wall", at, 3.0 if drill else 1.0, 0.6))
+		p.parted.connect(func(rest: Projectile) -> void:
+			Sfx.play("bolt_wall", p.global_position, 0.0, 0.75)
+			rest.sliced.connect(func(m: Fighter) -> void: _cut(m, true)))
 		p.sliced.connect(func(m: Fighter) -> void: _cut(m, p.kind != Projectile.Kind.BLADE)))
-	mage.swept.connect(func(got: Array[Fighter], _lit: bool) -> void:
+	mage.swept.connect(func(got: Array[Fighter], lit: bool) -> void:
 		_here("sweep")
+		if lit: _here("flame_start", -2.0, 1.4)
 		for m in got: _cut(m, true))
 	mage.rift_placed.connect(func(r: Rift) -> void:
 		Sfx.play("rift_open", r.global_position)
 		r.struck.connect(func(got: Array[Fighter]) -> void:
 			Sfx.play("rift_cut", r.global_position, 2.0)
+			if r.lit: Sfx.play("flame_start", r.global_position, -2.0, 1.4)
 			for m in got: _cut(m, true)))
 	mage.gusted.connect(func(waves: Array[Vector3]) -> void:
 		_here("gust")
+		if mage.gale() > 0: _here("flame_start", -1.0, 1.2)
 		for w in waves: Sfx.play("pillar_burst", w, -4.0, 1.25))
 	mage.vortex_placed.connect(func(v: Vortex) -> void:
 		var l := Sfx.loop("vortex_loop", v, -4.0)

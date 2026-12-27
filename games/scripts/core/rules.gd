@@ -230,6 +230,12 @@ const TABLE: Array[Array] = [
 	["fr_shield", MORE, "Щит против кольца огня", [["держит", {FIRERING_BREAKS = false}], ["ломается", {FIRERING_BREAKS = true}]], 0],
 	["px_dash", MORE, "Жар феникса тратит рывок", [["нет", {PHOENIX_DASH = false}], ["да", {PHOENIX_DASH = true}]], 0],
 	# === ветер ===
+	["hurricane_eats", MORE, "Ураган и снаряды", [
+		["гасит, фаербол бросает", {HURRICANE_EATS = true}],
+		["снаряды проходят", {HURRICANE_EATS = false}]], 0],
+	["wind_step_way", MORE, "Шаг ветра несёт", [
+		["туда, куда идёшь", {WIND_STEP_AIMED = false}],
+		["туда, куда целишься", {WIND_STEP_AIMED = true}]], 0],
 	# === режимы и правки ветра ===
 	["mode_cost", MODES, "Режим стоит", [
 		["5 маны в секунду", {MODE_COST = 12.0, MODE_DRAIN = 5.0}],
@@ -246,6 +252,19 @@ const TABLE: Array[Array] = [
 		["в 1,3 раза сильнее", {MODE_STRONG = 1.3}],
 		["в 1,5", {MODE_STRONG = 1.5}],
 		["в 1,15", {MODE_STRONG = 1.15}]], 0],
+	["sweep_pace", WIND, "Взмах", [
+		["быстрее, крепче", {SWEEP_WINDUP = 0.24, SWEEP_TIME = 0.60, SWEEP_DAMAGE = 24.0, SWEEP_STEADY = 12.0}],
+		["как было", {SWEEP_WINDUP = 0.32, SWEEP_TIME = 0.80, SWEEP_DAMAGE = 30.0, SWEEP_STEADY = 0.0}],
+		["быстрый, слабый", {SWEEP_WINDUP = 0.16, SWEEP_TIME = 0.45, SWEEP_DAMAGE = 20.0, SWEEP_STEADY = 12.0}]], 0],
+	["rift_look", WIND, "Рассечение выглядит", [
+		["линия в воздухе", {RIFT_IN_AIR = true}],
+		["щель в земле, как было", {RIFT_IN_AIR = false}]], 0],
+	["wave_pace", WIND, "Волна", [
+		["быстрее, колонна её делит", {WAVE_WINDUP = 0.28, WAVE_RECOVER = 0.28, WAVE_ROUND = true}],
+		["как было, колонна гасит", {WAVE_WINDUP = 0.32, WAVE_RECOVER = 0.40, WAVE_ROUND = false}]], 0],
+	["wind_temper", WIND, "Порыв, взмах, рассечение", [
+		["горят и леденеют", {WIND_TEMPER = true}],
+		["как было", {WIND_TEMPER = false}]], 0],
 ]
 ## Эти разделы на своих страницах, а не в общих «Правилах боя».
 const APART := [WIND, FOES, KNIGHTS, ICE, MODES, MORE]

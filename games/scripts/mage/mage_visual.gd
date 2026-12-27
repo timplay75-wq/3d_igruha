@@ -6,6 +6,7 @@ extends BodyVisual
 @export var trim_color := Color(0.45, 0.6, 0.9)
 @export var dressed := false          ## носит то, что выбрано в гардеробе
 
+const HAIR: Array[StringName] = [&"Hair", &"HairTop"]   ## волосы отдельно: шлем прячет их все, шляпа только макушку
 const SH_CAPE := preload("res://assets/shaders/cape.gdshader")
 const SH_SHIELD := preload("res://assets/shaders/shield.gdshader")
 const OLD := preload("res://assets/models/mage_enemy.glb")
@@ -97,9 +98,10 @@ func _dress_up() -> void:
 	cape = null
 	mats = [mat]
 	parts.assign(model.find_children("*", "MeshInstance3D", true, false).filter(func(p: Node) -> bool: return p.owner != null))
+	var hidden: Array = Wardrobe.THINGS[Wardrobe.worn.head].get("hides", []) if Wardrobe.worn.has("head") else []
 	for p in parts:
 		p.material_override = mat
-		p.visible = p == body
+		p.visible = p == body or (HAIR.has(p.name) and not hidden.has(p.name))
 	_right = ""
 	_left = ""
 	for place: String in Wardrobe.worn:
@@ -131,24 +133,28 @@ func _colour(q: Dictionary) -> ShaderMaterial:
 	mats.append(m)
 	return m
 
-## Вешает вещь на кость руки. Место в кулаке подобрано один раз для всех вещей: рукоять в начале координат, остриё вверх.
+## Вешает вещь на руку. Рукоять у всех вещей в начале координат, остриё вверх, поэтому место в кулаке одно на всех.
+## Щит держится на предплечье: ремень у локтя, ручка в кулаке.
 func _give(place: String, q: Dictionary, scene: PackedScene) -> void:
+	var side := ".R" if place == "right" else ".L"
+	var on_arm: bool = q.hold == "shield"
 	var at := BoneAttachment3D.new()
-	at.bone_idx = CastPose._bone(skel, {right = "Wrist.R", left = "Wrist.L"}[place])
+	at.bone_idx = CastPose._bone(skel, ("LowerArm" if on_arm else "Wrist") + side)
 	at.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	skel.add_child(at)
 	at.bone_name = skel.get_bone_name(at.bone_idx)
 	var thing := scene.instantiate() as Node3D
 	at.add_child(thing)
-	# для левой руки место считаем от позы покоя: рука вытянута влево, ладонь вниз, большой палец вперёд
-	var rest := skel.get_bone_global_rest(at.bone_idx)
-	var hold := Transform3D(Basis.from_euler(Vector3(-1.26, 1.82, 87.3) * PI / 180.0), Vector3(0.0082, 0.1007, -0.0227))
+	# место считаем в позе покоя: рука вытянута в сторону, ладонь вниз, большой палец вперёд
+	var out := -1.0 if place == "right" else 1.0
+	var knuckle := _rest_at("Middle2" + side)
+	var fist := Vector3(knuckle.x - out * 0.024, knuckle.y - 0.033, (_rest_at("Index2" + side).z + _rest_at("Pinky2" + side).z) * 0.5)
+	var hold := Transform3D(Basis(Vector3(out, 0, 0), Vector3(0, 0, 1), Vector3(0, -out, 0)), fist)
 	match q.hold:
-		# щит на тыльной стороне руки, верх у большого пальца
-		"shield": hold = rest.affine_inverse() * Transform3D(Basis(Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)), rest.origin + Vector3(-0.02, 0.085, 0.0))
+		"shield": hold = Transform3D(Basis(Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)), Vector3(fist.x - 0.105, fist.y + 0.078, fist.z))
 		# книга на раскрытой ладони, низом к читателю
-		"book": hold = rest.affine_inverse() * Transform3D(Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)), rest.origin + Vector3(0.11, -0.055, 0.0))
-	thing.transform = hold * Transform3D(Basis.from_scale(Vector3.ONE * q.get("size", 1.0)), Vector3(0, -q.get("grip", 0.0), 0))
+		"book": hold = Transform3D(Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)), knuckle + Vector3(-0.045, -0.047, 0.0))
+	thing.transform = skel.get_bone_global_rest(at.bone_idx).affine_inverse() * hold * Transform3D(Basis.from_scale(Vector3.ONE * q.get("size", 1.0)), Vector3.ZERO)
 	for p: MeshInstance3D in thing.find_children("*", "MeshInstance3D", true, false) + ([thing] if thing is MeshInstance3D else []):
 		p.material_override = _colour(q)
 		p.extra_cull_margin = 1.0
@@ -156,6 +162,8 @@ func _give(place: String, q: Dictionary, scene: PackedScene) -> void:
 	_worn.append(at)
 	if place == "right": _right = q.hold
 	else: _left = q.hold; _off_hand = thing
+
+func _rest_at(bone: String) -> Vector3: return skel.get_bone_global_rest(CastPose._bone(skel, bone)).origin
 
 # ================================================================ анимации
 func _own_animations(lib: AnimationLibrary) -> void:
@@ -508,8 +516,8 @@ func _wield(act: Mage.Act, pos: Vector3, dir: Vector3) -> Array[Vector3]:
 		at = Vector3(-0.42, 1.06 + sin(_t * 2.0) * 0.008, 0.18 - 0.06 * go)
 		aim = Vector3(-0.07, 1.0, 0.05 - 0.28 * go)
 	elif _right == "heavy":
-		at = Vector3(-0.24, 1.16, 0.24)                               # лежит на плече
-		aim = Vector3(-0.08, 0.70, -0.71)
+		at = Vector3(-0.27, 1.32, 0.22)                               # лежит на плече: локоть внизу, кулак перед плечом
+		aim = Vector3(-0.10, 0.40, -0.91)
 	match act:
 		Mage.Act.CHARGE, Mage.Act.DRILL:
 			# остриём в шар или в сверло: сила копится на конце
@@ -704,16 +712,19 @@ func _arms(dt: float) -> void:
 			var g := _wield(act, pos, dir)
 			_aim = (_aim if _aim.dot(g[1]) > -0.95 else (_aim + Vector3.UP * 0.3).normalized()).slerp(g[1], e).normalized()
 			a.pos = a.pos.lerp(g[0], e)
-			_hold(a, _aim, a.pos - Vector3(-0.153, 1.43, 0.06))
+			# клинок уходит назад через плечо: предплечье смотрит вверх, туда же и кисть, иначе запястье ломается
+			var up := smoothstep(0.2, 0.7, -_aim.z) if _right == "heavy" and act != Mage.Act.DASH else 0.0
+			_hold(a, _aim, (a.pos - Vector3(-0.153, 1.43, 0.06)).lerp(Vector3(-0.05, 0.4, 0.1), up))
 			a.pole = a.pole.lerp(Vector3(-0.8, -0.7, -0.35), e)
 			a.weight = lerpf(a.weight, 1.0, _ease(maxf(k, 18.0), dt))
 			a.curl = lerpf(a.curl, 0.92, e)
 			continue
 		if s > 0.0 and _left == "shield" and (act == Mage.Act.NONE or act == Mage.Act.BOLT or act == Mage.Act.BLADE or act == Mage.Act.SWEEP or act == Mage.Act.RIFT) and weight > 0.0:
-			# щит на тыльной стороне руки, верх у большого пальца; поднял щит маны, поднял и этот
-			pos = Vector3(0.12, 1.24, 0.46 - 0.08 * _block) if mage.shield else Vector3(0.24, 1.08, 0.34)
-			var face := Vector3(0.0, 0.05, 1.0) if mage.shield else Vector3(0.45, 0.10, 0.88)
-			palm = -face; dir = face.cross(Vector3.UP); pole = Vector3(0.9, -0.8, -0.2); weight = 1.0; curl = 0.95
+			# поднял щит маны, поднял и этот
+			# предплечье лежит поперёк груди, запястье прямое
+			pos = Vector3(0.06, 1.30, 0.34 - 0.05 * _block) if mage.shield else Vector3(0.10, 1.18, 0.32)
+			dir = Vector3(-0.92, 0.12, 0.36) if mage.shield else Vector3(-0.84, 0.02, 0.54)
+			palm = -dir.cross(Vector3.DOWN); pole = Vector3(0.55, -1.0, -0.1); weight = 1.0; curl = 0.95
 		if s > 0.0 and _left == "book" and weight > 0.0 and not (act == Mage.Act.DRINK and s == _sip()):
 			pos = Vector3(0.20, 1.12, 0.34); dir = Vector3(-0.25, 0.12, 0.95); palm = Vector3(0.10, 1.0, -0.35); pole = Vector3(0.8, -0.8, -0.3); weight = 1.0; curl = 0.25
 		a.pos = a.pos.lerp(pos, e)

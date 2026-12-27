@@ -7,11 +7,13 @@ extends Node3D
 ## Волна это сильный разрез: снаряд её только ослабляет, а от взорванного фаербола она загорается. Сверло узкое и не слабеет вовсе.
 ## Вихрь загибает к себе путь всего, что летит рядом, а разрез ещё и сбивает с пути, но не сверло. Порыв ветра разворачивает снаряд и фаербол.
 
-enum Kind { BOLT, FIREBALL, BLADE, WAVE, DRILL }
+enum Kind { BOLT, FIREBALL, BLADE, WAVE, DRILL, SHARD }
 
 signal burst(at: Vector3, normal: Vector3, target: Fighter)
 signal sliced(m: Fighter)              ## разрез прошёл по врагу и летит дальше
 signal caught_fire                     ## разрез загорелся
+signal iced_over                       ## разрез стал ледяным
+signal went_out                        ## горящий погас или ледяной растаял
 signal turned                          ## ветер сбил с пути
 signal weakened                        ## волна погасила снаряд и ослабла
 
@@ -26,6 +28,17 @@ var dead := false
 var burnt := false                     ## сгорел над горящей землёй
 var eaten := false                     ## пропал в вихре
 var lit := false                       ## разрез горит
+var iced := false                      ## разрез ледяной: морозит
+var school := Spells.School.MANA
+# SHARD: обычный снаряд скилла из своего файла. Летит прямо и бьёт в одного, числа ему задаёт скилл
+var skill := ""
+var damage := 0.0
+var chill := 0.0
+var bind := 0.0
+var freeze := 0.0
+var burns := false
+var push := 2.0
+var stagger := 0.0
 var power := 1.0                       ## сила волны
 var boom := 1.0                        ## во сколько раз шире взрыв: ветер раздул
 var _fire := 0.0                       ## сколько метров снаряд уже пролетел над ней
@@ -48,16 +61,32 @@ static func spawn(src: Mage, k: Kind, c: float) -> Projectile:
 		p.vel = src.facing() * Balance.fireball_speed(c)
 		p.radius = Balance.fireball_radius(c)
 		p.life = 2.6
+	if p.cuts():
+		p.school = Spells.School.WIND
+		p.lit = src.mode == Mage.Mode.FIRE and Balance.WIND_FEEDS_FIRE
+		p.iced = src.mode == Mage.Mode.ICE and Balance.WIND_TAKES_ICE
+	elif k == Kind.FIREBALL: p.school = Spells.School.FIRE
+	return p._enter(src, src.facing(), src.chest())
+
+## Снаряд скилла из своего файла. set_up: значения его полей, например {vel = ..., radius = ..., life = ..., damage = ..., school = ...}.
+static func shard(src: Mage, id: String, set_up: Dictionary, from := Vector3.INF) -> Projectile:
+	var p := Projectile.new()
+	p.kind = Kind.SHARD; p.skill = id; p.source = src; p.born = src.clock
+	for k: String in set_up: p.set(k, set_up[k])
+	return p._enter(src, p.vel.normalized(), src.chest() if from == Vector3.INF else from)
+
+func _enter(src: Mage, dir: Vector3, from: Vector3) -> Projectile:
+	var p := self
 	# рука у стены: снаряд не должен родиться за ней
-	var free := Combat.free_distance(src, src.chest(), src.facing(), 0.62)
-	p.position = src.chest() + src.facing() * maxf(0.0, free - 0.05)
+	var free := Combat.free_distance(src, from, dir, 0.62)
+	p.position = from + dir * maxf(0.0, free - 0.05)
 	src.get_parent().add_child(p)
 	p.add_to_group("projectiles")
 	p.reset_physics_interpolation()
 	return p
 
 ## Режет насквозь, а не бьёт в одного.
-func cuts() -> bool: return kind >= Kind.BLADE
+func cuts() -> bool: return kind >= Kind.BLADE and kind <= Kind.DRILL
 
 ## Половина ширины дуги у руки, половина раскрытой, и на скольких метрах она раскрывается.
 func _shape() -> Vector3:
@@ -76,27 +105,31 @@ func _physics_process(dt: float) -> void:
 	var best := 2.0
 	var target: Fighter = null
 	var normal := -vel.normalized()
+	var wall := {}
 	var nose := radius * 0.6
 	var w := Combat.ray(self, from, from + step + vel.normalized() * nose)
 	if not w.is_empty():
+		wall = w
 		best = clampf((from.distance_to(w.position) - nose) / step.length(), 0.0, 1.0)
 		normal = w.normal
 	for m in Combat.fighters(self):
 		if m == source or not m.alive(): continue
 		var t := _sweep(from, step, m.global_position, radius + m.hit_radius())
-		if t < best: best = t; target = m; normal = (from + step * t - m.chest()).normalized()
+		if t < best: best = t; target = m; wall = {}; normal = (from + step * t - m.chest()).normalized()
 	if kind == Kind.FIREBALL and target == null:
 		for m in Combat.fighters(self):
 			if not source.against(m) or not m.alive(): continue
 			var t := _passes(from, step, m)
-			if t < best: best = t; normal = (from + step * t - m.chest()).normalized()
+			if t < best: best = t; wall = {}; normal = (from + step * t - m.chest()).normalized()
 	life -= dt
-	if kind == Kind.BOLT and Balance.FIRE_STOPS_BOLTS and best > 1.0:
+	if (kind == Kind.BOLT or kind == Kind.SHARD and school == Spells.School.ICE) and Balance.FIRE_STOPS_BOLTS and best > 1.0:
 		_fire += Combat.fire_on_way(self, from, from + step)
 		if _fire > Balance.PILLAR_RADIUS: best = 1.0; normal = Vector3.UP; burnt = true
 	var v := Combat.vortex_on_way(self, from, from + step) if best > 1.0 else null
 	if v:
-		if kind == Kind.BOLT:
+		if kind == Kind.SHARD and school == Spells.School.ICE: best = 0.5; normal = Vector3.UP; eaten = true; v.freeze(0.35 + chill)
+		elif kind == Kind.SHARD and school == Spells.School.FIRE: best = 0.5; normal = Vector3.UP; eaten = true; v.feed(0.35)
+		elif kind == Kind.BOLT or kind == Kind.SHARD:
 			if Balance.VORTEX_EATS_BOLTS: best = 0.5; normal = Vector3.UP; eaten = true; v.life -= Balance.BOLT_EATS_VORTEX
 		elif Balance.WIND_FEEDS_FIRE:
 			best = 0.5
@@ -106,6 +139,7 @@ func _physics_process(dt: float) -> void:
 			else: v.feed(lerpf(0.35, 0.8, charge))
 	if best <= 1.0:
 		global_position = from + step * best
+		if best <= 1.0 and not wall.is_empty() and kind != Kind.FIREBALL: Combat.hit_stone(wall, Balance.BOLT_DAMAGE if kind == Kind.BOLT else damage, school, source)
 		_burst(normal, target)
 	elif life <= 0.0:
 		_burst(Vector3.UP, null)
@@ -119,21 +153,22 @@ func _slash(from: Vector3, dir: Vector3, far: float, dt: float) -> void:
 	radius = lerpf(shape.x, shape.y, minf(1.0, _gone / shape.z)) * lerpf(0.55, 1.0, power)
 	var w := Combat.ray(self, from, from + dir * (far + 0.15))
 	if not w.is_empty(): far = maxf(0.0, from.distance_to(w.position) - 0.15)
-	if not lit and Combat.fire_across(self, from, from + dir * far, radius): lit = true; caught_fire.emit()
+	if not lit and Combat.fire_across(self, from, from + dir * far, radius): catch_fire()
+	elif not iced and Combat.ice_across(self, from, from + dir * far, radius): ice_over()
 	for m in Combat.fighters(self):
 		if m == source or not m.alive() or _met.has(m) or not _reaches(from, dir, far, m.global_position, m.hit_radius()): continue
 		if Combat.wall_between(self, from, m.chest()): continue
 		_met.append(m)
-		var damage: float = {Kind.BLADE: Balance.BLADE_DAMAGE, Kind.WAVE: Balance.WAVE_DAMAGE, Kind.DRILL: Balance.drill_damage(charge)}[kind]
-		var h := Hit.make(Hit.Kind.BLADE, damage * power * (Balance.BLADE_LIT if lit else 1.0), source, m.chest() - dir * m.hit_radius())
+		var h := Hit.make(Hit.Kind.BLADE, _bite() * power * (Balance.BLADE_LIT if lit else 1.0), source, m.chest() - dir * m.hit_radius())
 		h.push = dir * {Kind.BLADE: 3.0, Kind.WAVE: 6.0, Kind.DRILL: Balance.DRILL_PUSH * charge}[kind]
 		h.burns = lit
+		h.chill = {Kind.BLADE: 0.35, Kind.WAVE: 0.6, Kind.DRILL: 0.8}[kind] * Balance.ICED_CHILL if iced else 0.0
 		if kind == Kind.DRILL: h.heavy = charge >= Balance.DRILL_HEAVY_AT; h.stagger = 0.3 * charge
 		sliced.emit(m)
 		m.take_hit(h)
 	life -= dt
 	global_position = from + dir * far
-	if not w.is_empty(): _burst(w.normal, null)
+	if not w.is_empty(): Combat.hit_stone(w, _bite() * power, Spells.School.FIRE if lit else Spells.School.WIND, source); _burst(w.normal, null)
 	elif life <= 0.0: _burst(Vector3.UP, null)
 	elif not _clash(from, dir, far) and kind != Kind.DRILL: _through_vortex()
 
@@ -150,9 +185,31 @@ func _clash(from: Vector3, dir: Vector3, far: float) -> bool:
 	if kind == Kind.BLADE: _burst(Vector3.UP, null); return true
 	for p in met:
 		if p.kind == Kind.FIREBALL:
-			if not lit: lit = true; caught_fire.emit()
+			if not lit: catch_fire()
 		elif kind == Kind.WAVE: power = maxf(Balance.CUT_LEAST, power - Balance.CUT_WEAKENS); weakened.emit()
 	return false
+
+## Сколько урона несёт разрез, без огня и ослаблений.
+func _bite() -> float: return {Kind.BLADE: Balance.BLADE_DAMAGE, Kind.WAVE: Balance.WAVE_DAMAGE, Kind.DRILL: Balance.drill_damage(charge)}[kind]
+
+## Разрез прошёл сквозь огонь. Ледяной сначала просто тает.
+func catch_fire() -> void:
+	if iced: iced = false; went_out.emit(); return
+	lit = true
+	caught_fire.emit()
+
+## И сквозь лёд. Горящий сначала просто гаснет.
+func ice_over() -> void:
+	if lit: lit = false; went_out.emit(); return
+	iced = true
+	iced_over.emit()
+
+## Холод достал снаряд в воздухе: фаербол теряет заряд и гаснет, огненный осколок гаснет сразу.
+func cool(k: float) -> void:
+	if kind == Kind.FIREBALL:
+		charge -= k
+		if charge <= 0.0: charge = 0.0; eaten = true; _burst(Vector3.UP, null)
+	elif kind == Kind.SHARD and school == Spells.School.FIRE: eaten = true; _burst(Vector3.UP, null)
 
 ## Разрез достал это в воздухе: снаряд гаснет, фаербол рвётся шире обычного.
 func shatter() -> void:
@@ -243,6 +300,12 @@ func _burst(normal: Vector3, target: Fighter) -> void:
 		if target:
 			var h := Hit.make(Hit.Kind.BOLT, Balance.BOLT_DAMAGE, source, global_position)
 			h.push = vel.normalized() * 1.6
+			target.take_hit(h)
+	elif kind == Kind.SHARD:
+		if target and not eaten and not burnt:
+			var h := Hit.make({Spells.School.FIRE: Hit.Kind.FIREBALL, Spells.School.ICE: Hit.Kind.ICE, Spells.School.WIND: Hit.Kind.BLADE}.get(school, Hit.Kind.BOLT), damage, source, global_position)
+			h.skill = skill; h.chill = chill; h.bind = bind; h.freeze = freeze; h.burns = burns; h.stagger = stagger
+			h.push = vel.normalized() * push
 			target.take_hit(h)
 	elif kind == Kind.FIREBALL and not eaten:
 		Combat.explode(self, global_position, Balance.fireball_blast(charge) * boom, Balance.fireball_damage(charge), Hit.Kind.FIREBALL, source, target, lerpf(4.0, 10.0, charge), lerpf(0.18, 0.5, charge))

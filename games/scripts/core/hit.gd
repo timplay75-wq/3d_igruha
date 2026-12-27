@@ -2,7 +2,7 @@ class_name Hit
 extends RefCounted
 ## Одно попадание.
 
-enum Kind { BOLT, FIREBALL, PILLAR, FLAME, BURN, PUNCH, BLADE, GUST, VORTEX, SLAM, SWORD }
+enum Kind { BOLT, FIREBALL, PILLAR, FLAME, BURN, PUNCH, BLADE, GUST, VORTEX, SLAM, SWORD, ICE }
 
 var kind := Kind.BOLT
 var amount := 0.0
@@ -15,9 +15,17 @@ var burns := false                ## поджигает
 var heavy := false                ## ломает щит при любой силе
 var ground := false               ## жжёт горящая земля, а не струя
 
+var chill := 0.0                  ## холод: копится в бойце, от единицы он замерзает
+var bind := 0.0                   ## на столько секунд примораживает ноги
+var freeze := 0.0                 ## замораживает целиком на столько секунд сразу
+var skill := ""                   ## id скилла, если он живёт в своём файле: для счёта попаданий
+var cracked := false              ## разбил лёд на замёрзшем
+
 var fanned := false               ## ветер раздул огонь на горящем
 
 static func make(k: Kind, dmg: float, src: Fighter, p: Vector3) -> Hit:
 	var h := Hit.new()
-	h.kind = k; h.amount = dmg; h.source = src; h.pos = p
+	h.kind = k; h.source = src; h.pos = p
+	# в огненном режиме огонь сильнее, а лёд слабее, в ледяном наоборот
+	h.amount = dmg * ((src as Mage).power(Spells.school_of(k)) if src is Mage else 1.0)
 	return h

@@ -270,6 +270,7 @@ func _danger(vel: Vector3) -> float:
 		# метку под ногами он тоже замечает не сразу
 		if z.fired or z.time_to_burst() < Balance.PILLAR_DELAY - 0.3: sum += Danger.fire(z, at, vel, 1.0) * (fear if z.fired else 0.8)
 	for v in Combat.vortexes(me): sum += Danger.vortex(v, at, vel, fear)
+	for q in Combat.fields(me): sum += q.danger(at, vel, me.hit_radius()) * fear
 	for n in get_tree().get_nodes_in_group("rifts"): sum += Danger.rift(n as Rift, Balance.RIFT_THICK + me.hit_radius() + 0.3, at, vel) * 0.7
 	for id: int in _seen:
 		var s: Array = _seen[id]

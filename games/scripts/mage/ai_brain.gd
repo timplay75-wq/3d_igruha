@@ -244,6 +244,14 @@ func _notice() -> void:
 		t.notice_at = _now + (0.0 if (r as Rift).source == mage else lvl.reaction * _rng.randf_range(0.6, 1.1))
 		t.react = _rng.randf() < lvl.dodge_big
 		_threats[r.get_instance_id()] = t
+	for q in Combat.fields(mage):
+		if _threats.has(q.get_instance_id()): continue
+		var t := Threat.new()
+		t.node = q
+		t.big = true
+		t.react = _rng.randf() < lvl.dodge_big
+		t.notice_at = _now + (0.0 if q.source == mage else lvl.reaction * _rng.randf_range(0.7, 1.25))
+		_threats[q.get_instance_id()] = t
 	for v in Combat.vortexes(mage):
 		if _threats.has(v.get_instance_id()):
 			var known: Threat = _threats[v.get_instance_id()]
@@ -670,6 +678,7 @@ func _danger(p: Vector3, vel: Vector3) -> float:
 			sum += _projectile_danger(t.node as Projectile, me, vel)
 		elif t.node is Vortex: sum += _vortex_danger(t.node as Vortex, me, vel)
 		elif t.node is Rift: sum += _rift_danger(t.node as Rift, me, vel)
+		elif t.node is Field: sum += (t.node as Field).danger(me, vel, mage.hit_radius())
 		else:
 			sum += _fire_danger(t.node as FirePillar, me, vel)
 	if _seen.los and _seen.act == Mage.Act.FLAME:
@@ -777,6 +786,15 @@ func _dodge(it: Intent) -> void:
 			if t.react and r.gap(mage.global_position + _move * speed * left) < Balance.RIFT_THICK + mage.hit_radius() + 0.1 and mage.dash_charges >= 1.0:
 				var off := r.along.cross(Vector3.UP)
 				_go_dash(it, _open_dir(off if off.dot(mage.global_position - r.global_position) >= 0.0 else -off))
+				return
+		elif t.node is Field:
+			var q := t.node as Field
+			var left := q.strikes_in()
+			if left > 0.34: continue
+			t.dash_checked = true
+			if t.react and mage.dash_charges >= 1.0 and q.danger(mage.global_position, _move * speed, mage.hit_radius()) > 0.0:
+				var out := q.way_out(mage.global_position)
+				_go_dash(it, _open_dir(out if out != Vector3.ZERO else _side_dash()))
 				return
 		else:
 			var z := t.node as FirePillar

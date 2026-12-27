@@ -42,12 +42,50 @@ static func vortexes(n: Node) -> Array[Vortex]:
 	for v in n.get_tree().get_nodes_in_group("vortexes"): out.append(v as Vortex)
 	return out
 
+static func fields(n: Node) -> Array[Field]:
+	var out: Array[Field] = []
+	for q in n.get_tree().get_nodes_in_group("fields"): out.append(q as Field)
+	return out
+
+## Огонь прошёл полосой от a до b (для взрыва a == b, wide радиус): греет всё, что там стоит. k: 1 это полный фаербол.
+static func heat(n: Node, a: Vector3, b: Vector3, wide: float, k: float, who: Mage) -> void:
+	for q in fields(n): if q.covers(a, b, wide): q.warm(k, who)
+
+## Холод прошёл полосой: горящая земля догорает раньше, вихрь леденеет, фаерболы слабеют, прочее решает само.
+static func cool(n: Node, a: Vector3, b: Vector3, wide: float, k: float, who: Mage) -> void:
+	for p in n.get_tree().get_nodes_in_group("pillars"):
+		var z := p as FirePillar
+		if z.fired and Field.gap(z.global_position, a, b) < Balance.PILLAR_RADIUS + wide: z.cool(k)
+	for v in vortexes(n): if Field.gap(v.global_position, a, b) < v.radius() + wide: v.freeze(k)
+	for q in n.get_tree().get_nodes_in_group("projectiles"):
+		var p := q as Projectile
+		if not p.dead and Field.gap(p.global_position, a, b) < p.radius + wide: p.cool(k)
+	for q in fields(n): if q.covers(a, b, wide): q.cool(k, who)
+
+## Удар на far метров вперёд пришёлся в стену, которую поставил скилл. Возвращает её или null.
+static func strike(who: Fighter, from: Vector3, dir: Vector3, far: float, amount: float, school: Spells.School) -> Field:
+	return hit_stone(ray(who, from, from + dir * far), amount, school, who)
+
+## То же, если луч уже пущен.
+static func hit_stone(r: Dictionary, amount: float, school: Spells.School, who: Fighter) -> Field:
+	if r.is_empty() or not r.collider is Node: return null
+	var q := (r.collider as Node).get_parent() as Field
+	if q: q.struck(amount, school, r.position, who)
+	return q
+
+## Разрез от a до b проходит через лёд: наледь, стену, ледяной вихрь.
+static func ice_across(n: Node, a: Vector3, b: Vector3, wide := 0.5) -> bool:
+	if not Balance.WIND_TAKES_ICE: return false
+	for v in vortexes(n): if v.frost > 0.3 and Field.gap(v.global_position, a, b) < v.radius() * 0.75: return true
+	return fields(n).any(func(q: Field) -> bool: return q.cold() and q.covers(a, b, wide))
+
 ## Разрез от a до b проходит через огонь: горящую землю, огненный вихрь или струю огнемёта.
 static func fire_across(n: Node, a: Vector3, b: Vector3, wide := 0.5) -> bool:
 	if not Balance.WIND_FEEDS_FIRE: return false
 	if fire_on_way(n, a, b) > 0.0: return true
 	var v := vortex_on_way(n, a, b)
 	if v != null and v.heat > 0.3: return true
+	if fields(n).any(func(q: Field) -> bool: return q.hot() and q.covers(a, b, wide)): return true
 	return fighters(n).any(func(m: Fighter) -> bool: return m is Mage and (m as Mage).in_flame(b, wide))
 
 ## Сильный разрез прошёлся по воздуху: чужие снаряды гаснут, любой фаербол взрывается. Возвращает, что задело.
@@ -57,7 +95,7 @@ static func cut_air(n: Node, who: Mage, touches: Callable) -> Array[Projectile]:
 	for q in n.get_tree().get_nodes_in_group("projectiles"):
 		var p := q as Projectile
 		var fire := p.kind == Projectile.Kind.FIREBALL and Balance.WIND_FEEDS_FIRE
-		if p.dead or not fire and (p.kind != Projectile.Kind.BOLT or p.source == who) or not touches.call(p): continue
+		if p.dead or not fire and (p.kind != Projectile.Kind.BOLT and p.kind != Projectile.Kind.SHARD or p.source == who) or not touches.call(p): continue
 		out.append(p)
 		p.shatter()
 	return out
@@ -80,7 +118,8 @@ static func clamp_to_arena(p: Vector3) -> Vector3:
 	return f.limit_length(ARENA_RADIUS)
 
 ## Взрыв. Бьёт всех вокруг, хозяина тоже. direct получает полный урон, остальные долю по расстоянию.
-static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: Hit.Kind, src: Fighter, direct: Fighter, push: float, stagger: float, middle := Balance.FIREBALL_SPLASH, edge := Balance.FIREBALL_SPLASH_EDGE, heavy := false) -> void:
+static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: Hit.Kind, src: Fighter, direct: Fighter, push: float, stagger: float, middle := Balance.FIREBALL_SPLASH, edge := Balance.FIREBALL_SPLASH_EDGE, heavy := false, skill := "") -> void:
+	heat(n, at, at, radius, damage / Balance.FIREBALL_DAMAGE_MAX, src as Mage)
 	for m in fighters(n):
 		if not m.alive(): continue
 		var to := m.global_position - Vector3(at.x, 0, at.z)
@@ -96,4 +135,5 @@ static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: 
 		h.stagger = stagger * k
 		h.burns = true
 		h.heavy = heavy
+		h.skill = skill
 		m.take_hit(h)

@@ -7,6 +7,10 @@ signal hurt(hit: Hit, dealt: float)
 signal slammed(at: Vector3, n: Vector3)   ## отбросило в камень
 signal stood(dir: Vector3)             ## упёрся, и порыв его не швырнул
 signal slowed                        ## три снаряда подряд, ноги вязнут
+signal froze(time: float)              ## замёрз целиком
+signal thawed(cracked: bool)            ## оттаял сам или лёд на нём разбили
+signal bound(time: float)              ## ноги примёрзли
+signal doused                          ## холод погасил на нём огонь
 signal died(hit: Hit)
 
 @export var is_player := false
@@ -23,6 +27,9 @@ var heft := 1.0                       ## вес: во столько раз сл
 var drawn := 1.0                      ## во сколько раз сильнее его тянет вихрь
 var burn_left := 0.0
 var slow_left := 0.0
+var chill := 0.0                       ## сколько в нём холода, 0..1: чем больше, тем медленнее идёт
+var frozen_left := 0.0                 ## замёрз: не двигается и не колдует
+var bound_left := 0.0                  ## ноги примёрзли: колдует, но не идёт и не рвётся
 var act_time := 0.0                   ## сколько длится то, что он делает сейчас
 var yaw := 0.0                        ## куда смотрит, радианы; 0 = к камере (+Z)
 var clock := 0.0
@@ -37,6 +44,8 @@ var _burn_src: Fighter
 var _bolts_in := 0                    ## сколько снарядов подряд поймал
 var _bolts_until := 0.0
 var _hurt_at := -9.0
+var _chilled_at := -9.0
+var _warm_until := 0.0                ## недавно оттаял: снова замёрзнуть пока не может
 
 func _ready() -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
@@ -63,6 +72,7 @@ func _solid(on: bool) -> void:
 func reset(at: Vector3, look: Vector3) -> void:
 	hp = hp_max
 	burn_left = 0.0; slow_left = 0.0; _bolts_in = 0
+	chill = 0.0; frozen_left = 0.0; bound_left = 0.0; _warm_until = 0.0
 	_walk = Vector3.ZERO; _push = Vector3.ZERO; velocity = Vector3.ZERO; _braced_until = 0.0
 	global_position = at
 	yaw = atan2(look.x - at.x, look.z - at.z)
@@ -78,6 +88,7 @@ func chest() -> Vector3: return global_position + Vector3.UP * Balance.CHEST
 func hit_radius() -> float: return Balance.BODY_RADIUS
 func shielded() -> bool: return false
 func visual() -> BodyVisual: return get_node_or_null("Visual") as BodyVisual
+func frozen() -> bool: return frozen_left > 0.0
 func braced() -> bool: return clock < _braced_until
 
 # ------------------------------------------------------------ тик
@@ -99,6 +110,11 @@ func _live(dt: float) -> void: _upkeep(dt)
 func _upkeep(dt: float) -> void:
 	if endless_hp and clock - _hurt_at > 1.5: hp = minf(hp_max, hp + 80.0 * dt)
 	slow_left = maxf(0.0, slow_left - dt)
+	bound_left = maxf(0.0, bound_left - dt)
+	if frozen_left > 0.0:
+		frozen_left -= dt
+		if frozen_left <= 0.0: _thaw(false)
+	elif clock - _chilled_at > Balance.CHILL_STAYS: chill = maxf(0.0, chill - Balance.CHILL_FADES * dt)
 	if burn_left <= 0.0: return
 	burn_left -= dt
 	_burn_tick -= dt
@@ -124,21 +140,25 @@ func take_hit(h: Hit) -> void:
 		dmg += Balance.FAN_DAMAGE
 		h.burns = true
 		h.fanned = true
+	if frozen(): dmg = _crack(h, dmg)
 	hp -= dmg
 	_hurt_at = clock
 	if endless_hp: hp = maxf(hp, 1.0)
-	if h.burns: burn_left = Balance.BURN_TIME; _burn_src = h.source
+	if h.burns: _warm_up(h)
 	_push += h.push / heft
 	if h.push.length() >= Balance.SLAM_PUSH: _pushed_by = h.source
 	hurt.emit(h, dmg)
 	if h.kind == Hit.Kind.BOLT and Balance.BOLT_SLOWS: _count_bolt()
 	if hp <= 0.0:
 		hp = 0.0
-		burn_left = 0.0
+		burn_left = 0.0; frozen_left = 0.0; bound_left = 0.0; chill = 0.0
 		_solid(false)                                                 # через павшего можно пройти
 		_fall()
 		died.emit(h)
-	else: _flinch(h)
+	else:
+		# замёрзший и так не шевелится: удар его раньше времени не отпускает
+		if not frozen(): _flinch(h)
+		_take_cold(h, 1.0)
 
 ## Сколько урона прошло через защиту. Меньше нуля: удар удержан целиком.
 func _guard(h: Hit) -> float: return h.amount
@@ -155,13 +175,67 @@ func _count_bolt() -> void:
 	slow_left = Balance.SLOW_TIME
 	slowed.emit()
 
+# ------------------------------------------------------------ холод
+## Холод копится и замедляет. Накопился полностью: замёрз. k: какая доля дошла (щит пропускает часть).
+func _take_cold(h: Hit, k: float) -> void:
+	if h.chill <= 0.0 and h.bind <= 0.0 and h.freeze <= 0.0: return
+	var m := (h.source as Mage).power(Spells.School.ICE) if h.source is Mage else 1.0
+	_chilled_at = clock
+	if burn_left > 0.0: burn_left = 0.0; doused.emit()
+	if frozen(): return
+	if h.bind > 0.0 and k >= 1.0:
+		bound_left = maxf(bound_left, h.bind * m)
+		bound.emit(h.bind * m)
+	chill = minf(1.0, chill + h.chill * k * m)
+	if h.freeze > 0.0 and k >= 1.0: _freeze(h.freeze * m)
+	elif chill >= 1.0: _freeze(Balance.FREEZE_TIME)
+
+func _freeze(sec: float) -> void:
+	if clock < _warm_until: chill = minf(chill, 0.75); return
+	frozen_left = sec
+	chill = 1.0
+	_walk = Vector3.ZERO
+	_stiffen(sec)
+	froze.emit(sec)
+
+## Всё, чем он был занят, прервано, и на sec секунд он ничего не может. Решает наследник.
+func _stiffen(_sec: float) -> void: pass
+## Отпустило раньше срока.
+func _loosen() -> void: pass
+
+func _thaw(cracked: bool) -> void:
+	frozen_left = 0.0
+	bound_left = 0.0
+	chill = 0.0
+	_warm_until = clock + Balance.FREEZE_AGAIN
+	_loosen()
+	thawed.emit(cracked)
+
+## Удар по замёрзшему. Сильный разбивает лёд и бьёт больнее, слабый ничего не меняет, огонь растапливает.
+func _crack(h: Hit, dmg: float) -> float:
+	if h.burns: _thaw(false); return dmg
+	if h.kind == Hit.Kind.PUNCH or h.heavy or dmg >= Balance.CRACK_AT:
+		h.cracked = true
+		_thaw(true)
+		return dmg * Balance.CRACK_DAMAGE
+	return dmg
+
+## Подожгли: холод уходит.
+func _warm_up(h: Hit) -> void:
+	burn_left = Balance.BURN_TIME
+	_burn_src = h.source
+	chill = 0.0
+	bound_left = 0.0
+
 ## Толчок без урона.
 func shove(v: Vector3) -> void:
 	if alive() and control: _push += v / heft
 
 # ------------------------------------------------------------ ходьба
 ## Во сколько раз медленнее идёт из-за того, чем занят.
-func move_mult() -> float: return Balance.SLOW_MOVE if slow_left > 0.0 else 1.0
+func move_mult() -> float:
+	if frozen() or bound_left > 0.0: return 0.0
+	return (Balance.SLOW_MOVE if slow_left > 0.0 else 1.0) * lerpf(1.0, Balance.CHILL_MOVE, chill)
 ## Рывок несёт сам: ходьба и толчки в это время не действуют.
 func _darting() -> bool: return false
 func _dart() -> Vector3: return Vector3.ZERO

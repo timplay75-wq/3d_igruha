@@ -295,6 +295,7 @@ func _listen() -> void:
 	mage.gusted.connect(func(waves: Array[Vector3]) -> void:
 		_throw = 1.0
 		Fx.gust(mage, mage.muzzle(), mage.facing(), waves))
+	mage.spell_cast.connect(func(_id: String) -> void: _hand = -_hand)
 	mage.dashed.connect(func(d: Vector3) -> void:
 		_ghosts = 3
 		_ghost_in = 0.0
@@ -450,6 +451,12 @@ func _arms(dt: float) -> void:
 					dir = Vector3(0, -0.1, 1) if chop else Vector3(0, 1, -0.2); palm = Vector3(-s, 0, 0.1); weight = 1.0; curl = 0.0
 				bend = 0.24 if chop else -0.12
 				k = 44.0 if chop else 26.0
+			Mage.Act.SPELL:
+				if mage.casting:
+					var q := mage.casting.pose(s, (i == 0) == (_hand > 0.0))
+					pos = q.get("pos", pos); dir = q.get("dir", dir); palm = q.get("palm", palm); pole = q.get("pole", pole)
+					weight = q.get("weight", 1.0 if q.has("pos") else weight); curl = q.get("curl", curl)
+					twist += q.get("twist", 0.0); bend = q.get("bend", bend); nod = q.get("nod", nod); k = q.get("k", 24.0)
 			Mage.Act.DRILL:
 				# ладони ходят вокруг сверла: чем туже закручено, тем быстрее и ближе
 				var a2 := _wind + (0.0 if s > 0.0 else PI)
@@ -554,6 +561,7 @@ func _cast_fx(dt: float) -> void:
 		if charging: want = 0.0
 		elif act == Mage.Act.FLAME: want = 1.6; col = Fx.FIRE
 		elif pil: want = 0.6 + 1.6 * mage.act_time / Balance.PILLAR_CAST; col = Fx.FIRE
+		elif act == Mage.Act.SPELL and mage.casting: col = mage.casting.hands()[0]; want = mage.casting.hands()[1]
 		elif act == Mage.Act.GUST: want = 2.2; col = Fx.WIND
 		elif act == Mage.Act.VORTEX: want = 0.8 + 2.0 * mage.act_time / Balance.VORTEX_CAST; col = Fx.WIND
 		elif act == Mage.Act.WAVE: want = 1.0 + 2.4 * mage.act_time / Balance.WAVE_WINDUP; col = Fx.WIND
@@ -595,6 +603,7 @@ func _cast_fx(dt: float) -> void:
 			Fx.ring(mage.global_position, 1.8, Fx.FIRE, 0.35, 2.4)
 	elif act != Mage.Act.DRILL: orb_light.light_energy = lerpf(orb_light.light_energy, 0.0, _ease(18.0, dt))
 	_drill_fx(act == Mage.Act.DRILL, (hl + hr) * 0.5)
+	if mage.casting: mage.casting.frame(dt, to_global((hl + hr) * 0.5))
 	# струя огнемёта
 	flame.emitting = mage.flaming
 	flame_sparks.emitting = mage.flaming

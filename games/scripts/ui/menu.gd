@@ -324,7 +324,7 @@ func _rules() -> void:
 		cols.add_child(c)
 	var last := ""
 	for r in Rules.TABLE:
-		if r[Rules.GROUP] in [Rules.WIND, Rules.FOES, Rules.KNIGHTS]: continue        # эти на странице «Скиллы и стихии»
+		if r[Rules.GROUP] in Rules.APART: continue        # эти на странице «Скиллы и стихии»
 		var side := sides[0 if r[Rules.GROUP] in ["Фаербол", "Столб огня"] else 1]
 		if r[Rules.GROUP] != last:
 			last = r[Rules.GROUP]

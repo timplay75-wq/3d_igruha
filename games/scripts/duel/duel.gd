@@ -22,6 +22,8 @@ const KNIGHT := preload("res://scenes/knight.tscn")
 @onready var hud: Hud = $Interface/Hud
 @onready var menu: Menu = $Interface/Menu
 
+static var hurry := false             ## съёмка для проверок: без прогрева эффектов, он там занимает полминуты
+
 var state := State.TITLE
 var level := 1                        ## какой маг в этом бою, 0 без мага
 var pick := 1                         ## какого выбрали в меню на следующий бой
@@ -114,7 +116,7 @@ func _muster() -> void:
 ## Первый показ каждого эффекта заставляет видеокарту собрать шейдер, это рывок на долю секунды.
 ## Поэтому показываем всё сразу под чёрным экраном, до заставки.
 func _warm_up() -> void:
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and not hurry:
 		var black := ColorRect.new()
 		black.color = Color(0.015, 0.02, 0.03)
 		black.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -163,11 +165,12 @@ func _warm_up() -> void:
 		Fx.fizzle(at, Fx.FIRE, 1.0)
 		Fx.punch_hit(at, Vector3.RIGHT, true)
 		for c: Color in [Fx.MANA_HERO, Fx.MANA_FOE, Fx.HEAL]: Fx.sparks(at, Vector3.UP, c)
+		for id: String in Spells.FILES: hero.spell(id).warm()
 		for i in 12: await get_tree().process_frame
 		for m: Mage in [hero, foe]: m.visual().warm(false)
 		man.visual().warm(false)
 		man.visible = man.is_in_group("fighters")
-		for g: String in ["projectiles", "pillars", "vortexes", "rifts"]:
+		for g: String in ["projectiles", "pillars", "vortexes", "rifts", "fields"]:
 			for n in get_tree().get_nodes_in_group(g): n.queue_free()
 		Fx.clear()
 		note.hide()
@@ -191,7 +194,7 @@ func _place() -> void:
 	said.emit("", "", 0.0)
 	Engine.time_scale = 1.0
 	Fx.clear()
-	for g: String in ["projectiles", "pillars", "vortexes", "rifts"]:
+	for g: String in ["projectiles", "pillars", "vortexes", "rifts", "fields"]:
 		for n in get_tree().get_nodes_in_group(g): n.queue_free()
 	hero.control = false
 	foe.control = false

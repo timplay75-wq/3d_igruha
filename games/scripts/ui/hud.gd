@@ -69,6 +69,7 @@ func setup(d: Duel) -> void:
 	hero.no_mana.connect(func(s: Mage.Skill) -> void: _no_mana = 1.0; _no_mana_skill = s)
 	hero.act_started.connect(func(a: Mage.Act) -> void:
 		if ACTS.has(a): _press[ACTS[a]] = 1.0)
+	hero.spell_cast.connect(func(id: String) -> void: _press[id] = 1.0)
 	hero.shield_raised.connect(func() -> void: _press.shield = 1.0)
 	hero.dashed.connect(func(_d: Vector3) -> void: _dash_flash = 1.0)
 	hero.healed.connect(func(_x: float) -> void: _heal = 1.0)
@@ -148,7 +149,9 @@ func _draw_console() -> void:
 	_bar(Rect2(x0 - 40, hp_y, BAR_W + 80, 20), hero.hp / Balance.HP, hc, _hp_old[hero] / Balance.HP)
 	_bar(Rect2(x0 - 40 + shake.x, mana_y, BAR_W + 80, 15), mk, Look.MANA.lerp(Color(1, 0.35, 0.3), _no_mana * 0.8))
 	_text(Look.BOLD, Vector2(x0 - 40, hp_y + 17), "%d" % ceili(hero.hp), 20, Look.PALE, HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 4)
-	if hero.slow_left > 0.0: _text(Look.BOLD, Vector2(x0 - 40, hp_y - 14), "Ноги вязнут", 24, Color(0.55, 0.8, 1.0), HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 5)
+	var cold := "Ты замёрз" if hero.frozen() else "Ноги примёрзли" if hero.bound_left > 0.0 else "Холод сковывает" if hero.chill > 0.35 else ""
+	if cold != "": _text(Look.BOLD, Vector2(x0 - 40, hp_y - 14), cold, 24, Look.ICE, HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 5)
+	elif hero.slow_left > 0.0: _text(Look.BOLD, Vector2(x0 - 40, hp_y - 14), "Ноги вязнут", 24, Color(0.55, 0.8, 1.0), HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 5)
 	for i in 5: _draw_slot(i, Vector2(x0 + i * (SLOT + GAP), slots_y))
 	_draw_potion(Vector2(x0 - 40 - SLOT - 18, slots_y))
 	_draw_dash(Vector2(x0 + BAR_W + 40 + 18, slots_y))
@@ -170,9 +173,9 @@ func _draw_slot(i: int, at: Vector2) -> void:
 	var key: String = Kit.slots[i]
 	var skill: Mage.Skill = Kit.SKILLS[key][Kit.SKILL]
 	var need := hero.skill_cost(skill)
-	var have := clampf(hero.mana / need, 0.0, 1.0)
+	var have := clampf(hero.mana / maxf(need, 0.01), 0.0, 1.0)
 	var c := Kit.color(key)
-	var on: bool = hero.shield if key == "shield" else ACTS.get(hero.act, "") == key
+	var on: bool = hero.shield if key == "shield" else ACTS.get(hero.act, "") == key or Spells.has(key) and (hero.spell(key).on() or hero.casting == hero.spell(key))
 	var p: float = _press.get(key, 0.0)
 	var r := Rect2(at, Vector2(SLOT, SLOT)).grow(3.0 * p)
 	if _slot_box == null: _slot_box = Look.box(Color(0.06, 0.08, 0.12, 0.88), Look.LINE, 2, 8)
@@ -184,7 +187,7 @@ func _draw_slot(i: int, at: Vector2) -> void:
 	layer.draw_texture_rect(icons[key], r.grow(-13), false, tint)
 	# пока маны не хватает, снизу подрастает полоска: видно, сколько ждать
 	if have < 1.0: layer.draw_rect(Rect2(r.position.x + 5, r.end.y - 8, (r.size.x - 10) * have, 3), Color(Look.MANA, 0.9))
-	var cost := "%d/с" % Balance.FLAME_COST if key == "flame" else "%d%s" % [need, "+" if key in ["fireball", "drill"] else ""]
+	var cost := "%d/с" % Balance.FLAME_COST if key == "flame" else "%d%s" % [need, "+" if key in ["fireball", "drill"] or Spells.has(key) and hero.spell(key).grows() else ""]
 	_text(Look.BOLD, r.position + Vector2(0, 18), cost, 17, Color(0.68, 0.86, 1.0) if have >= 1.0 else Color(1.0, 0.55, 0.5), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 6, 4)
 	if p > 0.0: layer.draw_rect(r.grow(-2), Color(1, 1, 1, 0.35 * p))
 	_keycap(Vector2(at.x, at.y + SLOT - 8), SLOT, Settings.hint(Kit.KEYS[i]))
@@ -289,6 +292,10 @@ func _draw_cursor() -> void:
 		var full := hero.charge >= 0.999
 		draw_arc(m, r + 8, -PI * 0.5, -PI * 0.5 + TAU, 36, Color(0, 0, 0, 0.45), 7.0, true)
 		draw_arc(m, r + 8, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.02, hero.charge), 36, (Color(1, 0.9, 0.6) if full else Look.FIRE) if hero.act == Mage.Act.CHARGE else (Color(0.95, 1, 0.98) if full else Color(Look.WIND, 1.0 if hero.charge >= Balance.DRILL_HEAVY_AT else 0.5)), 5.0 + (1.5 * sin(_t * 30.0) if full else 0.0), true)
+	if hero.casting and hero.casting.charging() >= 0.0:
+		var k := hero.casting.charging()
+		draw_arc(m, r + 8, -PI * 0.5, -PI * 0.5 + TAU, 36, Color(0, 0, 0, 0.45), 7.0, true)
+		draw_arc(m, r + 8, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.02, k), 36, Color.WHITE if k >= 0.999 else Kit.color(hero.casting.id), 5.0 + (1.5 * sin(_t * 30.0) if k >= 0.999 else 0.0), true)
 	if hero.act == Mage.Act.DRILL and Balance.DRILL_HEAVY_AT > 0.0:
 		# риска: дальше сверло ломает щит
 		var u := Vector2.UP.rotated(TAU * Balance.DRILL_HEAVY_AT)

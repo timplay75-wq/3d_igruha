@@ -50,6 +50,9 @@ static func projectile(pr: Projectile, size: float, me: Vector3, vel: Vector3, b
 		if rel.length() - size > pr.life * pr.vel.length() + pr.radius: return 0.0   # не долетит
 		var wide := (maxf(pr.radius, Balance.WAVE_WIDTH) if pr.kind == Projectile.Kind.WAVE else pr.radius) + size + 0.25
 		return 2.8 * (1.0 - dist / wide) + 0.4 if dist < wide else 0.0
+	if pr.kind == Projectile.Kind.SHARD:
+		var wide := pr.radius + size + 0.35
+		return (2.4 + minf(2.6, pr.damage / 20.0 + pr.bind + pr.freeze)) * (1.0 - dist / wide) + 0.4 if dist < wide else 0.0
 	if pr.kind == Projectile.Kind.BOLT:
 		if Combat.burns_bolt(pr, pr.global_position, me): return 0.0  # сгорит по дороге
 		# снаряд ещё довернёт, поэтому отойти надо дальше

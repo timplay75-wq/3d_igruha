@@ -15,6 +15,23 @@ const SKILLS := {
 	sweep = ["Взмах", Mage.Skill.SWEEP, "ветер", "широкая дуга перед тобой режет всё сразу"],
 	rift = ["Рассечение", Mage.Skill.RIFT, "ветер", "линия под прицелом, через миг режет всё на ней"],
 	wave = ["Волна", Mage.Skill.WAVE, "ветер", "серп в 4 метра шириной, насквозь"],
+	icicle = ["Сосулька", 100, "лёд", "быстрый ледяной снаряд, холодит"],
+	ice_wall = ["Ледяная стена", 101, "лёд", "закрывает путь; огонь её рушит, ветер хуже"],
+	frost = ["Мороз по земле", 102, "лёд", "наледь бежит вперёд, на ней ноги вязнут"],
+	chill = ["Холод вокруг", 103, "лёд", "включить и выключить, студит всех рядом"],
+	ice_beam = ["Ледяной луч", 104, "лёд", "держи на враге, и он замёрзнет"],
+	shackles = ["Оковы", 105, "лёд", "заряди и отпусти: враг примёрзнет к месту"],
+	hail = ["Град", 106, "лёд", "сыплет льдом под прицел"],
+	shatter = ["Раскол", 107, "лёд", "разбивает замёрзших и твой лёд на осколки"],
+	ice_mode = ["Ледяной режим", 108, "лёд", "ветер морозит, лёд сильнее, огонь слабее"],
+	fire_mode = ["Огненный режим", 109, "огонь", "ветер горит, огонь сильнее, лёд слабее"],
+	fire_wall = ["Стена огня", 110, "огонь", "полоса пламени поперёк пути"],
+	meteor = ["Метеор", 111, "огонь", "падает под прицел, долго, зато больно"],
+	fire_ring = ["Огненное кольцо", 112, "огонь", "вал огня от тебя во все стороны"],
+	phoenix = ["Жар феникса", 113, "огонь", "рывок сквозь врага, след горит"],
+	hurricane = ["Ураган", 114, "ветер", "держи: огромный вихрь вокруг тебя"],
+	blade_fan = ["Веер разрезов", 115, "ветер", "пять разрезов разом"],
+	wind_step = ["Шаг ветра", 116, "ветер", "длинный рывок, сбивает тех, кто на пути"],
 }
 enum { TITLE, SKILL, SCHOOL, NOTE }
 
@@ -56,6 +73,7 @@ static func key(id: String) -> String:
 
 ## Сколько стоит, словами. Числа берём из Balance: их меняют правила.
 static func cost(id: String) -> String:
+	if Spells.has(id): return Spells.make(id, null).price()
 	match id:
 		"shield": return "ману снимают удары"
 		"fireball": return "до %d маны за полный" % roundi(Balance.FIREBALL_COST_FULL)
@@ -64,4 +82,4 @@ static func cost(id: String) -> String:
 	return "%d маны" % roundi({"bolt": Balance.BOLT_COST, "pillar": Balance.PILLAR_COST, "blade": Balance.BLADE_COST, "vortex": Balance.VORTEX_COST, "gust": Balance.GUST_COST, "sweep": Balance.SWEEP_COST, "rift": Balance.RIFT_COST, "wave": Balance.WAVE_COST}[id])
 
 static func color(id: String) -> Color:
-	return {"мана": Look.MANA, "огонь": Look.FIRE, "ветер": Look.WIND}[SKILLS[id][SCHOOL]]
+	return {"мана": Look.MANA, "огонь": Look.FIRE, "ветер": Look.WIND, "лёд": Look.ICE}[SKILLS[id][SCHOOL]]

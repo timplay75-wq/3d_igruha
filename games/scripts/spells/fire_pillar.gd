@@ -30,6 +30,7 @@ func _physics_process(dt: float) -> void:
 			fired = true
 			_tick = 0.35
 			erupted.emit()
+			Combat.heat(self, global_position, global_position, Balance.PILLAR_RADIUS, 0.6, source)
 			for m in _inside():
 				var out := m.global_position - global_position
 				var h := Hit.make(Hit.Kind.PILLAR, Balance.PILLAR_DAMAGE, source, m.chest())
@@ -46,6 +47,7 @@ func _physics_process(dt: float) -> void:
 	_tick -= dt
 	if _tick <= 0.0:
 		_tick += 0.25
+		Combat.heat(self, global_position, global_position, Balance.PILLAR_RADIUS, 0.06, source)
 		for m in _inside():
 			var h := Hit.make(Hit.Kind.FLAME, Balance.PILLAR_BURN_DPS * 0.25, source, m.chest())
 			h.breaks_cast = false
@@ -55,6 +57,8 @@ func _physics_process(dt: float) -> void:
 
 ## Порыв раздул огонь волной: земля догорит раньше.
 func fan() -> void: age += Balance.FAN_EATS
+## Холод гасит землю: k = 1 отнимает столько секунд.
+func cool(k: float) -> void: age += k * Balance.ICE_EATS_FIRE
 
 func _inside() -> Array[Fighter]:
 	var out: Array[Fighter] = []

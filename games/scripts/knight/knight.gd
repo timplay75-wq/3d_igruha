@@ -134,6 +134,8 @@ func _flinch(h: Hit) -> void:
 		_set_act(Act.STAGGER)
 
 func _fall() -> void: _set_act(Act.DEAD)
+func _stiffen(sec: float) -> void: _stagger = sec; _set_act(Act.STAGGER)
+func _loosen() -> void: if act == Act.STAGGER: _set_act(Act.NONE)
 
 # ------------------------------------------------------------ ходьба
 func move_mult() -> float:

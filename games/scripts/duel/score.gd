@@ -3,7 +3,10 @@ extends RefCounted
 ## Считает, сколько раз маг применил каждый скилл и сколько раз попал по врагам. Для тренировки и итогов боя.
 ## Задел одним ударом двоих: это одно попадание, иначе вышло бы «три из двух».
 
-const ROWS: Array[Array] = [["bolt", "Снаряд"], ["fireball", "Фаербол"], ["pillar", "Столб огня"], ["flame", "Огнемёт"], ["blade", "Разрез"], ["vortex", "Вихрь"], ["gust", "Порыв"], ["drill", "Сверло"], ["sweep", "Взмах"], ["rift", "Рассечение"], ["wave", "Волна"], ["punch", "Кулаки"]]
+static var ROWS: Array[Array] = [["bolt", "Снаряд"], ["fireball", "Фаербол"], ["pillar", "Столб огня"], ["flame", "Огнемёт"], ["blade", "Разрез"], ["vortex", "Вихрь"], ["gust", "Порыв"], ["drill", "Сверло"], ["sweep", "Взмах"], ["rift", "Рассечение"], ["wave", "Волна"], ["punch", "Кулаки"]]
+
+static func _static_init() -> void:
+	for id: String in Spells.FILES: ROWS.insert(ROWS.size() - 1, [id, Kit.SKILLS[id][Kit.TITLE]])
 
 var used := {}
 var hit := {}
@@ -34,6 +37,7 @@ func _init(me: Mage) -> void:
 		used.vortex += 1.0
 		var got := [false]
 		v.cut.connect(func(m: Fighter) -> void: if me.against(m) and not got[0]: got[0] = true; hit.vortex += 1.0))
+	me.spell_cast.connect(func(id: String) -> void: used[id] += 1.0)
 	me.gusted.connect(func(_w: Array[Vector3]) -> void: used.gust += 1.0)
 	me.fireball_thrown.connect(func(_p: Projectile) -> void: used.fireball += 1.0)
 	me.pillar_placed.connect(func(_p: FirePillar) -> void: used.pillar += 1.0)
@@ -59,6 +63,9 @@ func clear() -> void:
 func _landed(h: Hit, dealt: float) -> void:
 	if h.source != _me: return
 	damage += dealt
+	if h.skill != "":
+		if _once(h.skill): hit[h.skill] += 1.0
+		return
 	match h.kind:
 		Hit.Kind.FIREBALL: if _once("fireball"): hit.fireball += 1.0
 		Hit.Kind.GUST: if _once("gust"): hit.gust += 1.0

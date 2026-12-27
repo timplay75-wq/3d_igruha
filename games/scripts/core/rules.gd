@@ -5,6 +5,9 @@ class_name Rules
 
 const WIND := "Ветер"                  ## появился в 0.4.0, поэтому первый вариант здесь просто предлагаемый
 const FOES := "Маги"
+const ICE := "Лёд"                     ## появились в 0.6.0
+const MODES := "Режимы"
+const MORE := "Новые скиллы"
 const KNIGHTS := "Рыцари"              ## появились в 0.5.0, первый вариант здесь тоже предлагаемый
 
 ## id, раздел, название, варианты [подпись, числа], какой предлагаю
@@ -180,7 +183,29 @@ const TABLE: Array[Array] = [
 	["kn_own", KNIGHTS, "Меч задевает своих", [
 		["да", {KNIGHT_HITS_OWN = true}],
 		["нет", {KNIGHT_HITS_OWN = false}]], 0],
+	["cold_time", ICE, "Замёрзший стоит", [
+		["1,2 с", {FREEZE_TIME = 1.2}],
+		["0,8 с", {FREEZE_TIME = 0.8}],
+		["1,8 с", {FREEZE_TIME = 1.8}]], 0],
+	["cold_again", ICE, "Снова замёрзнет через", [
+		["4 с", {FREEZE_AGAIN = 4.0}],
+		["2 с", {FREEZE_AGAIN = 2.0}],
+		["7 с", {FREEZE_AGAIN = 7.0}]], 0],
+	["cold_crack", ICE, "Удар по замёрзшему", [
+		["в 1,4 раза больнее", {CRACK_DAMAGE = 1.4}],
+		["как обычно", {CRACK_DAMAGE = 1.0}],
+		["вдвое больнее", {CRACK_DAMAGE = 2.0}]], 0],
+	["cold_wind", ICE, "Лёд и ветер", [
+		["смешиваются", {WIND_TAKES_ICE = true}],
+		["сами по себе", {WIND_TAKES_ICE = false}]], 0],
+	# === лёд, снаряды ===
+	# === лёд, земля ===
+	# === огонь ===
+	# === ветер ===
+	# === режимы и правки ветра ===
 ]
+## Эти разделы на своих страницах, а не в общих «Правилах боя».
+const APART := [WIND, FOES, KNIGHTS, ICE, MODES, MORE]
 
 enum { ID, GROUP, TITLE, VARIANTS, ADVICE }
 
@@ -238,7 +263,7 @@ static func text() -> String:
 	for r in TABLE:
 		if r[GROUP] != last: last = r[GROUP]; out += "\n%s\n" % last
 		var i: int = chosen[r[ID]]
-		out += "  %s: %s%s\n" % [r[TITLE], r[VARIANTS][i][0], " (как было)" if i == 0 and not r[GROUP] in [WIND, FOES, KNIGHTS] else ""]
+		out += "  %s: %s%s\n" % [r[TITLE], r[VARIANTS][i][0], " (как было)" if i == 0 and not r[GROUP] in APART else ""]
 	return out.strip_edges()
 
 ## Коротко: номера вариантов по порядку строк, 1 это как было.

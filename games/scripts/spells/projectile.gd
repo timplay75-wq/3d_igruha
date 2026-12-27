@@ -45,20 +45,22 @@ var _fire := 0.0                       ## сколько метров снаря
 var _gone := 0.0                       ## сколько метров прошёл разрез: на первых он раскрывается
 var _met: Array[Node] = []             ## кого разрез уже рассёк и какой вихрь его уже отклонил
 
-static func spawn(src: Mage, k: Kind, c: float) -> Projectile:
+## dir: куда лететь; не задано, туда, куда смотрит хозяин.
+static func spawn(src: Mage, k: Kind, c: float, dir := Vector3.ZERO) -> Projectile:
+	if dir == Vector3.ZERO: dir = src.facing()
 	var p := Projectile.new()
 	p.kind = k; p.charge = c; p.source = src; p.born = src.clock
 	if k == Kind.BOLT:
-		p.vel = src.facing() * Balance.BOLT_SPEED
+		p.vel = dir * Balance.BOLT_SPEED
 		p.radius = Balance.BOLT_RADIUS
 		p.life = Balance.BOLT_LIFE
 	elif p.cuts():
 		var speed: float = {Kind.BLADE: Balance.BLADE_SPEED, Kind.WAVE: Balance.WAVE_SPEED, Kind.DRILL: Balance.drill_speed(c)}[k]
-		p.vel = src.facing() * speed
+		p.vel = dir * speed
 		p.radius = p._shape().x
 		p.life = {Kind.BLADE: Balance.BLADE_RANGE, Kind.WAVE: Balance.WAVE_RANGE, Kind.DRILL: Balance.DRILL_RANGE}[k] / speed
 	else:
-		p.vel = src.facing() * Balance.fireball_speed(c)
+		p.vel = dir * Balance.fireball_speed(c)
 		p.radius = Balance.fireball_radius(c)
 		p.life = 2.6
 	if p.cuts():
@@ -66,7 +68,7 @@ static func spawn(src: Mage, k: Kind, c: float) -> Projectile:
 		p.lit = src.mode == Mage.Mode.FIRE and Balance.WIND_FEEDS_FIRE
 		p.iced = src.mode == Mage.Mode.ICE and Balance.WIND_TAKES_ICE
 	elif k == Kind.FIREBALL: p.school = Spells.School.FIRE
-	return p._enter(src, src.facing(), src.chest())
+	return p._enter(src, dir, src.chest())
 
 ## Снаряд скилла из своего файла. set_up: значения его полей, например {vel = ..., radius = ..., life = ..., damage = ..., school = ...}.
 static func shard(src: Mage, id: String, set_up: Dictionary, from := Vector3.INF) -> Projectile:
@@ -137,6 +139,7 @@ func _physics_process(dt: float) -> void:
 			eaten = true
 			if charge >= Balance.VORTEX_BOOM_AT: v.arm(source)
 			else: v.feed(lerpf(0.35, 0.8, charge))
+	if best > 1.0 and Combat.eaten_by(self, from, from + step, radius, kind, school): best = 0.5; normal = Vector3.UP; eaten = true
 	if best <= 1.0:
 		global_position = from + step * best
 		if best <= 1.0 and not wall.is_empty() and kind != Kind.FIREBALL: Combat.hit_stone(wall, Balance.BOLT_DAMAGE if kind == Kind.BOLT else damage, school, source)
@@ -162,6 +165,7 @@ func _slash(from: Vector3, dir: Vector3, far: float, dt: float) -> void:
 		var h := Hit.make(Hit.Kind.BLADE, _bite() * power * (Balance.BLADE_LIT if lit else 1.0), source, m.chest() - dir * m.hit_radius())
 		h.push = dir * {Kind.BLADE: 3.0, Kind.WAVE: 6.0, Kind.DRILL: Balance.DRILL_PUSH * charge}[kind]
 		h.burns = lit
+		h.skill = skill
 		h.chill = {Kind.BLADE: 0.35, Kind.WAVE: 0.6, Kind.DRILL: 0.8}[kind] * Balance.ICED_CHILL if iced else 0.0
 		if kind == Kind.DRILL: h.heavy = charge >= Balance.DRILL_HEAVY_AT; h.stagger = 0.3 * charge
 		sliced.emit(m)

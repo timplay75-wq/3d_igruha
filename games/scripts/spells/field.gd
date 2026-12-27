@@ -31,8 +31,11 @@ func covers(_a: Vector3, _b: Vector3, _wide: float) -> bool: return false
 func warm(_k: float, _who: Mage) -> void: pass
 func cool(_k: float, _who: Mage) -> void: pass
 func blow(_dir: Vector3, _who: Mage) -> void: pass         ## порыв ветра
+func crack(_who: Mage) -> void: pass                       ## раскол: ледяное разлетается осколками
 ## Ударили прямо в него: снаряд, разрез, кулак, меч. Только для того, во что можно попасть (стена).
 func struck(_amount: float, _school: Spells.School, _at: Vector3, _who: Fighter) -> void: pass
+## Пропадёт ли здесь влетевший снаряд: сгорит, унесёт ветром. Разрезов это не касается.
+func eats(_kind: Projectile.Kind, _school: Spells.School) -> bool: return false
 
 ## Насколько опасно идти отсюда (me) с такой скоростью: 0 безопасно, 1 неприятно, от 3 уходить. size: радиус тела.
 func danger(_me: Vector3, _vel: Vector3, _size: float) -> float: return 0.0

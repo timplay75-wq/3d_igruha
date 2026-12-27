@@ -62,6 +62,11 @@ static func cool(n: Node, a: Vector3, b: Vector3, wide: float, k: float, who: Ma
 		if not p.dead and Field.gap(p.global_position, a, b) < p.radius + wide: p.cool(k)
 	for q in fields(n): if q.covers(a, b, wide): q.cool(k, who)
 
+## Что на пути от a до b погубит такой снаряд, или null.
+static func eaten_by(n: Node, a: Vector3, b: Vector3, wide: float, kind: Projectile.Kind, school: Spells.School) -> Field:
+	for q in fields(n): if q.eats(kind, school) and q.covers(a, b, wide): return q
+	return null
+
 ## Удар на far метров вперёд пришёлся в стену, которую поставил скилл. Возвращает её или null.
 static func strike(who: Fighter, from: Vector3, dir: Vector3, far: float, amount: float, school: Spells.School) -> Field:
 	return hit_stone(ray(who, from, from + dir * far), amount, school, who)
@@ -110,7 +115,7 @@ static func vortex_on_way(n: Node, a: Vector3, b: Vector3) -> Vortex:
 ## Пропадёт ли мана-снаряд по дороге: в вихре или над горящей землёй.
 ## Край огня он проскочит, врага у ближнего края достанет, насквозь не пролетит.
 static func burns_bolt(n: Node, a: Vector3, b: Vector3) -> bool:
-	if Balance.VORTEX_EATS_BOLTS and vortex_on_way(n, a, b) != null: return true
+	if Balance.VORTEX_EATS_BOLTS and vortex_on_way(n, a, b) != null or eaten_by(n, a, b, Balance.BOLT_RADIUS, Projectile.Kind.BOLT, Spells.School.MANA) != null: return true
 	return Balance.FIRE_STOPS_BOLTS and fire_on_way(n, a, b) > Balance.PILLAR_RADIUS
 
 static func clamp_to_arena(p: Vector3) -> Vector3:

@@ -7,6 +7,7 @@ var _sent := false
 
 func cost() -> float: return Balance.METEOR_COST
 func walk() -> float: return Balance.METEOR_MOVE
+func charging() -> float: return -1.0 if _sent else clampf(t / Balance.METEOR_CAST, 0.0, 1.0)
 
 func begin() -> void:
 	_sent = false

@@ -191,6 +191,14 @@ const TABLE: Array[Array] = [
 	["br_steady", KNIGHTS, "Сильного рыцаря сбивает", [
 		["только сильное", {BRUTE_STEADY = true}],
 		["как всех", {BRUTE_STEADY = false}]], 0],
+	["ar_once", KNIGHTS, "Лучники целятся разом", [
+		["двое", {ARCHERS_AT_ONCE = 2}],
+		["один", {ARCHERS_AT_ONCE = 1}],
+		["все", {ARCHERS_AT_ONCE = 99}]], 0],
+	["ar_far", KNIGHTS, "Лучник держится", [
+		["в 7,5 м", {ARCHER_FAR = 7.5}],
+		["в 9 м", {ARCHER_FAR = 9.0}],
+		["в 6 м", {ARCHER_FAR = 6.0}]], 0],
 ]
 
 enum { ID, GROUP, TITLE, VARIANTS, ADVICE }

@@ -40,6 +40,8 @@ func _ready() -> void:
 	h.hurt.connect(func(_x: Hit, d: float) -> void: own += d)
 	if part in ["", "heavy"]: await _heavy()
 	if part in ["", "shield"]: await _shield()
+	if part in ["", "arrow"]: await _arrow()
+	if part in ["", "archer"]: await _archer()
 	finish()
 func _heavy() -> void:
 	call_out("heavy")
@@ -85,3 +87,50 @@ func _shield() -> void:
 	check("удар щитом: урон %.0f, отбросил на %.1f м, каст сбит %s" % [own, from.distance_to(h.global_position), cast != Mage.Act.CHARGE], near(own, 8.0) and from.distance_to(h.global_position) > 0.8 and cast == Mage.Act.STAGGER)
 	await place(1.8); h.global_position = k.global_position + Vector3(1.6, 0, -0.9); await wait(0.1); pain = 0.0; shoot(Projectile.Kind.BOLT); await wait(0.15); var flank := pain; await wait(0.9); pain = 0.0; shoot(Projectile.Kind.BOLT); await wait(0.3)
 	check("забежал сбоку: снаряд %.0f, через секунду он повернулся, %.1f" % [flank, pain], near(flank, 9.0) and near(pain, 2.7, 0.1))
+## Выстрелить и ждать s секунд с начала выстрела.
+func bow(s: float) -> void: await strike("shot"); await wait(s - 0.03)
+func arrows() -> Array: return get_tree().get_nodes_in_group("projectiles").filter(func(p: Node) -> bool: return p is Arrow)
+func _arrow() -> void:
+	call_out("archer"); var a := k as Archer; var last := [null, false, false, false]; var gone: bool
+	a.loosed.connect(func(p: Arrow) -> void: last[0] = p; p.burst.connect(func(_at: Vector3, _n: Vector3, _m: Fighter) -> void: last[1] = p.burnt; last[2] = p.snapped; last[3] = p.eaten))
+	await place(4.0); var n := 0
+	while k.alive() and n < 30: shoot(Projectile.Kind.BOLT); n += 1; await wait(0.35)
+	check("лучник: мана-снарядов %d" % n, n == 4)
+	await place(8.0); await bow(1.05); var early := own; await wait(0.6); check("стрела: до выстрела %.0f, попала на %.0f" % [early, own], early == 0.0 and near(own, 14.0))
+	await place(8.0); h.global_position.x = 0.0; await bow(0.95); h.global_position.x = 1.4; await wait(0.8); check("отошёл, когда линия побелела: %.0f" % own, own == 0.0)
+	await place(8.0); act = "fireball"; await bow(1.6); act = ""; check("сбивает каст: %.0f" % own, h.act == Mage.Act.STAGGER or own > 13.0 and h.charge < 0.5)
+	await place(8.0); h.shield = true; h.mana = 100.0; await bow(1.7); check("мана-щит держит: здоровье %.0f, маны ушло %.0f" % [h.hp, 100.0 - h.mana], own == 0.0 and h.shield and h.mana < 88.0)
+	gone = await swing_and("shot", 0.6, func() -> void: shoot(Projectile.Kind.BOLT), 6.0); check("снаряд сбивает выстрел: мне %.0f" % own, gone and own == 0.0)
+	for c: Array in [["мана-снаряд", Projectile.Kind.BOLT, 0.0, 0.0], ["фаербол", Projectile.Kind.FIREBALL, 0.5, 1.0], ["разрез", Projectile.Kind.BLADE, 0.0, 1.0], ["волна", Projectile.Kind.WAVE, 0.0, 1.0], ["сверло", Projectile.Kind.DRILL, 1.0, 1.0]]:
+		await place(6.0 if c[1] == Projectile.Kind.BLADE else 9.0); await bow(1.12); var mine := shoot(c[1], c[2]); last[1] = false; last[2] = false; await wait(1.0)
+		check("%s встретил стрелу: мне %.0f, лучнику %.0f" % [c[0], own, pain], own == 0.0 and (last[1] or last[2]) and (pain > 0.0) == (c[3] > 0.0) and not is_instance_valid(mine))
+	await place(8.0); fire_at(2.0); await bow(1.8); check("горящая земля сжигает: мне %.0f" % own, own == 0.0 and last[1])
+	await place(7.0); act = "flame"; h.mana = 100.0; await bow(1.7); act = ""; check("струя огнемёта сжигает: мне %.0f" % own, own == 0.0 and last[1])
+	await place(6.0); await bow(1.16); h._blow(); await wait(0.7); check("порыв разворачивает: мне %.0f, лучнику %.0f" % [own, pain], own == 0.0 and pain > 13.0)
+	await place(8.0); var v := Vortex.spawn(h, Vector3.RIGHT); v.global_position = Vector3(0, 0, 2.0); v.vel = Vector3.ZERO; var left := v.life; await bow(1.7); check("вихрь подхватывает: мне %.0f" % own, own == 0.0 and last[3] and v.life > left - 1.9)
+	var c0: Vector3 = duel.arena.covers[0]; var post := Vector3(c0.x, 0, c0.z); var way := -post.normalized()
+	await place(4.0); h.global_position = post - way * (c0.y + 1.0); k.reset(post + way * (c0.y + 1.5), post); await bow(1.7); check("за колонной не достать: %.0f" % own, own == 0.0)
+	await place(8.0); q.reset(Vector3(0, 0, 1.0), Vector3.ZERO); await bow(1.7); check("свой на пути ловит стрелу: ему %.0f, мне %.0f" % [q.hp_max - q.hp, own], near(q.hp_max - q.hp, 14.0) and own == 0.0)
+	Balance.KNIGHT_HITS_OWN = false; await place(8.0); q.reset(Vector3(0, 0, 1.0), Vector3.ZERO); await bow(1.7); check("правило «не задевает своих»: ему %.0f, мне %.0f" % [q.hp_max - q.hp, own], q.hp == q.hp_max and near(own, 14.0)); Balance.KNIGHT_HITS_OWN = true
+func _archer() -> void:
+	# живой лучник против стоящего героя
+	var team: Array[Knight] = []; for x: Knight in [k, q]: if x: x.appear(false); x.queue_free()
+	k = null; q = null; h.set_brain(Brain.new()); h.endless_hp = true
+	for i in 3: var x := Foes.make("archer"); duel.add_child(x); Squad.head(x).covers = duel.arena.covers; Squad.head(x).view = duel.camera.outside; team.append(x)
+	var sq := Squad.new(); add_child(sq); var fired := []; var most := 0
+	for x in team: sq.count(x); (x as Archer).loosed.connect(func(p: Arrow) -> void: fired.append([duel.time, x, duel.camera.outside(x.global_position), p]))
+	h.reset(Vector3(0, 0, 3), Vector3(0, 0, -5)); h.control = true
+	for i in 3: team[i].reset(Vector3(-4.0 + 4.0 * i, 0, -5), h.global_position); team[i].control = true
+	sq.gather(team, h, null); duel.set_process(true); var hits_ := 0; h.hurt.connect(func(x: Hit, _d: float) -> void: if x.kind == Hit.Kind.ARROW: hits.arrow = hits.get("arrow", 0) + 1)
+	for i in 150: await wait(0.1); most = maxi(most, team.filter(func(x: Knight) -> bool: return x.winding()).size())
+	hits_ = hits.get("arrow", 0); var gap := 9.0; for i in range(1, fired.size()): gap = minf(gap, fired[i][0] - fired[i - 1][0])
+	check("трое за 15 с: выстрелов %d, попали %d, целились разом %d, промежуток %.2f" % [fired.size(), hits_, most, gap], fired.size() >= 9 and hits_ >= fired.size() * 0.7 and most == 2)
+	var out_ := 0.0; for x: Array in fired: out_ = maxf(out_, x[2])
+	check("стреляют только с экрана: дальше всего за краем %.2f м" % out_, out_ < 0.6)
+	check("держатся в %s м" % [team.map(func(x: Knight) -> String: return "%.1f" % x.global_position.distance_to(h.global_position))], team.all(func(x: Knight) -> bool: var d := x.global_position.distance_to(h.global_position); return d > 5.0 and d < 10.5))
+	for i in [1, 2]: team[i].reset(Vector3(12 * (i * 2 - 3), 0, 0), Vector3.ZERO); team[i].control = false; team[i].appear(false)
+	team[0].reset(h.global_position + Vector3(0, 0, -2.5), h.global_position); sq.gather([team[0]], h, null); await wait(2.2)
+	check("вплотную отбежал на %.1f м" % team[0].global_position.distance_to(h.global_position), team[0].global_position.distance_to(h.global_position) > 5.5)
+	team[0].reset(Vector3(0, 0, 11.5), h.global_position); h.reset(Vector3(0, 0, 0.5), Vector3(0, 0, -5)); fired.clear(); await wait(6.0)
+	check("за нижним краем экрана не стреляет, выходит на вид: выстрелов %d, за краем на %.1f" % [fired.size(), duel.camera.outside(team[0].global_position)], fired.size() > 0 and fired.all(func(x: Array) -> bool: return x[2] <= 0.0))
+	h.endless_hp = false

@@ -54,7 +54,8 @@ func ahead(t: float) -> Vector3:
 	return way.rotated(Vector3.UP, p.cross(_run).y / (r * r) * t) * clampf(r + way.dot(_run) * t, 0.0, Combat.ARENA_RADIUS - 1.8)
 
 func _share() -> void:
-	var rest := living()
+	# лучники держатся сами по себе, очередь на удар мечом не для них
+	var rest := living().filter(func(k: Knight) -> bool: return not k is Archer)
 	if rest.is_empty(): return
 	# мага прикрывают, пока он заряжает сильное, но не всем отрядом: иначе давить некому
 	var guards := mini(Balance.KNIGHT_GUARDS, rest.size() - 1) if mage and mage.alive() and _needs_cover() else 0
@@ -70,7 +71,7 @@ func _share() -> void:
 	if rest.is_empty(): return
 	var front := 0.0
 	var sum := Vector3.ZERO
-	for k in living(): if head(k).role == KnightBrain.Role.PRESS: sum += _off(k).normalized()
+	for k in living(): if not k is Archer and head(k).role == KnightBrain.Role.PRESS: sum += _off(k).normalized()
 	if sum.length() > 0.1: front = atan2(sum.x, sum.z)
 	var runs := _run.length() > Balance.SPEED * 0.55
 	if runs: front = atan2(_run.x, _run.z)
@@ -130,12 +131,17 @@ func guard_post(i: int) -> Vector3:
 
 ## Можно ли сейчас начать удар: не вместе с чужим и не третьим.
 func may_strike(k: Knight, a: Knight.Act) -> bool:
-	var at: float = clock + k.blow(a).windup
+	var at := _lands_at(k, a)
 	var busy := 0
 	for q in members:
 		if q == k or not q.alive() or not q.winding(): continue
-		busy += 1
+		# мечи считаем отдельно, луки отдельно, но прилетать вместе не должно ничего
+		if q is Archer == k is Archer: busy += 1
 		if absf(float(_lands.get(q, -9.0)) - at) < GAP: return false
-	return busy < Balance.KNIGHTS_AT_ONCE
+	return busy < (Balance.ARCHERS_AT_ONCE if k is Archer else Balance.KNIGHTS_AT_ONCE)
 
-func strikes(k: Knight, a: Knight.Act) -> void: _lands[k] = clock + k.blow(a).windup
+func strikes(k: Knight, a: Knight.Act) -> void: _lands[k] = _lands_at(k, a)
+
+## Когда удар дойдёт до героя. Стреле ещё лететь.
+func _lands_at(k: Knight, a: Knight.Act) -> float:
+	return clock + k.blow(a).windup + (_off(k).length() / Balance.ARROW_SPEED if a == Knight.Act.SHOT else 0.0)

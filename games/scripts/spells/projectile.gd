@@ -20,7 +20,7 @@ var charge := 0.0
 var vel := Vector3.ZERO
 var radius := 0.2
 var life := 1.0
-var source: Mage
+var source: Fighter                    ## маг, а у стрелы лучник
 var born := 0.0
 var dead := false
 var burnt := false                     ## сгорел над горящей землёй
@@ -102,7 +102,7 @@ func _physics_process(dt: float) -> void:
 			best = 0.5
 			normal = Vector3.UP
 			eaten = true
-			if charge >= Balance.VORTEX_BOOM_AT: v.arm(source)
+			if charge >= Balance.VORTEX_BOOM_AT: v.arm(source as Mage)
 			else: v.feed(lerpf(0.35, 0.8, charge))
 	if best <= 1.0:
 		global_position = from + step * best

@@ -83,7 +83,7 @@ func _share() -> void:
 		head(k).take_role(KnightBrain.Role.FLANK, 0)
 
 # ------------------------------------------------------------ счёт для итогов боя
-const NAMES := {Knight.Act.SWING: "взмах", Knight.Act.CHOP: "сверху", Knight.Act.LUNGE: "рывок"}
+const NAMES := {Knight.Act.SWING: "взмах", Knight.Act.CHOP: "сверху", Knight.Act.LUNGE: "рывок", Knight.Act.BASH: "щитом", Knight.Act.SHOT: "стрела"}
 
 func count(k: Knight) -> void:
 	k.act_started.connect(func(a: Knight.Act) -> void: if NAMES.has(a): _add(NAMES[a]))
@@ -130,7 +130,7 @@ func guard_post(i: int) -> Vector3:
 
 ## Можно ли сейчас начать удар: не вместе с чужим и не третьим.
 func may_strike(k: Knight, a: Knight.Act) -> bool:
-	var at: float = clock + Knight.numbers(a).windup
+	var at: float = clock + k.blow(a).windup
 	var busy := 0
 	for q in members:
 		if q == k or not q.alive() or not q.winding(): continue
@@ -138,4 +138,4 @@ func may_strike(k: Knight, a: Knight.Act) -> bool:
 		if absf(float(_lands.get(q, -9.0)) - at) < GAP: return false
 	return busy < Balance.KNIGHTS_AT_ONCE
 
-func strikes(k: Knight, a: Knight.Act) -> void: _lands[k] = clock + Knight.numbers(a).windup
+func strikes(k: Knight, a: Knight.Act) -> void: _lands[k] = clock + k.blow(a).windup

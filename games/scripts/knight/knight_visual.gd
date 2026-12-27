@@ -17,9 +17,9 @@ class Frame_:
 		t = at; hand = h; blade = b.normalized(); twist = tw; bend = be; off = o; low = l
 
 const BOTH := Vector3.INF
-const SWORD_LONG := 1.05              ## от кулака до острия
 
 var knight: Knight
+var long := 1.05                      ## от кулака до острия
 var _now: Frame_                      ## поза сейчас
 var _from: Frame_                     ## и с какой начался этот удар
 var _glinted := false
@@ -49,7 +49,7 @@ func _ready_pose() -> Frame_:
 	return Frame_.new(0.0, Vector3(-0.31, 1.04 + 0.012 * sin(_t * 2.2), 0.26 - 0.06 * go), Vector3(0.22, 0.42 - 0.12 * go, 0.88), -0.16, 0.04 + 0.05 * go, Vector3(0.30, 1.05, 0.22 - 0.12 * go))
 
 func _frames(a: Knight.Act) -> Array[Frame_]:
-	var b := Knight.numbers(a)
+	var b := knight.blow(a)
 	var w: float = b.windup
 	var end: float = b.time
 	match a:
@@ -146,11 +146,11 @@ func _hold(a: CastPose.Arm, blade: Vector3, along: Vector3) -> void:
 
 ## Точка на клинке в мире: 0 у кулака, 1 остриё.
 func tip(k := 1.0) -> Vector3:
-	return tilt.global_transform * (pose.right.hand + _now.blade * (0.10 + SWORD_LONG * k))
+	return tilt.global_transform * (pose.right.hand + _now.blade * (0.10 + long * k))
 
 # ================================================================ события боя
 func _on_fell(a: Knight.Act) -> void:
-	var b := Knight.numbers(a)
+	var b := knight.blow(a)
 	match a:
 		Knight.Act.SWING: Fx.slash(knight, b.reach + 0.25, b.angle, -1.0 if knight.backhand else 1.0)
 		Knight.Act.CHOP: Fx.chop(knight, b.reach + 0.25, b.lasts)

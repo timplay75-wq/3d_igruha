@@ -29,7 +29,7 @@ func think(it: Intent, dt: float) -> void:
 		if k == null or not k.winding(): _seen.erase(f); continue
 		if not _seen.has(f): _seen[f] = [_t + react + _rng.randf_range(-0.05, 0.08), _rng.randf() < alert]
 		var s: Array = _seen[f]
-		if _t < s[0] or not s[1] or _flat(k.global_position).distance_to(at) > Knight.numbers(k.act).reach + 0.9 + (4.0 if k.act == Knight.Act.LUNGE else 0.0): continue
+		if _t < s[0] or not s[1] or _flat(k.global_position).distance_to(at) > k.blow(k.act).reach + 0.9 + (4.0 if k.act == Knight.Act.LUNGE else 0.0): continue
 		s[1] = false
 		if mage.dash_charges >= 1.0:
 			var away := (at - _flat(k.global_position)).normalized()

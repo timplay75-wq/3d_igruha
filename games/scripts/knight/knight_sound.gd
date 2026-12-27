@@ -18,7 +18,7 @@ func _ready() -> void:
 		elif a == Knight.Act.LUNGE: _here("armor", -2.0, 1.1))
 	knight.blow_fell.connect(func(a: Knight.Act) -> void:
 		_here("sword_heavy" if a == Knight.Act.CHOP else "sword", 0.0, 1.12 if a == Knight.Act.LUNGE else 1.0)
-		if a == Knight.Act.CHOP: get_tree().create_timer(Knight.numbers(a).lasts, false).timeout.connect(func() -> void: Sfx.play("sword_ground", global_position + knight.facing() * 1.6)))
+		if a == Knight.Act.CHOP: get_tree().create_timer(knight.blow(a).lasts, false).timeout.connect(func() -> void: Sfx.play("sword_ground", global_position + knight.facing() * 1.6)))
 	knight.blow_landed.connect(func(m: Fighter, a: Knight.Act) -> void: Sfx.play("sword_hit", m.chest(), 3.0 if a == Knight.Act.CHOP else -1.0, 0.85 if a == Knight.Act.CHOP else 1.0))
 	knight.blow_broken.connect(func(_a: Knight.Act) -> void: _here("sword_broken"))
 	knight.hurt.connect(func(h: Hit, _d: float) -> void: if h.kind != Hit.Kind.BURN and h.kind != Hit.Kind.FLAME and h.kind != Hit.Kind.VORTEX: _here("armor_hit"))
@@ -28,7 +28,7 @@ func _ready() -> void:
 func _here(n: String, vol := 0.0, pitch := 1.0) -> void: Sfx.play(n, global_position, vol, pitch)
 
 func _process(_dt: float) -> void:
-	var a := Knight.numbers(knight.act) if knight.striking() else {}
+	var a := knight.blow(knight.act) if knight.striking() else {}
 	if not _rang and GLINT.has(knight.act) and knight.act_time > a.windup - a.lock:
 		_rang = true
 		var g: Array = GLINT[knight.act]

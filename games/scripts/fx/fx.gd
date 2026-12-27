@@ -282,7 +282,7 @@ func bolt(p: Projectile, c: Color) -> void:
 		sparks(at, normal, now, 14 if target else 9, 7.0, 65.0)
 		light(at, now, 3.0, 4.0, 0.2))
 
-func _mana_of(m: Mage) -> Color: return MANA_HERO if m.is_player else MANA_FOE
+func _mana_of(m: Fighter) -> Color: return MANA_HERO if m.is_player else MANA_FOE
 
 func _turned(p: Projectile) -> void:
 	glow(p.global_position, WIND, 1.8, 0.18, 2.6)

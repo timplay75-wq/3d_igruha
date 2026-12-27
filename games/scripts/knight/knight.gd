@@ -80,6 +80,7 @@ func _strike() -> void:
 		var to := intent.aim - global_position
 		to.y = 0
 		_left = clampf(to.length() - 0.75, 1.6, Balance.LUNGE_FAR)
+		Combat.strike(self, chest(), _way, _blow.reach + 0.3, _blow.damage, Spells.School.MANA)   # меч рубит и поставленную магом стену
 		blow_fell.emit(act)
 	if act_time < _blow.windup + _blow.lasts: _cut()
 	elif act_time >= _blow.time: _set_act(Act.NONE)

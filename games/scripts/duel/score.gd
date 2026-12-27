@@ -64,7 +64,7 @@ func _landed(h: Hit, dealt: float) -> void:
 	if h.source != _me: return
 	damage += dealt
 	if h.skill != "":
-		if _once(h.skill): hit[h.skill] += 1.0
+		if not h.again and _once(h.skill): hit[h.skill] += 1.0
 		return
 	match h.kind:
 		Hit.Kind.FIREBALL: if _once("fireball"): hit.fireball += 1.0

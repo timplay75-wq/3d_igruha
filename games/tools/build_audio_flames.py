@@ -14,7 +14,7 @@ def take(name, k=1.0, start=0.0, dur=None, lo=None, hi=None):
     x = np.frombuffer(raw, np.float32).astype(np.float64)
     if dur and name.endswith('.ogg'): x = np.tile(x, int(np.ceil((start + dur) * k * SR / len(x))) + 1)
     x = np.interp(np.arange(0, len(x) - 1, k), np.arange(len(x)), x)[int(start * SR):]
-    if dur: x = x[:int(dur * SR)]
+    if dur: x = np.pad(x, (0, max(0, int(dur * SR) - len(x))))[:int(dur * SR)]
     if lo or hi: x = band(x, lo or 20, hi or 20000)
     return x / (np.abs(x).max() + 1e-9)
 
@@ -50,5 +50,27 @@ def modes():
         0.5 * crackle(0.4, 70, 1800, 8000) * fall(0.4, 0.14),
         0.35 * sweep(0.45, 1800, 500) * fall(0.45, 0.16)), b=0.1), -22)
 
+def fire_wall():
+    # огонь сгребают к себе, потом он вспыхивает от середины к краям и стоит стеной
+    save('fire_wall_cast', edge(mix(
+        0.70 * sweep(0.48, 240, 1300) * bell(0.48, 0.82),
+        0.55 * take('flame_loop.ogg', 0.75, dur=0.48) * bell(0.48, 0.85, 1.4),
+        0.25 * crackle(0.48, 50, 900, 5000) * rise(0.48, 1.5)), b=0.06), -18)
+    d = 1.5
+    save('fire_wall', edge(mix(
+        0.95 * take('flame_start.wav', 0.72),
+        0.60 * take('pillar_burst_1.wav', 1.12, dur=1.3, hi=2600) * fall(1.3, 0.50),
+        at(0.05, 0.55 * sweep(0.5, 700, 2300) * bell(0.5, 0.35)),
+        at(0.05, 0.80 * take('flame_loop.ogg', 0.72, dur=1.35) * bell(1.35, 0.16, 1.4)),
+        0.35 * tone(d, 88, 46, 0.12) * fall(d, 0.30),
+        at(0.15, 0.30 * crackle(1.2, 55, 800, 5500) * fall(1.2, 0.5))), b=0.35), -11)
+    d = 3.4
+    save('fire_wall_loop', seamless(mix(
+        1.00 * take('ground_fire_loop.ogg', 0.92, dur=d),
+        0.55 * take('ground_fire_loop.ogg', 0.70, start=0.7, dur=d, hi=1800),
+        0.40 * take('flame_loop.ogg', 0.62, dur=d, hi=900),
+        0.18 * crackle(d, 26, 900, 5500))), -18, ogg=True)
+
 if __name__ == '__main__':
     modes()
+    fire_wall()

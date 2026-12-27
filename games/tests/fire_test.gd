@@ -8,6 +8,7 @@ func _ready() -> void:
 	take_hands()
 	await modes()
 	await sizes()
+	await wall()
 	finish()
 # ------------------------------------------------------------ режимы
 func modes() -> void:
@@ -50,3 +51,46 @@ func sizes() -> void:
 			await fresh(k[0]); h.set_mode(q[0]); act = "flame"; await wait(0.6); act = ""
 			check("  огнемёт на %.2f м: %.1f" % [k[0], got(Hit.Kind.FLAME)], (got(Hit.Kind.FLAME) > 1.0) == k[1]); await wait(0.3)
 	h.set_mode(N)
+# ------------------------------------------------------------ стена огня
+func burning() -> Array[Burning]:
+	var out: Array[Burning] = []
+	for q in Combat.fields(h): if q is Burning: out.append(q as Burning)
+	return out
+## Положить стену сразу, без каста, и дождаться, пока она догорит до нужного возраста.
+func lay(z: float, old := 0.0) -> Burning:
+	h.spell("fire_wall").call("_lay", Vector3(0, 0, z)); var w: Burning = burning()[-1]; w.age = old; return w
+func wall() -> void:
+	print("стена огня")
+	await fresh(6.0); hits.clear(); await cast("fire_wall"); await wait(Balance.FIREWALL_CAST + Balance.FIREWALL_DELAY - 0.12)
+	check("стоит %.0f, метка лежит, огня ещё нет" % (100.0 - h.mana + Balance.MANA_REGEN * 0.94), burning().size() == 1 and got(Hit.Kind.FLAME) == 0.0 and near(100.0 - h.mana, Balance.FIREWALL_COST - Balance.MANA_REGEN * 0.94, 1.5))
+	var w := burning()[0]; var long := w.a.distance_to(w.b); check("  полоса %.2f м поперёк прицела" % long, near(long, Balance.FIREWALL_LONG, 0.1) and absf((w.b - w.a).normalized().z) < 0.02)
+	await wait(0.2); check("  вспыхнула: %.1f, горит" % got(Hit.Kind.FLAME), near(got(Hit.Kind.FLAME), Balance.FIREWALL_DAMAGE, 0.1) and f.burn_left > 0.0)
+	hits.clear(); await wait(1.0); check("  за секунду %.1f" % got(Hit.Kind.FLAME), near(got(Hit.Kind.FLAME), Balance.FIREWALL_DPS, 3.1))
+	f.global_position = Vector3(0, 0, -2 + Balance.FIREWALL_HALF + 0.6); await wait(0.1); hits.clear(); await wait(0.6); check("  на шаг в сторону уже не жжёт", got(Hit.Kind.FLAME) == 0.0)
+	await wait(Balance.FIREWALL_BURN); check("  догорела и пропала", burning().is_empty())
+	# дальше девяти метров не ставится, за край арены и сквозь колонну не идёт
+	await fresh(12.0); h.spell("fire_wall").call("_lay", h.spell("fire_wall").ground(Balance.FIREWALL_REACH)); w = burning()[-1]; check("дальше %.1f м от себя не легла" % w.global_position.distance_to(h.global_position), near(w.global_position.distance_to(h.global_position), Balance.FIREWALL_REACH, 0.05))
+	await fresh(6.0); h.global_position = Vector3(0, 0, 0); h.spell("fire_wall").call("_lay", Vector3(9.0, 0, 9.0)); w = burning()[-1]; check("у края арены концы внутри: %.2f и %.2f" % [w.a.length(), w.b.length()], w.a.length() <= Combat.ARENA_RADIUS + 0.01 and w.b.length() <= Combat.ARENA_RADIUS + 0.01)
+	var c: Vector3 = duel.arena.covers[0]; var at := Vector3(c.x, 0, c.z); await fresh(6.0); h.global_position = at + Vector3(c.y + 1.2, 0, 4); h.spell("fire_wall").call("_lay", at + Vector3(c.y + 1.2, 0, 0)); w = burning()[-1]
+	check("колонна её прерывает: %.2f и %.2f м" % [w.global_position.distance_to(w.a), w.global_position.distance_to(w.b)], w.a.distance_to(w.b) < Balance.FIREWALL_LONG - 1.0 and w.a.distance_to(at) > c.y * 0.7 and w.b.distance_to(at) > c.y * 0.7)
+	await fresh(6.0); h.global_position = at + Vector3(0, 0, 4); h.spell("fire_wall").call("_lay", at); w = burning()[-1]; check("прицел в колонне: встала перед ней", w.global_position.z > at.z + c.y * 0.8 and w.a.distance_to(w.b) > 5.0)
+	# что она делает с летящим
+	await fresh(8.0); w = lay(2.0, 1.0); hits.clear(); await cast("bolt"); await wait(0.7); check("мана-снаряд сгорел", got(Hit.Kind.BOLT) == 0.0)
+	Projectile.shard(h, "icicle", {vel = Vector3(0, 0, -20), radius = 0.15, life = 1.0, damage = 9.0, school = Spells.School.ICE}); await wait(0.6); check("сосулька сгорела", got(Hit.Kind.ICE) == 0.0)
+	Rules.pick("fw_bolts", 1); await cast("bolt"); await wait(0.6); check("правило «пролетают»: снаряд долетел", got(Hit.Kind.BOLT) > 0.0); Rules.pick("fw_bolts", 0)
+	await fresh(8.0); w = lay(2.0, 1.0); hits.clear(); act = "fireball"; await wait(0.5); act = ""; await wait(0.9); check("фаербол пролетел: %.1f" % got(Hit.Kind.FIREBALL), got(Hit.Kind.FIREBALL) > 10.0)
+	await fresh(4.0); w = lay(0.5, 1.0); hits.clear(); await cast("blade"); await wait(0.4); check("разрез сквозь неё загорелся: %.1f" % got(Hit.Kind.BLADE), near(got(Hit.Kind.BLADE), Balance.BLADE_DAMAGE * Balance.BLADE_LIT, 0.2) and f.burn_left > 0.0)
+	# порыв и холод
+	await fresh(5.0); w = lay(1.0, 1.0); var was := w.left(); hits.clear(); await cast("gust"); await wait(0.5); check("порыв погнал волну: %.1f в трёх метрах за стеной, осталось гореть %.1f вместо %.1f" % [got(Hit.Kind.FLAME), w.left(), was - 0.56], near(got(Hit.Kind.FLAME), Balance.FAN_WAVE, 0.1) and near(was - w.left(), Balance.FAN_EATS + 0.56, 0.1) and own == 0.0)
+	await fresh(9.0); w = lay(3.0, 1.0); hits.clear(); w.blow(Vector3(0, 0, -1), h); await wait(0.5); check("  в пяти метрах волны уже нет", got(Hit.Kind.FLAME) == 0.0)
+	await fresh(8.0); w = lay(2.0, 1.0); was = w.left(); Combat.cool(h, Vector3(-1, 0, 2), Vector3(1, 0, 2), 0.3, 1.0, f); check("холод отнял %.1f с" % (was - w.left()), near(was - w.left(), Balance.ICE_EATS_FIRE, 0.05)); Combat.cool(h, Vector3(0, 0, 2), Vector3(0, 0, 2), 0.3, 1.0, f); await wait(0.1); check("  второй раз погасил", burning().is_empty())
+	# честность: своя жжёт хозяина, каст тики не сбивают, а вспышка сбивает
+	await fresh(8.0); w = lay(6.0, 1.0); own = 0.0; act = "fireball"; await wait(0.9); check("своя жжёт хозяина: %.1f, а каст не сбит" % own, own > 6.0 and h.act == Mage.Act.CHARGE); act = ""
+	await fresh(8.0); w = lay(6.0); act = "fireball"; await wait(Balance.FIREWALL_DELAY - 0.1); var before := h.act == Mage.Act.CHARGE; await wait(0.15); check("вспышка каст сбивает", before and h.act != Mage.Act.CHARGE); act = ""
+	await fresh(8.0); var mana := h.mana; await cast("fire_wall"); await wait(0.15); var x := Hit.make(Hit.Kind.BOLT, 9.0, f, h.chest()); h.take_hit(x); await wait(0.6); check("сбитый каст ничего не поставил", burning().is_empty() and h.mana < mana)
+	# режимы: шире и дольше или уже и короче
+	for q: Array in [[F, Balance.MODE_WIDE, 1.0], [I, Balance.MODE_NARROW, Balance.MODE_SHORT]]:
+		await fresh(8.0); h.set_mode(q[0]); w = lay(2.0); check("%s: %.2f на %.2f м, горит %.2f с" % [Mage.Mode.keys()[q[0]], w.a.distance_to(w.b), w.wide * 2.0, w.burn], near(w.a.distance_to(w.b), Balance.FIREWALL_LONG * q[1], 0.1) and near(w.wide, Balance.FIREWALL_HALF * q[1], 0.01) and near(w.burn, Balance.FIREWALL_BURN * q[2], 0.01))
+	# враг обходит, а в счёт идёт одно попадание
+	await fresh(8.0); w = lay(0.0, 1.0); check("враг видит: идти в огонь %.1f, стоять рядом %.1f, внутри %.1f" % [w.danger(Vector3(0, 0, -2), Vector3(0, 0, 4.6), 0.4), w.danger(Vector3(0, 0, -2), Vector3.ZERO, 0.4), w.danger(Vector3(0, 0, 0.1), Vector3.ZERO, 0.4)], w.danger(Vector3(0, 0, -2), Vector3(0, 0, 4.6), 0.4) > 3.0 and w.danger(Vector3(0, 0, -2), Vector3.ZERO, 0.4) == 0.0 and w.danger(Vector3(0, 0, 0.1), Vector3.ZERO, 0.4) > 3.0)
+	await fresh(6.0); var sc := Score.new(h); sc.watch(f); await cast("fire_wall"); await wait(2.4); check("в счёте %s" % sc.words("fire_wall"), sc.words("fire_wall") == "1 из 1" and sc.damage > 20.0)

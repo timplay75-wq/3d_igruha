@@ -254,6 +254,20 @@ const MODE_VORTEX := 0.45         ## вихрь сразу настолько г
 # ========== лёд, земля: стена, мороз, холод вокруг ==========
 
 # ========== огонь: стена, метеор, кольцо, феникс ==========
+const FIREWALL_COST := 30.0       ## стена огня: полоса поперёк прицела сначала лежит меткой, потом горит стеной
+const FIREWALL_CAST := 0.40
+const FIREWALL_RECOVER := 0.18
+const FIREWALL_MOVE := 0.40
+const FIREWALL_REACH := 9.0       ## дальше этого от себя не поставить
+const FIREWALL_LONG := 6.0
+const FIREWALL_HALF := 0.55       ## половина толщины
+const FIREWALL_DELAY := 0.60      ## от метки до огня
+const FIREWALL_SPREAD := 0.20     ## и за столько он добегает от середины до краёв
+const FIREWALL_DAMAGE := 10.0     ## кого застал, когда вспыхнул
+static var FIREWALL_BURN := 4.5   ## сколько потом горит
+const FIREWALL_DPS := 12.0
+static var FIREWALL_EATS := true  ## мана-снаряды и сосульки в ней сгорают, фаерболы пролетают
+const FAN_SPEED := 15.0           ## волна, которую порыв погнал с горящей полосы, м/с
 
 # ========== ветер: ураган, веер, шаг ==========
 

@@ -260,7 +260,8 @@ func _draw_score() -> void:
 	for r: Array in rows: col = maxf(col, Look.BOLD.get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x + 18.0)
 	var w := col + 280.0
 	if _score_box == null: _score_box = Look.box(Color(0.04, 0.055, 0.085, 0.72), Color(Look.LINE, 0.35), 1, 8)
-	draw_style_box(_score_box, Rect2(at, Vector2(w, 104 + rows.size() * 34 + 36)))
+	var lesson := _lesson()
+	draw_style_box(_score_box, Rect2(at, Vector2(w, 104 + rows.size() * 34 + 36 + (28 if lesson != "" else 0))))
 	at += Vector2(20, 40)
 	_text(Look.TITLE, at, "Тренировка" if duel.training else "Твои попадания", 36, Look.PALE)
 	var what := duel.against()
@@ -268,6 +269,7 @@ func _draw_score() -> void:
 		var many := duel.enemies().size() > 1
 		what += ([", стоят", ", под щитом", ", уворачиваются", ", дерутся"] if many else [", стоит", ", под щитом", ", уворачивается", ", дерётся"])[duel.drill]
 	_text(Look.TEXT, at + Vector2(0, 28), what, 21, Look.DIM)
+	if lesson != "": _text(Look.TEXT, at + Vector2(0, 56), lesson, 21, Look.PALE); at.y += 28
 	at.y += 66
 	for r: Array in rows:
 		var id: String = r[0]
@@ -277,6 +279,14 @@ func _draw_score() -> void:
 		if some and sc.aims(id): _text(Look.BOLD, at, "%d%%" % roundi(sc.part(id) * 100.0), 23, Look.FIRE, HORIZONTAL_ALIGNMENT_RIGHT, w - 40)
 		at.y += 34
 	_text(Look.TEXT, at, "Урон %d, время %d с" % [sc.damage, duel.fight_time], 21, Look.DIM)
+
+## Что магу велено на тренировке: «Столб огня, атаки ледяные».
+func _lesson() -> String:
+	if not duel.training or duel.mages.is_empty(): return ""
+	var out := PackedStringArray()
+	if duel.foe_skill != "": out.append(Kit.SKILLS[duel.foe_skill][Kit.TITLE])
+	if duel.foe_mode != Mage.Mode.NONE: out.append("атаки огненные" if duel.foe_mode == Mage.Mode.FIRE else "атаки ледяные")
+	return "Маг: " + ", ".join(out).to_lower() if not out.is_empty() else ""
 
 func _draw_message() -> void:
 	if _say_t > _say_len or _big == "": return

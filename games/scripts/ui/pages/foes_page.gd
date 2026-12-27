@@ -31,7 +31,6 @@ func build() -> void:
 	add_child(Ui.scroll(cols))
 	_mages(left)
 	_men(left)
-	_practice(left)
 	right.add_child(Ui.head("Как дерутся маги"))
 	for r in Rules.TABLE: if r[Rules.GROUP] == Rules.FOES: right.add_child(rule(r, 270, duel.parade))
 	right.add_child(Ui.head("Как дерутся рыцари и лучники"))
@@ -150,10 +149,3 @@ func _men(v: Control) -> void:
 	v.add_child(choice("После победы", ["враги сильнее", "те же"], func() -> int: return 0 if Settings.grow else 1, func(i: int) -> void:
 		Settings.grow = i == 0
 		Settings.save_roster(), -1, 230))
-
-# ------------------------------------------------------------ тренировка
-func _practice(v: Control) -> void:
-	v.add_child(Ui.head("На тренировке"))
-	v.add_child(choice("Враг", ["стоит", "под щитом", "уворачивается", "дерётся"], func() -> int: return duel.drill, func(i: int) -> void: duel.drill = i as AIBrain.Drill, -1, 130))
-	v.add_child(choice("Здоровье", ["кончается", "не кончается"], func() -> int: return int(duel.endless_hp), func(i: int) -> void: duel.endless_hp = i == 1, -1, 130))
-	v.add_child(choice("Мана", ["кончается", "не кончается"], func() -> int: return int(duel.endless_mana), func(i: int) -> void: duel.endless_mana = i == 1, -1, 130))

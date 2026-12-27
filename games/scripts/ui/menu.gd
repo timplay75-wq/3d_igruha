@@ -11,12 +11,13 @@ const SCREENS := {
 	map = ["Карта", "res://scripts/ui/pages/map_page.gd"],
 	foes = ["Противники", "res://scripts/ui/pages/foes_page.gd"],
 	magic = ["Магия", "res://scripts/ui/pages/magic_page.gd"],
+	practice = ["Тренировка", "res://scripts/ui/pages/practice_page.gd"],
 	hero = ["Персонаж", "res://scripts/ui/hero_page.gd"],
 	tree = ["Древо навыков", "res://scripts/ui/tree_page.gd"],
 	rules = ["Правила магии", "res://scripts/ui/pages/rules_page.gd"],
 	place = ["Расстановка", "res://scripts/ui/placement.gd"],
 }
-const TABS: Array[String] = ["map", "foes", "magic"]             ## между ними ходят по вкладкам
+const TABS: Array[String] = ["map", "foes", "magic", "practice"]             ## между ними ходят по вкладкам
 const LISTED: Array[String] = ["map", "foes", "magic", "hero", "tree"]   ## строки заставки и паузы
 
 var duel: Duel
@@ -114,8 +115,8 @@ func _prep(own: Page) -> void:
 	v.add_child(row)
 	var fighting := duel.state != Duel.State.TITLE
 	if fighting: row.add_child(Ui.button("Продолжить", close, Vector2(300, 54), true))
-	row.add_child(Ui.button("В бой" if not fighting or duel.training else "Начать бой заново", _fight, Vector2(300, 54), not fighting))
-	if not (fighting and duel.training): row.add_child(Ui.button("Тренировка", _train))
+	row.add_child(Ui.button("В бой" if not fighting or duel.training else "Начать бой заново", _fight, Vector2(300, 54), not fighting and page != "practice"))
+	if not (fighting and duel.training): row.add_child(Ui.button("Тренировка", _train, Vector2(300, 54), not fighting and page == "practice"))
 	else: row.add_child(Ui.button("Сбросить счёт", func() -> void: duel.reset_score()))
 	if _home != "": row.add_child(Ui.button("Назад", back))
 

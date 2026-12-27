@@ -288,6 +288,14 @@ const HURRICANE_COOLS := 0.25     ## и теряет, когда ушёл
 static var HURRICANE_EATS := true ## гасит снаряды, а фаербол закручивает и бросает во врага
 const HURRICANE_TURNS := 14.0     ## как быстро заворачивает фаербол, рад/с
 
+const BLADE_FAN_COST := 34.0      ## веер: пять обычных разрезов разом
+const BLADE_FAN_WINDUP := 0.30
+const BLADE_FAN_RECOVER := 0.30
+const BLADE_FAN_COUNT := 5
+const BLADE_FAN_ANGLE := 72.0     ## от крайнего до крайнего, градусов
+const BLADE_FAN_RANGE := 6.0
+const BLADE_FAN_DUE: Array[float] = [1.0, 0.5, 0.0]   ## сколько одна цель получает от первого, второго и всех остальных
+
 # ========== режимы: цена и время ==========
 
 # ---------- горение ----------

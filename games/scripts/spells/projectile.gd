@@ -42,6 +42,7 @@ var push := 2.0
 var stagger := 0.0
 var power := 1.0                       ## сила волны
 var boom := 1.0                        ## во сколько раз шире взрыв: ветер раздул
+var twins := {}                        ## один счёт на все разрезы веера: сколько из них уже резало эту цель
 var _fire := 0.0                       ## сколько метров снаряд уже пролетел над ней
 var _gone := 0.0                       ## сколько метров прошёл разрез: на первых он раскрывается
 var _share := 1.0                      ## какая доля ширины осталась у куска волны
@@ -165,17 +166,19 @@ func _slash(from: Vector3, dir: Vector3, far: float, dt: float) -> void:
 		if m == source or not m.alive() or _met.has(m) or not _reaches(from, dir, far, m.global_position, m.hit_radius()): continue
 		if Combat.wall_between(self, from, m.chest()): continue
 		_met.append(m)
-		var h := Hit.make(Hit.Kind.BLADE, _bite() * power * (Balance.BLADE_LIT if lit else 1.0), source, m.chest() - dir * m.hit_radius())
-		h.push = dir * {Kind.BLADE: 3.0, Kind.WAVE: 6.0, Kind.DRILL: Balance.DRILL_PUSH * charge}[kind]
+		var due := _due(m)
+		if due <= 0.0: continue
+		var h := Hit.make(Hit.Kind.BLADE, _bite() * power * due * (Balance.BLADE_LIT if lit else 1.0), source, m.chest() - dir * m.hit_radius())
+		h.push = dir * due * {Kind.BLADE: 3.0, Kind.WAVE: 6.0, Kind.DRILL: Balance.DRILL_PUSH * charge}[kind]
 		h.burns = lit
 		h.skill = skill
-		h.chill = {Kind.BLADE: 0.35, Kind.WAVE: 0.6, Kind.DRILL: 0.8}[kind] * Balance.ICED_CHILL if iced else 0.0
+		h.chill = due * {Kind.BLADE: 0.35, Kind.WAVE: 0.6, Kind.DRILL: 0.8}[kind] * Balance.ICED_CHILL if iced else 0.0
 		if kind == Kind.DRILL: h.heavy = charge >= Balance.DRILL_HEAVY_AT; h.stagger = 0.3 * charge
 		sliced.emit(m)
 		m.take_hit(h)
 	life -= dt
 	global_position = from + dir * far
-	if not w.is_empty(): Combat.hit_stone(w, _bite() * power, Spells.School.FIRE if lit else Spells.School.WIND, source); _burst(w.normal, null)
+	if not w.is_empty(): Combat.hit_stone(w, _bite() * power * _due(w.collider), Spells.School.FIRE if lit else Spells.School.WIND, source); _burst(w.normal, null)
 	elif life <= 0.0: _burst(Vector3.UP, null)
 	elif not _clash(from, dir, far) and kind != Kind.DRILL: _through_vortex()
 
@@ -232,6 +235,12 @@ func _clash(from: Vector3, dir: Vector3, far: float) -> bool:
 			if not lit: catch_fire()
 		elif kind == Kind.WAVE: power = maxf(Balance.CUT_LEAST, power - Balance.CUT_WEAKENS); weakened.emit()
 	return false
+
+## Какая доля причитается цели от этого разреза. Веер режет её первым целиком, вторым вполсилы, остальные проходят даром. Одиночный всегда первый.
+func _due(m: Object) -> float:
+	var n: int = twins.get(m, 0)
+	twins[m] = n + 1
+	return Balance.BLADE_FAN_DUE[mini(n, Balance.BLADE_FAN_DUE.size() - 1)]
 
 ## Сколько урона несёт разрез, без огня и ослаблений.
 func _bite() -> float: return {Kind.BLADE: Balance.BLADE_DAMAGE, Kind.WAVE: Balance.WAVE_DAMAGE, Kind.DRILL: Balance.drill_damage(charge)}[kind]

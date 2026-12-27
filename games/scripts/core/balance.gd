@@ -296,6 +296,19 @@ const HAIL_DAMAGE := 5.0
 const HAIL_CHILL := 0.22
 const HAIL_COOLS := 0.12           ## столько холода каждая глыба даёт огню на земле и вихрю
 const HAIL_DRIFT := 2.2            ## порыв ветра сносит град на столько метров
+const SHATTER_COST := 22.0
+const SHATTER_WINDUP := 0.25
+const SHATTER_RECOVER := 0.24
+const SHATTER_MOVE := 0.25
+const SHATTER_REACH := 7.0
+const SHATTER_SPEED := 24.0        ## так быстро волна бежит по земле, м/с
+const SHATTER_FROZEN := 26.0       ## по замёрзшему; лёд на нём треснет и сам умножит удар
+const SHATTER_COLD := Vector2(6.0, 16.0)   ## по озябшему: столько всегда и ещё столько за полный холод
+const SHATTER_BOUND := 8.0         ## и столько сверху, если ноги примёрзли
+const SHATTER_PLAIN := 5.0         ## остальным
+const SHATTER_NEAR := 3.0          ## и только ближе этого
+static var SHATTER_EATS := true    ## весь холод на враге уходит в удар: второй раз по нему бить уже нечем
+const SHATTER_SPIKES := 8          ## на столько сосулек разлетается ледяной вихрь
 
 # ========== лёд, земля: стена, мороз, холод вокруг ==========
 

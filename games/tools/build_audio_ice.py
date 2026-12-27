@@ -77,3 +77,13 @@ for i, k in enumerate((0.88, 1.0, 1.13)):
     save(f'hail_hit_{i + 1}', mix(1.0 * tone(d, 170 * k, 70, 0.02) * fall(d, 0.05), 0.9 * band(noise(d, 0.5), 300, 2400) * fall(d, 0.025), 0.9 * snap(d, 0.010, 1500), 0.45 * tinkle(d, 6, 2200 * k, 5600 * k, 0.03, 0.8)), -15)
 d = 3.2; q = time(d)
 save('hail_loop', seamless(mix(0.8 * band(noise(d, 0.6), 350, 1500) * (0.7 + 0.3 * np.sin(2 * np.pi * 0.63 * q)), 0.5 * band(noise(d, 0.1), 3000, 8500) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.94 * q + 1)), 0.9 * crackle(d, 90, 1800, 8000)), 0.4), -20, True)
+
+# ---------- раскол ----------
+d = 0.34
+save('shatter_rise', mix(1.0 * sweep(d, 700, 4200, 0.5, 0.2) * rise(d, 1.5), 0.6 * crackle(d, 130, 1800, 9000) * rise(d, 1.2), 0.25 * glass(d, 1700, 0.12, 4)), -17)
+for i, k in enumerate((0.94, 1.06)):
+    d = 1.35                                            # удар, потом треск бежит прочь: щелчки всё реже и тише
+    y = np.zeros(int(d * SR))
+    for q in range(15):
+        j = int((0.02 + 0.62 * (q / 15) ** 1.35) * SR); g = snap(0.12, 0.006 + 0.010 * synth.rng.random(), synth.rng.uniform(900, 2400), 10000) * (1 - 0.055 * q) * synth.rng.uniform(0.5, 1.0); y[j:j + len(g)] += g
+    save(f'shatter_{i + 1}', mix(1.35 * tone(d, 128 * k, 38, 0.06) * fall(d, 0.20), 1.0 * band(noise(d, 0.7), 120, 1500) * fall(d, 0.10), 1.1 * snap(d, 0.020, 800, 12000), 0.95 * y, 0.6 * at(0.04, crackle(d - 0.04, 300, 1100, 8000) * fall(d - 0.04, 0.22)), 0.55 * glass(d, 980 * k, 0.22, 6), 0.6 * at(0.12, tinkle(d - 0.12, 18, 2000, 5200))), -9)

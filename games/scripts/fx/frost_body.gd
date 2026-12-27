@@ -330,6 +330,10 @@ static func block(kind := 0) -> ArrayMesh:
 			face.call(rows[2][i], tip, rows[2][j], rng.randf(), false)
 		return st.commit()) as ArrayMesh
 
+## Иней сбили разом: его унёс удар, а не тепло.
+static func shed(m: Fighter) -> void:
+	for n in m.visual().get_children(): if n is FrostBody: (n as FrostBody)._level = 0.0
+
 ## Показать всё разом под чёрным экраном: видеокарта собирает шейдеры заранее. Потом само уберётся.
 static func warm_up(m: Mage) -> void:
 	for n in m.visual().get_children(): if n is FrostBody:

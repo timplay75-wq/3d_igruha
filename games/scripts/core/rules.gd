@@ -207,6 +207,9 @@ const TABLE: Array[Array] = [
 		["до 2,4 с", {SHACKLES_BIND = Vector2(0.8, 2.4)}],
 		["до 1,6 с", {SHACKLES_BIND = Vector2(0.6, 1.6)}],
 		["до 3,2 с", {SHACKLES_BIND = Vector2(1.0, 3.2)}]], 0],
+	["shatter_eats", MORE, "Раскол забирает холод с врага", [
+		["да", {SHATTER_EATS = true}],
+		["нет, можно повторить", {SHATTER_EATS = false}]], 0],
 	# === лёд, земля ===
 	# === огонь ===
 	# === ветер ===

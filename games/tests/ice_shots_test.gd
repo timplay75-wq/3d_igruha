@@ -27,6 +27,7 @@ func _ready() -> void:
 	if does("ice_beam"): await _ice_beam()
 	if does("shackles"): await _shackles()
 	if does("hail"): await _hail()
+	if does("shatter"): await _shatter()
 	if does("warm"): await _warm()
 	finish()
 
@@ -192,4 +193,49 @@ func _hail() -> void:
 	# над колонной глыбы бьются о неё, а не проходят насквозь
 	await behind_stone(); var way := (f.global_position - h.global_position).normalized(); var col := Combat.ray(h, h.chest(), f.chest()); fell = []; hail_at(Field.flat(col.position) + way * 0.5, fell); await wait(3.8); check("о колонну разбилось %d из %d" % [fell.filter(func(q: Array) -> bool: return q[2]).size(), fell.size()], fell.any(func(q: Array) -> bool: return q[2]))
 	await fresh(8.0); hail_at(zero, []); await wait(1.0); await fresh(8.0); await wait(0.6); check("новый бой: град кончился, урона %.1f" % got(Hit.Kind.ICE), Combat.fields(self).is_empty() and got(Hit.Kind.ICE) == 0.0)
+	await wait(3.0); check("за собой всё убрал: осталось %d" % litter(), litter() == 0)
+
+## Лёд, который лежит в мире: такими будут стена и наледь. wall: стоит стеной, пока не треснет.
+class Lump extends Field:
+	var cracked := 0; var by: Mage; var wall := false
+	func _ready() -> void:
+		if not wall: return
+		var b := StaticBody3D.new(); b.collision_layer = Combat.LAYER_WORLD; b.collision_mask = 0; var c := CollisionShape3D.new(); var s := BoxShape3D.new(); s.size = Vector3(4, 2.4, 0.4); c.shape = s; c.position.y = 1.2; b.add_child(c); add_child(b)
+	func cold() -> bool: return true
+	func covers(a: Vector3, b: Vector3, wide: float) -> bool: return gap(global_position, a, b) < 0.6 + wide
+	func crack(who: Mage) -> void:
+		cracked += 1; by = who
+		if wall: (get_child(0) as StaticBody3D).collision_layer = 0; gone(0.1)
+func lump(at: Vector3, wall := false) -> Lump: var q := Lump.new(); q.wall = wall; q.place(f, "", at); return q
+
+## Удар в землю и всё, что волна успела за полсекунды.
+func quake() -> void: await cast("shatter"); await wait(Balance.SHATTER_WINDUP + 0.45)
+
+func _shatter() -> void:
+	print("раскол")
+	var B := Balance; var none := Vector3.ZERO
+	await fresh(5.0); await wait(0.1); duel.score.clear(); var mana := h.mana; ice(1.0); await cast("shatter", B.SHATTER_WINDUP - 0.03); check("пока замах, волны нет", Combat.fields(self).is_empty() and h.casting != null); await wait(0.05)
+	check("стоит %.0f маны, волна пошла" % (mana - h.mana + B.MANA_REGEN * 0.27), near(mana - h.mana + B.MANA_REGEN * 0.27, B.SHATTER_COST, 0.6) and Combat.fields(self).size() == 1)
+	await wait(0.45); check("замёрзшего разбил: урон %.1f, льда на нём нет, счёт %s" % [got(Hit.Kind.ICE), duel.score.words("shatter")], near(got(Hit.Kind.ICE), B.SHATTER_FROZEN * B.CRACK_DAMAGE, 0.1) and not f.frozen() and f.chill == 0.0 and duel.score.words("shatter") == "1 из 1")
+	check("волна ушла, хозяин цел", Combat.fields(self).is_empty() and own == 0.0 and h.casting == null)
+	await fresh(5.0); await quake(); check("тёплого в 5 м не трогает: %.1f" % got(Hit.Kind.ICE), got(Hit.Kind.ICE) == 0.0)
+	await fresh(2.6); await quake(); check("тёплого вблизи задевает: %.1f" % got(Hit.Kind.ICE), near(got(Hit.Kind.ICE), B.SHATTER_PLAIN, 0.1))
+	await fresh(5.0); ice(0.5); await quake(); var once := got(Hit.Kind.ICE); await quake(); check("озябшего наполовину: %.1f, холод ушёл в удар, второй раз %.1f" % [once, got(Hit.Kind.ICE) - once], near(once, B.SHATTER_COLD.x + 0.5 * B.SHATTER_COLD.y, 0.1) and near(got(Hit.Kind.ICE), once, 0.1) and f.chill == 0.0)
+	Balance.SHATTER_EATS = false; await fresh(5.0); ice(0.5); await quake(); check("правило «холод остаётся»: холода %.2f" % f.chill, f.chill > 0.4); Balance.SHATTER_EATS = true
+	await fresh(5.0); ice(0.0, 0.0, {bind = 2.0}); await quake(); check("примёрзли ноги: %.1f, и лёд с них сбит" % got(Hit.Kind.ICE), near(got(Hit.Kind.ICE), B.SHATTER_PLAIN + B.SHATTER_BOUND, 0.1) and f.bound_left == 0.0)
+	await fresh(B.SHATTER_REACH + 1.4); ice(1.0); await quake(); check("дальше %.0f м не достаёт: %.1f" % [B.SHATTER_REACH, got(Hit.Kind.ICE)], got(Hit.Kind.ICE) == 0.0)
+	await behind_stone(); var way := (h.global_position - f.global_position).normalized(); h.global_position = f.global_position + way * 5.2; await wait(0.05); ice(1.0); var hid := Combat.wall_between(h, h.chest(), f.chest()); await quake(); check("камень волну остановил: до замёрзшего за ним %.1f м, урона %.1f" % [h.global_position.distance_to(f.global_position), got(Hit.Kind.ICE)], hid and got(Hit.Kind.ICE) == 0.0 and h.global_position.distance_to(f.global_position) < B.SHATTER_REACH - 0.5)
+	await fresh(5.0); ice(0.6); f.shield = true; mana = f.mana; await quake(); check("щит держит: здоровье %.0f, маны ушло %.0f, холод остался %.2f" % [f.hp, mana - f.mana, f.chill], f.hp == f.hp_max and mana - f.mana > 5.0 and f.chill > 0.5); f.shield = false
+	await fresh(6.0); f.global_position.x = 9.0; var a := lump(Vector3(0, 0, 0)); var b := lump(Vector3(0, 0, -4.5)); await quake(); check("ледяное вокруг треснуло по разу: рядом %d, дальше волны %d" % [a.cracked, b.cracked], a.cracked == 1 and a.by == h and b.cracked == 0)
+	await fresh(6.0); ice(1.0); a = lump(Vector3(0, 0, 1.0), true); await wait(0.05); check("стена заслоняет", Combat.wall_between(h, h.chest(), f.chest())); await quake(); check("снёс ледяную стену и достал того, кто за ней: %.1f" % got(Hit.Kind.ICE), got(Hit.Kind.ICE) > 30.0)
+	await fresh(8.0); var v := vortex_at(Vector3(0, 0, 3)); v.frost = 0.8; await cast("shatter"); await wait(B.SHATTER_WINDUP + 0.1); check("ледяной вихрь разлетелся на %d сосулек" % flying().size(), flying().size() == B.SHATTER_SPIKES and v.over); await wait(0.4); check("одна попала во врага: урон %.1f, холода %.2f" % [got(Hit.Kind.ICE), f.chill], near(got(Hit.Kind.ICE), B.ICICLE_DAMAGE, 0.1) and near(f.chill, B.ICICLE_CHILL, 0.05))
+	await fresh(6.0); v = vortex_at(f.global_position + Vector3(0, 0, 0.9)); v.frost = 0.8; await quake(); check("враг у самой воронки: сосульки и волна следом, всего %.1f" % got(Hit.Kind.ICE), got(Hit.Kind.ICE) > 9.0 and got(Hit.Kind.ICE) < 34.0)
+	await fresh(8.0); v = vortex_at(Vector3(0, 0, 3)); v.frost = 0.2; await quake(); check("обычный вихрь не тронул", not v.over and got(Hit.Kind.ICE) == 0.0)
+	await fresh(5.0); duel.score.clear(); var k := dummy(h.global_position + Vector3(3.0, 0, 0)); ice(1.0); k.chill = 0.5; await quake(); check("рыцаря рядом тоже: %.1f, а в счёте один каст, одно попадание: %s" % [k.hp_max - k.hp, duel.score.words("shatter")], k.hp_max - k.hp > 10.0 and k.hp_max - k.hp < 14.5 and duel.score.words("shatter") == "1 из 1"); k.appear(false)
+	for q: Array in [[Mage.Mode.ICE, B.MODE_STRONG, 7.7], [Mage.Mode.FIRE, B.MODE_WEAK, 5.0]]:
+		await fresh(q[2]); h.set_mode(q[0]); ice(1.0); f.frozen_left = 1.2; await quake(); check("режим %s: замёрзшему в %.1f м %.1f" % [Mage.Mode.keys()[q[0]], q[2], got(Hit.Kind.ICE)], near(got(Hit.Kind.ICE), B.SHATTER_FROZEN * B.CRACK_DAMAGE * q[1], 0.1))
+	h.set_mode(Mage.Mode.NONE)
+	await fresh(5.0); ice(1.0); act = "shatter"; await wait(0.15); h.take_hit(Hit.make(Hit.Kind.BOLT, 5.0, f, h.chest())); act = ""; await wait(0.4); check("удар сбил замах: волны нет, клин из рук пропал", Combat.fields(self).is_empty() and got(Hit.Kind.ICE) == 0.0 and h.visual().find_children("*", "MeshInstance3D", false, false).all(func(n: MeshInstance3D) -> bool: return n.mesh != IceShotsFx.spike(0) and n.mesh != IceShotsFx.spike(1) and n.mesh != IceShotsFx.spike(2)))
+	await fresh(5.0); h.chill = 0.8; ice(1.0); await quake(); check("своего холода не бьёт: мне %.1f" % own, own == 0.0)
+	await fresh(5.0); await cast("shatter"); await wait(0.22); await fresh(5.0); await wait(0.1); check("новый бой посреди волны: в мире пусто", Combat.fields(self).is_empty())
 	await wait(3.0); check("за собой всё убрал: осталось %d" % litter(), litter() == 0)

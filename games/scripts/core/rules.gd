@@ -256,6 +256,14 @@ const TABLE: Array[Array] = [
 		["13 в секунду", {CHILL_DRAIN = 13.0}],
 		["9 в секунду", {CHILL_DRAIN = 9.0}],
 		["17 в секунду", {CHILL_DRAIN = 17.0}]], 0],
+	["breath_cold", MORE, "Ледяное дыхание морозит за", [
+		["2 с", {BREATH_CHILL = 0.52}],
+		["1,3 с", {BREATH_CHILL = 0.8}],
+		["3 с", {BREATH_CHILL = 0.35}]], 0],
+	["spikes_wait", MORE, "Ледяные клыки бьют через", [
+		["0,6 секунды", {SPIKES_DELAY = 0.6}],
+		["0,45 секунды", {SPIKES_DELAY = 0.45}],
+		["0,8 секунды", {SPIKES_DELAY = 0.8}]], 0],
 	# === огонь ===
 	["fw_bolts", MORE, "Снаряд сквозь стену огня", [["сгорает", {FIREWALL_EATS = true}], ["пролетает", {FIREWALL_EATS = false}]], 0],
 	["shots_meet", MORE, "Чужие снаряды в воздухе", [
@@ -274,6 +282,12 @@ const TABLE: Array[Array] = [
 	["wind_step_way", MORE, "Шаг ветра несёт", [
 		["туда, куда идёшь", {WIND_STEP_AIMED = false}],
 		["туда, куда целишься", {WIND_STEP_AIMED = true}]], 0],
+	["swarm_turn", MORE, "Рой искр доворачивает", [
+		["сильно", {SWARM_TURN = 290.0}],
+		["слабо", {SWARM_TURN = 150.0}]], 0],
+	["pull_force", MORE, "Рывок на себя тащит", [
+		["почти вплотную", {PULL_FORCE = 1.0}],
+		["на полпути", {PULL_FORCE = 0.55}]], 0],
 	# === режимы и правки ветра ===
 	["mode_cost", MODES, "Режим стоит", [
 		["5 маны в секунду", {MODE_COST = 12.0, MODE_DRAIN = 5.0}],

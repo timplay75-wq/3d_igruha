@@ -96,6 +96,9 @@ const TABLE: Array[Array] = [
 		["вполсилы", {FOE_MATES = 0.5}],
 		["в полную", {FOE_MATES = 1.0}],
 		["не ранят", {FOE_MATES = 0.0}]], 0],
+	["mage_look", FOES, "Облик", [
+		["прежний", {MAGE_MEN = false}],
+		["новый, мужчины", {MAGE_MEN = true}]], 1],
 	["wind_fire", WIND, "Ветер и огонь", [
 		["раздувают друг друга", {WIND_FEEDS_FIRE = true}],
 		["сами по себе", {WIND_FEEDS_FIRE = false}]], 0],

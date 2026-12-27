@@ -192,12 +192,22 @@ func _hero() -> void:
 	check("герой крутится мышью", absf(h.hero.yaw - y) > 1.0)
 	await shot("hero_back")
 	var worn := Wardrobe.worn.duplicate()
+	var fits := true; var wrong := PackedStringArray()
+	for place: String in Wardrobe.PLACES:
+		h._open(place); await frames(2)
+		for id: String in Wardrobe.of(place): h._wear(id); await frames(1); if Wardrobe.worn.get(place) != id: wrong.append(id)
+		var low: Rect2 = (h._side.get_child(-1) as Control).get_global_rect()
+		fits = fits and low.end.y <= h.size.y
+	check("каждая вещь надевается щелчком, не вышло: %s" % ", ".join(wrong), wrong.is_empty())
+	check("список не выталкивает кнопку за экран", fits)
+	h._open(h._place)
+	Wardrobe.worn = worn.duplicate(); Wardrobe.put("guy"); Wardrobe.put("cape"); h._refresh()
 	await click((h._slots.back as Button).get_global_rect().get_center())
 	check("щелчок по месту открывает его вещи", h._place == "back")
 	await shot("hero_things")
 	for b in h._side.find_children("*", "Button", true, false): if b.get_child_count() > 0 and b.get_child(0).get_child_count() == 1: await click((b as Button).get_global_rect().get_center()); break
 	check("«Ничего» снимает вещь", not Wardrobe.worn.has("back"))
-	for id: String in worn.values(): Wardrobe.put(id)
+	Wardrobe.worn = worn; Wardrobe._save()
 	await key(KEY_ESCAPE); check("Esc сначала закрывает место", duel.menu._root == h and h._place == "")
 	await key(KEY_ESCAPE); check("потом страницу", duel.menu.page == "title")
 

@@ -4,14 +4,26 @@ extends BodyVisual
 
 @export var mana_color := Color(0.20, 0.62, 1.0)
 @export var trim_color := Color(0.45, 0.6, 0.9)
-@export var has_cape := false
+@export var dressed := false          ## носит то, что выбрано в гардеробе
 
 const SH_CAPE := preload("res://assets/shaders/cape.gdshader")
 const SH_SHIELD := preload("res://assets/shaders/shield.gdshader")
+const OLD := preload("res://assets/models/mage_enemy.glb")
+const FIRE := preload("res://assets/models/mage_fire.glb")
+const WIND := preload("res://assets/models/mage_wind.glb")
+# у новых моделей свой цвет по уровню: ученик светлее, архимаг почти чёрный. У мага ветра отдельно одежда и шляпа
+const FIRE_ROBE := [Vector3(1.75, 2.3, 2.1), Vector3.ONE, Vector3(0.20, 0.27, 0.30)]
+const WIND_ROBE := [Vector3(1.25, 1.20, 1.05), Vector3.ONE, Vector3(0.22, 0.27, 0.36)]
+const WIND_HAT := [Vector3(1.25, 1.15, 1.0), Vector3(0.45, 0.62, 0.60), Vector3(0.07, 0.09, 0.12)]
 
 var mage: Mage
 var cape: MageCape
-var sit := SitPose.new()
+var sit: SitPose
+var _worn: Array[Node3D] = []         ## что прицеплено к рукам
+var _right := ""                      ## как держит вещь в правой руке: blade, heavy, staff. Пусто: рука свободна
+var _left := ""                       ## и в левой: shield, book
+var _off_hand: Node3D                 ## сама вещь в левой руке
+var _aim := Vector3(0.1, 0.6, 0.8)    ## куда смотрит оружие
 
 var _hand := 1.0                      ## какой рукой следующий снаряд
 var _thrust := [0.0, 0.0]             ## выброс руки вперёд: левая, правая
@@ -54,17 +66,94 @@ var _sharp_ping := false                ## сверло раскрутилось
 
 func _ready() -> void:
 	mage = get_parent() as Mage
+	if dressed: model_scene = Wardrobe.model()
 	super()
-	skel.add_child(sit)
-	skel.move_child(sit, pose.get_index())                            # сначала сел, потом руки
-	if has_cape:
-		cape = MageCape.new()
-		add_child(cape)
-		cape.setup(skel, self, SH_CAPE)
 	_build_fx()
 	_listen()
 
 func _skin_mat() -> ShaderMaterial: return Fx.mat(SH_BODY, {mana_color = mana_color, rim_color = trim_color})
+
+func _put_model(scene: PackedScene) -> void:
+	super(scene)
+	sit = SitPose.new()
+	skel.add_child(sit)
+	skel.move_child(sit, pose.get_index())                            # сначала сел, потом руки
+	_worn.clear()
+	if dressed: _dress_up()
+
+# ================================================================ одежда и вещи
+## Надеть то, что сейчас в гардеробе. Смотрит только туда: второй такой же герой стоит в окне персонажа.
+func wear() -> void:
+	var scene := Wardrobe.model()
+	if scene != model_scene: _put_model(scene)
+	else: _dress_up()
+
+func _dress_up() -> void:
+	for n in _worn: n.queue_free()
+	_worn.clear()
+	if cape: cape.queue_free()
+	cape = null
+	mats = [mat]
+	parts.assign(model.find_children("*", "MeshInstance3D", true, false).filter(func(p: Node) -> bool: return p.owner != null))
+	for p in parts:
+		p.material_override = mat
+		p.visible = p == body
+	_right = ""
+	_left = ""
+	for place: String in Wardrobe.worn:
+		var q: Dictionary = Wardrobe.THINGS[Wardrobe.worn[place]]
+		if q.has("mesh"):
+			for p in parts:
+				# накидка плаща не лезет под наплечники
+				if p.name == q.mesh and not (place == "back" and Wardrobe.worn.has("shoulders")):
+					p.visible = true
+					p.material_override = _colour(q)
+		if q.has("cloth"):
+			cape = MageCape.new()
+			add_child(cape)
+			cape.setup(skel, self, SH_CAPE)
+			for i in 3: cape.mat.set_shader_parameter(["outer", "inner", "trim"][i], q.cloth[i])
+		if q.has("file"): _give(place, q, Wardrobe.thing(Wardrobe.worn[place]))
+	_next_hand()
+
+func _colour(q: Dictionary) -> ShaderMaterial:
+	if not (q.has("tint") or q.has("glow") or q.has("cloth")): return mat
+	var m := _skin_mat()
+	m.set_shader_parameter("tint", q.get("tint", Vector3.ONE))
+	m.set_shader_parameter("trim_tint", q.get("glow", Vector3.ONE))
+	if q.has("cloth"):
+		# накидка белая, её красим под ткань плаща; 1.04 и 0.72 это яркость белого после шейдера
+		for w: Array in [["tint", q.cloth[0], 1.04], ["trim_tint", q.cloth[2], 0.72]]:
+			var c := (w[1] as Color).srgb_to_linear()
+			m.set_shader_parameter(w[0], Vector3(c.r, c.g, c.b) / w[2])
+	mats.append(m)
+	return m
+
+## Вешает вещь на кость руки. Место в кулаке подобрано один раз для всех вещей: рукоять в начале координат, остриё вверх.
+func _give(place: String, q: Dictionary, scene: PackedScene) -> void:
+	var at := BoneAttachment3D.new()
+	at.bone_idx = CastPose._bone(skel, {right = "Wrist.R", left = "Wrist.L"}[place])
+	at.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	skel.add_child(at)
+	at.bone_name = skel.get_bone_name(at.bone_idx)
+	var thing := scene.instantiate() as Node3D
+	at.add_child(thing)
+	# для левой руки место считаем от позы покоя: рука вытянута влево, ладонь вниз, большой палец вперёд
+	var rest := skel.get_bone_global_rest(at.bone_idx)
+	var hold := Transform3D(Basis.from_euler(Vector3(-1.26, 1.82, 87.3) * PI / 180.0), Vector3(0.0082, 0.1007, -0.0227))
+	match q.hold:
+		# щит на тыльной стороне руки, верх у большого пальца
+		"shield": hold = rest.affine_inverse() * Transform3D(Basis(Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)), rest.origin + Vector3(-0.02, 0.085, 0.0))
+		# книга на раскрытой ладони, низом к читателю
+		"book": hold = rest.affine_inverse() * Transform3D(Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)), rest.origin + Vector3(0.11, -0.055, 0.0))
+	thing.transform = hold * Transform3D(Basis.from_scale(Vector3.ONE * q.get("size", 1.0)), Vector3(0, -q.get("grip", 0.0), 0))
+	for p: MeshInstance3D in thing.find_children("*", "MeshInstance3D", true, false) + ([thing] if thing is MeshInstance3D else []):
+		p.material_override = _colour(q)
+		p.extra_cull_margin = 1.0
+		parts.append(p)
+	_worn.append(at)
+	if place == "right": _right = q.hold
+	else: _left = q.hold; _off_hand = thing
 
 # ================================================================ анимации
 func _own_animations(lib: AnimationLibrary) -> void:
@@ -274,7 +363,7 @@ func _listen() -> void:
 	mage.bolt_fired.connect(func(p: Projectile) -> void:
 		var i := 0 if _hand > 0.0 else 1
 		_thrust[i] = 1.0
-		_hand = -_hand
+		_next_hand()
 		Fx.bolt(p, mana_color)
 		Fx.glow(p.global_position, mana_color, 0.9, 0.1, 3.0))
 	mage.fireball_thrown.connect(func(p: Projectile) -> void:
@@ -288,7 +377,7 @@ func _listen() -> void:
 	mage.blade_fired.connect(func(p: Projectile) -> void:
 		if p.kind == Projectile.Kind.BLADE: _thrust[0 if _hand > 0.0 else 1] = 1.0
 		else: _throw = 1.0
-		_hand = -_hand
+		_next_hand()
 		if p.kind == Projectile.Kind.DRILL: Fx.drill(p); Fx.add_shake(0.3 * p.charge)
 		else: Fx.blade(p))
 	mage.swept.connect(func(got: Array[Fighter], lit: bool) -> void: Fx.sweep(mage, got, lit, _hand))
@@ -345,13 +434,21 @@ func _on_died(h: Hit) -> void:
 	super(h)
 	if h.push.length() > 0.5: Fx.sparks(mage.chest(), h.push.normalized(), mana_color, 30, 8.0, 60.0, 1.2, 0.8)
 
-## Мантия и рост под уровень противника.
+## Вид противника: модель по стихии, цвет одежды и рост по уровню.
 func dress(l: AILevel) -> void:
+	var wind := l.school == AILevel.School.WIND
+	var scene: PackedScene = (WIND if wind else FIRE) if Balance.MAGE_MEN else OLD
+	if scene != model_scene: _put_model(scene)
+	mats = [mat]
 	mat.set_shader_parameter("tint", l.robe)
 	mat.set_shader_parameter("trim_tint", l.trim)
-	# маг ветра весь бирюзовый, у мага двух стихий бирюзовая только кайма
-	mat.set_shader_parameter("windy", 1.0 if l.school == AILevel.School.WIND else 0.0)
-	mat.set_shader_parameter("windy_trim", 0.0 if l.school == AILevel.School.FIRE else 1.0)
+	# у мага двух стихий бирюзовая только кайма, а прежний маг ветра был перекрашенным магом огня
+	mat.set_shader_parameter("windy", 1.0 if wind and scene == OLD else 0.0)
+	mat.set_shader_parameter("windy_trim", 0.0 if l.school == AILevel.School.FIRE or scene == WIND else 1.0)
+	if scene != OLD: mat.set_shader_parameter("tint", (WIND_ROBE if wind else FIRE_ROBE)[l.rank - 1])
+	if scene == WIND:
+		for p in parts: if p != body: p.material_override = _colour({tint = WIND_HAT[l.rank - 1]})
+		for m in mats: m.set_shader_parameter("rim_color", Color(0.25, 0.75, 0.62))
 	tilt.scale = Vector3.ONE * l.tall
 	_tall = l.tall
 
@@ -382,6 +479,51 @@ func _process(dt: float) -> void:
 
 func _darting() -> bool: return mage.act == Mage.Act.DASH
 func _leaning(v: Vector3) -> Vector3: return v.normalized() * 0.42 if _darting() else super(v)
+
+## Правая рука с мечом или посохом: где кулак и куда смотрит остриё. Обычные позы рассчитаны на открытую ладонь.
+## Посох и меч сами ничего не делают, поэтому просто повторяют то, что колдует рука.
+func _wield(act: Mage.Act, pos: Vector3, dir: Vector3) -> Array[Vector3]:
+	var staff := _right == "staff"
+	var go := clampf(mage.velocity.length() / Balance.SPEED, 0.0, 1.0)
+	var at := Vector3(-0.31, 1.04 + sin(_t * 2.0) * 0.012, 0.26 - 0.06 * go)
+	var aim := Vector3(0.22, 0.42 - 0.12 * go, 0.88)
+	if staff:
+		at = Vector3(-0.42, 1.06 + sin(_t * 2.0) * 0.008, 0.18 - 0.06 * go)
+		aim = Vector3(-0.07, 1.0, 0.05 - 0.28 * go)
+	elif _right == "heavy":
+		at = Vector3(-0.24, 1.16, 0.24)                               # лежит на плече
+		aim = Vector3(-0.08, 0.70, -0.71)
+	match act:
+		Mage.Act.CHARGE, Mage.Act.DRILL:
+			# остриём в шар или в сверло: сила копится на конце
+			at = Vector3(-0.27, 1.02, 0.16) if act == Mage.Act.CHARGE else Vector3(-0.17, 1.17, 0.20)
+			aim = Vector3(0.30, 0.42, 0.72) if act == Mage.Act.CHARGE else Vector3(0.12, 0.06, 1.0)
+		Mage.Act.FLAME: at = Vector3(-0.42, 1.12, 0.06); aim = Vector3(-0.22, 0.95, 0.25)
+		Mage.Act.PILLAR: at = Vector3(-0.36, 1.05, 0.24); aim = Vector3(-0.05, 1.0, 0.30)
+		Mage.Act.VORTEX:
+			var turn := mage.act_time * 17.0
+			at = Vector3(-0.30 + cos(turn) * 0.08, 1.20, 0.30 + sin(turn) * 0.08)
+			aim = Vector3(cos(turn) * 0.45, 1.0, 0.25 + sin(turn) * 0.45)
+		Mage.Act.GUST: if mage.act_time < Balance.GUST_WINDUP: at = Vector3(-0.32, 1.16, 0.02); aim = Vector3(-0.10, 0.80, -0.55)
+		Mage.Act.BLADE, Mage.Act.SWEEP, Mage.Act.WAVE, Mage.Act.RIFT: at = pos; aim = dir
+		Mage.Act.BOLT: at = Vector3(-0.34, 1.18, 0.04); aim = Vector3(-0.05, 0.95, -0.25) if staff else Vector3(0.05, 0.55, 0.80)
+		Mage.Act.DASH: at = Vector3(-0.36, 1.00, -0.08); aim = Vector3(-0.15, 0.45, -0.88) if staff else Vector3(-0.30, -0.05, -0.95)
+	if _slam > 0.0 and (act == Mage.Act.PILLAR or act == Mage.Act.VORTEX or act == Mage.Act.NONE):
+		var f := smoothstep(0.0, 0.5, _slam)
+		at = at.lerp(Vector3(-0.32, 1.58, 0.20), f)
+		aim = aim.lerp(Vector3(0.0, 1.0, 0.15), f)
+	if _throw > 0.0 and (act == Mage.Act.NONE or act == Mage.Act.BOLT or act == Mage.Act.GUST):
+		var f := smoothstep(0.0, 0.6, _throw)
+		at = at.lerp(Vector3(-0.14, 1.20, 0.50), f)
+		aim = aim.lerp(Vector3(0.05, 0.40, 0.90), f)
+	if _thrust[1] > 0.0:
+		var f := smoothstep(0.0, 0.55, _thrust[1])
+		at = at.lerp(Vector3(-0.10, 1.25, 0.52), f)
+		aim = aim.lerp(Vector3(0.05, 0.62, 0.78) if staff else Vector3(0.04, 0.12, 1.0), f)
+	return [at, aim.normalized()]
+
+## Колдуют по очереди обеими руками, а если одна занята, то свободной или той, что с оружием.
+func _next_hand() -> void: _hand = -1.0 if _right != "" or _left != "" else -_hand
 
 ## Куда поставить руки. Для каждого действия своя поза, между ними плавный переход.
 func _arms(dt: float) -> void:
@@ -495,10 +637,10 @@ func _arms(dt: float) -> void:
 					bend = 0.22 * f; nod = -0.1
 					k = 18.0
 			Mage.Act.DRINK:
-				if s < 0.0:
+				if s == _sip():
 					var up := smoothstep(0.0, 0.32, mage.act_time) * (1.0 - smoothstep(0.88, 1.1, mage.act_time))
-					pos = Vector3(-0.22, 1.05, 0.30).lerp(Vector3(-0.05, 1.56, 0.24), up)
-					dir = Vector3(0.7, 0.35, 0.3); palm = Vector3(0.3, -0.2, -1); weight = 1.0; curl = 0.85
+					pos = Vector3(s * 0.22, 1.05, 0.30).lerp(Vector3(s * 0.05, 1.56, 0.24), up)
+					dir = Vector3(-s * 0.7, 0.35, 0.3); palm = Vector3(-s * 0.3, -0.2, -1); weight = 1.0; curl = 0.85
 					nod = -0.42 * up; bend = -0.08 * up
 				k = 16.0
 			Mage.Act.DASH:
@@ -526,6 +668,22 @@ func _arms(dt: float) -> void:
 			k = 34.0
 		if not mage.control and act == Mage.Act.NONE: weight *= 0.35
 		var e := _ease(k, dt)
+		if s < 0.0 and _right != "" and weight > 0.0:
+			var g := _wield(act, pos, dir)
+			_aim = (_aim if _aim.dot(g[1]) > -0.95 else (_aim + Vector3.UP * 0.3).normalized()).slerp(g[1], e).normalized()
+			a.pos = a.pos.lerp(g[0], e)
+			_hold(a, _aim, a.pos - Vector3(-0.153, 1.43, 0.06))
+			a.pole = a.pole.lerp(Vector3(-0.8, -0.7, -0.35), e)
+			a.weight = lerpf(a.weight, 1.0, _ease(maxf(k, 18.0), dt))
+			a.curl = lerpf(a.curl, 0.92, e)
+			continue
+		if s > 0.0 and _left == "shield" and (act == Mage.Act.NONE or act == Mage.Act.BOLT or act == Mage.Act.BLADE or act == Mage.Act.SWEEP or act == Mage.Act.RIFT) and weight > 0.0:
+			# щит на тыльной стороне руки, верх у большого пальца; поднял щит маны, поднял и этот
+			pos = Vector3(0.12, 1.24, 0.46 - 0.08 * _block) if mage.shield else Vector3(0.24, 1.08, 0.34)
+			var face := Vector3(0.0, 0.05, 1.0) if mage.shield else Vector3(0.45, 0.10, 0.88)
+			palm = -face; dir = face.cross(Vector3.UP); pole = Vector3(0.9, -0.8, -0.2); weight = 1.0; curl = 0.95
+		if s > 0.0 and _left == "book" and weight > 0.0 and not (act == Mage.Act.DRINK and s == _sip()):
+			pos = Vector3(0.20, 1.12, 0.34); dir = Vector3(-0.25, 0.12, 0.95); palm = Vector3(0.10, 1.0, -0.35); pole = Vector3(0.8, -0.8, -0.3); weight = 1.0; curl = 0.25
 		a.pos = a.pos.lerp(pos, e)
 		a.dir = a.dir.lerp(dir, e)
 		a.palm = a.palm.lerp(palm, e)
@@ -541,7 +699,7 @@ func _arms(dt: float) -> void:
 func _skin(dt: float) -> void:
 	super(dt)
 	var e := clampf(mage.mana / Balance.MANA, 0.0, 1.0) if mage.alive() else 0.0
-	mat.set_shader_parameter("energy", e)
+	_paint_all("energy", e)
 	if cape:
 		cape.mat.set_shader_parameter("energy", e)
 		cape.mat.set_shader_parameter("flash", Color(_flash_color, _flash * 0.5))
@@ -624,9 +782,14 @@ func _cast_fx(dt: float) -> void:
 		l.light_energy = lerpf(l.light_energy, want, _ease(16.0, dt))
 	# фляга
 	flask.visible = act == Mage.Act.DRINK and mage.act_time > 0.08
+	if _left == "book": _off_hand.visible = not (act == Mage.Act.DRINK and _sip() > 0.0)
 	if flask.visible:
-		flask.position = hr + Vector3(0.05, 0.07, 0.03)
-		flask.rotation = Vector3(-1.1 * smoothstep(0.2, 0.45, mage.act_time), 0, 0.3)
+		var s := _sip()
+		flask.position = (hl if s > 0.0 else hr) + Vector3(-s * 0.05, 0.07, 0.03)
+		flask.rotation = Vector3(-1.1 * smoothstep(0.2, 0.45, mage.act_time), 0, -s * 0.3)
+
+## Из какой руки пить: в правой может быть оружие. 1 левая, -1 правая. Книгу на это время убирает.
+func _sip() -> float: return 1.0 if _right != "" else -1.0
 
 ## Сверло между ладонями: воздух затягивает внутрь, и чем дольше крутишь, тем оно длиннее и туже.
 func _drill_fx(on: bool, mid: Vector3) -> void:
@@ -685,14 +848,18 @@ func _dash_fx(dt: float) -> void:
 	if _ghost_in > 0.0: return
 	_ghost_in = 0.055
 	_ghosts -= 1
-	var g := MeshInstance3D.new()
-	g.mesh = body.bake_mesh_from_current_skeleton_pose()
 	var gm := Fx.mat(Fx.SH_GHOST, {color = mana_color, a = 0.8})
-	g.material_override = gm
-	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	g.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	Fx.world.add_child(g)
-	g.global_transform = body.get_global_transform_interpolated()
-	var tw := g.create_tween()
+	var all := Node3D.new()
+	Fx.world.add_child(all)
+	for p in parts:
+		if not p.visible: continue
+		var g := MeshInstance3D.new()
+		g.mesh = p.bake_mesh_from_current_skeleton_pose() if p.skin else p.mesh
+		g.material_override = gm
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		all.add_child(g)
+		g.global_transform = p.get_global_transform_interpolated()
+	var tw := all.create_tween()
 	tw.tween_method(func(v: float) -> void: gm.set_shader_parameter("a", v), 0.8, 0.0, 0.26)
-	tw.tween_callback(g.queue_free)
+	tw.tween_callback(all.queue_free)

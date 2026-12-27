@@ -42,7 +42,7 @@ func _crowd() -> void:
 	for i in 80: await wait(0.1); apart.append(closest(duel.mages)); guards.append(duel.knights.filter(func(k: Knight) -> bool: return k.alive() and Squad.head(k).role == KnightBrain.Role.GUARD and Squad.head(k).ward == duel.mages[2]).size())
 	apart.sort(); guards.sort()
 	check("за 8 с колдовали все трое %s, обычно между ними %.1f м" % [acts.values(), apart[40]], acts.size() == 3 and apart[40] > 2.5)
-	check("осторожного мага прикрывают двое: обычно %d" % guards[40], guards[40] == 2)
+	check("осторожного мага прикрывают двое: %d замеров из 80, больше %d не бывает" % [guards.count(2), guards[79]], guards.count(2) > 15 and guards[79] == 2)      # кто-то из рыцарей мог уже пасть, поэтому не всё время
 	await kill(duel.mages[0]); check("первый маг пал, бой идёт", duel.state == S.FIGHT)
 	for m: Fighter in duel.enemies().duplicate(): await kill(m)
 	check("победа, когда упали все: %s" % duel.summary("победа"), duel.state == S.WON and duel.summary("победа").contains("маг 3:") and duel.summary("победа").contains("рыцарей 0"))

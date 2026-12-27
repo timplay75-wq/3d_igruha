@@ -1,6 +1,6 @@
 extends Node
 ## Настоящая игра на аванпосте по сценарию, снимки в нужные мгновения. Нужен экран:
-## godot --path . --fixed-fps 10 --resolution 960x540 res://tests/siege_film.tscn -- out=/tmp/outpost/s [only=зал] [knights=4] [mage=2] [posts=0]
+## godot --path . --fixed-fps 10 --resolution 960x540 res://tests/siege_film.tscn -- out=/tmp/outpost/s [only=зал] [knights=4] [mage=2] [posts=0] [who=3:1,sword,archer] [worn=staff,cape] [scale=1]
 ## Между снимками трёхмерная картинка выключена, поэтому быстро.
 const Hands := preload("res://tests/hands.gd")
 var duel: Duel; var h: Mage; var o := {"out": "/tmp/siege", "only": "", "knights": "4", "mage": "2", "posts": "0"}; var way: Array[Vector3] = []; var act := ""; var aim := Vector3.INF; var n := 0
@@ -23,8 +23,14 @@ func until(what: Callable, limit := 15.0) -> void:
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): var kv := (a + "=1").split("="); o[kv[0]] = kv[1]
 	Settings.map = "outpost"; Settings.posts = int(o.posts); Settings.knights = int(o.knights); Settings.level = int(o.mage)
+	if o.has("who"):                     # who=3:1,sword,archer: маг с силой и стихией, остальные по ключам Foes
+		Roster.list = []
+		for q in (o.who as String).split(","): Roster.add("mage" if q.contains(":") else q, int(q.get_slice(":", 0)), int(q.get_slice(":", 1)) if q.contains(":") else 0)
 	Kit.slots.assign(["bolt", "fireball", "flame", "vortex", "shield"]); Rules.use("new")
-	Duel.hurry = true; get_viewport().scaling_3d_scale = 0.6
+	Duel.hurry = true; get_viewport().scaling_3d_scale = float(o.get("scale", "0.6"))
+	if o.has("worn"):
+		Wardrobe.worn = {look = "guy"}
+		for id in (o.worn as String).split(",", false): Wardrobe.worn[Wardrobe.THINGS[id].place] = id
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
 	h = duel.hero
@@ -41,6 +47,10 @@ func _ready() -> void:
 	h.set_brain(b); h.endless_hp = true
 	var gar := duel.siege.garrison
 	await wait(1.0); await shot("старт")
+	if o.only == "стол":                 # маг за столом крупно, спереди и сбоку
+		var cam := Camera3D.new(); cam.fov = 32.0; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current(); Place.now.open_up(true); duel.hud.hide()
+		var m := duel.foe.global_position + Vector3.UP * 0.95
+		for q: Array in [["за столом", Vector3(1.3, 2.1, 3.6)], ["за столом сбоку", Vector3(-3.4, 0.9, 0.9)]]: cam.look_at_from_position(m + q[1], m); await shot(q[0])
 	if o.only == "" or o.only == "двор":
 		way.assign([at(0, 10.8)]); await until(func() -> bool: return gar.guards.any(func(g: Garrison.Guard) -> bool: return g.doubt > 0.3)); await shot("присматривается")
 		await until(func() -> bool: return gar.guards.any(func(g: Garrison.Guard) -> bool: return g.shout > 0.0)); await wait(1.0); await shot("заметил")

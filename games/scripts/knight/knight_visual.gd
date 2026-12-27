@@ -145,13 +145,6 @@ func _arms(dt: float) -> void:
 		l.palm = Vector3(-0.8, -0.4, 0.1)
 		l.curl = 0.6
 
-## Кулак вокруг рукояти: клинок выходит со стороны большого пальца, пальцы стараются идти вслед за рукой.
-func _hold(a: CastPose.Arm, blade: Vector3, along: Vector3) -> void:
-	var f := along - blade * along.dot(blade)
-	if f.length_squared() < 0.004: f = Vector3.DOWN - blade * Vector3.DOWN.dot(blade)
-	a.dir = f.normalized()
-	a.palm = blade.cross(a.dir) if a.side < 0.0 else a.dir.cross(blade)
-
 ## Где блеснёт перед ударом.
 func _glint_at() -> Vector3: return tip(0.8)
 

@@ -36,15 +36,15 @@ func _built(b: BuiltArena) -> void:
 		elif b.heat(BuiltArena.v3(b._grid.get_point_position(c))) < 0.3: deadly += 1
 	check("места для боя %.0f м², лавы %.0f м², отрезано %.1f м²%s" % [free * 0.25, deadly * 0.25, lost.size() * 0.25, "" if lost.is_empty() else " у %s" % lost[lost.size() / 2]], lost.size() * 0.25 < 1.5)
 	check("готовых мест %d" % b.spots.size(), b.spots.size() >= 6)
-	var many := b.places(12); var tight := []; var near := []; var far := []; var hot := []; var dry := _flood(b, home, true)
+	var many := b.places(16); var tight := []; var least := 99.0; var near := []; var far := []; var hot := []; var dry := _flood(b, home, true)
 	for i in many.size():
 		var p := many[i]
 		if not b.fits(p): tight.append(p)
 		if p.distance_to(b.hero_at) < 5.0: near.append(p)
 		if not dry.has(b._open(BuiltArena.v2(p))): far.append(p)
 		if b._dear(BuiltArena.v2(p)) > 1.0: hot.append(p)
-		for j in i: if many[j].distance_to(p) < 1.0: tight.append(p)
-	check("двенадцати врагам хватает места%s" % ("" if tight.is_empty() else ", теснятся %s" % [tight]), tight.is_empty())
+		for j in i: least = minf(least, many[j].distance_to(p))
+	check("шестнадцати врагам хватает места, ближе %.1f м друг к другу никто не стоит%s" % [least, "" if tight.is_empty() else ", не помещаются %s" % [tight]], tight.is_empty() and least > 1.4)
 	check("никто не ближе 5 м к герою%s" % ("" if near.is_empty() else ": %s" % [near]), near.is_empty())
 	check("от каждого можно дойти до героя, не ступая в лаву%s" % ("" if far.is_empty() else ", кроме %s" % [far]), far.is_empty())
 	check("никто не начинает в ловушке%s" % ("" if hot.is_empty() else ": %s" % [hot]), hot.is_empty() and b._dear(BuiltArena.v2(b.hero_at)) <= 1.0)

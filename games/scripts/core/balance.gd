@@ -17,6 +17,7 @@ const DASH_CHARGES := 2
 static var DASH_RECHARGE := 2.4        ## секунд на возврат одного заряда у героя
 static var DASH_RECHARGE_FOE := 2.4    ## и у мага-противника
 static var FOE_GAIT := true            ## маг ветра ходит быстрее и чаще рвётся вперёд, маг огня медленнее
+static var MAGE_MEN := true            ## маги врага: новые модели, мужчины; иначе прежняя фигура в мантии
 static var FOE_MATES := 0.5            ## какую долю урона получают от магов свои, когда магов в бою несколько
 static var FOE_EDGE := 0.5             ## насколько остёр архимаг: 0 как в 0.3.0, 1 как в 0.2.0
 static var DASH_TIME := 0.20

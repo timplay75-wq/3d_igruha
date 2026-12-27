@@ -24,7 +24,7 @@ func build() -> void:
 		many.text = "%d из %d" % [Roster.list.size(), Roster.MOST])
 	var cols := Ui.line(60)
 	var left := Ui.column(870, 6)
-	var right := Ui.column(810, 6)
+	var right := Ui.column(800, 6)
 	cols.add_child(left)
 	cols.add_child(right)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -33,7 +33,7 @@ func build() -> void:
 	_men(left)
 	_practice(left)
 	right.add_child(Ui.head("Как дерутся маги"))
-	for r in Rules.TABLE: if r[Rules.GROUP] == Rules.FOES: right.add_child(rule(r, 270))
+	for r in Rules.TABLE: if r[Rules.GROUP] == Rules.FOES: right.add_child(rule(r, 270, duel.parade))
 	right.add_child(Ui.head("Как дерутся рыцари и лучники"))
 	for r in Rules.TABLE: if r[Rules.GROUP] == Rules.KNIGHTS: right.add_child(rule(r, 270))
 	var wait := Ui.note("Состав сменится со следующего боя, поведение уже действует.", 22)

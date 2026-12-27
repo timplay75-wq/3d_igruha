@@ -38,14 +38,16 @@ var nimble := false               ## мечется: рывком вперёд, 
 var swift := 1.0                  ## ходит быстрее или медленнее
 var dash_back := 1.0              ## рывок возвращается быстрее
 var potions := 2
-# вид: цвет мантии, каймы и рост
+# вид: уровень 1, 2, 3, цвет мантии, каймы и рост
+var rank := 1
 var robe := Vector3.ONE
 var trim := Vector3.ONE
 var tall := 1.0
 
 static func get_level(i: int, of := School.FIRE, how := Temper.PLAIN) -> AILevel:
 	var l := AILevel.new()
-	match clampi(i, 1, 3):
+	l.rank = clampi(i, 1, 3)
+	match l.rank:
 		1:
 			l.title = "Ученик огня"
 			l.reaction = 0.40; l.aim_error = 7.0; l.aim_speed = 6.5; l.lead = 0.45

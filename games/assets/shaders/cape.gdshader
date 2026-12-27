@@ -7,7 +7,9 @@ uniform vec3 trim : source_color = vec3(0.18, 0.7, 1.0);
 uniform float energy = 1.0;
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 void fragment() {
-	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	vec3 n = cross(dFdx(VERTEX), dFdy(VERTEX));
+	float l = length(n);
+	n = l > 0.0 && l < 1e20 ? n / l : VIEW;              // грань видна ребром: своей нормали у точки нет
 	if (n.z < 0.0) n = -n;
 	NORMAL = n;
 	float hem = smoothstep(0.965, 0.972, UV.y);

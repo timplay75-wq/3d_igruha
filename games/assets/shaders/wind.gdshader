@@ -20,7 +20,7 @@ void fragment() {
 	float up = 1.0 - UV.y;
 	vec2 q = vec2(UV.x * 2.0 - TIME * 1.5 * spin - up * 1.1 * spin, up * 0.75 - TIME * 0.35);
 	float n = texture(noise_tex, q * vec2(1.0, 2.6)).r * 0.6 + texture(noise_tex, q * vec2(2.0, 5.0) + 0.37).g * 0.4;
-	float line = pow(0.5 + 0.5 * sin((up * 7.0 - UV.x * 2.0 + TIME * 1.7 * spin) * 6.2832 / 2.0 + n * 5.0), 5.0);
+	float line = pow(max(0.5 + 0.5 * sin((up * 7.0 - UV.x * 2.0 + TIME * 1.7 * spin) * 6.2832 / 2.0 + n * 5.0), 0.0), 5.0);
 	float ends = smoothstep(0.0, 0.10, up) * smoothstep(1.0, 0.62, up);
 	float cut = mix(0.50, 0.40, heat);
 	float a = smoothstep(cut, cut + 0.22, n + line * 0.24) * ends * fade;

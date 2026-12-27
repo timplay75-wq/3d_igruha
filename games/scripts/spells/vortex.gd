@@ -22,7 +22,8 @@ var _tick := 0.3
 static func spawn(src: Mage, dir: Vector3) -> Vortex:
 	var v := Vortex.new()
 	v.source = src
-	if src.mode == Mage.Mode.FIRE and Balance.WIND_FEEDS_FIRE: v.heat = Balance.MODE_VORTEX
+	if not Balance.MODE_WIND: pass
+	elif src.mode == Mage.Mode.FIRE and Balance.WIND_FEEDS_FIRE: v.heat = Balance.MODE_VORTEX
 	elif src.mode == Mage.Mode.ICE and Balance.WIND_TAKES_ICE: v.frost = Balance.MODE_VORTEX
 	v.vel = dir * Balance.VORTEX_SPEED
 	v.life = Balance.VORTEX_LIFE

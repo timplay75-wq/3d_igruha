@@ -203,6 +203,21 @@ const TABLE: Array[Array] = [
 	# === огонь ===
 	# === ветер ===
 	# === режимы и правки ветра ===
+	["mode_cost", MODES, "Режим стоит", [
+		["5 маны в секунду", {MODE_COST = 12.0, MODE_DRAIN = 5.0}],
+		["ничего", {MODE_COST = 0.0, MODE_DRAIN = 0.0}],
+		["9 в секунду", {MODE_COST = 12.0, MODE_DRAIN = 9.0}]], 0],
+	["mode_other", MODES, "Чужая стихия в режиме", [
+		["слабее и меньше", {MODE_WEAK = 0.7, MODE_NARROW = 0.75, MODE_SHORT = 0.65}],
+		["только слабее", {MODE_WEAK = 0.7, MODE_NARROW = 1.0, MODE_SHORT = 1.0}],
+		["как обычно", {MODE_WEAK = 1.0, MODE_NARROW = 1.0, MODE_SHORT = 1.0}]], 0],
+	["mode_wind", MODES, "Ветер в режиме", [
+		["сразу горит или морозит", {MODE_WIND = true}],
+		["обычный", {MODE_WIND = false}]], 0],
+	["mode_own", MODES, "Своя стихия в режиме", [
+		["в 1,3 раза сильнее", {MODE_STRONG = 1.3}],
+		["в 1,5", {MODE_STRONG = 1.5}],
+		["в 1,15", {MODE_STRONG = 1.15}]], 0],
 ]
 ## Эти разделы на своих страницах, а не в общих «Правилах боя».
 const APART := [WIND, FOES, KNIGHTS, ICE, MODES, MORE]

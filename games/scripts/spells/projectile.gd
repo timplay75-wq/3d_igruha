@@ -67,8 +67,11 @@ static func spawn(src: Mage, k: Kind, c: float, dir := Vector3.ZERO) -> Projecti
 		p.life = 2.6
 	if p.cuts():
 		p.school = Spells.School.WIND
-		p.lit = src.mode == Mage.Mode.FIRE and Balance.WIND_FEEDS_FIRE
-		p.iced = src.mode == Mage.Mode.ICE and Balance.WIND_TAKES_ICE
+		p.lit = src.mode == Mage.Mode.FIRE and Balance.WIND_FEEDS_FIRE and Balance.MODE_WIND
+		p.iced = src.mode == Mage.Mode.ICE and Balance.WIND_TAKES_ICE and Balance.MODE_WIND
+		# картинка и звук подключатся сразу после рождения, поэтому им говорим в конце кадра
+		if p.lit: p.caught_fire.emit.call_deferred()
+		if p.iced: p.iced_over.emit.call_deferred()
 	elif k == Kind.FIREBALL: p.school = Spells.School.FIRE
 	return p._enter(src, dir, src.chest())
 

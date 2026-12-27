@@ -2,6 +2,7 @@ extends Node
 ## Снимки для показа: каждый враг крупно, его удары, стрелы против магии, бои группой и бой на любой карте. Нужен только разработчику.
 ## godot --fixed-fps 30 --path . res://tests/shots.tscn -- window out=/tmp/shots only=row,meet
 ## Бой на карте, снимки через столько секунд: only=forge:mage/heavy/archer/archer at=2,3.5,5
+## Сразу в гуще: only=forge@3;-2:mage/heavy, герой стоит в точке (3, -2), враги уже рядом
 class Acts extends Brain:
 	var f: Callable
 	func think(it: Intent, _dt: float) -> void: f.call(it)
@@ -45,9 +46,10 @@ func _ready() -> void:
 	for p: GPUParticles3D in hero.find_children("*", "GPUParticles3D", true, false): p.restart(); p.emitting = false
 	print("готов за ", Time.get_ticks_msec() / 1000)
 	for n: String in ALL if only.is_empty() else only:
-		var map := n.get_slice(":", 0)
+		var map := n.get_slice(":", 0).get_slice("@", 0)
 		if not Maps.has(map): await _shoot(n, call("_" + n)); continue
 		var s := _fight(Array((n.get_slice(":", 1) if n.contains(":") else FOES).split("/")), moments[0], luck, map)
+		if n.contains("@"): _close_in(n.get_slice("@", 1).get_slice(":", 0))
 		for i in moments.size():
 			s.at = moments[i]
 			s.draw = maxf(moments[i] - 0.45, 0.0)
@@ -114,9 +116,12 @@ func _shoot(n: String, s: Dictionary, goes_on := false) -> void:
 	duel.camera.set_process(not s.has("eye"))
 	duel.camera.zoom = s.get("zoom", 0.8)
 	var left: float = s.get("after", 0.0)
+	var began := Time.get_ticks_msec()
+	var seen := 0
 	while left > 0.0 or not ripe:
 		var drawn: bool = t >= s.get("draw", 0.0)
 		view.disable_3d = not drawn
+		if drawn and seen == 0: seen = Time.get_ticks_msec()
 		await get_tree().physics_frame
 		t += TICK
 		if s.has("at") and t >= s.at: ripe = true
@@ -132,7 +137,7 @@ func _shoot(n: String, s: Dictionary, goes_on := false) -> void:
 	_shade(true)
 	for i in 2: await RenderingServer.frame_post_draw
 	view.get_texture().get_image().save_png("%s/%s.png" % [out, n])
-	print("снято ", n, " на ", snappedf(t, 0.01), ", часы ", was / 1000, " и ", Time.get_ticks_msec() / 1000)
+	print("снято %s на %.2f; секунд: ждал %.1f, рисовал мелко %.1f, снимал %.1f" % [n, t, (seen - began) * 0.001, (was - seen) * 0.001, (Time.get_ticks_msec() - was) * 0.001])
 	get_tree().paused = false
 
 ## Тени рисуем только на самом снимке: без видеокарты они дороже всего остального.
@@ -234,6 +239,19 @@ func _fight(who: Array, at: float, seed_ := 7, map := "arena") -> Dictionary:
 	if not hero.hurt.is_connected(_spare): hero.hurt.connect(_spare)
 	if duel.siege.on: duel.siege.garrison.wake()
 	return {at = at, draw = at - 0.45, ui = true, zoom = 0.85}
+## Герой в этой точке, враги полукругом выше по экрану, мечники ближе всех.
+func _close_in(at: String) -> void:
+	var c := Vector3(at.get_slice(";", 0).to_float(), 0, at.get_slice(";", 1).to_float())
+	var taken: Array[Vector3] = [duel.arena.beside(c)]
+	hero.reset(taken[0], taken[0] + Vector3.FORWARD * 4.0)
+	hero.visual().reset()
+	var all := duel.enemies()
+	for i in all.size():
+		var way := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(lerpf(80.0, -80.0, (i + 0.5) / all.size())))
+		var p := duel.arena.beside(c + way * (6.4 if all[i] is Mage or all[i] is Archer else 3.3), taken)
+		taken.append(p)
+		all[i].reset(p, c)
+		all[i].visual().reset()
 ## До снимка герой не погибает.
 func _spare(_h: Hit, _d: float) -> void: hero.hp = maxf(hero.hp, 48.0)
 func _brawl_1() -> Dictionary: return _fight(["archer", "shield", "heavy", "sword"], 2.6)

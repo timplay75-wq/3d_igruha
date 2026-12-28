@@ -7,6 +7,7 @@ var _caught: Array[Node] = []         ## что уже подхватил
 
 func cost() -> float: return Balance.PULL_COST
 func walk() -> float: return Balance.PULL_MOVE
+func zone() -> Dictionary: return {far = Balance.PULL_RANGE, angle = Balance.PULL_ANGLE, left = Balance.PULL_WINDUP - t, cost = Balance.PULL_COST} if not _done else {}
 func hands() -> Array: return [WindFx.hue(mage), 2.6 if _done else 1.0 + 1.6 * t / Balance.PULL_WINDUP]
 
 func begin() -> void:

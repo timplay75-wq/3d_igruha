@@ -17,4 +17,6 @@ func hard_blow() -> Act: return Act.SHOT
 func _strike() -> void:
 	var was := _fell
 	super()
-	if act == Act.SHOT and _fell and not was: loosed.emit(Arrow.loose(self, _blow))
+	if aiming() and _fell and not was: _loose()
+
+func _loose() -> void: loosed.emit(Arrow.loose(self, _blow))

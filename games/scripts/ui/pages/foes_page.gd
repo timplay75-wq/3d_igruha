@@ -137,7 +137,7 @@ func _mage(i: int) -> Control:
 
 # ------------------------------------------------------------ рыцари, лучники и все, у кого нет магии
 func _men(v: Control) -> void:
-	v.add_child(Ui.head("Рыцари и лучники"))
+	v.add_child(Ui.head("Рыцари, лучники и воры"))
 	var cells: Array = range(Roster.EACH + 1).map(func(n: int) -> String: return str(n))
 	for id: String in Foes.LIST:
 		var row := choice(Foes.LIST[id].title, cells, func() -> int: return Roster.count(id), func(n: int) -> void:

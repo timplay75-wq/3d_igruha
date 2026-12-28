@@ -125,13 +125,16 @@ func _aim() -> Vector3:
 	var left := 0.1
 	if me.winding():
 		left = me.blow(me.act).windup - me.act_time + 0.05
-		if me.act == Knight.Act.LUNGE: left += maxf(0.0, _off().length() - 0.8) / Balance.LUNGE_SPEED
+		if me.act == Knight.Act.LUNGE: left += maxf(0.0, _off().length() - 0.8) / float(me.blow(Knight.Act.LUNGE).speed)
 	return foe.chest() + _flat(foe.velocity) * clampf(left, 0.0, 0.6) * 0.85
 
 # ================================================================ удары
 func _pick_next() -> void:
 	var heavy := me.hard_share + 0.15 * mini(_stopped, 2)
 	_next = me.hard_blow() if _rng.randf() < heavy else Knight.Act.SWING
+
+## Чем быстрее всего сбить герою каст.
+func _quick() -> Knight.Act: return Knight.Act.SWING
 
 func _strike(it: Intent) -> void:
 	if is_instance_valid(_hack) and not _hack.over:
@@ -141,7 +144,7 @@ func _strike(it: Intent) -> void:
 	if role == Role.FLANK and not punish or _rest > 0.0 or role == Role.GUARD and _gap() > 2.4: return
 	var a := _next
 	var m := foe as Mage
-	if m and m.act == Mage.Act.CHARGE: a = Knight.Act.SWING           # успеть сбить заряд
+	if m and m.act == Mage.Act.CHARGE: a = _quick()                      # успеть сбить заряд
 	elif foe.shielded() and me.hard_blow() == Knight.Act.CHOP: a = Knight.Act.CHOP   # мана-щит быстрым ударом не возьмёшь
 	# от бегущего меч отстаёт, такого достанет только выпад
 	var flees := _flat(foe.velocity).dot(_off().normalized()) > 2.0
@@ -171,7 +174,7 @@ func _go(it: Intent, a: Knight.Act) -> void:
 	_after(0.4, 0.9) if a != me.hard_blow() else _after(0.7, 1.2)
 
 ## Готов ударить прямо сейчас: такому отряд уступает очередь охотнее.
-func ready_to_hit() -> bool: return _rest <= 0.0 and me.act == Knight.Act.NONE and (_lunge_in <= 0.2 and _gap() < Balance.LUNGE_FAR + 0.5 or _gap() < 1.8)
+func ready_to_hit() -> bool: return _rest <= 0.0 and me.act == Knight.Act.NONE and (_lunge_in <= 0.2 and _gap() < _dash_far() + 0.5 or _gap() < 1.8)
 
 ## Отдых считается с конца удара.
 func _after(from: float, to: float) -> void:
@@ -182,7 +185,7 @@ func _after(from: float, to: float) -> void:
 func _can_lunge() -> bool:
 	# где герой будет, когда рыцарь долетит
 	var gap := (_off() + _flat(foe.velocity) * 0.7).length() - foe.hit_radius()
-	if gap < 2.2 or gap > Balance.LUNGE_FAR + 0.5 or view.is_valid() and float(view.call(me.global_position)) > 0.0: return false
+	if gap < 2.2 or gap > _dash_far() + 0.5 or view.is_valid() and float(view.call(me.global_position)) > 0.0: return false
 	var way := _off().normalized()
 	if rad_to_deg(me.facing().angle_to(way)) > 20.0: return false
 	var m := foe as Mage
@@ -198,6 +201,8 @@ func _can_lunge() -> bool:
 		var near := Geometry3D.get_closest_point_to_segment(q.global_position, me.global_position, foe.global_position + _flat(foe.velocity) * 0.5 + way * 1.2)
 		if near.distance_to(q.global_position) < 1.0: return false
 	return squad.may_strike(me, Knight.Act.LUNGE)
+
+func _dash_far() -> float: return me.blow(Knight.Act.LUNGE).far
 
 ## Нет ли своих там, где пройдёт меч.
 func _clear(a: Knight.Act) -> bool:
@@ -284,12 +289,12 @@ func _steer() -> Vector3:
 	return out
 
 func _under(k: Knight, p: Vector3) -> bool:
-	if k.act == Knight.Act.SHOT:
+	if k.aiming():
 		var bow := _flat(k.global_position)
 		return Geometry3D.get_closest_point_to_segment(p, bow, bow + k.facing() * Balance.ARROW_RANGE).distance_to(p) < 0.9
 	if k.act == Knight.Act.LUNGE:
 		var from := _flat(k.global_position)
-		return Geometry3D.get_closest_point_to_segment(p, from, from + k.facing() * (Balance.LUNGE_FAR + 1.0)).distance_to(p) < 1.2
+		return Geometry3D.get_closest_point_to_segment(p, from, from + k.facing() * (float(k._blow.far) + 1.0)).distance_to(p) < 1.2
 	var b := k.blow(k.act)
 	var to := p - _flat(k.global_position)
 	return to.length() < b.reach + 0.6 and rad_to_deg(k.facing().angle_to(to)) < b.angle + 12.0
@@ -360,6 +365,9 @@ func _hop(it: Intent) -> bool:
 	it.hop = true
 	return true
 
+## Прыгает и от слабого мана-снаряда.
+func _nimble() -> bool: return false
+
 ## Есть ли замеченный сильный удар, который дойдёт вот-вот: раньше прыгать рано, герой успеет перецелиться.
 func _strikes_now() -> bool:
 	var at := me.global_position
@@ -371,7 +379,7 @@ func _strikes_now() -> bool:
 		var s: Array = _seen[id]
 		if _now < s[0] or not s[1]: continue
 		var p := instance_from_id(id) as Projectile
-		if p == null or p.dead or p.source == me or p.kind == Projectile.Kind.BOLT or p.kind == Projectile.Kind.FIREBALL and p.charge < 0.35: continue
+		if p == null or p.dead or p.source == me or p.kind == Projectile.Kind.BOLT and not _nimble() or p.kind == Projectile.Kind.FIREBALL and p.charge < 0.35: continue
 		if _flat(p.global_position - at).length() / p.vel.length() < 0.32 and Danger.projectile(p, me.hit_radius(), at, Vector3.ZERO, 0.0, true) > 0.0: return true
 	for n in get_tree().get_nodes_in_group("pillars"):
 		var z := n as FirePillar

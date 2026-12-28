@@ -1,15 +1,19 @@
 class_name FoeFx
-## Эффекты щита, лука и стрелы. Кирпичики те же, что у остальных эффектов: Fx.
+## Эффекты щита, лука, копья, молота и дымовой шашки. Кирпичики те же, что у остальных эффектов: Fx.
 
 const IRON := Color(1.0, 0.88, 0.66)
 const WOOD := Color(0.95, 0.62, 0.30)
 const ARROW_LONG := 0.86
 const SH_AIM := preload("res://assets/shaders/aim.gdshader")
+const SH_QUAKE := preload("res://assets/shaders/quake_mark.gdshader")
+const SPEAR_LONG := 2.2
 
 ## Показать всё по разу, пока экран чёрный: видеокарта соберёт шейдеры заранее, а не посреди боя.
 static func warm(at: Vector3) -> void:
 	Fx._add(arrow_model(), at)
-	for m: Array in [[aim_mesh(), Fx.mat(SH_AIM)], [_tail_mesh(), _tail_mat()]]:
+	Fx._add(spear_model(), at)
+	smoke(at)
+	for m: Array in [[aim_mesh(), Fx.mat(SH_AIM)], [aim_mesh(), Fx.mat(SH_QUAKE)], [aim_mesh(), Fx.mat(ThiefVisual.SH_GHOST)], [_tail_mesh(), _tail_mat()]]:
 		var n := MeshInstance3D.new()
 		n.mesh = m[0]
 		n.material_override = m[1]
@@ -35,6 +39,51 @@ static func bash(at: Vector3, way: Vector3) -> void:
 	Fx.dust(at, way, 6, 3.5, 0.8, 0.4)
 	Fx.add_shake(0.34)
 	Fx.hit_stop(0.05)
+
+# ------------------------------------------------------------ молот и дым
+## Молот ударил в землю: волна идёт по кругу, до самого края.
+static func quake(at: Vector3) -> void:
+	var r := Balance.QUAKE_RADIUS
+	Fx.ring(at, r * 1.05, Color(1.0, 0.78, 0.50), Balance.QUAKE_TIME * 1.7, 3.2)
+	Fx.ring(at, r * 0.65, Color(1.0, 0.92, 0.80), Balance.QUAKE_TIME * 1.2, 2.2)
+	Fx.scorch(at, r * 0.42, 6.0)
+	for i in 8:
+		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 8.0)
+		Fx.dust(at + way * r * 0.35 + Vector3.UP * 0.12, way, 5, 9.0, 1.3, 0.6)
+	Fx.sparks(at + Vector3.UP * 0.1, Vector3.UP, IRON, 34, 9.0, 75.0, 1.3, 0.6, 14.0)
+	Fx.glow(at + Vector3.UP * 0.4, IRON, 2.6, 0.16, 2.4)
+	Fx.add_shake(0.55)
+	Fx.hit_stop(0.05)
+
+## Молот погасил снаряд.
+static func swat(at: Vector3) -> void:
+	Fx.glow(at, IRON, 2.0, 0.16, 3.0)
+	Fx.sparks(at, Vector3.UP, IRON, 18, 8.0, 90.0, 1.1, 0.4)
+
+## Дымовая шашка: серое облако, которое держится пару секунд.
+static func smoke(at: Vector3) -> void:
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.UP
+	pm.spread = 180.0
+	pm.initial_velocity_min = 0.8
+	pm.initial_velocity_max = 3.4
+	pm.gravity = Vector3(0, 0.35, 0)
+	pm.damping_min = 2.2
+	pm.damping_max = 3.6
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.scale_min = 1.5
+	pm.scale_max = 2.6
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.6
+	pm.scale_curve = Fx.shared("cv_dust", func() -> CurveTexture: return Fx.curve([Vector2(0, 0.35), Vector2(1, 1)])) as CurveTexture
+	var p := Fx.particles(34, 1.9, Fx.quad(Vector2.ONE), Fx.shared("smoke_bomb", func() -> ShaderMaterial: return Fx.mat(Fx.SH_DUST, {color = Color(0.42, 0.42, 0.50), opacity = 0.55})), pm)
+	p.one_shot = true
+	p.explosiveness = 0.92
+	Fx._add(p, at + Vector3.UP * 0.7)
+	p.emitting = true
+	Fx._die(p, 2.4)
+	Fx.glow(at + Vector3.UP * 0.4, Color(0.9, 0.9, 1.0), 1.6, 0.14, 2.0)
 
 # ------------------------------------------------------------ стрела
 static func plain(c: Color, shine := 0.0) -> StandardMaterial3D:
@@ -69,6 +118,25 @@ static func arrow_model() -> Node3D:
 		root.add_child(m)
 	return root
 
+## Брошенное копьё остриём к -Z.
+static func spear_model() -> Node3D:
+	var root := Node3D.new()
+	var lay := Basis(Vector3.RIGHT, -PI * 0.5)
+	for p: Array in [["spear_pole", func() -> Mesh: return _stick(0.030, 0.030, SPEAR_LONG - 0.3, 6), Color(0.42, 0.28, 0.17), 0.30, Transform3D(lay, Vector3(0, 0, 0.15))],
+		["spear_tip", func() -> Mesh: return _stick(0.075, 0.0, 0.38, 4), Color(0.86, 0.90, 0.98), 0.8, Transform3D(lay, Vector3(0, 0, -SPEAR_LONG * 0.5 + 0.19))]]:
+		var m := MeshInstance3D.new()
+		m.mesh = Fx.shared(p[0], p[1])
+		m.material_override = Fx.shared(p[0] + "_mat", func() -> StandardMaterial3D: return plain(p[2], p[3]))
+		m.transform = p[4]
+		root.add_child(m)
+	return root
+
+static func _model_of(p: Arrow) -> Node3D:
+	if p.act == Knight.Act.THROW: return spear_model()
+	var m := arrow_model()
+	if p.hard: m.scale = Vector3(2.4, 2.4, 1.5)
+	return m
+
 static func _tail_mesh() -> Mesh: return Fx.shared("arrow_tail", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(0.15, 2.4); q.center_offset = Vector3(0, 0, 1.25); return q)
 static func _tail_mat() -> Material: return Fx.shared("arrow_tail_mat", func() -> ShaderMaterial: return Fx.mat(Fx.SH_BOLT, {color = Color(1.0, 0.80, 0.55), energy = 1.1}))
 ## Полоска в метр вперёд от начала: линия прицела.
@@ -78,12 +146,14 @@ static func arrow(p: Arrow) -> void:
 	var root := Node3D.new()
 	root.basis = Basis.looking_at(p.vel.normalized())
 	p.add_child(root)
-	root.add_child(arrow_model())
+	root.add_child(_model_of(p))
 	var tail := MeshInstance3D.new()
 	tail.mesh = _tail_mesh()
 	tail.material_override = _tail_mat()
 	tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(tail)
+	if p.hard:
+		tail.scale = Vector3(2.6, 1.0, 1.7)
 	p.turned.connect(func() -> void: Fx._turned(p))
 	p.burst.connect(func(at: Vector3, normal: Vector3, target: Fighter) -> void: _arrow_ends(p, at, normal, target))
 
@@ -98,10 +168,15 @@ static func _arrow_ends(p: Arrow, at: Vector3, normal: Vector3, target: Fighter)
 	elif target:
 		Fx.sparks(at, normal, IRON, 9, 6.0, 60.0, 0.9, 0.3)
 		Fx.glow(at, IRON, 1.0, 0.12, 2.0)
+		if p.hard:
+			Fx.sparks(at, way, IRON, 24, 10.0, 50.0, 1.3, 0.45)
+			Fx.add_shake(0.35)
+			Fx.hit_stop(0.05)
 	else:
 		# воткнулась и торчит
-		var m := arrow_model()
+		var m := Node3D.new()
+		m.add_child(_model_of(p))
 		m.basis = Basis.looking_at(way)
-		Fx._add(m, at - way * ARROW_LONG * 0.38)
+		Fx._add(m, at - way * (SPEAR_LONG if p.act == Knight.Act.THROW else ARROW_LONG) * 0.38)
 		Fx._die(m, 5.0)
 		Fx.dust(at, normal, 5, 2.0, 0.5, 0.4)

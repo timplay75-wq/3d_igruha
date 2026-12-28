@@ -2,7 +2,7 @@ class_name KnightSound
 extends Node3D
 ## Звуки рыцаря. Слушает те же сигналы, что и картинка.
 
-const GLINT := {Knight.Act.CHOP: ["sword_ready", 0.0, 0.9], Knight.Act.LUNGE: ["sword_ready", -5.0, 1.25]}
+const GLINT := {Knight.Act.CHOP: ["sword_ready", 0.0, 0.9], Knight.Act.LUNGE: ["sword_ready", -5.0, 1.25], Knight.Act.PIERCE: ["sword_ready", -2.0, 0.75], Knight.Act.THROW: ["sword_ready", 0.0, 0.8]}
 
 @export var deep := 1.0                ## ниже единицы: голос и железо гуще
 
@@ -22,7 +22,9 @@ func _ready() -> void:
 		elif a == Knight.Act.HOP: _here("dash", -5.0, 0.9)
 		elif a == Knight.Act.LUNGE or a == Knight.Act.BASH: _here("armor", -2.0, 1.1))
 	knight.blow_fell.connect(func(a: Knight.Act) -> void:
-		if a == Knight.Act.SHOT: return
+		if a == Knight.Act.THROW: _here("throw", 2.0, 0.7); return
+		if a in Knight.SHOTS: return
+		if knight is Thief: _here("swing", -2.0, 1.25); return
 		if a == Knight.Act.BASH: _here("sword_heavy", -4.0, 0.8); return
 		_here("sword_heavy" if a == Knight.Act.CHOP else "sword", 0.0, 1.12 if a == Knight.Act.LUNGE else 1.0)
 		if a == Knight.Act.CHOP: get_tree().create_timer(knight.blow(a).lasts, false).timeout.connect(func() -> void: Sfx.play("sword_ground", global_position + knight.facing() * 1.6)))
@@ -36,9 +38,13 @@ func _ready() -> void:
 	if knight is ShieldKnight:
 		(knight as ShieldKnight).blocked.connect(func(h: Hit) -> void: if h.kind != Hit.Kind.FLAME: _here("guard"))
 		(knight as ShieldKnight).opened.connect(func(_h: Hit) -> void: _here("guard_open"))
-	if knight is Archer: (knight as Archer).loosed.connect(func(p: Arrow) -> void:
-		_here("bow_shot")
-		p.burst.connect(func(at: Vector3, _n: Vector3, m: Fighter) -> void: Sfx.play("fizzle" if p.burnt else "arrow_snap" if p.snapped or p.eaten else "arrow_hit" if m else "arrow_wall", at)))
+	if knight is HammerKnight:
+		(knight as HammerKnight).quaked.connect(func(at: Vector3) -> void: Sfx.play("crash", at, 2.0, 0.8); Sfx.play("boom_small", at, -3.0, 0.7))
+		(knight as HammerKnight).swatted.connect(func(at: Vector3) -> void: Sfx.play("guard", at, 2.0, 0.8))
+	if knight is Thief: (knight as Thief).vanished.connect(func() -> void: _here("boom_small", -8.0, 1.5); _here("ice_steam", -4.0, 0.8))
+	if knight.has_signal("loosed"): knight.connect("loosed", func(p: Arrow) -> void:
+		if knight is Archer: _here("bow_shot", 2.0 if p.hard else 0.0, 0.75 if p.hard else 1.0)
+		p.burst.connect(func(at: Vector3, _n: Vector3, m: Fighter) -> void: Sfx.play("fizzle" if p.burnt else "arrow_snap" if p.snapped or p.eaten else "arrow_hit" if m else "arrow_wall", at, 4.0 if p.hard else 0.0, 0.75 if p.hard else 1.0)))
 
 func _here(n: String, vol := 0.0, pitch := 1.0) -> void: Sfx.play(n, global_position, vol, pitch * deep)
 
@@ -48,7 +54,7 @@ func _process(_dt: float) -> void:
 		_rang = true
 		var g: Array = GLINT[knight.act]
 		_here(g[0], g[1], g[2])
-	if knight.act == Knight.Act.SHOT and not _creaked and knight.act_time > ArcherVisual.NOCK: _creaked = true; _here("bow_draw")
+	if knight is Archer and knight.aiming() and not _creaked and knight.act_time > ArcherVisual.NOCK: _creaked = true; _here("bow_draw", 0.0, 0.75 if knight.act == Knight.Act.PIERCE else 1.0)
 	var d := knight.global_position.distance_to(_last)
 	_last = knight.global_position
 	if d > 1.0 or not knight.alive(): return

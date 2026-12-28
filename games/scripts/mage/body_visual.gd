@@ -199,6 +199,9 @@ func _build_burning() -> void:
 # ================================================================ события боя
 func _on_hurt(h: Hit, dealt: float) -> void:
 	if h.kind == Hit.Kind.BURN: return
+	if h.kind == Hit.Kind.POISON:
+		Fx.sparks(who.chest(), Vector3.UP, Fx.POISON, 5, 2.2, 70.0, 0.9, 0.5, -1.5)
+		return
 	if h.kind == Hit.Kind.FLAME:
 		_flash = maxf(_flash, 0.25); _flash_color = Color(1.0, 0.5, 0.2)
 		return
@@ -282,7 +285,8 @@ func _skin(dt: float) -> void:
 	_flash = maxf(0.0, _flash - dt * 6.0)
 	_burn = move_toward(_burn, 1.0 if who.burn_left > 0.0 else 0.0, dt * 5.0)
 	if not who.alive(): _dissolve = clampf((who.act_time - 1.5) / 1.6, 0.0, 1.0)
-	_paint_all("flash", Color(_flash_color, _flash * 0.8))
+	if who.poison_left > 0.0 and who.alive() and _flash < 0.2: _paint_all("flash", Color(Fx.POISON, 0.16 + 0.07 * sin(_t * 7.0)))
+	else: _paint_all("flash", Color(_flash_color, _flash * 0.8))
 	_paint_all("burn", _burn)
 	_paint_all("dissolve", _dissolve)
 	model.visible = _dissolve < 0.99

@@ -11,7 +11,8 @@ extends Brain
 ##   5. _dodge     рывок или щит, если шагом не уйти
 ##   6. _throw_worth  перед броском фаербола смотрит, где он взорвётся и кого заденет
 
-enum Plan { NONE, BOLTS, FIREBALL, FLAME, PILLAR, MELEE, DRINK, RECOVER, BLADE, GUST, VORTEX, ICICLE, SHACKLES, HAIL, SHATTER, WALL, FROST, BEAM, BREATH, SPIKES }   ## ледяные ведёт IceWits
+enum Plan { NONE, BOLTS, FIREBALL, FLAME, PILLAR, MELEE, DRINK, RECOVER, BLADE, GUST, VORTEX, ICICLE, SHACKLES, HAIL, SHATTER, WALL, FROST, BEAM, BREATH, SPIKES,
+	SWARM, FIREWALL, METEOR, RING, PHOENIX, DRILL, SWEEP, RIFT, WAVE, FAN, STEP, PULL, HURRICANE }   ## от сосульки до клыков ведёт IceWits, от роя и дальше MoreWits
 enum Drill { STAND, SHIELD, DODGE, FIGHT }   ## на тренировке: стоит, стоит под щитом, уворачивается, дерётся
 
 class Seen:
@@ -19,6 +20,7 @@ class Seen:
 	var pos := Vector3.ZERO
 	var vel := Vector3.ZERO
 	var act := Mage.Act.NONE
+	var spell := ""                  ## какой именно скилл, если он из своего файла
 	var act_time := 0.0
 	var charge := 0.0
 	var yaw := 0.0
@@ -34,6 +36,7 @@ class Threat:
 	var big := false
 	var dash_checked := false
 	var tries := 0
+	var answered := false            ## уже решил, отвечать ли на него своей магией
 	var armed_at := INF               ## когда увидит, что вихрь сейчас рванёт
 
 const DIRS := 14
@@ -48,12 +51,14 @@ const SCHOOL_KNOWS := {              ## четыре скилла и щит, к�
 	AILevel.School.FIRE: [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE],
 	AILevel.School.WIND: [Plan.BOLTS, Plan.BLADE, Plan.GUST, Plan.VORTEX, Plan.MELEE],
 	AILevel.School.BOTH: [Plan.BLADE, Plan.FIREBALL, Plan.FLAME, Plan.VORTEX, Plan.MELEE],
+	AILevel.School.COLD: [Plan.BLADE, Plan.SHACKLES, Plan.BEAM, Plan.VORTEX, Plan.MELEE],
 	AILevel.School.ICE: [Plan.MELEE],      ## ледяные скиллы добавляет IceWits: у каждого уровня свои
 }
 var knows_shield := true
 var bounds := Rect2()                 ## за это место не выходит, x и z. Пусто: ходит где хочет
 var drill := Drill.FIGHT
 var ice: IceWits                      ## голова ледяного мага
+var more: MoreWits                    ## и новых скиллов огня и ветра
 var lesson := Lesson.new()           ## на тренировке: какой скилл велено повторять
 
 var plan := Plan.NONE
@@ -112,6 +117,7 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	ice = IceWits.new(self, mage)
+	more = MoreWits.new(self, mage)
 	_rng.randomize()
 	_noise.seed = _rng.randi()
 	_noise.frequency = 1.0
@@ -130,7 +136,8 @@ func fight(target: Mage, level: AILevel) -> void:
 	mage.potions_max = level.potions
 	mage.swift = level.swift
 	mage.dash_back = level.dash_back
-	knows.assign(SCHOOL_KNOWS[level.school] + (IceWits.skills(level.rank) if level.school == AILevel.School.ICE else []))
+	knows.assign(SCHOOL_KNOWS[level.school] + (IceWits.skills(level.rank) if level.school == AILevel.School.ICE else []) if level.kit.is_empty() else Spellbook.plans(level.kit))
+	knows_shield = level.kit.is_empty() or level.kit.has("shield")
 	if not foe.hurt.is_connected(_on_foe_hurt):
 		foe.hurt.connect(_on_foe_hurt)
 		foe.shield_broken.connect(func(_h: Hit) -> void: _boost_until = _now + 1.6)
@@ -145,11 +152,11 @@ func restart() -> void:
 	lesson.post = mage.global_position; lesson.restart()
 	plan = Plan.NONE; _gap = _rng.randf_range(0.3, 0.9); _threats.clear(); _boost_until = 0.0; _quiet = 0.0; _lost = 0.0
 	_aim = foe.global_position; _last_pos = foe.global_position; _pending_dash = Vector3.ZERO; _press_shield = false; _shield_need = 0.0
-	_ball_at = Vector3.INF; _cut_off = false; _escape_at = INF; _swept = false; _feed = null; _bomb = null; _vortex = null
+	_ball_at = Vector3.INF; _cut_off = false; _escape_at = INF; _swept = false; _feed = null; _bomb = null; _vortex = null; more._windy = false
 	_strafe = 1.0 if _rng.randf() < 0.5 else -1.0
 	_opening = lvl.habit > 0.6
 	for s in _log: _snap(s)
-	for p: int in [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE, Plan.BLADE, Plan.GUST, Plan.VORTEX] + IceWits.ID.keys(): _style[p] = lerpf(_rng.randf_range(0.72, 1.35), 1.0, lvl.habit) * float(lvl.taste.get(p, 1.0))
+	for p: int in [Plan.BOLTS, Plan.FIREBALL, Plan.FLAME, Plan.PILLAR, Plan.MELEE, Plan.BLADE, Plan.GUST, Plan.VORTEX] + IceWits.ID.keys() + MoreWits.ID.keys(): _style[p] = lerpf(_rng.randf_range(0.72, 1.35), 1.0, lvl.habit) * float(lvl.taste.get(p, 1.0))
 	_guard = clampf(lvl.shield_skill * _rng.randf_range(0.6, 1.7), 0.0, 0.95)
 
 func _on_hurt(h: Hit, _d: float) -> void:
@@ -188,7 +195,7 @@ func think(it: Intent, dt: float) -> void:
 	_tick_mood(dt)
 	plan_time += dt
 	_gap -= dt
-	if not lesson.on() and drill != Drill.DODGE: ice.tick(dt)
+	if not lesson.on() and drill != Drill.DODGE: ice.tick(dt); more.tick(it, dt)
 	if plan == Plan.NONE and _gap <= 0.0 and (mage.act == Mage.Act.NONE): _choose()
 	_steer_in -= dt
 	if _steer_in <= 0.0:
@@ -200,11 +207,11 @@ func think(it: Intent, dt: float) -> void:
 	_take_aim(it, dt)
 	lesson.run(it, dt, mage, drill == Drill.DODGE or _seen.los and _foe_dist() < lesson.near() + 1.5)
 	# бросок уходит ровно туда, куда маг смотрел, когда решался: доворот в этот миг бросал шар в колонну
-	if mage.act == Mage.Act.CHARGE and not it.fireball: it.aim = mage.chest() + mage.facing() * 8.0
+	if mage.act == Mage.Act.CHARGE and not it.fireball or mage.act == Mage.Act.DRILL and not it.drill: it.aim = mage.chest() + mage.facing() * 8.0
 
 # ================================================================ 1. глаза
 func _snap(s: Seen) -> void:
-	s.t = _now; s.pos = foe.global_position; s.vel = foe.velocity; s.act = foe.act; s.act_time = foe.act_time
+	s.t = _now; s.pos = foe.global_position; s.vel = foe.velocity; s.act = foe.act; s.spell = foe.casting.id if foe.casting else ""; s.act_time = foe.act_time
 	s.charge = foe.charge; s.yaw = foe.yaw; s.mana = foe.mana; s.hp = foe.hp; s.shield = foe.shield
 	s.los = not Combat.wall_between(mage, mage.chest(), foe.chest())
 
@@ -227,7 +234,9 @@ func _flat(v: Vector3) -> Vector3: return Vector3(v.x, 0, v.z)
 func _chance(per_second: float) -> bool: return _rng.randf() < per_second * _dt
 ## Враг занят тем, что сбивается любым попаданием.
 func _foe_busy() -> bool:
-	return _seen.los and (_seen.act == Mage.Act.CHARGE or _seen.act == Mage.Act.PILLAR or _seen.act == Mage.Act.DRINK or _seen.act == Mage.Act.FLAME or _seen.act == Mage.Act.VORTEX or _seen.act == Mage.Act.DRILL or _seen.act == Mage.Act.RIFT)
+	return _seen.los and (_seen.act == Mage.Act.CHARGE or _seen.act == Mage.Act.PILLAR or _seen.act == Mage.Act.DRINK or _seen.act == Mage.Act.FLAME or _seen.act == Mage.Act.VORTEX or _seen.act == Mage.Act.DRILL or _seen.act == Mage.Act.RIFT or _slow_spell())
+## Колдует скилл из своего файла, и стоит при этом почти на месте. Ученик таких кастов не узнаёт.
+func _slow_spell() -> bool: return lvl.reads > 0.0 and _seen.act == Mage.Act.SPELL and not _seen.spell in ["phoenix", "wind_step", "hurricane", "icicle"]
 ## Враг поливает огнемётом, и мы под струёй или рядом.
 func _under_flame() -> bool:
 	return _seen.los and _seen.act == Mage.Act.FLAME and _foe_dist() < foe.flame_range() + 1.2
@@ -309,6 +318,7 @@ func _tick_mood(dt: float) -> void:
 ## Сколько маны нужно, чтобы план имел смысл.
 func _price(p: Plan) -> float:
 	if IceWits.has(p): return ice.price(p)
+	if MoreWits.has(p): return more.price(p)
 	match p:
 		Plan.FIREBALL: return 58.0
 		Plan.FLAME: return 48.0
@@ -319,12 +329,17 @@ func _price(p: Plan) -> float:
 		Plan.VORTEX: return Balance.VORTEX_COST + 8.0
 	return 0.0
 
+## С чего начинает бой опытный маг со случайным набором.
+func _first() -> Plan:
+	for p: Plan in [Plan.VORTEX, Plan.SHACKLES, Plan.METEOR, Plan.FIREWALL, Plan.FIREBALL, Plan.SWARM, Plan.ICICLE, Plan.DRILL]: if knows.has(p): return p
+	return Plan.NONE
+
 func _choose() -> void:
 	if lesson.on(): return
 	if drill == Drill.DODGE: _begin(Plan.RECOVER); return
 	if _opening:
 		_opening = false
-		var first := ice.opening() if ice.on() else Plan.VORTEX if knows.has(Plan.VORTEX) else Plan.FIREBALL
+		var first := _first() if not lvl.kit.is_empty() else ice.opening() if ice.on() else Plan.VORTEX if knows.has(Plan.VORTEX) else Plan.FIREBALL
 		if knows.has(first): _begin(first); return
 	var d := _foe_dist()
 	var m := mage.mana
@@ -364,11 +379,12 @@ func _choose() -> void:
 		var near := Balance.GUST_RANGE - 0.8 + (Balance.DASH_DISTANCE if lvl.nimble and mage.dash_charges >= 1.0 else 0.0)
 		u[Plan.GUST] = ((0.6 if lvl.nimble else 0.42) if d < near else 0.0) * (1.0 + busy * 1.6 * lvl.punish + (0.7 if d < 2.4 else 0.0) + burnt) * (0.35 if foe.braced() else 1.0) + (0.45 * lvl.punish if d < Balance.GUST_RANGE - 0.5 and _blows_into_harm() else 0.0)
 	var mine := _own_vortexes()
-	if fresh and mine.size() < lvl.vortexes:
+	if fresh and mine.size() < lvl.vortexes and knows.has(Plan.VORTEX):
 		u[Plan.VORTEX] = (0.46 if d > 2.2 and d < 11.0 and los else 0.06) + foe_slow * 0.2 * lvl.punish + 0.1 * push + foe_shield * 0.15 + (0.12 if knows.has(Plan.FLAME) and m > 78.0 else 0.0)
 	# враг возле моего вихря: фаербол туда взорвётся сильнее
 	if u.has(Plan.FIREBALL) and _bomb_near_foe(): u[Plan.FIREBALL] += 0.45 * lvl.punish
 	ice.weigh(u, d, push, boost)
+	more.weigh(u, d, push, boost)
 	if mage.hp < 58.0 and mage.potions > 0:
 		var safe := d > 7.5 or not los or _seen.mana < 14.0 or boost > 0.0
 		u[Plan.DRINK] = (0.45 + (1.0 - mage.hp / 58.0) * 1.1) * (1.2 if safe else 0.75)
@@ -383,6 +399,7 @@ func _choose() -> void:
 		if u.has(Plan.MELEE) and d > 2.5 and _backs and lvl.temper != AILevel.Temper.BOLD: u[Plan.MELEE] *= 0.3
 		if _spares():
 			if u.has(Plan.BOLTS) and _own_on_way(mage.global_position, _last_pos, 0.3): u[Plan.BOLTS] *= 0.5
+			if u.has(Plan.BLADE) and _own_on_way(mage.global_position, _last_pos, Balance.BLADE_WIDTH): u[Plan.BLADE] *= 0.4
 			if u.has(Plan.FLAME) and _own_near(d, 24.0): u[Plan.FLAME] *= 0.2
 			if u.has(Plan.GUST) and _own_near(Balance.GUST_RANGE, Balance.GUST_ANGLE): u[Plan.GUST] *= 0.4
 			if u.has(Plan.PILLAR) and _own_at(_last_pos, _mark() + 0.4): u[Plan.PILLAR] *= 0.25
@@ -403,7 +420,7 @@ func _choose() -> void:
 		_begin(pick)
 
 ## Враг почти стоит: колдует, пьёт или оглушён.
-func _chosen_slow() -> float: return 1.0 if _seen.act in [Mage.Act.CHARGE, Mage.Act.DRILL, Mage.Act.DRINK, Mage.Act.FLAME, Mage.Act.PILLAR, Mage.Act.STAGGER] else 0.0
+func _chosen_slow() -> float: return 1.0 if _slow_spell() or _seen.act in [Mage.Act.CHARGE, Mage.Act.DRILL, Mage.Act.DRINK, Mage.Act.FLAME, Mage.Act.PILLAR, Mage.Act.STAGGER] else 0.0
 
 ## Смотрит ли сейчас, не заденет ли своих. Когда магов несколько, смотрит почти всегда и ученик, иначе они перебьют свой отряд раньше героя.
 func _spares() -> bool: return not _own.is_empty() and _rng.randf() < (lvl.mates if _peers.is_empty() else maxf(lvl.mates, 0.9))
@@ -426,10 +443,11 @@ func _blows_into_harm() -> bool:
 	if Balance.SLAM_AT < 100.0 and Combat.free_distance(mage, _last_pos + Vector3.UP * Balance.CHEST, dir, 2.0) < 1.9: return true
 	return Balance.WIND_FEEDS_FIRE and Combat.fire_on_way(mage, mage.global_position, _last_pos + dir * 2.0) > 0.5 or Combat.vortex_on_way(mage, _last_pos, _last_pos + dir * 2.5) != null
 
-## Мой вихрь возле врага проживёт до полного фаербола, и я сам не попаду под взрыв.
+## Вихрь возле врага, мой или, если умею читать чужую магию, его собственный, проживёт до полного фаербола, и я сам не попаду под взрыв.
 func _bomb_near_foe() -> Vortex:
 	if not Balance.WIND_FEEDS_FIRE or Balance.VORTEX_BOOM_AT > 1.0 or mage.mana < 56.0: return null
-	for v in _own_vortexes():
+	for v in Combat.vortexes(mage):
+		if v.source != mage and lvl.reads <= 0.0: continue
 		if v.fuse < 0.0 and v.time_left() > Balance.FIREBALL_CHARGE * 1.15 + 0.4 and _flat(v.global_position - _last_pos).length() < v.boom_radius() * 0.55 and _flat(v.global_position - mage.global_position).length() > v.boom_radius() * 0.8: return v
 	return null
 
@@ -443,6 +461,7 @@ func _begin(p: Plan) -> void:
 	plan_time = 0.0
 	_lead = clampf(lvl.lead + _rng.randf_range(-0.35, 0.2), 0.0, 1.1)
 	if IceWits.has(p): ice.begin(p)
+	if MoreWits.has(p): more.begin(p)
 	match p:
 		Plan.BOLTS: _shots = _rng.randi_range(1, 3) + int(_mood * 2.0) + (1 if _foe_busy() else 0)
 		Plan.BLADE: _shots = 1 + int(_mood * 1.6)
@@ -479,6 +498,7 @@ func _after_pillar() -> void:
 		_begin(Plan.FIREBALL)
 		_want_charge = minf(_rng.randf_range(0.35, 0.6), (mage.mana - 8.0) / 42.0)
 		_feinting = false
+	elif more.follow(Plan.PILLAR): pass
 	else: _end_plan(0.08)
 
 ## Связка: порыв сбил и отбросил, и сразу разрез.
@@ -486,6 +506,7 @@ func _after_gust() -> void:
 	if knows.has(Plan.BLADE) and mage.mana > Balance.BLADE_COST and _rng.randf() < lvl.combo + (0.4 if lvl.nimble else 0.1):
 		_begin(Plan.BLADE)
 		_shots = 1 + (1 if _mood > 0.5 else 0)
+	elif more.follow(Plan.GUST): pass
 	else: _end_plan(0.15)
 	_boost_until = maxf(_boost_until, _now + 0.5)
 
@@ -505,6 +526,7 @@ func _after_vortex() -> void:
 		_begin(Plan.FLAME)
 		_feed = v
 		_flame_for = _rng.randf_range(0.6, 1.1)
+	elif is_instance_valid(v) and not lvl.kit.is_empty() and more.follow(Plan.VORTEX): pass
 	else: _end_plan(0.1)
 
 func _raise_shield(sec: float) -> void:
@@ -523,6 +545,7 @@ func _do_plan(it: Intent) -> void:
 	var d := _foe_dist()
 	var los := _seen.los
 	if IceWits.has(plan): ice.run(plan, it)
+	elif MoreWits.has(plan): more.run(plan, it)
 	match plan:
 		Plan.BOLTS:
 			if _shots <= 0 or mage.mana < Balance.BOLT_COST or plan_time > 3.5: _end_plan()
@@ -559,7 +582,11 @@ func _do_plan(it: Intent) -> void:
 						_end_plan(0.1)
 						return
 					it.fireball = _hurts_us(_boom_at(mage.facing(), c, Vector3.INF), c)
-			if not it.fireball and mage.act_time >= Balance.FIREBALL_MIN: _end_plan()
+			if not it.fireball and mage.act_time >= Balance.FIREBALL_MIN:
+				# разрез вдогонку раздует собственный шар, если тот не слабее
+				if lvl.reads > 0.0 and not _bomb and knows.has(Plan.BLADE) and c > 0.7 and d > 5.5 and mage.mana > Balance.BLADE_COST + 4.0 and Balance.WIND_OWN == 0 and _rng.randf() < lvl.combo and Laws.contest(Balance.BLADE_MIGHT, Balance.BALL_MIGHT + c) < 0:
+					_begin(Plan.BLADE); _shots = 1
+				else: _end_plan()
 		Plan.BLADE:
 			if _shots <= 0 or mage.mana < Balance.BLADE_COST or plan_time > 2.8 or _lost > 0.35:
 				# шустрый порезал и тут же отскочил
@@ -569,7 +596,7 @@ func _do_plan(it: Intent) -> void:
 				else: _end_plan()
 			elif _lunge(d, Balance.BLADE_RANGE - 0.6): pass
 			elif d < 1.9 and knows.has(Plan.MELEE) and _chance(4.0): _begin(Plan.MELEE)
-			elif _mindful and _own_on_way(mage.global_position, _last_pos, 0.8): it.blade = false
+			elif _mindful and _own_on_way(mage.global_position, _last_pos, Balance.BLADE_WIDTH + 0.15): it.blade = false
 			else: it.blade = los and d < Balance.BLADE_RANGE + 0.3 and _aim_ok(10.0) and Combat.free_distance(mage, mage.chest(), mage.facing(), d) > d - 0.7
 		Plan.GUST:
 			if _lunge(d, Balance.GUST_RANGE - 1.2): pass
@@ -619,7 +646,7 @@ func _do_plan(it: Intent) -> void:
 				else: _end_plan(0.05)
 			elif mage.mana > 72.0 or plan_time > _flame_for + 3.2: _end_plan(0.05)
 			elif drill == Drill.DODGE: pass
-			elif _foe_busy() and (knows.has(Plan.BOLTS) or ice.on() or d < Balance.BLADE_RANGE) and mage.mana > 18.0 and _chance(lvl.punish * 3.0): _begin(Plan.BOLTS if knows.has(Plan.BOLTS) else Plan.ICICLE if ice.on() else Plan.BLADE)
+			elif _foe_busy() and mage.mana > 18.0 and _quick(d) != Plan.NONE and _chance(lvl.punish * 3.0): _begin(_quick(d))
 			elif d < 2.0 and knows.has(Plan.MELEE) and _chance(3.6): _begin(Plan.MELEE)
 	if not knows_shield: _press_shield = false; return
 	# щит: держим, пока по нам стреляют
@@ -634,6 +661,11 @@ func _do_plan(it: Intent) -> void:
 		if mage.shield != want: it.shield = true
 		_press_shield = false
 	elif want and not mage.shield and mage.mana > 26.0: it.shield = true
+
+## Чем быстро наказать за каст.
+func _quick(d: float) -> Plan:
+	for p: Plan in [Plan.BOLTS, Plan.ICICLE, Plan.SWARM, Plan.BLADE]: if knows.has(p) and (p != Plan.BLADE or d < Balance.BLADE_RANGE): return p
+	return Plan.NONE
 
 # ================================================================ 4. куда шагнуть
 func _want_dist() -> float:
@@ -652,6 +684,9 @@ func _want_dist() -> float:
 		Plan.DRINK: want = 12.0
 		Plan.RECOVER: want = 11.5 if mage.hp < 40.0 or _save_for == Plan.NONE else (5.5 if _save_for == Plan.FLAME else lerpf(10.0, 7.0, _mood))
 	if IceWits.has(plan): want = ice.want_dist(plan)
+	if MoreWits.has(plan):
+		want = more.want_dist(plan)
+		if MoreWits.close(plan): return want
 	# пока есть рыцари, маг держится за их спинами. Напористый лезет вперёд и при них
 	if _backs and plan != Plan.BLADE and lvl.temper != AILevel.Temper.BOLD: want = maxf(want, 8.0)
 	if plan != Plan.DRINK and mage.hp >= 40.0: want = minf(want, lvl.keeps.y)
@@ -739,8 +774,8 @@ func _danger(p: Vector3, vel: Vector3) -> float:
 		elif t.node is Rift: sum += _rift_danger(t.node as Rift, me, vel)
 		elif t.node is FirePillar: sum += _fire_danger(t.node as FirePillar, me, vel)
 		else: sum += (t.node as Field).danger(me, vel, mage.hit_radius())
-	# в группе маг, как и рыцари, уходит с линии ещё по замаху. Один на один дерётся по-прежнему
-	if Balance.KNIGHT_READS and not _own.is_empty() and _seen.los and _seen.act == foe.act: sum += Danger.cast(foe, mage.hit_radius(), me, vel) * lvl.dodge_big
+	# в группе маг, как и рыцари, уходит с линии ещё по замаху. Один на один тоже, но хуже: там у него только своя голова
+	if Balance.KNIGHT_READS and _seen.los and _seen.act == foe.act: sum += Danger.cast(foe, mage.hit_radius(), me, vel) * lvl.dodge_big * (0.6 * lvl.reads if _own.is_empty() else 1.0)
 	if _seen.los and _seen.act == Mage.Act.FLAME:
 		var off := _flat(p - _seen.pos)
 		var deep := foe.flame_range() + 1.0 - off.length()
@@ -791,6 +826,7 @@ func _dodge(it: Intent) -> void:
 		_escape_at = INF
 		if _foe_dist() < 2.8 and mage.dash_charges >= 1.0: _go_dash(it, _away()); return
 	if not lesson.on() and knows.has(Plan.GUST) and _gust_back(it): return
+	if not lesson.on() and drill != Drill.DODGE and more.answer(it): return
 	# сверло летит быстрее любой реакции, поэтому рваться вбок надо, пока враг его докручивает
 	if _seen.los and _seen.act == Mage.Act.DRILL and _seen.charge > 0.85 and mage.dash_charges >= 1.0 and _chance(2.4 * lvl.dodge_big): _go_dash(it, _side_dash()); return
 	# взмах: кто успел заметить замах, отскакивает, а опытный маг, увидев его раз, близко уже не подпускает
@@ -902,7 +938,7 @@ func _dash_from(it: Intent, pr: Projectile) -> void:
 	_go_dash(it, _open_dir((side + _move * 0.35).normalized()))
 
 func _go_dash(it: Intent, dir: Vector3) -> void:
-	if plan == Plan.FIREBALL or plan == Plan.PILLAR or plan == Plan.DRINK: _end_plan(0.1)
+	if plan == Plan.FIREBALL or plan == Plan.PILLAR or plan == Plan.DRINK or plan == Plan.DRILL or plan == Plan.METEOR: _end_plan(0.1)
 	it.move = Vector2(dir.x, dir.z)
 	it.dash = true
 	it.fireball = mage.act == Mage.Act.CHARGE
@@ -998,6 +1034,11 @@ func _throw_worth(dir: Vector3, c: float, target: Vector3) -> float:
 	var boom := _boom_at(dir, c, target)
 	# вихрь на пути проглотит шар
 	if Balance.WIND_FEEDS_FIRE and Combat.vortex_on_way(mage, mage.global_position, boom): return -1.0
+	# а от вихря рядом с дорогой, хоть своего, хоть чужого, рванёт на весь отряд
+	if Balance.WIND_FEEDS_FIRE and _mindful and lvl.reads > 0.0:
+		for v in Combat.vortexes(mage):
+			var there := v.global_position + v.vel * (_flat(v.global_position - mage.global_position).length() / Balance.fireball_speed(c))
+			if minf(Field.gap(there, mage.global_position, boom), Field.gap(v.global_position, mage.global_position, boom)) < v.radius() + _ball(c) + 0.9 and _own_at(there, v.boom_radius()): return -1.0
 	var gap := maxf(0.0, _flat(boom - target).length() - Balance.BODY_RADIUS)
 	var blast := _blast(c)
 	var worth := 0.0
@@ -1009,7 +1050,7 @@ func _throw_worth(dir: Vector3, c: float, target: Vector3) -> float:
 		var fly := _flat(boom - mage.global_position).length() / Balance.fireball_speed(c)
 		for m in _own:
 			var near := maxf(0.0, _flat(boom - m.global_position - m.velocity * fly).length() - m.hit_radius())
-			if near < blast: worth -= (0.3 if kills else 1.2 if _peers.is_empty() else 2.0) * lerpf(Balance.FIREBALL_SPLASH, Balance.FIREBALL_SPLASH_EDGE, near / blast)
+			if near < blast: worth -= (0.3 if kills else 1.2 + 0.7 * lvl.reads if _peers.is_empty() else 2.0) * lerpf(Balance.FIREBALL_SPLASH, Balance.FIREBALL_SPLASH_EDGE, near / blast)
 	return worth - (0.8 if kills else 1.9) * _own_share(boom, c)
 
 ## Лучшее направление рядом с прямым. За углом можно достать взрывом. Если достать нельзя, а держать уже поздно, ищем безопасное.
@@ -1042,8 +1083,10 @@ func _take_aim(it: Intent, dt: float) -> void:
 		Plan.VORTEX: fly = minf(d / Balance.VORTEX_SPEED, 1.2)
 		Plan.PILLAR: fly = Balance.PILLAR_DELAY + maxf(0.0, Balance.PILLAR_CAST - mage.act_time) * 0.8
 	if IceWits.has(plan) and not lesson.on(): fly = ice.fly(plan, d)
+	if MoreWits.has(plan) and not lesson.on(): fly = more.fly(plan, d)
 	var target := _last_pos + vel * fly * _lead
 	if IceWits.has(plan): target = ice.target(plan, target)
+	if MoreWits.has(plan): target = more.target(plan, target)
 	if plan == Plan.PILLAR:
 		if vel.length() > 2.0: target = _last_pos + vel * fly * minf(_lead, 0.85)
 		# второй столб туда, куда враг побежит от первого

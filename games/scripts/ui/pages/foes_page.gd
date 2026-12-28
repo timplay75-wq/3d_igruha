@@ -1,7 +1,7 @@
 extends Page
 ## Противники: кто выйдет, сколько их, как они себя ведут. Всё меняется сразу, на заставке враги тут же перестраиваются.
 
-const COLORS: Array[Color] = [Look.FIRE, Look.WIND, Look.MANA_FOE, Look.ICE]      ## цвет мага по его стихии
+const COLORS: Array[Color] = [Look.FIRE, Look.WIND, Look.MANA_FOE, Look.ICE, Color(0.45, 0.78, 0.95)]      ## цвет мага по его стихии
 static var _at := 0                   ## какого из магов сейчас настраиваем
 
 func build() -> void:

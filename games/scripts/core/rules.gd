@@ -396,6 +396,14 @@ const TABLE: Array[Array] = [
 		["микростоп", {FULL_STOP = 0.09}],
 		["подольше", {FULL_STOP = 0.14}],
 		["как было", {FULL_STOP = 0.0}]], 0],
+	["st_blast", STYLE, "Взрывы", [
+		["таймстоп", {BLAST_STOP = 1.0}],
+		["подольше", {BLAST_STOP = 1.7}],
+		["как было", {BLAST_STOP = 0.0}]], 0],
+	["st_break", STYLE, "Сломан щит", [
+		["стоп и замедление", {BREAK_STOP = 0.09, BREAK_SLOW = 1.0}],
+		["только стоп", {BREAK_STOP = 0.09, BREAK_SLOW = 0.0}],
+		["как было", {BREAK_STOP = 0.0, BREAK_SLOW = 0.0}]], 0],
 	["st_stops", STYLE, "Стоп-кадры от ударов", [
 		["вдвое короче", {HIT_STOPS = 0.5}],
 		["как было", {HIT_STOPS = 1.0}],

@@ -64,6 +64,27 @@ func _blades() -> void:
 			await wait(0.03); go[0] = false; await wait(q[1] - 0.03); way = Vector2(0, 1); await press(how); await wait(0.35)
 			check("%s рыцаря, %s вовремя: урон %.0f" % [q[0], how, own], seen == [P.DODGE if how == "dash" else P.SHIELD] and own == 0.0)
 			k.appear(false); k.queue_free()
+## Дольше всего стоял кадр и тянулось время, пока шли n кадров.
+func longest(n := 60) -> Vector2:
+	var most := Vector2.ZERO
+	for i in n: await get_tree().process_frame; most = most.max(Vector2(Fx._stop, Fx._slow))
+	return most
+func _bangs() -> void:
+	for q: Array in [["мелкий взрыв", 1.1, 0.05, 0.0, false], ["полный фаербол мимо всех", 3.0, 0.07, 0.0, true], ["бочка", 3.4, 0.08, 0.1, true]]:
+		await clean(9.0); Fx.clear(); await wait(0.1); Fx.explosion(h.global_position + Vector3(3, 1, 0), q[1], 0.1 if q[1] < 2.0 else 1.0); var r := await longest()
+		check("%s: стоп %.3f, замедление %.2f" % [q[0], r.x, r.y], (r.x >= q[2]) == q[4] and (r.y > 0.0) == (q[3] > 0.0))
+	await clean(9.0); Fx.clear(); var sum := 0
+	for i in 6: Fx.explosion(h.global_position + Vector3(3, 1, 0), 3.0, 1.0); if Fx._stop > 0.079: sum += 1; Fx._stop = 0.0; await get_tree().process_frame
+	check("шесть взрывов подряд: остановок %d" % sum, sum == 1)
+	for own: bool in [false, true]:
+		await clean(4.0); Fx.clear(); var a: Mage = f if own else h; var b: Mage = h if own else f
+		b.shield = true; await wait(0.3); var x := Hit.make(Hit.Kind.BLADE, 5.0, a, b.chest()); x.heavy = true; b.take_hit(x); var r := await longest()
+		check("сломан %s щит: стоп %.3f, замедление %.2f" % ["твой" if own else "чужой", r.x, r.y], not b.shield and r.x > 0.07 and r.y > 0.15)
+	Rules.pick("st_break", 2); await clean(4.0); Fx.clear(); f.shield = true; var y := Hit.make(Hit.Kind.BLADE, 5.0, h, f.chest()); y.heavy = true; f.take_hit(y); var z := await longest()
+	check("правило щита «как было»: %.3f" % z.x, z.x < 0.05 and z.y == 0.0); Rules.use("new")
+	await clean(9.0); var k := Foes.make("shield") as ShieldKnight; duel.add_child(k); k.set_brain(Brain.new()); k.reset(h.global_position + Vector3(0, 0, -3), h.global_position); k.control = true; Fx.clear()
+	k.opened.connect(func(q: Hit) -> void: Fx.shield_break(k.global_position, false, q.full)); await wait(0.1)
+	y = Hit.make(Hit.Kind.GUST, 5.0, h, k.chest() + Vector3(0, 0, 0.5)); k.take_hit(y); z = await longest(); check("отброшен щит рыцаря: %.3f" % z.x, z.x > 0.07); k.appear(false); k.queue_free()
 ## Сколько простоял кадр после попадания героя.
 func stood(k: K, charge: float) -> float:
 	await clean(5.0); Projectile.spawn(h, k, charge, (f.global_position - h.global_position).normalized())
@@ -81,7 +102,8 @@ func _time() -> void:
 	await clean(2.5); act = "hurricane"; await wait(2.2); act = ""; grip = 0.0
 	for i in 60: await get_tree().process_frame; grip = maxf(grip, Fx._stop)
 	check("полный ураган: %.3f" % grip, grip > 0.07)
-	Rules.pick("st_full", 2); check("правило «как было»", await stood(K.FIREBALL, 1.0) < 0.05); Rules.use("new")
+	await _bangs()
+	Rules.pick("st_blast", 2); Rules.pick("st_full", 2); check("правило «как было»", await stood(K.FIREBALL, 1.0) < 0.05); Rules.use("new")
 	await clean(9.0); shot(K.BOLT); await press("shield"); var low := 1.0; var frames := 0
 	for i in 40: await get_tree().process_frame; low = minf(low, Engine.time_scale)
 	check("время замерло: %.2f" % low, low < 0.1)

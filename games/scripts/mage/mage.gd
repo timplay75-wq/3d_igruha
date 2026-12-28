@@ -698,7 +698,7 @@ func _drop_shield() -> void:
 func _guard(h: Hit) -> float:
 	var dmg := h.amount
 	perfect.touched(h)
-	if not shield or h.kind == Hit.Kind.BURN: return dmg
+	if not shield or h.kind == Hit.Kind.BURN or h.kind == Hit.Kind.POISON: return dmg
 	if perfect.holds(h): return -1.0
 	var cost := dmg * Balance.SHIELD_PER_DAMAGE
 	var heavy := h.heavy or dmg >= Balance.SHIELD_BREAK_AT

@@ -57,7 +57,7 @@ func setup(d: Duel) -> void:
 	_meet(hero)
 	d.joined.connect(_meet)
 	hero.hurt.connect(func(h: Hit, dealt: float) -> void:
-		if h.kind == Hit.Kind.BURN: return
+		if h.kind == Hit.Kind.BURN or h.kind == Hit.Kind.POISON: return
 		_hurt = clampf(_hurt + 0.25 + dealt / 45.0, 0.0, 1.0)
 		_hp_wait[hero] = 0.45)
 	hero.no_mana.connect(func(s: Mage.Skill) -> void: _no_mana = 1.0; _no_mana_skill = s)
@@ -75,7 +75,7 @@ func _meet(q: Fighter) -> void:
 	_hp_wait[q] = 0.0
 	_shaken[q] = 0.0
 	if q != hero: q.hurt.connect(func(h: Hit, dealt: float) -> void:
-		if h.kind == Hit.Kind.BURN: return
+		if h.kind == Hit.Kind.BURN or h.kind == Hit.Kind.POISON: return
 		_hp_wait[q] = 0.45
 		if h.source == hero: _hit_mark = 1.0; _shaken[q] = minf(1.0, dealt / 25.0))
 
@@ -149,7 +149,7 @@ func _draw_console() -> void:
 	var hp_y := mana_y - 28.0
 	var mk := hero.mana / Balance.MANA
 	var shake := Vector2(sin(_t * 70.0) * 5.0 * _no_mana, 0)
-	var hc := Look.HP.lerp(Look.HEAL, _heal * 0.8)
+	var hc := Look.HP.lerp(Look.POISON, 0.7 if hero.poison_left > 0.0 else 0.0).lerp(Look.HEAL, _heal * 0.8)
 	_bar(Rect2(x0 - 40, hp_y, BAR_W + 80, 20), hero.hp / Balance.HP, hc, _hp_old[hero] / Balance.HP)
 	_bar(Rect2(x0 - 40 + shake.x, mana_y, BAR_W + 80, 15), mk, Look.MANA.lerp(Color(1, 0.35, 0.3), _no_mana * 0.8))
 	_text(Look.BOLD, Vector2(x0 - 40, hp_y + 17), "%d" % ceili(hero.hp), 20, Look.PALE, HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 4)
@@ -220,7 +220,7 @@ func _draw_dash(at: Vector2) -> void:
 
 ## Полоски над врагом: у мага здоровье, мана и зелья, у рыцаря только здоровье. За краем экрана вместо них стрелка.
 func _draw_foe(foe: Fighter) -> void:
-	if not foe.alive(): return
+	if not foe.alive() or foe.unseen(): return
 	var m := foe as Mage
 	var cam := duel.camera
 	var at := foe.get_global_transform_interpolated().origin

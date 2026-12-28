@@ -177,7 +177,7 @@ func _process(dt: float) -> void:
 	# блеск на клинке: дальше он уже не доворачивает, самое время уходить
 	if knight.winding() and knight.locked() and not _glinted:
 		_glinted = true
-		var heavy := knight.act == Knight.Act.CHOP
+		var heavy := knight.act in [Knight.Act.CHOP, Knight.Act.PIERCE, Knight.Act.THROW]
 		Fx.glint(_glint_at(), heavy)
 
 func reset() -> void:

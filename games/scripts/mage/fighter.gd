@@ -10,6 +10,7 @@ signal slowed                        ## три снаряда подряд, но
 signal froze(time: float)              ## замёрз целиком
 signal thawed(cracked: bool)            ## оттаял сам или лёд на нём разбили
 signal bound(time: float)              ## ноги примёрзли
+signal poisoned                        ## яд подействовал
 signal doused                          ## холод погасил на нём огонь
 signal died(hit: Hit)
 
@@ -29,6 +30,7 @@ var heft := 1.0                       ## вес: во столько раз сл
 var drawn := 1.0                      ## во сколько раз сильнее его тянет вихрь
 var burn_left := 0.0
 var slow_left := 0.0
+var poison_left := 0.0                 ## отравлен: здоровье уходит понемногу, щит от этого не спасает
 var chill := 0.0                       ## сколько в нём холода, 0..1: чем больше, тем медленнее идёт
 var frozen_left := 0.0                 ## замёрз: не двигается и не колдует
 var bound_left := 0.0                  ## ноги примёрзли: колдует, но не идёт и не рвётся
@@ -43,6 +45,8 @@ var _braced_until := 0.0              ## после удара о камень �
 var _stagger := 0.0
 var _burn_tick := 0.0
 var _burn_src: Fighter
+var _poison_tick := 0.0
+var _poison_src: Fighter
 var _bolts_in := 0                    ## сколько снарядов подряд поймал
 var _bolts_until := 0.0
 var _hurt_at := -9.0
@@ -74,7 +78,7 @@ func _solid(on: bool) -> void:
 
 func reset(at: Vector3, look: Vector3) -> void:
 	hp = hp_max
-	burn_left = 0.0; slow_left = 0.0; _bolts_in = 0
+	burn_left = 0.0; slow_left = 0.0; poison_left = 0.0; _bolts_in = 0
 	chill = 0.0; frozen_left = 0.0; bound_left = 0.0; _warm_until = 0.0
 	_walk = Vector3.ZERO; _push = Vector3.ZERO; velocity = Vector3.ZERO; _braced_until = 0.0
 	global_position = at
@@ -93,6 +97,8 @@ func hit_radius() -> float: return Balance.BODY_RADIUS
 func tall() -> float: return 1.0
 func shielded() -> bool: return false
 func visual() -> BodyVisual: return get_node_or_null("Visual") as BodyVisual
+## Скрыт дымом: полоски над ним нет, самого едва видно.
+func unseen() -> bool: return false
 func frozen() -> bool: return frozen_left > 0.0
 func braced() -> bool: return clock < _braced_until
 
@@ -120,12 +126,23 @@ func _upkeep(dt: float) -> void:
 		frozen_left -= dt
 		if frozen_left <= 0.0: _thaw(false)
 	elif clock - _chilled_at > Balance.CHILL_STAYS: chill = maxf(0.0, chill - Balance.CHILL_FADES * dt)
-	if burn_left <= 0.0: return
+	if poison_left > 0.0: _suffer(dt)
+	if burn_left <= 0.0 or not alive(): return
 	burn_left -= dt
 	_burn_tick -= dt
 	if _burn_tick > 0.0: return
 	_burn_tick = 0.25
 	var h := Hit.make(Hit.Kind.BURN, Balance.BURN_DPS * 0.25, _burn_src, chest())
+	h.breaks_cast = false
+	take_hit(h)
+
+## Яд. Свежий удар начинает срок заново, но сильнее от этого не травит.
+func _suffer(dt: float) -> void:
+	poison_left -= dt
+	_poison_tick -= dt
+	if _poison_tick > 0.0: return
+	_poison_tick = Balance.POISON_TICK
+	var h := Hit.make(Hit.Kind.POISON, Balance.POISON_DPS * Balance.POISON_TICK, _poison_src, chest())
 	h.breaks_cast = false
 	take_hit(h)
 
@@ -152,13 +169,18 @@ func take_hit(h: Hit) -> void:
 	_hurt_at = clock
 	if endless_hp: hp = maxf(hp, 1.0)
 	if h.burns: _warm_up(h)
+	if h.poison > 0.0:
+		if poison_left <= 0.0: _poison_tick = Balance.POISON_TICK
+		poison_left = maxf(poison_left, h.poison)
+		_poison_src = h.source
+		poisoned.emit()
 	_push += h.push / heft
 	if h.push.length() >= Balance.SLAM_PUSH: _pushed_by = h.source
 	hurt.emit(h, dmg)
 	if h.kind == Hit.Kind.BOLT and Balance.BOLT_SLOWS: _count_bolt()
 	if hp <= 0.0:
 		hp = 0.0
-		burn_left = 0.0; frozen_left = 0.0; bound_left = 0.0; chill = 0.0
+		burn_left = 0.0; poison_left = 0.0; frozen_left = 0.0; bound_left = 0.0; chill = 0.0
 		_solid(false)                                                 # через павшего можно пройти
 		_fall()
 		died.emit(h)

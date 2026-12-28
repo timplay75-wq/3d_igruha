@@ -2,9 +2,10 @@ class_name Knight
 extends Fighter
 ## Рыцарь с мечом. Маны у него нет, каждый удар выдаёт замах: быстрый взмах, тяжёлый сверху и рывок с выпадом издалека.
 ## Быстрый и рывок сбивает любое попадание, тяжёлый только сильное. Картинка и звук отдельно: KnightVisual и KnightSound.
-## Остальные враги без магии его наследники: сильный рыцарь (HeavyKnight), рыцарь со щитом (ShieldKnight), лучник (Archer). Список видов: Foes.
+## Остальные враги без магии его наследники: сильный рыцарь (HeavyKnight), молотобоец (HammerKnight), рыцарь со щитом (ShieldKnight),
+## копейщик (SpearKnight), лучник (Archer), сильный лучник (Marksman), вор (Thief). Список видов: Foes.
 
-enum Act { NONE, SWING, CHOP, LUNGE, STAGGER, DEAD, BASH, SHOT, HOP }
+enum Act { NONE, SWING, CHOP, LUNGE, STAGGER, DEAD, BASH, SHOT, HOP, FAN, PIERCE, THROW, SMOKE }
 
 signal act_started(a: Act)
 signal blow_fell(a: Act)              ## замах кончился, меч пошёл
@@ -20,6 +21,7 @@ var hard_share := 0.28                ## какую долю ударов вбл
 var hops := true                      ## умеет ли отскакивать: тяжёлому и тому, кто за щитом, это ни к чему
 var wits := 0.45                      ## как читает поле: 0 ничего не видит, 1 сразу понимает, что колдуют герой и свой маг (FieldSense)
 var hop_in := 0.0                     ## через сколько снова сможет
+var hop_every := Balance.HOP_EVERY
 
 var _blow := {}                       ## числа этого удара из Balance.BLOWS
 var _fell := false
@@ -53,10 +55,13 @@ func reset(at: Vector3, look: Vector3) -> void:
 
 # ------------------------------------------------------------ полезное снаружи
 func visual() -> KnightVisual: return get_node_or_null("Visual") as KnightVisual
-const BLOW := {Act.SWING: "swing", Act.CHOP: "chop", Act.LUNGE: "lunge", Act.BASH: "bash", Act.SHOT: "shot"}
+const BLOW := {Act.SWING: "swing", Act.CHOP: "chop", Act.LUNGE: "lunge", Act.BASH: "bash", Act.SHOT: "shot", Act.FAN: "fan", Act.PIERCE: "pierce", Act.THROW: "throw"}
+const SHOTS := [Act.SHOT, Act.FAN, Act.PIERCE, Act.THROW]
 ## Числа удара: у каждого вида врагов они свои.
 func blow(a: Act) -> Dictionary: return _blows[BLOW[a]]
 func striking() -> bool: return BLOW.has(act)
+## Стреляет или бросает: удар полетит сам, рядом с ним стоять не страшно.
+func aiming() -> bool: return act in SHOTS
 ## Чем он бьёт сильнее всего вблизи.
 func hard_blow() -> Act: return Act.CHOP
 ## Удержит ли он сейчас то, что летит оттуда.
@@ -79,7 +84,7 @@ func _live(dt: float) -> void:
 	hop_in = maxf(0.0, hop_in - dt)
 	if control and intent.hop and can_hop(): _hop()
 	match act:
-		Act.SWING, Act.CHOP, Act.LUNGE, Act.BASH, Act.SHOT: _strike()
+		Act.SWING, Act.CHOP, Act.LUNGE, Act.BASH, Act.SHOT, Act.FAN, Act.PIERCE, Act.THROW: _strike()
 		Act.HOP: if act_time >= Balance.HOP_TIME + Balance.HOP_RECOVER: _set_act(Act.NONE)
 		Act.STAGGER: if act_time >= _stagger: _set_act(Act.NONE)
 	if act == Act.NONE and control: _start()
@@ -105,12 +110,15 @@ func _start() -> void:
 	elif intent.lunge: _set_act(Act.LUNGE)
 	elif intent.bash: _set_act(Act.BASH)
 	elif intent.shot: _set_act(Act.SHOT)
+	elif intent.fan: _set_act(Act.FAN)
+	elif intent.pierce: _set_act(Act.PIERCE)
+	elif intent.throw: _set_act(Act.THROW)
 	elif intent.swing: backhand = not backhand; _set_act(Act.SWING)
 
 func _hop() -> void:
 	var to := Vector3(intent.move.x, 0, intent.move.y)
 	_way = to.normalized() if to.length() > 0.1 else -facing()
-	hop_in = Balance.HOP_EVERY
+	hop_in = hop_every
 	_push = Vector3.ZERO
 	_set_act(Act.HOP)
 
@@ -122,7 +130,7 @@ func _strike() -> void:
 		_push += _way * _blow.step
 		var to := intent.aim - global_position
 		to.y = 0
-		_left = clampf(to.length() - 0.75, 1.6, Balance.LUNGE_FAR)
+		_left = _blow.get("far", 0.0) if _blow.get("through", false) else clampf(to.length() - 0.75, 1.6, _blow.get("far", 0.0))
 		Combat.strike(self, chest(), _way, _blow.reach + 0.3, _blow.damage, Spells.School.MANA)   # меч рубит и поставленную магом стену
 		blow_fell.emit(act)
 	if act_time < _blow.windup + _blow.lasts: _cut()
@@ -130,14 +138,14 @@ func _strike() -> void:
 
 ## Через сколько секунд его меч придёт туда, где сейчас стоит m. INF: не бьёт или не достанет. Выстрел не в счёт: стрела полетит сама.
 func strikes_in(m: Fighter) -> float:
-	if not striking() or act == Act.SHOT or act_time > _blow.windup + _blow.lasts or _got.has(m): return INF
+	if not striking() or aiming() or act_time > _blow.windup + _blow.lasts or _got.has(m): return INF
 	var left := maxf(0.0, _blow.windup - act_time)
 	if act != Act.LUNGE: return left + _blow.lasts * 0.5 if reaches(m, act) else INF
 	var to := m.global_position - global_position
 	to.y = 0
 	var far := maxf(0.0, to.length() - m.hit_radius() - _blow.reach)
-	if far > Balance.LUNGE_FAR or facing().angle_to(to) > 0.35 or Combat.wall_between(self, chest(), m.chest()): return INF
-	return left + far / Balance.LUNGE_SPEED
+	if far > _blow.far or facing().angle_to(to) > 0.35 or Combat.wall_between(self, chest(), m.chest()): return INF
+	return left + far / _blow.speed
 
 ## Меч в движении: каждого задевает один раз.
 func _cut() -> void:
@@ -150,10 +158,14 @@ func _cut() -> void:
 		h.push = (to.normalized() + _way).normalized() * _blow.push
 		h.stagger = _blow.stagger
 		h.heavy = act == Act.CHOP
+		_edge(h, m)
 		blow_landed.emit(m, act)
 		m.take_hit(h)
 		# выпад кончается на первом, в кого воткнулся
-		if act == Act.LUNGE: act_time = _blow.windup + _blow.lasts; return
+		if act == Act.LUNGE: act_time = _blow.get("hit_to", _blow.windup + _blow.lasts); return
+
+## Чем ещё опасен клинок этого вида.
+func _edge(_h: Hit, _m: Fighter) -> void: pass
 
 ## Дошёл ли до него клинок: взмах идёт от плеча к плечу, удар сверху сначала опускается.
 func _swept(m: Fighter) -> bool:
@@ -173,6 +185,7 @@ func reaches(m: Fighter, a: Act, spare := 0.0) -> bool:
 	var d := to.length()
 	if d - m.hit_radius() > b.reach - spare: return false
 	var slack := rad_to_deg(asin(clampf(m.hit_radius() / maxf(d, 0.01), 0.0, 1.0)))
+	if d - m.hit_radius() < b.get("near", 0.0): return false
 	return rad_to_deg(facing().angle_to(to)) <= b.angle + slack and not Combat.wall_between(self, chest(), m.chest())
 
 # ------------------------------------------------------------ получить удар
@@ -207,6 +220,6 @@ func move_mult() -> float:
 func _darting() -> bool: return act == Act.HOP and act_time < Balance.HOP_TIME or act == Act.LUNGE and _fell and _left > 0.0 and act_time < _blow.windup + _blow.lasts
 func _dart() -> Vector3:
 	if act == Act.HOP: return _way * (Balance.HOP_FAR / Balance.HOP_TIME) * lerpf(1.4, 0.6, act_time / Balance.HOP_TIME)
-	var v := Balance.LUNGE_SPEED * lerpf(1.25, 0.75, (act_time - _blow.windup) / _blow.lasts)
+	var v: float = _blow.speed * lerpf(1.25, 0.75, (act_time - _blow.windup) / _blow.lasts)
 	_left -= v * get_physics_process_delta_time()
 	return _way * v

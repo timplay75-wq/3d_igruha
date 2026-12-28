@@ -7,6 +7,7 @@ const MANA_FOE := Color(0.66, 0.30, 1.0)
 const FIRE := Color(1.0, 0.42, 0.10)
 const WIND := Color(0.56, 1.0, 0.82)
 const ICE := Color(0.55, 0.85, 1.0)
+const POISON := Color(0.42, 0.95, 0.22)
 const HEAL := Color(0.55, 1.0, 0.45)
 const STEEL := Color(0.80, 0.88, 1.0)
 

@@ -11,6 +11,7 @@ const LINE := Color(0.33, 0.43, 0.56, 0.55)
 const PALE := Color(0.90, 0.94, 0.98)
 const DIM := Color(0.62, 0.69, 0.78)
 const HP := Color(0.86, 0.22, 0.20)
+const POISON := Color(0.45, 0.72, 0.20)      ## здоровье, пока отравлен
 const HP_OLD := Color(0.98, 0.78, 0.62)
 const MANA := Color(0.25, 0.66, 1.0)
 const MANA_FOE := Color(0.70, 0.42, 1.0)

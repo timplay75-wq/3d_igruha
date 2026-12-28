@@ -15,7 +15,7 @@ const APART := 0.9                    ## ближе друг к другу вр�
 const CLEAR := 3.0                    ## и к герою
 const REACH := 30.0                   ## на сколько точек экрана можно промахнуться мимо врага
 ## Строки слева: вид врага и ранг, если это маг.
-const ROWS := [["sword", 0], ["shield", 0], ["heavy", 0], ["archer", 0], ["mage", 1], ["mage", 2], ["mage", 3]]
+const ROWS := [["sword", 0], ["shield", 0], ["spear", 0], ["spear_strong", 0], ["heavy", 0], ["hammer", 0], ["archer", 0], ["marksman", 0], ["thief", 0], ["thief_strong", 0], ["mage", 1], ["mage", 2], ["mage", 3]]
 
 var duel: Duel
 var board := Control.new()            ## ловит мышь и рисует метки поверх карты
@@ -137,7 +137,8 @@ static func title(q: Dictionary) -> String: return Roster.RANKS[q.level - 1] if 
 
 static func tint(q: Dictionary) -> Color:
 	if q.kind == "mage": return [Look.FIRE, Look.WIND, Color(0.93, 0.80, 0.42), Look.ICE, Color(0.45, 0.78, 0.95)][q.school]
-	return {sword = Color(0.78, 0.84, 0.92), shield = Color(0.45, 0.68, 0.98), heavy = Color(0.86, 0.46, 0.42), archer = Color(0.62, 0.86, 0.42)}[q.kind]
+	return {sword = Color(0.78, 0.84, 0.92), shield = Color(0.45, 0.68, 0.98), heavy = Color(0.86, 0.46, 0.42), archer = Color(0.62, 0.86, 0.42),
+		spear = Color(0.42, 0.78, 0.76), spear_strong = Color(0.24, 0.62, 0.62), hammer = Color(0.90, 0.56, 0.28), marksman = Color(0.92, 0.76, 0.34), thief = Color(0.70, 0.60, 0.88), thief_strong = Color(0.52, 0.80, 0.34)}[q.kind]
 
 ## Можно ли поставить сюда врага i.
 func ok(p: Vector3, i: int) -> bool:
@@ -338,7 +339,7 @@ func _draw_marks() -> void:
 		var p := dolls[i].global_position
 		var c := Look.HP if held == i and bad else tint(Roster.list[i])
 		var on := i == picked or i == under
-		_ring(p, (0.75 if Roster.list[i].kind == "heavy" else 0.62) * _big_by, c, 0.30 if on else 0.12, 4.0 if on else 2.5)
+		_ring(p, (0.75 if Roster.list[i].kind in ["heavy", "hammer"] else 0.62) * _big_by, c, 0.30 if on else 0.12, 4.0 if on else 2.5)
 		if held == i:
 			if bad: for s: float in [-1.0, 1.0]: board.draw_line(screen(p + Vector3(-0.4, 0, -0.4 * s)), screen(p + Vector3(0.4, 0, 0.4 * s)), c, 5.0, true)
 			_ring(p, APART * _big_by, Color(c, 0.4), 0.0, 1.5)
@@ -363,11 +364,14 @@ func _fill() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	_panel.add_child(v)
-	v.add_child(Look.label("Расстановка", 58, Look.TITLE))
+	v.add_child(Look.label("Расстановка", 50, Look.TITLE))
 	v.add_child(_map_row())
 	v.add_child(_gap(4))
 	var left := Roster.MOST - Roster.list.size()
-	for r: Array in ROWS: v.add_child(_count_row(r[0], r[1], left))
+	var list := VBoxContainer.new()                                 # видов много, строки стоят плотно
+	list.add_theme_constant_override("separation", 3)
+	for r: Array in ROWS: list.add_child(_count_row(r[0], r[1], left))
+	v.add_child(list)
 	v.add_child(Look.label("Всего %d из %d" % [Roster.list.size(), Roster.MOST], 21, null, Look.FIRE if left <= 0 else Look.DIM))
 	v.add_child(_gap(2))
 	if picked >= 0: _picked_box(v)
@@ -415,15 +419,15 @@ func _count_row(kind: String, rank: int, left: int) -> Control:
 	dot.size_flags_vertical = SIZE_SHRINK_CENTER
 	dot.add_theme_stylebox_override("panel", Look.box(tint(q) if many > 0 else Color(tint(q), 0.35), Color.TRANSPARENT, 0, 6))
 	h.add_child(dot)
-	var l := Look.label(title(q), 25, Look.BOLD if many > 0 else null, Look.PALE if many > 0 else Look.DIM)
+	var l := Look.label(title(q), 23, Look.BOLD if many > 0 else null, Look.PALE if many > 0 else Look.DIM)
 	l.size_flags_horizontal = SIZE_EXPAND_FILL
 	h.add_child(l)
-	h.add_child(_step("−", less.bind(kind, rank), many > 0))
-	var n := Look.label(str(many), 27, Look.BOLD, Color.WHITE if many > 0 else Look.DIM)
+	h.add_child(_step("−", less.bind(kind, rank), many > 0, 32))
+	var n := Look.label(str(many), 23, Look.BOLD, Color.WHITE if many > 0 else Look.DIM)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	n.custom_minimum_size.x = 40
 	h.add_child(n)
-	h.add_child(_step("+", add.bind(kind, rank), left > 0 and Roster.room(kind) > 0))
+	h.add_child(_step("+", add.bind(kind, rank), left > 0 and Roster.room(kind) > 0, 32))
 	return h
 
 ## Что можно поменять у выбранного врага.
@@ -481,11 +485,13 @@ func _small(text: String, on: Callable, after: Callable, enabled := true) -> But
 		if after.is_valid(): after.call())
 	return b
 
-func _step(text: String, on: Callable, enabled := true) -> Button:
+func _step(text: String, on: Callable, enabled := true, high := 38) -> Button:
 	var b := _small(text, on, Callable(), enabled)
 	b.size_flags_horizontal = SIZE_FILL
-	b.custom_minimum_size = Vector2(44, 38)
-	b.add_theme_font_size_override("font_size", 26)
+	b.custom_minimum_size = Vector2(44, high)
+	b.add_theme_font_size_override("font_size", 26 if high >= 38 else 22)
+	if high < 38:
+		for st: String in ["normal", "hover", "pressed", "disabled"]: (b.get_theme_stylebox(st) as StyleBoxFlat).set_content_margin_all(1)
 	return b
 
 func _big(text: String, on: Signal, enabled := true) -> Button:

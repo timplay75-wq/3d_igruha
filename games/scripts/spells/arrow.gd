@@ -1,21 +1,30 @@
 class_name Arrow
 extends Projectile
 ## Стрела лучника. Летит прямо и быстро, бьёт первого, в кого попала, и сбивает каст. Мана-щит её держит.
+## Тяжёлая стрела и брошенное копьё (hard) прошибают мана-снаряд и ломают щит, а порыв их только роняет.
 ## Огонь её сжигает, порыв разворачивает, вихрь подхватывает. Встретила мана-снаряд: пропадают оба, а остальная магия ломает её и летит дальше.
 
 var blow := {}                        ## урон, толчок и оглушение: числа выстрела
 var snapped := false                  ## сломана в воздухе
+var act := Knight.Act.SHOT            ## каким выстрелом пущена
+var hard := false                     ## тяжёлая стрела или копьё: слабую магию прошибает, щит ломает
 
-static func loose(who: Fighter, numbers: Dictionary) -> Arrow:
+static func speed_of(numbers: Dictionary) -> float: return numbers.get("flies", Balance.ARROW_SPEED)
+
+## aside: на сколько градусов в сторону от взгляда.
+static func loose(who: Fighter, numbers: Dictionary, aside := 0.0) -> Arrow:
 	var p := Arrow.new()
 	p.kind = Kind.BOLT                 # порыв, разрезы и ИИ видят в ней обычный снаряд
 	p.source = who
 	p.born = who.clock
 	p.blow = numbers
 	p.damage = numbers.damage
-	p.vel = who.facing() * Balance.ARROW_SPEED
-	p.radius = Balance.ARROW_RADIUS
-	p.life = Balance.ARROW_RANGE / Balance.ARROW_SPEED
+	if who is Knight: p.act = (who as Knight).act
+	p.hard = numbers.get("hard", false)
+	p.heavy = p.hard
+	p.vel = who.facing().rotated(Vector3.UP, deg_to_rad(aside)) * speed_of(numbers)
+	p.radius = numbers.get("wide", Balance.ARROW_RADIUS)
+	p.life = Balance.ARROW_RANGE / speed_of(numbers)
 	# лучник у стены: стрела не должна родиться за ней
 	p.position = who.chest() + who.facing() * maxf(0.0, Combat.free_distance(who, who.chest(), who.facing(), 0.7) - 0.05)
 	who.get_parent().add_child(p)
@@ -66,11 +75,17 @@ func _meets(from: Vector3, step: Vector3, dt: float) -> bool:
 		if p.cuts():
 			if not p._reaches(p.global_position, p.vel.normalized(), p.vel.length() * dt, from, Balance.ARROW_MEETS): continue
 		elif _sweep(from, step - p.vel * dt, p.global_position, p.radius + Balance.ARROW_MEETS) > 1.0: continue
+		if hard and p.form() == Laws.Form.DART and p.might() <= Balance.ARROW_PIERCES: p.shatter(); continue
 		if p.kind == Kind.BOLT: p.shatter()
 		if p.kind == Kind.FIREBALL: burnt = true
 		else: snapped = true
 		return true
 	return false
+
+## Тяжёлую порыв не разворачивает, а роняет.
+func turn_back(who: Mage, dir: Vector3) -> void:
+	if hard: shatter()
+	else: super(who, dir)
 
 func shatter() -> void:
 	snapped = true
@@ -84,5 +99,6 @@ func _burst(normal: Vector3, target: Fighter) -> void:
 		var h := Hit.make(Hit.Kind.ARROW, blow.damage, source, global_position)
 		h.push = vel.normalized() * blow.push
 		h.stagger = blow.stagger
+		h.heavy = hard
 		target.take_hit(h)
 	queue_free()

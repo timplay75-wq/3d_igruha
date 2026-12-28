@@ -31,14 +31,14 @@ func think(it: Intent, dt: float) -> void:
 		if k == null or not k.winding(): _seen.erase(f); continue
 		if not _seen.has(f): _seen[f] = [_t + react + _rng.randf_range(-0.05, 0.08), _rng.randf() < alert]
 		var s: Array = _seen[f]
-		if k.act == Knight.Act.SHOT:
+		if k.aiming():
 			# от лучника уходит вбок, когда линия побелела, и только если она идёт в него
 			if not s[1] or k.act_time < k.blow(k.act).windup - k.blow(k.act).lock + react * 0.5: continue
 			s[1] = false
 			var far := at - _flat(k.global_position)
 			if absf(far.cross(k.facing()).y) > 0.9 or mage.dash_charges < 1.0: continue
 			it.dash = true; var out := _open(k.facing().cross(Vector3.UP) * _side); it.move = Vector2(out.x, out.z); return
-		if _t < s[0] or not s[1] or _flat(k.global_position).distance_to(at) > k.blow(k.act).reach + 0.9 + (4.0 if k.act == Knight.Act.LUNGE else 0.0): continue
+		if _t < s[0] or not s[1] or _flat(k.global_position).distance_to(at) > (Balance.QUAKE_AHEAD + Balance.QUAKE_RADIUS if k is HammerKnight and k.act == Knight.Act.CHOP else k.blow(k.act).reach) + 0.9 + (4.0 if k.act == Knight.Act.LUNGE else 0.0): continue
 		s[1] = false
 		if mage.dash_charges >= 1.0:
 			var away := (at - _flat(k.global_position)).normalized()

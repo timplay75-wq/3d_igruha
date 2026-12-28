@@ -8,8 +8,7 @@ const LINE_AT := 0.34                 ## а с этого видна линия
 
 var _string: Array[MeshInstance3D] = []
 var _arrow: Node3D
-var _line: MeshInstance3D
-var _line_mat: ShaderMaterial
+var _lines: Array[AimLine] = []       ## обычно видна одна, на веере три
 var _twang := 9.0                     ## сколько прошло с выстрела: тетива дрожит
 
 func _ready() -> void:
@@ -24,15 +23,9 @@ func _ready() -> void:
 	_arrow = FoeFx.arrow_model()
 	_arrow.visible = false
 	tilt.add_child(_arrow)
-	_line = MeshInstance3D.new()
-	_line.mesh = FoeFx.aim_mesh()
-	_line_mat = Fx.mat(FoeFx.SH_AIM)
-	_line.material_override = _line_mat
-	_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_line.extra_cull_margin = 30.0
-	_line.position = Vector3(0, Balance.CHEST, 0.7)
-	_line.visible = false
-	add_child(_line)
+	for i in 3:
+		_lines.append(AimLine.new())
+		add_child(_lines[i])
 	# тетива держится за пальцы, поэтому ставим её сразу после рук, а не кадром позже
 	pose.modification_processed.connect(_bow)
 	(knight as Archer).loosed.connect(func(p: Arrow) -> void: _twang = 0.0; FoeFx.arrow(p))
@@ -45,7 +38,7 @@ func _ready_pose() -> Frame_:
 	return Frame_.new(0.0, Vector3(-0.33, 1.02, 0.16 - 0.04 * go), Vector3.BACK, 0.0, 0.03 + 0.06 * go, Vector3(0.36, 1.06, 0.26 - 0.06 * go))
 
 func _frames(a: Knight.Act) -> Array[Frame_]:
-	if a != Knight.Act.SHOT: return super(a)
+	if not knight.aiming(): return super(a)
 	var b := knight.blow(a)
 	var w: float = b.windup
 	return [
@@ -58,14 +51,14 @@ func _frames(a: Knight.Act) -> Array[Frame_]:
 		Frame_.new(w + 0.22, Vector3(-0.28, 1.46, -0.10), Vector3.BACK, -0.95, -0.04, Vector3(0.08, 1.40, 0.62)),
 		_home(b.time)]
 
-func _aiming() -> bool: return knight.act == Knight.Act.SHOT and knight.winding()
+func _aiming() -> bool: return knight.aiming() and knight.winding()
 
 func _arms(dt: float) -> void:
 	super(dt)
 	_twang += dt
 	var t := knight.act_time
-	var up := smoothstep(0.10, NOCK, t) if knight.act == Knight.Act.SHOT else 0.0
-	if knight.act == Knight.Act.SHOT and t > knight._blow.windup + 0.2: up = smoothstep(knight._blow.time, knight._blow.windup + 0.2, t)
+	var up := smoothstep(0.10, NOCK, t) if knight.aiming() else 0.0
+	if knight.aiming() and t > knight._blow.windup + 0.2: up = smoothstep(knight._blow.time, knight._blow.windup + 0.2, t)
 	# левая сжимает лук: в опущенной руке он наклонён вперёд, на прицеле стоит прямо
 	var l := pose.left
 	l.dir = Vector3(-0.35, -0.30, 0.90).lerp(Vector3.BACK, up)
@@ -73,7 +66,7 @@ func _arms(dt: float) -> void:
 	l.pole = Vector3(0.9, -0.6, -0.2)
 	l.curl = 0.95
 	var r := pose.right
-	var reach := knight.act == Knight.Act.SHOT and t < 0.30
+	var reach := knight.aiming() and t < 0.30
 	r.dir = Vector3(0.05, 0.6, -0.8) if reach else Vector3(-0.05, -0.75, 0.6).lerp(Vector3(0.35, 0.0, 0.93), up)
 	r.palm = Vector3(0.9, 0.2, 0.2) if reach else Vector3(0.95, 0.0, 0.1)
 	r.pole = Vector3(-0.8, -0.7, -0.35).lerp(Vector3(-0.8, 0.10, -0.9), up)
@@ -99,15 +92,10 @@ func _bow() -> void:
 	if _arrow.visible:
 		var grip: Vector3 = l.turned.origin + l.dir.normalized() * 0.105 + Vector3.UP * 0.03
 		var way := (grip - nock).normalized() if held else Vector3(0.25, 0.45, 0.85).normalized()
-		_arrow.transform = Transform3D(Basis.looking_at(way), nock + way * FoeFx.ARROW_LONG * 0.5)
-	_line.visible = live and _aiming() and t > LINE_AT
-	if _line.visible:
-		var far := Combat.free_distance(knight, knight.chest(), knight.facing(), Balance.ARROW_RANGE) - _line.position.z
-		var lock := 1.0 if knight.locked() else 0.0
-		_line.scale = Vector3(lerpf(0.055, 0.10, lock), 1.0, maxf(far, 0.1))
-		_line_mat.set_shader_parameter("ready", clampf((t - LINE_AT) / (knight._blow.windup - LINE_AT), 0.0, 1.0))
-		_line_mat.set_shader_parameter("locked", lock)
-		_line_mat.set_shader_parameter("long", far)
+		_arrow.transform = Transform3D(Basis.looking_at(way) * Basis.from_scale(Vector3(2.2, 2.2, 1.0) if knight.act == Knight.Act.PIERCE else Vector3.ONE), nock + way * FoeFx.ARROW_LONG * 0.5)
+	for i in 3:
+		if i == 0 or knight.act == Knight.Act.FAN: _lines[i].aim(knight, LINE_AT, [0, -1, 1][i] * knight.blow(knight.act).spread if knight.act == Knight.Act.FAN else 0.0, 2.2 if knight.act == Knight.Act.PIERCE else 1.0)
+		else: _lines[i].visible = false
 
 func _glint_at() -> Vector3: return tilt.global_transform * (pose.left.hand + Vector3(0.0, 0.04, 0.26))
 

@@ -1,8 +1,10 @@
-"""Собирает остальных врагов без магии: рыцаря со щитом, сильного рыцаря и лучника. Тела Quaternius (CC0), щит, рога, лук и колчан строятся здесь.
-python3 tools/build_foes.py tools/source/hooded.glb tools/source/monarch.glb assets/models"""
-import sys,math
+"""Собирает остальных врагов без магии: рыцарей со щитом и копьём, сильного рыцаря, молотобойца, лучников и воров.
+Тела, копьё, молот и кинжал Quaternius (CC0), щиты, шлемы, рога, лук и колчан строятся здесь.
+python3 tools/build_foes.py tools/source/hooded.glb tools/source/monarch.glb assets/models [имена моделей]"""
+import sys,math,os
 import numpy as np
 from rig import Src,write_glb
+from glbinfo import G
 import build_knight as bk
 from build_knight import one,sword,helmet,pauldron
 from build_mage import hexc,part,flat,merge,skirt,belt,collar,blob,ring_part,grid,mantle
@@ -46,6 +48,21 @@ def shield(src,field,rim,cross):
     ps.append(blob(src,c+[0,0.045,0.06],0.070,'Wrist.L',rim,0.0,8,(1,0.7,1)))
     return ps
 
+def weapon(src,name,side='R',grow=(1,1,1),turn=1,tint=None,shift=0.0):
+    """готовое оружие в кулаке: рукоять в нуле, остриё вверх. Место то же, что у вещей героя (MageVisual._give). turn=-1: остриём назад, обратным хватом"""
+    g=G(os.path.join(os.path.dirname(os.path.abspath(__file__)),'source',name+'.glb')); a=g.j['meshes'][0]['primitives'][0]; A=a['attributes']
+    V=g.acc(A['POSITION']).astype(float)*grow; C=g.acc(A['COLOR_0']).astype(float)[:,:3]
+    if C.max()>1.01: C/=255
+    i=g.acc(a['indices']).reshape(-1).astype(int) if 'indices' in a else np.arange(len(V))
+    q=1.0 if side=='L' else -1.0; k=src.pos('Middle2.'+side); fist=np.array([k[0]-q*0.024,k[1]-0.033,(src.pos('Index2.'+side)[2]+src.pos('Pinky2.'+side)[2])/2])
+    up=V[i][:,1]
+    M=np.array([[q,0,0],[0,0,-q],[0,1,0]],float)@np.diag([turn,turn,1.0])
+    V=(M@(V+[0,shift,0]).T).T+fist; J,W=one(src,'Wrist.'+side)(V)
+    C=C[i]; emis=0.0
+    if tint is not None:                                                          # клинок светится: светлые грани красим
+        hot=(C.mean(1)>0.45)&(np.repeat(up.reshape(-1,3).mean(1),3)>0.05*grow[1]); C=np.where(hot[:,None],tint,C); emis=np.where(hot,0.55,0.0)
+    return flat(V[i],J[i],W[i],C,emis,0.03,(0,1,1,1))
+
 def body(src,cloth):
     ps=[part(src,('King_Body','Blue'),cloth),part(src,('King_Body','Metal'),bk.STEEL),part(src,('King_Body','Metal_Dark'),bk.STEEL_D),part(src,('King_Body','Beige'),bk.IRON),part(src,('King_Body','Skin'),bk.IRON)]
     return ps+[part(src,('King_Legs','DarkBrown'),bk.IRON),part(src,('King_Legs','Metal'),bk.STEEL),part(src,('King_Legs','Metal_Dark'),bk.STEEL_D),part(src,('King_Feet','Metal'),bk.STEEL_D)]
@@ -88,15 +105,22 @@ def heavy(src,hooded,out):
     ps+=sword(src,hooded,1.72,1.75)
     write_glb(out,src,[merge('heavy',ps,True)],ANIMS)
 
-def archer(src,out):
-    """лучник: без лат, капюшон, кожа, колчан за спиной, лук в левой руке"""
-    moss,moss_d=hexc('#5f6b3c'),hexc('#353c24'); leather,leather_d=hexc('#6b4c33'),hexc('#41301f'); coal=hexc('#33322f'); wood=hexc('#a5713c'); skin=hexc('#a77d62'); red=hexc('#8c2a2c'); feather=hexc('#e6ded0')
-    ps=[part(src,('Medieval_Body','Black'),coal),part(src,('Medieval_Body','LightBrown'),moss),part(src,('Medieval_Body','DarkBrown'),leather),part(src,('Medieval_Body','Skin'),skin,grad=(0,1,1,1)),part(src,('Medieval_Body','Gold'),leather_d),part(src,('Medieval_Body','Metal'),leather_d)]
-    ps+=[part(src,('Medieval_Feet','LightBrown'),leather_d),part(src,('Medieval_Feet','DarkBrown'),leather),part(src,('Medieval_Legs','Black'),coal)]
-    ps+=[part(src,('Medieval_Head','DarkBrown'),moss,jitter=0.07,grad=(0,1,1,1)),part(src,('Medieval_Head','Skin'),hexc('#1c1712'),grad=(0,1,1,1)),part(src,('Medieval_Head','Black'),coal)]
-    for s in(-1,1): ps.append(blob(src,[s*0.036,1.700,0.155],0.0145,'Head',bk.EYES,1.0,squash=(1.25,0.7,0.8)))
-    ps+=skirt(src,1.10,0.66,0.160,0.265,0.22,0.36,18,5,moss,moss_d,folds=6,amp=0.08,rag=0.03)
-    ps+=belt(src,1.09,0.065,0.163,0.138,0.062,red)+mantle(src,moss_d,None,y_top=1.55,drop=0.16,r_bot=0.235)
+MOSS=dict(cloth='#5f6b3c',cloth_d='#353c24',leather='#6b4c33',leather_d='#41301f',coal='#33322f',skin='#a77d62',sash='#8c2a2c',wood='#a5713c',feather='#e6ded0',eyes=None)
+
+def ranger(src,q,long=0.66):
+    """тело без лат: капюшон, кожа, пояс. q: цвета"""
+    c={k:hexc(v) if v else bk.EYES for k,v in q.items()}
+    ps=[part(src,('Medieval_Body','Black'),c['coal']),part(src,('Medieval_Body','LightBrown'),c['cloth']),part(src,('Medieval_Body','DarkBrown'),c['leather']),part(src,('Medieval_Body','Skin'),c['skin'],grad=(0,1,1,1)),part(src,('Medieval_Body','Gold'),c['leather_d']),part(src,('Medieval_Body','Metal'),c['leather_d'])]
+    ps+=[part(src,('Medieval_Feet','LightBrown'),c['leather_d']),part(src,('Medieval_Feet','DarkBrown'),c['leather']),part(src,('Medieval_Legs','Black'),c['coal'])]
+    ps+=[part(src,('Medieval_Head','DarkBrown'),c['cloth'],jitter=0.07,grad=(0,1,1,1)),part(src,('Medieval_Head','Skin'),hexc('#1c1712'),grad=(0,1,1,1)),part(src,('Medieval_Head','Black'),c['coal'])]
+    for s in(-1,1): ps.append(blob(src,[s*0.036,1.700,0.155],0.0145,'Head',c['eyes'],1.0,squash=(1.25,0.7,0.8)))
+    ps+=skirt(src,1.10,long,0.160,0.265,0.22,0.36,18,5,c['cloth'],c['cloth_d'],folds=6,amp=0.08,rag=0.03)
+    ps+=belt(src,1.09,0.065,0.163,0.138,0.062,c['sash'])+mantle(src,c['cloth_d'],None,y_top=1.55,drop=0.16,r_bot=0.235)
+    return ps,c
+
+def bowman(src,q,thick=1.0):
+    """лучник: капюшон, колчан за спиной, лук в левой руке"""
+    ps,c=ranger(src,q); leather,leather_d,wood,red,feather=c['leather'],c['leather_d'],c['wood'],c['sash'],c['feather']
     # ремень колчана через грудь
     ps.append(ring_part(src,[[[x,y,z+0.0],[x-0.03,y-0.035,z]] for x,y,z in [(-0.12,1.50,0.10),(-0.06,1.42,0.205),(0.03,1.29,0.225),(0.12,1.17,0.17)]],one(src,'Chest'),leather_d,False))
     a,b=np.array([0.13,1.13,-0.135]),np.array([-0.15,1.52,-0.165]); d=(b-a)/np.linalg.norm(b-a)
@@ -109,11 +133,100 @@ def archer(src,out):
     # лук: в кулаке, концами к стрелку (в позе покоя рука вдоль x, верх лука +z)
     g=src.pos('Wrist.L')+[0.075,-0.012,0.0]; path=[]; rad=[]
     for t in np.linspace(-1,1,13):
-        q=abs(t); path.append(g+[0.03-0.20*q**1.7+(0.07*max(0,q-0.82)/0.18),0,0.72*t]); rad.append(0.021-0.010*q)
+        q=abs(t); path.append(g+[0.03-0.20*q**1.7+(0.07*max(0,q-0.82)/0.18),0,0.72*t]); rad.append((0.021-0.010*q)*thick)
     ps.append(tube(src,path,rad,'Wrist.L',wood,6)); ps.append(tube(src,[g+[0.03,0,-0.075],g+[0.03,0,0.075]],[.027,.027],'Wrist.L',leather_d,6))
     print('лук: концы',np.round(path[0]-src.pos('Wrist.L'),3),np.round(path[-1]-src.pos('Wrist.L'),3))
-    write_glb(out,src,[merge('archer',ps,True)],ANIMS)
+    return ps,c,path
+
+def archer(src,out):
+    write_glb(out,src,[merge('archer',bowman(src,MOSS)[0],True)],ANIMS)
+
+def marksman(src,out):
+    """сильный лучник: тёмно-синий с золотом, латный наплечник, на луке золотые накладки, на капюшоне обруч с пером"""
+    ps,c,path=bowman(src,dict(MOSS,cloth='#2f4668',cloth_d='#1b2740',leather='#4a3a34',leather_d='#2c2422',sash='#c0913a',wood='#6e2f24',feather='#e8c25a'),1.35)
+    gold=hexc('#c0913a'); bk.STEEL,bk.STEEL_D=hexc('#8f97a0'),gold; ps+=pauldron(src,'L')
+    ps+=mantle(src,gold,None,y_top=1.405,drop=0.022,r_top=0.225,r_bot=0.245)
+    for i,j in((0,2),(12,10)): ps.append(tube(src,[path[i],path[(i+j)//2],path[j]],[.019,.024,.026],'Wrist.L',gold,6))
+    # обруч и перо
+    ps.append(ring_part(src,[[[0.139*math.sin(t),y+0.02*math.cos(t),0.035+0.150*math.cos(t)] for t in np.linspace(0,2*math.pi,16,endpoint=False)] for y in(1.800,1.772)],one(src,'Head'),gold))
+    ps.append(tube(src,[[0.125,1.785,0.03],[0.165,1.89,-0.05],[0.180,1.955,-0.17],[0.170,1.935,-0.29]],[.012,.034,.036,.003],'Head',hexc('#e8e0d0'),5,squash=0.35))
+    write_glb(out,src,[merge('marksman',ps,True)],ANIMS)
+
+def thief(src,out,strong=False):
+    """вор: тёмная одежда в обтяжку, маска, длинный шарф, по кинжалу в каждой руке. У сильного клинки зелёные от яда, на груди склянки"""
+    q=dict(MOSS,cloth='#4b4257',cloth_d='#282331',leather='#3a3036',leather_d='#231d22',coal='#242228',sash='#b06a2c',eyes='#ffd75a')
+    if strong: q.update(cloth='#2b3130',cloth_d='#151a19',leather='#3b3a2c',leather_d='#1f1f18',coal='#191b1c',sash='#5f9a3a',eyes='#a6ff5a')
+    ps,c=ranger(src,q,0.84); scarf=c['sash']; dark=scarf*0.62
+    ps+=collar(src,scarf,y=1.485,r=0.112,h=0.075,lean=0.03)
+    # концы шарфа летят за спиной
+    for x,l in((0.05,0.42),(-0.035,0.56)):
+        ps.append(ring_part(src,[[[x-w,y,z],[x+w,y,z-0.012]] for y,z,w in[(1.51,-0.075,.030),(1.45,-0.165,.046),(1.45-l*0.5,-0.215,.050),(1.45-l,-0.245,.040)]],one(src,'Chest'),scarf if x>0 else dark,False))
+    # маска до глаз
+    ps.append(ring_part(src,[[[r*math.sin(t),y,0.040+(r+0.012)*math.cos(t)] for t in np.linspace(-1.2,1.2,8)] for y,r in[(1.678,.112),(1.63,.114),(1.575,.092)]],one(src,'Head'),c['leather_d'],False))
+    steel=None
+    if strong:
+        steel=hexc('#7dff4a')
+        ps.append(ring_part(src,[[[x,y,z],[x-0.045,y-0.03,z]] for x,y,z in [(0.13,1.50,0.10),(0.07,1.42,0.205),(-0.02,1.29,0.225),(-0.11,1.17,0.17)]],one(src,'Chest'),c['leather'],False))
+        for x,y,z in((0.055,1.40,0.225),(0.0,1.31,0.240),(-0.055,1.23,0.215)): ps.append(blob(src,[x,y,z],0.032,'Chest',steel,0.7,6,(0.8,1.2,0.8)))
+        bk.STEEL,bk.STEEL_D=hexc('#3d4442'),hexc('#262b2a')
+        for s in 'LR': ps+=pauldron(src,s)
+    for s in 'RL': ps.append(weapon(src,'dagger',s,(1.55,1.30,1.7),-1 if s=='L' else 1,steel))
+    write_glb(out,src,[merge('thief',ps,True)],ANIMS)
+
+def kettle(src,brim,rim):
+    """шлем с широкими полями: сверху виден круг, ни с кем не спутать"""
+    ring=lambda y,r:[[r*math.sin(t),y-0.012*math.cos(2*t),0.050+r*1.04*math.cos(t)] for t in np.linspace(0,2*math.pi,18,endpoint=False)]
+    return [ring_part(src,[ring(1.800,.128),ring(1.758,.262)],one(src,'Head'),brim),ring_part(src,[ring(1.758,.262),ring(1.744,.250)],one(src,'Head'),rim),ring_part(src,[ring(1.744,.250),ring(1.770,.128)],one(src,'Head'),bk.IRON)]
+
+def spearman(src,out,strong=False):
+    """копейщик: зелёно-синяя накидка, шлем с полями, щит того же цвета. Сильный: чернёная сталь с золотом, султан на шлеме, вымпел на копье"""
+    if strong: bk.STEEL,bk.STEEL_D,bk.IRON=hexc('#565c68'),hexc('#343943'),hexc('#262a31')
+    else: bk.STEEL,bk.STEEL_D,bk.IRON=hexc('#8f97a0'),hexc('#565d67'),hexc('#3b4049')
+    teal,teal_d=(hexc('#1f5a5c'),hexc('#0f2f33')) if strong else (hexc('#3d8280'),hexc('#1f4648')); gold=hexc('#a07432'); white=hexc('#d8d2c0'); mark=gold if strong else white
+    ps=body(src,teal)+skirt(src,1.03,0.52,0.190,0.325,0.30,0.42,20,5,teal,teal_d,folds=7,amp=0.08,rag=0.02)
+    ps+=skirt(src,1.03,0.56,0.186,0.300,0,0,6,5,mark,mark*0.6,folds=5,amp=0.05,rag=0.015,front=(0.42,0.44))
+    ps+=belt(src,1.035,0.07,0.180,0.152,0.052,bk.LEATHER)+collar(src,gold if strong else bk.STEEL_D,y=1.47,r=0.118,h=0.05,lean=0.02)
+    for s,q in(('L',1),('R',-1)):
+        for p in pauldron(src,s):
+            if strong: m=np.array([q*0.225,1.45,0.058]); p['V']=(p['V']-m)*1.22+m
+            ps.append(p)
+    ps+=helmet(src,False)+kettle(src,bk.STEEL,gold if strong else bk.STEEL_D)
+    if strong:
+        for a in(-0.35,0,0.35): ps.append(tube(src,[[0.02*a,1.89,0.02],[0.10*a,2.02,-0.04],[0.26*a,2.04,-0.17],[0.34*a,1.93,-0.30]],[.014,.036,.040,.003],'Head',teal if a else white,5,squash=0.5))
+    ps+=shield(src,teal,gold if strong else bk.STEEL,mark)
+    pole=[weapon(src,'spear','R',(1.55,1.06,1.55))]
+    if strong:                                                                     # вымпел под наконечником
+        c=src.pos('Wrist.R'); k=src.pos('Middle2.R'); f=np.array([k[0]+0.024,k[1]-0.033,(src.pos('Index2.R')[2]+src.pos('Pinky2.R')[2])/2])
+        pole.append(ring_part(src,[[f+[0.0,0.0,1.17],f+[0.0,0.0,1.00]],[f+[0.03,-0.14,1.15],f+[0.03,-0.13,1.00]],[f+[0.0,-0.30,1.09],f+[0.0,-0.29,1.05]]],one(src,'Wrist.R'),hexc('#c23a2c'),False))
+    write_glb(out,src,[merge('spearman',ps,True)],ANIMS,[merge('Spear',pole,True)])
+
+def hammerer(src,out):
+    """молотобоец: ржавое железо и мех, шлем ведром, огромные наплечники, кожаный фартук, двуручный молот"""
+    bk.STEEL,bk.STEEL_D,bk.IRON=hexc('#7a736c'),hexc('#4b4540'),hexc('#2f2b29'); rust,rust_d=hexc('#a3562a'),hexc('#55290f'); fur=hexc('#8d7a62'); hide=hexc('#5a4130')
+    ps=body(src,rust)+skirt(src,1.03,0.44,0.205,0.375,0.30,0.46,20,6,rust,rust_d,folds=8,amp=0.09,rag=0.05)
+    ps+=skirt(src,1.05,0.46,0.205,0.330,0,0,8,6,hide,hide*0.6,folds=4,amp=0.05,rag=0.03,front=(0.62,0.70))
+    ps+=belt(src,1.050,0.11,0.205,0.178,0.052,bk.IRON)+[blob(src,[0,1.050,0.250],0.062,'Hips',bk.STEEL,0.0,8,(1,1,0.5))]
+    # бочонок кирасы: он шире всех
+    ps.append(ring_part(src,[[[w*math.sin(t),y,0.040+d*math.cos(t)] for t in np.linspace(0,2*math.pi,14,endpoint=False)] for y,w,d in [(1.50,.150,.140),(1.42,.215,.200),(1.28,.232,.228),(1.14,.205,.195),(1.06,.190,.180)]],one(src,'Chest'),bk.STEEL,True))
+    r=np.random.default_rng(5)
+    for k in range(16):                                                            # меховой ворот
+        t=2*math.pi*k/16; c=np.array([0.185*math.sin(t),1.500+0.012*r.normal(),0.030+0.165*math.cos(t)]); w=np.array([math.sin(t),0,math.cos(t)])
+        ps.append(tube(src,[c-w*0.05+[0,0.03,0],c+w*0.02+[0,0.02,0],c+w*0.10+[0,-0.06-0.03*r.random(),0]],[.034,.048,.004],'Chest',fur*(0.85+0.3*r.random()),5))
+    for s,q in(('L',1),('R',-1)):
+        for p in pauldron(src,s):
+            m=np.array([q*0.225,1.45,0.058]); p['V']=(p['V']-m)*[1.62,1.55,1.72]+m+[q*0.035,-0.005,0]; ps.append(p)
+    # ведро вместо шлема с клювом: плоский верх, крест на лице
+    ring=lambda y,k:[[k*0.150*math.sin(t),y,0.050+k*0.165*math.cos(t)] for t in np.linspace(0,2*math.pi,12,endpoint=False)]
+    ps+=helmet(src,False)
+    ps.append(ring_part(src,[ring(1.925,0.02),ring(1.920,0.86),ring(1.880,1.00),ring(1.74,1.06),ring(1.715,1.06)],one(src,'Head'),bk.STEEL))
+    ps.append(ring_part(src,[ring(1.79,1.09),ring(1.745,1.11)],one(src,'Head'),bk.IRON))
+    ps.append(ring_part(src,[[[x,1.945*1.0 if z<0.18 else y,z] for x in(-0.022,0.022)] for y,z in((1.93,-0.09),(1.93,0.05),(1.93,0.17),(1.86,0.235),(1.60,0.262),(1.50,0.225))],one(src,'Head'),rust,False))
+    ps.append(weapon(src,'hammer','R',(1.75,1.50,2.1)))
+    write_glb(out,src,[merge('hammerer',ps,True)],ANIMS)
 
 if __name__=='__main__':
     king=lambda:Src(sys.argv[2]); hood=lambda:Src(sys.argv[1]); out=sys.argv[3]
-    shieldman(king(),hood(),out+'/knight_shield.glb'); heavy(king(),hood(),out+'/knight_heavy.glb'); archer(hood(),out+'/archer.glb')
+    made=dict(knight_shield=lambda f:shieldman(king(),hood(),f),knight_heavy=lambda f:heavy(king(),hood(),f),archer=lambda f:archer(hood(),f),
+        knight_spear=lambda f:spearman(king(),f),knight_spear_strong=lambda f:spearman(king(),f,True),knight_hammer=lambda f:hammerer(king(),f),
+        marksman=lambda f:marksman(hood(),f),thief=lambda f:thief(hood(),f),thief_strong=lambda f:thief(hood(),f,True))
+    for n in sys.argv[4:] or made: made[n](out+'/%s.glb'%n)

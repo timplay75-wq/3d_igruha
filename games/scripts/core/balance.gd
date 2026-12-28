@@ -736,7 +736,7 @@ const KNIGHT_REEL := 3.0          ## и на столько м/с откидыв
 static var BLOWS := {
 	swing = {damage = 15.0, windup = 0.40, lasts = 0.10, time = 0.95, reach = 1.70, angle = 72.0, lock = 0.08, turn = 6.0, walk = 0.75, step = 2.6, push = 2.5, stagger = 0.0},
 	chop = {damage = 34.0, windup = 0.95, lasts = 0.09, time = 1.80, reach = 1.95, angle = 26.0, lock = 0.24, turn = 3.2, walk = 0.35, step = 4.5, push = 7.0, stagger = 0.35},
-	lunge = {damage = 15.0, windup = 0.45, lasts = 0.36, time = 1.20, reach = 1.40, angle = 50.0, lock = 0.14, turn = 5.0, walk = 0.85, step = 0.0, push = 4.5, stagger = 0.12},
+	lunge = {damage = 15.0, windup = 0.45, lasts = 0.36, time = 1.20, reach = 1.40, angle = 50.0, lock = 0.14, turn = 5.0, walk = 0.85, step = 0.0, push = 4.5, stagger = 0.12, far = LUNGE_FAR, speed = LUNGE_SPEED},
 }
 static var LUNGE_EVERY := 1.5     ## чаще этого один рыцарь не рвётся, секунд
 const LUNGE_SPEED := 16.5
@@ -755,6 +755,30 @@ static var BLOWS_OF := {
 		lunge = {damage = 22.0, windup = 0.62, time = 1.45, reach = 1.75, push = 7.0, stagger = 0.2},
 	},
 	archer = {shot = {damage = 14.0, windup = 1.10, lasts = 0.0, time = 1.50, reach = 0.0, angle = 0.0, lock = 0.20, turn = 2.6, walk = 0.25, step = 0.0, push = 3.0, stagger = 0.10}},
+	# копейщик: укол достаёт дальше меча, но не того, кто уже вплотную (near). Разбег готовится долго и идёт насквозь, до конца пути
+	spear = {
+		swing = {damage = 14.0, windup = 0.50, lasts = 0.10, time = 1.15, reach = 2.60, near = 0.75, angle = 11.0, lock = 0.10, turn = 4.5, walk = 0.5, step = 2.0, push = 5.0, stagger = 0.0},
+		bash = {damage = 8.0, windup = 0.38, lasts = 0.12, time = 0.95, reach = 1.30, angle = 55.0, lock = 0.08, turn = 5.0, walk = 0.6, step = 4.0, push = 11.0, stagger = 0.35},
+		lunge = {damage = 26.0, windup = 0.95, lasts = 0.62, time = 2.57, hit_to = 2.12, reach = 1.90, angle = 22.0, lock = 0.22, turn = 3.0, walk = 0.15, push = 9.0, stagger = 0.30, far = 8.5, speed = 14.0, through = true},
+	},
+	spear_strong = {
+		swing = {damage = 19.0, windup = 0.46, lasts = 0.10, time = 1.05, reach = 2.80, near = 0.75, angle = 11.0, lock = 0.10, turn = 4.5, walk = 0.5, step = 2.5, push = 6.0, stagger = 0.10},
+		bash = {damage = 11.0, windup = 0.36, lasts = 0.12, time = 0.90, reach = 1.40, angle = 55.0, lock = 0.08, turn = 5.0, walk = 0.6, step = 5.0, push = 12.0, stagger = 0.40},
+		lunge = {damage = 34.0, windup = 0.90, lasts = 0.66, time = 2.56, hit_to = 2.10, reach = 2.05, angle = 22.0, lock = 0.20, turn = 3.0, walk = 0.15, push = 11.0, stagger = 0.40, far = 9.5, speed = 14.5, through = true},
+		throw = {damage = 36.0, windup = 0.95, lasts = 0.0, time = 1.60, reach = 0.0, angle = 0.0, lock = 0.20, turn = 3.0, walk = 0.0, step = 0.0, push = 9.0, stagger = 0.40, flies = 22.0, wide = 0.18, hard = true},
+	},
+	# молотобоец: размах отбрасывает так, что о стену больно, а удар в землю идёт волной (QUAKE)
+	hammer = {
+		swing = {damage = 26.0, windup = 0.85, lasts = 0.18, time = 1.85, reach = 2.50, angle = 95.0, lock = 0.16, turn = 2.6, walk = 0.45, step = 3.0, push = 15.0, stagger = 0.35},
+		chop = {damage = 42.0, windup = 1.30, lasts = 0.10, time = 2.50, reach = 2.10, angle = 40.0, lock = 0.30, turn = 2.0, walk = 0.25, step = 7.0, push = 9.0, stagger = 0.50},
+	},
+	marksman = {
+		shot = {damage = 13.0, windup = 0.72, lasts = 0.0, time = 1.05, reach = 0.0, angle = 0.0, lock = 0.16, turn = 3.4, walk = 0.35, step = 0.0, push = 3.0, stagger = 0.10},
+		fan = {damage = 11.0, windup = 1.00, lasts = 0.0, time = 1.50, reach = 0.0, angle = 0.0, lock = 0.20, turn = 2.8, walk = 0.25, step = 0.0, push = 3.0, stagger = 0.10, spread = 13.0},
+		pierce = {damage = 34.0, windup = 1.70, lasts = 0.0, time = 2.30, reach = 0.0, angle = 0.0, lock = 0.24, turn = 2.0, walk = 0.10, step = 0.0, push = 9.0, stagger = 0.35, flies = 32.0, wide = 0.14, hard = true},
+	},
+	thief = {swing = {damage = 6.0, windup = 0.24, lasts = 0.07, time = 0.44, reach = 1.10, angle = 55.0, lock = 0.06, turn = 9.0, walk = 0.95, step = 3.0, push = 1.0, stagger = 0.0}},
+	thief_strong = {swing = {damage = 7.0, windup = 0.22, lasts = 0.07, time = 0.40, reach = 1.15, angle = 55.0, lock = 0.06, turn = 9.0, walk = 0.95, step = 3.0, push = 1.0, stagger = 0.0}},
 }
 
 # щитоносец: пока не бьёт, держит щит перед собой. Сзади и сбоку он обычный рыцарь, только слабее
@@ -789,6 +813,45 @@ const ARROW_SPEED := 25.0
 const ARROW_RADIUS := 0.10
 const ARROW_RANGE := 24.0
 const ARROW_BURNS := 0.8          ## столько метров над горящей землёй, и она сгорела
+# копейщик: щит как у щитоносца, но на уколе открыт
+static var SPEAR_HP := 45.0
+static var SPEAR_STRONG_HP := 81.0
+const SPEAR_SWIFT := 0.86
+const SPEAR_STANDS := 2.3                ## на таком расстоянии от героя хочет стоять
+const SPEAR_LUNGES := 2.4
+const SPEAR_CRASH := 1.4                 ## врезался в стену на разбеге: столько оглушён
+static var SPEAR_THROW_AT := 0.05        ## сильный бросает копьё, когда здоровья осталась такая доля; 0 никогда
+
+# молотобоец
+static var HAMMER_HP := 135.0
+const HAMMER_SWIFT := 0.74
+const HAMMER_HEFT := 2.0
+const HAMMER_OWN := 0.5                  ## своих задевает вполсилы
+static var HAMMER_MIGHT := 0.6           ## сила его ударов против летящих заклинаний, 1 это полный фаербол. 0: не сбивает
+const QUAKE_AHEAD := 1.5                 ## волна идёт от места удара в стольких метрах перед ним
+static var QUAKE_RADIUS := 3.0
+const QUAKE_TIME := 0.22                 ## и расходится за столько секунд
+const QUAKE_EDGE := 0.6                  ## доля урона на краю
+
+# сильный лучник
+static var MARKSMAN_HP := 63.0
+const MARKSMAN_HOP := 4.0                ## раз в столько секунд отскакивает от близкого героя и тут же стреляет
+const ARROW_PIERCES := 0.32              ## тяжёлая стрела и копьё сбивают в полёте всё слабее этого и летят дальше
+
+# вор
+static var THIEF_HP := 32.0
+static var THIEF_STRONG_HP := 58.0
+const THIEF_SWIFT := 1.10
+const THIEF_STRONG_SWIFT := 1.18
+const THIEF_HOPS := 2                    ## рывков подряд
+static var THIEF_REST := 3.0             ## потом столько секунд ни одного
+static var POISON_DPS := 2.0             ## отравленный кинжал; 0: без яда
+const POISON_TIME := 4.0
+const POISON_TICK := 0.5
+static var SMOKE_TIME := 2.0             ## столько его не видно после шашки; 0: шашек нет
+const SMOKE_EVERY := 9.0
+const SMOKE_THROW := 0.30                ## бросок шашки под ноги
+
 const ARROW_MEETS := 0.30         ## в воздухе снаряд сбивает стрелу, пройдя от неё ближе этого, не считая своего размера
 
 # ---------- точность: вовремя нажатый щит и рывок, только у героя ----------

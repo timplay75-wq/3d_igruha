@@ -353,12 +353,13 @@ func bolt(p: Projectile, c: Color) -> void:
 		core.material_override = shared("core%s" % k.to_html(), func() -> StandardMaterial3D: return _bright(k.lerp(Color.WHITE, 0.45), 2.6))
 		g.material_override = shared("bglow%s" % k.to_html(), func() -> ShaderMaterial: return mat(SH_GLOW, {color = k, energy = 0.75}))
 		l.light_color = k
-	paint.call(c)
+	var hue := func() -> Color: return FIRE if p.tint > 0 else IceFx.of(p.source) if p.tint < 0 else _mana_of(p.source)
+	paint.call(c if p.tint == 0 else hue.call())
 	meets(p)
 	# порыв развернул: теперь это снаряд того, кто дунул, и цвет его
-	p.turned.connect(func() -> void: _turned(p); paint.call(_mana_of(p.source)))
+	p.turned.connect(func() -> void: _turned(p); paint.call(hue.call()))
 	p.burst.connect(func(at: Vector3, normal: Vector3, target: Fighter) -> void:
-		var now := _mana_of(p.source)
+		var now: Color = hue.call()
 		if p.burnt: fire_burst(at, 0.35, 7, 2.4, 0.45); glow(at, FIRE, 1.6, 0.2, 2.4)
 		glow(at, now, 1.5 if target else 1.0, 0.18, 3.5)
 		sparks(at, normal, now, 14 if target else 9, 7.0, 65.0)
@@ -366,6 +367,9 @@ func bolt(p: Projectile, c: Color) -> void:
 
 ## Столкнулся в воздухе с чужим снарядом: короткая вспышка между ними, искры в стороны поперёк пути.
 func meets(p: Projectile) -> void:
+	p.steamed.connect(func(at: Vector3) -> void:
+		IceGroundFx.steam(at, 0.6, 9, 0.7)
+		Sfx.play("ice_hiss", at, -6.0, 1.2))
 	p.clashed.connect(func(at: Vector3) -> void:
 		var side := p.vel.normalized().cross(Vector3.UP)
 		glow(at, Color.WHITE, 2.2, 0.12, 3.2)
@@ -759,14 +763,16 @@ func blade(p: Projectile) -> void:
 ## Разрез, волну и сверло на лету одевает огонь или лёд. paint красит всё в цвет, fire и ice надевают своё и отдают узел, который потом снимут.
 ## Лёд и огонь гасят друг друга через пар: сначала остаётся просто ветер.
 func _wear(p: Projectile, own: Color, paint: Callable, fire: Callable, ice: Callable) -> void:
-	var now := [0, null, null]                             # 0 ветер, 1 огонь, 2 лёд; что надето; след на земле
+	var now := [0, null, null, null]                             # 0 ветер, 1 огонь, 2 лёд; что надето; след на земле
 	var put := func(look: int) -> void:
 		if now[0] == look: return
 		now[0] = look
 		if is_instance_valid(now[1]): (now[1] as Node).queue_free()
 		if is_instance_valid(now[2]): (now[2] as IceGroundFx.Wake).end(); (now[2] as Node).queue_free()
+		if is_instance_valid(now[3]): (now[3] as Node).queue_free()
 		now[1] = null
 		now[2] = null
+		now[3] = null
 		var c := IceFx.of(p.source)
 		paint.call([own, FIRE, Color(c.r * 0.55, c.g * 0.80, c.b)][look])            # лёд берём синее самого льда: дуга яркая, иначе она просто белая
 		if look == 1:
@@ -777,6 +783,7 @@ func _wear(p: Projectile, own: Color, paint: Callable, fire: Callable, ice: Call
 			Sfx.play("wind_ice", p.global_position, -7.0 if p.kind == Projectile.Kind.BLADE else -3.0)
 			now[1] = ice.call()
 			now[2] = IceGroundFx.wake(p)
+			if p.deep: now[3] = DeepWindFx.dress(p)
 	if p.lit: put.call(1)
 	elif p.iced: put.call(2)
 	p.caught_fire.connect(put.bind(1))
@@ -1201,6 +1208,13 @@ func vortex(v: Vortex) -> void:
 	v.add_child(tick)
 	live.call(0.0)
 	v.armed.connect(func() -> void: rim.visible = false; _fuse(v))
+	v.merged.connect(func(at: Vector3) -> void:
+		ring(at, v.radius() * 1.8, air, 0.4, 2.6)
+		glow(at + Vector3.UP * 1.2, air, 3.5, 0.25, 2.2)
+		sparks(at + Vector3.UP * 0.8, Vector3.UP, air, 24, 9.0, 80.0, 1.4, 0.5)
+		add_shake(0.16)
+		Sfx.play("gust", at, 0.0, 0.7))
+	v.swallowed.connect(func(by: Vortex) -> void: v.create_tween().tween_property(v, "global_position", by.global_position, 0.3))
 	v.boomed.connect(func(at: Vector3, radius: float) -> void: body.visible = false; firestorm(at, radius))
 	v.ended.connect(func() -> void:
 		tick.queue_free()

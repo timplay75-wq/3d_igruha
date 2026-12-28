@@ -543,7 +543,7 @@ func _do_plan(it: Intent) -> void:
 			if _bomb and (not is_instance_valid(_bomb) or _bomb.over or _bomb.fuse >= 0.0): _bomb = null
 			if _bomb:
 				var off := _flat(_bomb.global_position - mage.global_position).length()
-				if c >= Balance.VORTEX_BOOM_AT and _aim_ok(7.0) and off > _bomb.boom_radius() * 0.75 and not (_mindful and _own_at(_bomb.global_position, _bomb.boom_radius() + 1.0)) and _flat(_bomb.global_position - _last_pos).length() < _bomb.boom_radius() * 0.7: it.fireball = false
+				if c >= maxf(0.9, Balance.VORTEX_BOOM_AT) and _aim_ok(7.0) and off > _bomb.boom_radius() * 0.75 and not (_mindful and _own_at(_bomb.global_position, _bomb.boom_radius() + 1.0)) and _flat(_bomb.global_position - _last_pos).length() < _bomb.boom_radius() * 0.7: it.fireball = false
 				elif c >= 1.0 and _ball_waits() > 0.8: _bomb = null
 			elif _careless:
 				# не смотрит, что впереди: иногда колонна, иногда враг слишком близко и взрыв достанет обоих

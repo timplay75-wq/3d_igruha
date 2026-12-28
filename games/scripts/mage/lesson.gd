@@ -5,13 +5,13 @@ extends RefCounted
 
 enum { REST, PRESS, CAST }
 
-const HOLD := {flame = 2.0, ice_beam = 2.5, hurricane = 2.5}
+const HOLD := {flame = 2.0, ice_beam = 2.5, hurricane = 2.5, ice_breath = 2.5}
 ## Режимы выбирают отдельно (Duel.foe_mode), для щита есть «под щитом».
 const NOT_HERE: Array[String] = ["shield", "fire_mode", "ice_mode"]
 ## Как целиться: у кого из прежних планов такой же полёт.
 const LIKE := {bolt = AIBrain.Plan.BOLTS, icicle = AIBrain.Plan.BOLTS, fireball = AIBrain.Plan.FIREBALL, blade = AIBrain.Plan.BLADE, vortex = AIBrain.Plan.VORTEX, pillar = AIBrain.Plan.PILLAR}
 ## С какого расстояния бьёт, когда «дерётся». Остальное достаёт с FAR.
-const NEAR := {chill = 1.8, hurricane = 2.2, gust = 2.8, sweep = 3.0, fire_ring = 3.0, flame = 3.4, blade_fan = 3.6, shatter = 4.0, blade = 5.0, wave = 5.0, frost = 5.0, phoenix = 5.0, wind_step = 5.0, ice_beam = 6.0, vortex = 6.5}
+const NEAR := {chill = 1.8, hurricane = 2.2, gust = 2.8, sweep = 3.0, fire_ring = 3.0, ice_breath = 2.8, flame = 3.4, blade_fan = 3.6, shatter = 4.0, wind_pull = 4.5, blade = 5.0, wave = 5.0, frost = 5.0, phoenix = 5.0, wind_step = 5.0, ice_beam = 6.0, vortex = 6.5}
 const FAR := 8.0
 const STRAY := 1.2                    ## отнесло с места дальше этого: в паузе вернётся
 

@@ -52,7 +52,10 @@ func _physics_process(dt: float) -> void:
 	if Balance.HURRICANE_EATS: _juggle(dt)
 	_tick -= dt
 	var bite := _tick <= 0.0
-	if bite: _tick += 0.25
+	if bite: _tick += 0.25; _grind()
+	if bite and cold() and source.frosty() > 1.0 and int(age * 4.0) % 3 == 0:
+		var out := Vector3.FORWARD.rotated(Vector3.UP, age * 5.0) * radius() * 0.75
+		Combat.frost_line(source, global_position + out, global_position + out, 1, 0.5)
 	for m in _inside():
 		var to := flat(m.global_position - global_position)
 		var d := maxf(to.length(), 0.05)
@@ -61,6 +64,15 @@ func _physics_process(dt: float) -> void:
 		var way := out.cross(Vector3.UP) * Balance.HURRICANE_DRAG * minf(1.0, d / 1.5) - out * Balance.HURRICANE_PULL * d / radius()
 		m.shove(way * lerpf(0.5, 1.0, spin) * (0.35 if m.shielded() else 1.0) * m.drawn * 7.0 * dt)
 		if bite: _bite(m, Hit.make(Hit.Kind.VORTEX, Balance.HURRICANE_DPS * 0.25 * (Balance.BLADE_LIT if hot() else 1.0), source, m.chest() - out * m.hit_radius()), 0.25)
+
+## Ледяные стены внутри стачивает, наледь и следы сдувает и чуть сносит по кругу. Горящий топит всё это быстрее.
+func _grind() -> void:
+	var with := 1 if hot() else -1 if cold() else 0
+	Combat.smash(source, global_position, global_position, radius() * 0.9, Balance.GALE_STORM * 0.25 * lerpf(0.5, 1.0, spin), with, 0.12)
+	for q in Combat.fields(self):
+		if q is IceTrace and not (q as IceTrace).kept and q.covers(global_position, global_position, radius() * 0.8):
+			var out := flat(q.global_position - global_position).normalized()
+			q.global_position = Combat.clamp_to_arena(q.global_position + (out.cross(Vector3.UP) + out * 0.6) * Balance.HURRICANE_DRIFTS * 0.25)
 
 func _inside() -> Array[Fighter]:
 	var out: Array[Fighter] = []
@@ -71,7 +83,7 @@ func _inside() -> Array[Fighter]:
 func _bite(m: Fighter, h: Hit, part: float) -> void:
 	h.breaks_cast = h.stagger > 0.0
 	h.burns = hot()
-	h.chill = Balance.HURRICANE_CHILL * part if cold() else 0.0
+	h.chill = Balance.HURRICANE_CHILL * source.frosty() * part if cold() else 0.0
 	h.skill = skill
 	h.again = _bit
 	if source.against(m): _bit = true
@@ -82,15 +94,15 @@ func _gather(dt: float) -> void:
 	heat = maxf(0.0, heat - Balance.HURRICANE_COOLS * dt)
 	frost = maxf(0.0, frost - Balance.HURRICANE_COOLS * dt)
 	match source.gale(true):
-		1: warm(2.0, source)
-		-1: cool(2.0, source)
+		1: warm(Balance.HURRICANE_KEEPS * dt, source)
+		-1: cool(Balance.HURRICANE_KEEPS * dt, source)
 	var far := radius() * 0.8
 	for p in get_tree().get_nodes_in_group("pillars"):
 		if (p as FirePillar).burning() and flat((p as FirePillar).global_position - global_position).length() < (p as FirePillar).radius + far: warm(Balance.HURRICANE_TAKES * dt, source)
 	for q in Combat.fields(self):
 		if q == self or not q.covers(global_position, global_position, far): continue
 		if q.hot(): warm(Balance.HURRICANE_TAKES * dt, source)
-		elif q.cold(): cool(Balance.HURRICANE_TAKES * dt, source)
+		elif q.cold(): cool(Balance.HURRICANE_TAKES * (0.2 if q is IceWall else 1.0) * dt, source)   # от стены холодает понемногу: горящий успеет её пожечь
 
 ## Фаерболы. Ветер подхватывает шар, несёт по кругу и отпускает по касательной, когда та смотрит на врага. Шар теперь хозяйский.
 func _juggle(dt: float) -> void:
@@ -117,6 +129,8 @@ func _juggle(dt: float) -> void:
 func release() -> void:
 	if over: return
 	var got := _inside()
+	Combat.smash(source, global_position, global_position, radius(), Balance.GALE_BURST * spin, 1 if hot() else -1 if cold() else 0, spin)
+	for q in Combat.fields(self): if q is FrostStrip or q is IceTrace and not (q as IceTrace).kept: if q.covers(global_position, global_position, radius()): _drift(q)
 	for m in got:
 		var out := flat(m.global_position - global_position).normalized()
 		var h := Hit.make(Hit.Kind.GUST, Balance.HURRICANE_SLAP * spin, source, m.chest() - out * m.hit_radius())
@@ -127,6 +141,13 @@ func release() -> void:
 	over = true
 	burst.emit(got)
 	gone(1.5)
+
+## Бросок сдвигает лёд на земле наружу, не дальше метра.
+func _drift(q: Field) -> void:
+	var out := flat(q.global_position - global_position)
+	if out.length() < 0.2: return
+	var tw := q.create_tween()
+	tw.tween_property(q, "global_position", Combat.clamp_to_arena(q.global_position + out.normalized() * Balance.HURRICANE_DRIFTS * 1.4 * spin), 0.25).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 
 func fade() -> void:
 	if over: return

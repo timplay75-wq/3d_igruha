@@ -12,6 +12,7 @@ var push := Vector3.ZERO          ## толчок, м/с
 var stagger := 0.0                ## на сколько секунд теряется управление
 var breaks_cast := true
 var burns := false                ## поджигает
+var burn_for := Balance.BURN_TIME ## и горит столько секунд
 var heavy := false                ## ломает щит при любой силе
 var ground := false               ## жжёт горящая земля, а не струя
 var held := false                 ## пришлось в щит рыцаря: прошло мало, с ног не сбило

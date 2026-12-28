@@ -7,7 +7,6 @@ const SH_FLOW := preload("res://assets/shaders/ice_flow.gdshader")
 const SH_RAY := preload("res://assets/shaders/ice_ray.gdshader")
 const SH_MARK := preload("res://assets/shaders/hail_mark.gdshader")
 const SH_SHADE := preload("res://assets/shaders/hail_shadow.gdshader")
-const SH_QUAKE := preload("res://assets/shaders/ice_quake.gdshader")
 
 static func _mesh(m: Mesh, mt: Material) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
@@ -62,7 +61,7 @@ static func icicle(p: Projectile, lamp := true) -> void:
 	var way := p.vel.normalized()
 	Fx.meets(p)
 	var root := Node3D.new()
-	root.basis = Basis.looking_at(way)
+	root.basis = Basis.looking_at(way) * Basis.from_scale(Vector3.ONE * p.radius / Balance.ICICLE_RADIUS)
 	p.add_child(root)
 	var body := _mesh(spike(randi() % 3), null)
 	body.scale = Vector3(1.35, 1.35, 1.25)
@@ -665,93 +664,7 @@ static func _hail_broke(at: Vector3, c: Color, stone: bool) -> void:
 	IceFx.mist(at + Vector3.UP * 0.1, 0.45, 4, 0.6, c, 0.16)
 	IceFx.thicket(at, 0.32, 3, 0.42, c, 0.05, 0.45)
 
-# ================================================================ раскол
-## Клин, который вырастает в сведённых руках остриём вниз.
-static func wedge(m: Mage) -> Node3D:
-	var v := m.visual()
-	if v == null: return null
-	var n := _mesh(spike(randi() % 3), IceFx.ice_shared(IceFx.of(m), 1.3))
-	n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	n.scale = Vector3.ONE * 0.02
-	v.add_child(n)
-	return n
-
-const DOWN := Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0))      ## остриё спереди (-Z) теперь смотрит вниз
-
-static func hold_wedge(n: Node3D, mid: Vector3, k: float) -> void:
-	if n == null: return
-	var big := smoothstep(0.0, 0.75, k)
-	n.global_transform = Transform3D(DOWN * Basis.from_scale(Vector3(1.8, 1.8, 1.15) * maxf(0.02, big)), mid + Vector3.DOWN * 0.30 * big)
-
-## w: сама волна (Shatter.Wave). Трещины рисует один лист на земле, вдоль них за валом встают кристаллы.
-static func quake(w: Field) -> void:
-	var c := IceFx.of(w.source)
-	var far: float = w.far
-	var at := w.global_position
-	var time := far / Balance.SHATTER_SPEED
-	var lanes := PackedFloat32Array()
-	for i in 48:
-		var to := Vector3.RIGHT.rotated(Vector3.DOWN, TAU * i / 48.0 - PI)
-		var r := Combat.ray(w, at + Vector3.UP * 0.4, at + Vector3.UP * 0.4 + to * far)
-		# ледяную стену волна снесёт и побежит дальше
-		var stone := not r.is_empty() and not (r.collider.get_parent() is Field and (r.collider.get_parent() as Field).cold())
-		var ground := Place.now.land(at, to, far)
-		lanes.append(minf(Vector2(r.position.x - at.x, r.position.z - at.z).length() + 0.1 if stone else far + 2.2, ground if ground < far else INF))
-	var sheet := _mesh(_plane(), Fx.mat(SH_QUAKE, {color = c, far = far, size = far + 2.0, luck = randf()}))
-	var mt := sheet.material_override as ShaderMaterial
-	mt.set_shader_parameter("lanes", lanes)
-	sheet.scale = Vector3(far + 2.0, 1, far + 2.0)
-	Fx._add(sheet, at + Vector3.UP * 0.045)
-	var tw := sheet.create_tween()
-	# добежала до края, а трещины ещё остывают
-	tw.tween_method(func(k: float) -> void: mt.set_shader_parameter("front", k), 0.0, far * 3.0, time * 3.0)
-	tw.parallel().tween_method(func(k: float) -> void: mt.set_shader_parameter("fade", k), 1.0, 0.0, 0.8).set_delay(time + 0.15)
-	tw.tween_callback(sheet.queue_free)
-	# клин остаётся торчать из земли и рассыпается
-	var stuck := _mesh(spike(randi() % 3), IceFx.ice_shared(c, 1.3))
-	stuck.basis = Basis(Vector3.RIGHT, randf_range(-0.12, 0.12)) * DOWN * Basis.from_scale(Vector3(2.2, 2.2, 1.25))
-	Fx._add(stuck, at + Vector3.UP * 0.42)
-	var gone := stuck.create_tween()
-	gone.tween_interval(0.42)
-	gone.tween_callback(func() -> void: IceFx.shards(at + Vector3.UP * 0.4, Vector3.UP, c, 12, 4.0, 85.0, 0.28, 0.5); stuck.queue_free())
-	for i in 11:
-		var a := TAU * (i + randf_range(-0.25, 0.25)) / 11.0
-		var to := Vector3.RIGHT.rotated(Vector3.DOWN, a - PI)
-		var free := minf(far, lanes[int(fposmod(a / TAU, 1.0) * 48.0) % 48]) - 0.35
-		var d := randf_range(1.2, 1.9)
-		while d < free:
-			_tooth(at + to * d + Vector3(randf_range(-0.2, 0.2), 0, randf_range(-0.2, 0.2)), to, c, d / Balance.SHATTER_SPEED)
-			d += randf_range(1.5, 2.3)
-	IceFx.shards(at + Vector3.UP * 0.15, Vector3.UP, c, 20, 8.5, 72.0, 0.40, 0.6)
-	IceFx.mist(at + Vector3.UP * 0.1, 0.9, 8, 0.8, c, 0.18)
-	Fx.glow(at + Vector3.UP * 0.3, c.lerp(Color.WHITE, 0.4), 2.6, 0.16, 2.6)
-	Fx.light(at + Vector3.UP * 1.0, c, 6.0, 8.5, 0.45)
-	Fx.add_shake(0.34)
-	w.connect("met", func(m: Fighter, cold: float) -> void: _break_cold(m, at, c, cold))
-	w.connect("scattered", func(where: Vector3) -> void:
-		IceFx.shards(where, Vector3.UP, c, 26, 9.0, 95.0, 0.50, 0.8)
-		IceFx.mist(where, 1.1, 10, 0.8, c, 0.20)
-		Fx.glow(where, c.lerp(Color.WHITE, 0.4), 2.6, 0.15, 2.4)
-		Fx.ring(where - Vector3.UP * Balance.CHEST, 2.6, c, 0.3, 2.4)
-		Sfx.play("ice_smash", where, -1.0, 1.15))
-
-## Кристалл, который выбивает из земли, когда мимо проходит вал: вырос, постоял миг и ушёл.
-static func _tooth(at: Vector3, out: Vector3, c: Color, wait: float) -> void:
-	var k := _mesh(IceFx.crystal(randi() % 6), IceFx.ice_shared(c, 1.3))
-	var h := randf_range(0.45, 0.95)
-	var lean := Basis(Vector3.UP.cross(out).normalized(), randf_range(0.15, 0.55)) * Basis(Vector3.UP, randf() * TAU)
-	var full := lean * Basis.from_scale(Vector3(h * 0.75, h, h * 0.75))
-	k.basis = full.scaled_local(Vector3(0.6, 0.02, 0.6))
-	k.visible = false
-	Fx._add(k, at)
-	var tw := k.create_tween()
-	tw.tween_interval(maxf(0.001, wait))
-	tw.tween_callback(k.show)
-	tw.tween_property(k, "basis", full, 0.07).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-	tw.tween_interval(randf_range(0.20, 0.45))
-	tw.tween_property(k, "position", at + Vector3.DOWN * h, 0.20).set_ease(Tween.EASE_IN)
-	tw.tween_callback(k.queue_free)
-
+# ================================================================ раскол: сам всплеск в ManaBurstFx
 ## Волна дошла до бойца: сколько на нём было холода, столько и вылетит льда. Замёрзшего ещё и сам лёд разнесёт (FrostBody).
 static func _break_cold(m: Fighter, from: Vector3, c: Color, cold: float) -> void:
 	var to := Field.flat(m.global_position - from).normalized()

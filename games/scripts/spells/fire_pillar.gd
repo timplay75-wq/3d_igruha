@@ -15,7 +15,7 @@ static func spawn(src: Mage, at: Vector3) -> FirePillar:
 	var p := FirePillar.new()
 	p.source = src
 	p.position = at
-	p.radius = Balance.PILLAR_RADIUS * src.size(Spells.School.FIRE)
+	p.radius = Balance.PILLAR_RADIUS * src.blast()
 	p.burn = Balance.PILLAR_BURN_TIME * src.lasts(Spells.School.FIRE)
 	p._put(src.get_parent())
 	return p

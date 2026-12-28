@@ -21,12 +21,12 @@ func begin() -> void:
 
 func run(dt: float) -> bool:
 	if _charge < 1.0:
-		var step := minf(dt / Balance.SHACKLES_CHARGE, 1.0 - _charge)
-		var need := step * (Balance.SHACKLES_COST_FULL - Balance.SHACKLES_COST_START)
+		var step := minf(dt / Balance.SHACKLES_CHARGE * mage.pace(Spells.School.ICE), 1.0 - _charge)
+		var need := mage.thrift(Spells.School.ICE) * step * (Balance.SHACKLES_COST_FULL - Balance.SHACKLES_COST_START)
 		if mage.mana >= need: mage.mana -= need; _charge += step
 		if _charge > 0.999: _charge = 1.0
 		_click()
-	else: mage.mana = maxf(0.0, mage.mana - Balance.FIREBALL_HOLD * dt)
+	else: mage.mana = maxf(0.0, mage.mana - Balance.FIREBALL_HOLD * mage.thrift(Spells.School.ICE) * dt)
 	if t < Balance.SHACKLES_MIN or held() and (_charge < 1.0 or mage.mana > 0.0): return false
 	throw(_charge)
 	mage.rest(Balance.FIREBALL_RECOVER)
@@ -53,7 +53,8 @@ func _make(c: float) -> Projectile:
 		radius = lerpf(Balance.SHACKLES_RADIUS.x, Balance.SHACKLES_RADIUS.y, c) * mage.size(Spells.School.ICE),
 		damage = lerpf(Balance.SHACKLES_DAMAGE.x, Balance.SHACKLES_DAMAGE.y, c),
 		chill = lerpf(Balance.SHACKLES_CHILL.x, Balance.SHACKLES_CHILL.y, c),
-		bind = lerpf(Balance.SHACKLES_BIND.x, Balance.SHACKLES_BIND.y, c)})
+		bind = lerpf(Balance.SHACKLES_BIND.x, Balance.SHACKLES_BIND.y, c),
+		trace = lerpf(Balance.SHACKLES_TRACE.x, Balance.SHACKLES_TRACE.y, c), trace_slows = c >= 0.5})
 	IceShotsFx.shackles(p)
 	if c >= 1.0: p.burst.connect(func(at: Vector3, n: Vector3, m: Fighter) -> void: if m == null and n != Vector3.UP and not p.eaten and not p.burnt: _scatter(p, at, n))
 	return p
@@ -68,7 +69,7 @@ func _scatter(p: Projectile, at: Vector3, n: Vector3) -> void:
 	for i in Balance.SHACKLES_SHARDS:
 		var a := deg_to_rad(Balance.SHACKLES_FAN) * (2.0 * i / (Balance.SHACKLES_SHARDS - 1) - 1.0 + randf_range(-0.1, 0.1))
 		var s := Projectile.shard(who, id, {vel = out.rotated(Vector3.UP, a) * Balance.WALL_SHARD_SPEED * randf_range(0.85, 1.1), life = Balance.SHACKLES_SHARD_FAR / Balance.WALL_SHARD_SPEED,
-			radius = 0.16, school = Spells.School.ICE, force = Balance.CHIP_MIGHT, damage = Balance.SHACKLES_SHARD_DAMAGE, chill = Balance.SHACKLES_SHARD_CHILL, push = 1.5}, at + n * 0.25)
+			radius = 0.16, school = Spells.School.ICE, force = Balance.CHIP_MIGHT, damage = Balance.SHACKLES_SHARD_DAMAGE, chill = Balance.SHACKLES_SHARD_CHILL, push = 1.5, trace = Balance.CHIP_TRACE}, at + n * 0.25)
 		s.burst.connect(func(_at: Vector3, _n: Vector3, m: Fighter) -> void:
 			if m and scored[0]: s.skill = ""
 			elif m and who.against(m): scored[0] = true)

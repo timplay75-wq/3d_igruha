@@ -16,16 +16,19 @@ var _scored := false                   ## для счёта: одно включ
 
 static func raise(src: Mage, id: String) -> ChillRing:
 	var r := ChillRing.new()
-	r.radius = Balance.CHILL_RADIUS * src.size(Spells.School.ICE)
+	r.radius = r.reach(src)
 	r.place(src, id, flat(src.global_position))
 	return r
+
+## Свой же холод круг не раздувает: его размер решает только режим.
+func reach(who: Mage) -> float: return Balance.CHILL_RADIUS * who._by_mode(Spells.School.ICE, Balance.MODE_WIDE, Balance.MODE_NARROW)
 
 func _physics_process(dt: float) -> void:
 	age += dt
 	if over: return
 	if not source.alive(): end(); return
 	global_position = flat(source.global_position)
-	radius = Balance.CHILL_RADIUS * source.size(Spells.School.ICE)       # режим могли сменить на ходу
+	radius = reach(source)                                               # режим могли сменить на ходу
 	power = minf(1.0, power + Balance.CHILL_RECOVERS * dt)
 	for n in get_tree().get_nodes_in_group("projectiles"):
 		var p := n as Projectile

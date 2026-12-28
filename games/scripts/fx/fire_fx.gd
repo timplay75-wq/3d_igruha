@@ -549,6 +549,7 @@ static func fire_ring(z: RingWave) -> void:
 	z.caught.connect(func(m: Fighter) -> void:
 		_singe(m)
 		if not st.has("hit"): st.hit = true; Fx.hit_stop(0.05))
+	z.pierced.connect(func(at: Vector3) -> void: IceGroundFx.steam(Field.flat(at) + Vector3.UP * 0.6, 0.9, 12, 0.8); Sfx.play("ice_hiss", at, -3.0))
 	z.dropped.connect(func() -> void:
 		pull.emitting = false
 		Fx.fizzle(z.global_position + Vector3.UP * 0.7, Fx.FIRE, 0.6))
@@ -570,6 +571,10 @@ static func fire_ring(z: RingWave) -> void:
 		st.run = minf(st.run, z.front + 0.15)
 		mark.set_shader_parameter("front", maxf(0.01, st.run + st.late * 2.0))
 		mark.set_shader_parameter("fade", clampf(1.0 - st.late * 1.3, 0.0, 1.0))
+		if not z.holes.is_empty():
+			var all := PackedVector2Array(z.holes)
+			all.resize(8)
+			for m: ShaderMaterial in waves + [mark]: m.set_shader_parameter("holes", all); m.set_shader_parameter("hole_n", z.holes.size())
 		for i in waves.size():
 			waves[i].set_shader_parameter("run", st.run + st.late * 3.0 - CREST[i][1] - [0.15, 0.75, 1.35][i])
 			waves[i].set_shader_parameter("now", z.age)

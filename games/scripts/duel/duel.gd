@@ -152,6 +152,7 @@ func _recruit(kind: String) -> Fighter:
 	_brief(f)
 	score.watch(f)
 	f.died.connect(func(_h: Hit) -> void: if team.all(func(q: Fighter) -> bool: return not q.alive()): Fx.moment(f.global_position, 0.10, 0.8, true); _finish(State.WON))
+	f.hurt.connect(func(h: Hit, _d: float) -> void: if h.full and h.source == hero: Fx.full_hit(f.global_position))
 	# раскол разбил лёд на враге и полный фаербол пробил чужой щит
 	f.hurt.connect(func(h: Hit, _d: float) -> void: if h.cracked and h.kind == Hit.Kind.ICE: Fx.moment(f.global_position))
 	if f is Mage: (f as Mage).shield_broken.connect(func(h: Hit) -> void: if h.source == hero and h.kind == Hit.Kind.FIREBALL and h.amount >= Balance.FIREBALL_DAMAGE_MAX * 0.9: Fx.moment(f.global_position, 0.08))

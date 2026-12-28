@@ -169,7 +169,7 @@ static func burns_bolt(n: Node, a: Vector3, b: Vector3) -> bool:
 static func clamp_to_arena(p: Vector3) -> Vector3: return Place.now.hold(p) if Place.now else Place.flat(p)
 
 ## Взрыв. Бьёт всех вокруг, хозяина тоже. direct получает полный урон, остальные долю по расстоянию.
-static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: Hit.Kind, src: Fighter, direct: Fighter, push: float, stagger: float, middle := Balance.FIREBALL_SPLASH, edge := Balance.FIREBALL_SPLASH_EDGE, heavy := false, skill := "") -> void:
+static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: Hit.Kind, src: Fighter, direct: Fighter, push: float, stagger: float, middle := Balance.FIREBALL_SPLASH, edge := Balance.FIREBALL_SPLASH_EDGE, heavy := false, skill := "", full := false) -> void:
 	heat(n, at, at, radius, damage / Balance.FIREBALL_DAMAGE_MAX, src as Mage)
 	for m in fighters(n):
 		if not m.alive(): continue
@@ -186,5 +186,6 @@ static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: 
 		h.stagger = stagger * k
 		h.burns = true
 		h.heavy = heavy
+		h.full = full
 		h.skill = skill
 		m.take_hit(h)

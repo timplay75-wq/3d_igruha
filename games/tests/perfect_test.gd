@@ -64,8 +64,24 @@ func _blades() -> void:
 			await wait(0.03); go[0] = false; await wait(q[1] - 0.03); way = Vector2(0, 1); await press(how); await wait(0.35)
 			check("%s рыцаря, %s вовремя: урон %.0f" % [q[0], how, own], seen == [P.DODGE if how == "dash" else P.SHIELD] and own == 0.0)
 			k.appear(false); k.queue_free()
+## Сколько простоял кадр после попадания героя.
+func stood(k: K, charge: float) -> float:
+	await clean(5.0); Projectile.spawn(h, k, charge, (f.global_position - h.global_position).normalized())
+	var most := 0.0
+	for i in 90: await get_tree().process_frame; most = maxf(most, Fx._stop)
+	return most
 func _time() -> void:
 	Fx.times = true
+	for q: Array in [["фаербол", K.FIREBALL], ["сверло", K.DRILL]]:
+		var part := await stood(q[1], 0.5); var whole := await stood(q[1], 1.0)
+		check("%s: неполный стоит %.3f, полный %.3f" % [q[0], part, whole], part < 0.05 and whole > 0.07)
+	await clean(5.0); act = "shackles"; await wait(1.5); act = ""; var grip := 0.0
+	for i in 90: await get_tree().process_frame; grip = maxf(grip, Fx._stop)
+	check("полные оковы: %.3f" % grip, grip > 0.07)
+	await clean(2.5); act = "hurricane"; await wait(2.2); act = ""; grip = 0.0
+	for i in 60: await get_tree().process_frame; grip = maxf(grip, Fx._stop)
+	check("полный ураган: %.3f" % grip, grip > 0.07)
+	Rules.pick("st_full", 2); check("правило «как было»", await stood(K.FIREBALL, 1.0) < 0.05); Rules.use("new")
 	await clean(9.0); shot(K.BOLT); await press("shield"); var low := 1.0; var frames := 0
 	for i in 40: await get_tree().process_frame; low = minf(low, Engine.time_scale)
 	check("время замерло: %.2f" % low, low < 0.1)

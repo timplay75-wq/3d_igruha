@@ -134,6 +134,7 @@ func release() -> void:
 		var h := Hit.make(Hit.Kind.GUST, Balance.HURRICANE_SLAP * spin, source, m.chest() - out * m.hit_radius())
 		h.push = out * Balance.HURRICANE_THROW * spin
 		h.stagger = Balance.HURRICANE_STUN * spin
+		h.full = spin >= Balance.FULL_AT
 		h.heavy = hot() and spin >= Balance.HURRICANE_HEAVY_AT
 		_bite(m, h, 1.0)
 	over = true

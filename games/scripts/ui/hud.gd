@@ -147,10 +147,10 @@ func _draw_console() -> void:
 	var slots_y := base - SLOT
 	var mana_y := slots_y - 34.0
 	var hp_y := mana_y - 28.0
-	var mk := hero.mana / Balance.MANA
+	var mk := hero.mana / hero.mana_max()
 	var shake := Vector2(sin(_t * 70.0) * 5.0 * _no_mana, 0)
 	var hc := Look.HP.lerp(Look.POISON, 0.7 if hero.poison_left > 0.0 else 0.0).lerp(Look.HEAL, _heal * 0.8)
-	_bar(Rect2(x0 - 40, hp_y, BAR_W + 80, 20), hero.hp / Balance.HP, hc, _hp_old[hero] / Balance.HP)
+	_bar(Rect2(x0 - 40, hp_y, BAR_W + 80, 20), hero.hp / hero.hp_max, hc, _hp_old[hero] / hero.hp_max)
 	_bar(Rect2(x0 - 40 + shake.x, mana_y, BAR_W + 80, 15), mk, Look.MANA.lerp(Color(1, 0.35, 0.3), _no_mana * 0.8))
 	_text(Look.BOLD, Vector2(x0 - 40, hp_y + 17), "%d" % ceili(hero.hp), 20, Look.PALE, HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 4)
 	var cold := "Ты замёрз" if hero.frozen() else "Ноги примёрзли" if hero.bound_left > 0.0 else "Холод сковывает" if hero.chill > 0.35 else ""
@@ -210,7 +210,7 @@ func _draw_potion(at: Vector2) -> void:
 	_keycap(Vector2(at.x, at.y + SLOT - 8), SLOT, Settings.hint("potion"))
 
 func _draw_dash(at: Vector2) -> void:
-	for i in Balance.DASH_CHARGES:
+	for i in hero.dash_max():
 		var r := Rect2(at + Vector2(i * 40.0, 14), Vector2(44, 44))
 		var k := clampf(hero.dash_charges - i, 0.0, 1.0)
 		layer.draw_texture_rect(icons.dash, r, false, Color(0.32, 0.38, 0.47, 0.6))
@@ -235,7 +235,7 @@ func _draw_foe(foe: Fighter) -> void:
 		var r := Rect2(p - Vector2(w * 0.5, 22), Vector2(w, 13)) if m else Rect2(p - Vector2(w * 0.5, 6), Vector2(w, 10))
 		_bar(r, foe.hp / foe.hp_max, Look.HP, _hp_old[foe] / foe.hp_max)
 		if m == null: return
-		_bar(Rect2(r.position + Vector2(6, 17), Vector2(w - 12, 9)), m.mana / Balance.MANA, Look.MANA_FOE)
+		_bar(Rect2(r.position + Vector2(6, 17), Vector2(w - 12, 9)), m.mana / m.mana_max(), Look.MANA_FOE)
 		for i in m.potions_max: draw_circle(Vector2(p.x + (i - (m.potions_max - 1) * 0.5) * 13.0, r.position.y - 9), 4.0, Look.HEAL if i < m.potions else Color(0.2, 0.24, 0.3, 0.8))
 	else:
 		# враг за краем экрана: стрелка у границы

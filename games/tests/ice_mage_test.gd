@@ -19,7 +19,7 @@ func _ready() -> void:
 		var got: Array = await fight(rank, 40.0)
 		var mine: Array = IceWits.skills(rank).map(func(p: int) -> String: return IceWits.ID[p])
 		var alien := got.filter(func(id: String) -> bool: return not mine.has(id) and not id in ["fist", "fists", "punch", "melee", "shield"])
-		check("уровень %d: применил %s, чужого %s" % [rank, got, alien], alien.is_empty() and mine.filter(got.has).size() >= 2)
+		check("уровень %d: применил %s, чужого %s" % [rank, got, alien], alien.is_empty() and mine.filter(got.has).size() >= 2 and (rank == 1 or got.has("shatter")))      # раскол: копит лёд и взрывает
 	# враг стоит под щитом: оковы ломают его, при любом из правил, где они это умеют
 	for at: float in [0.25, 1.0]:
 		Balance.SHACKLES_HEAVY_AT = at; var broke := [0]

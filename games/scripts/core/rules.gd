@@ -479,6 +479,9 @@ const TABLE: Array[Array] = [
 		["вдвое короче", {HIT_STOPS = 0.5}],
 		["как было", {HIT_STOPS = 1.0}],
 		["нет", {HIT_STOPS = 0.0}]], 0],
+	["gear", STYLE, "Вещи героя", [
+		["помогают в бою", {GEAR = true}],
+		["только для вида, как было", {GEAR = false}]], 0],
 	["st_hush", STYLE, "Звук при замедлении", [
 		["глохнет", {HUSH = true}],
 		["обычный", {HUSH = false}]], 0],

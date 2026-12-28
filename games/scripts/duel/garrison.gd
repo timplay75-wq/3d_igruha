@@ -220,7 +220,7 @@ func _recover(g: Guard, dt: float) -> void:
 	if g.rest < FORGETS: return
 	_set_mood(g, Mood.CALM)
 	g.who.hp = g.who.hp_max
-	if g.who is Mage: g.mage().potions = g.mage().potions_max; g.mage().mana = Balance.MANA
+	if g.who is Mage: g.mage().potions = g.mage().potions_max; g.mage().mana = g.mage().mana_max()
 	if guards.any(func(q: Guard) -> bool: return q.who.alive() and q.mood != Mood.CALM): return
 	alarm = false
 	calmed.emit()

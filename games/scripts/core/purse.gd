@@ -78,7 +78,7 @@ static func save() -> void:
 	c.save(PATH)
 
 static func _load() -> void:
-	owned = {mana_rings = true}                                       # с ними герой начинает
+	owned = {}
 	var c := ConfigFile.new()
 	if c.load(PATH) != OK: return
 	coins = maxi(0, int(c.get_value("purse", "coins", coins)))

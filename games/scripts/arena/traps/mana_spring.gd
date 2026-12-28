@@ -16,7 +16,7 @@ func _physics_process(dt: float) -> void:
 	for m in _living():
 		var g := m as Mage
 		if g == null or Vector2(g.global_position.x - global_position.x, g.global_position.z - global_position.z).length() > radius: continue
-		if g.mana < Balance.MANA: g.mana = minf(Balance.MANA, g.mana + MORE * dt); busy = true
+		if g.mana < g.mana_max(): g.gain(MORE * dt); busy = true
 	_full = move_toward(_full, 1.0 if busy else 0.0, dt * 3.0)
 	if _light: _light.light_energy = 1.6 + 2.6 * _full; _glow.set_shader_parameter("power", 0.5 + 0.9 * _full)
 

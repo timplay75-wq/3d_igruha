@@ -71,6 +71,7 @@ func _ready() -> void:
 	var shop := life.shop; shop._choose("head", "helmet"); check("примерка не надевает", not Wardrobe.worn.has("head") and shop._stage != null)
 	Purse.coins = Purse.price("helmet") - 1; shop.refresh(); shop._buy(); check("не хватает денег: не продал", not Purse.has("helmet"))
 	Purse.coins = 1000; shop._buy(); check("купил и надел", Purse.has("helmet") and Wardrobe.worn.get("head") == "helmet" and Purse.coins == 1000 - Purse.price("helmet"))
+	check("шлем даёт здоровье: %.0f" % h.hp_max, h.hp_max == Balance.HP + Wardrobe.THINGS.helmet.gives.hp)
 	shop._sell(); check("продал за полцены и снял", not Purse.has("helmet") and not Wardrobe.worn.has("head") and Purse.coins == 1000 - Purse.price("helmet") + Purse.back("helmet"))
 	shop._choose("potions", Shop.FLASK); shop._buy(); shop._buy(); shop._buy()
 	check("склянок только две: %d" % Purse.flasks, Purse.flasks == Purse.FLASKS and h.potions_max == Balance.POTIONS + 2 and h.potions == h.potions_max)

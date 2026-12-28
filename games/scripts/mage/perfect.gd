@@ -45,7 +45,7 @@ func returns(p: Projectile) -> bool:
 func _reward(at: Vector3) -> void:
 	if _paid: return
 	_paid = true
-	if Balance.PERFECT_MANA > 0.0: me.mana = minf(Balance.MANA, me.mana + Balance.SHIELD_RAISE + Balance.PERFECT_MANA)
+	if Balance.PERFECT_MANA > 0.0: me.gain(me.skill_cost(Mage.Skill.SHIELD) + Balance.PERFECT_MANA)
 	me.perfected.emit(Kind.SHIELD, at)
 
 # ------------------------------------------------------------ рывок
@@ -61,8 +61,8 @@ func tick() -> void:
 	if me.clock < _escapes_at: return
 	_escapes_at = INF
 	_dodged_at = me.clock
-	me.dash_charges = minf(Balance.DASH_CHARGES, me.dash_charges + Balance.DODGE_DASH)
-	me.mana = minf(Balance.MANA, me.mana + Balance.DODGE_MANA)
+	me.dash_charges = minf(me.dash_max(), me.dash_charges + Balance.DODGE_DASH)
+	me.gain(Balance.DODGE_MANA)
 	_rush_until = me.clock + Balance.DODGE_RUSH_TIME
 	me.perfected.emit(Kind.DODGE, me.chest())
 

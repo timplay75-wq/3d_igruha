@@ -37,6 +37,29 @@ const PUNCH_LUNGE := 5.5
 const PUNCH_STAGGER := 0.20
 const PUNCH_KNOCKBACK := 7.5      ## только третий удар
 
+# ---------- оружие героя ----------
+static var GEAR := true           ## вещи героя помогают в бою; иначе только для вида
+## damage: три удара серии. hit_at: когда удар долетает, time и last: сколько длятся первые два и третий. arc: градусов в каждую сторону.
+## mana: сколько маны даёт каждый удар, если попал. Кулаки берут числа выше.
+const WEAPONS := {
+	dagger = {damage = [5.0, 5.0, 9.0], hit_at = 0.10, time = 0.27, last = 0.46, reach = 2.05, arc = 60.0},
+	daggers = {damage = [4.0, 4.0, 13.0], hit_at = 0.10, time = 0.27, last = 0.46, reach = 2.05, arc = 60.0},
+	sword = {damage = [8.0, 8.0, 13.0], hit_at = 0.15, time = 0.40, last = 0.56, reach = 2.3, arc = 70.0},
+	falchion = {damage = [7.0, 7.0, 12.0], hit_at = 0.15, time = 0.40, last = 0.56, reach = 2.15, arc = 95.0},
+	sword_golden = {damage = [9.0, 9.0, 15.0], hit_at = 0.15, time = 0.40, last = 0.56, reach = 2.3, arc = 70.0},
+	greatsword = {damage = [14.0, 14.0, 22.0], hit_at = 0.26, time = 0.62, last = 0.80, reach = 2.7, arc = 80.0},
+	spear = {damage = [8.0, 8.0, 12.0], hit_at = 0.15, time = 0.42, last = 0.58, reach = 3.1, arc = 22.0},
+	staff = {damage = [6.0, 6.0, 10.0], hit_at = 0.15, time = 0.40, last = 0.56, reach = 2.3, arc = 65.0, mana = [5.0, 5.0, 9.0]},
+	staff_orb = {damage = [5.0, 5.0, 9.0], hit_at = 0.15, time = 0.40, last = 0.56, reach = 2.3, arc = 65.0, mana = [3.0, 3.0, 5.0]},
+	wand = {damage = [3.0, 3.0, 6.0], hit_at = 0.10, time = 0.27, last = 0.46, reach = 1.95, arc = 60.0},
+}
+const GEAR_REST := 4.0            ## лечащая вещь ждёт столько секунд после раны
+const GEAR_BRUSH := 0.75          ## плащ задевает в рывке тех, кто ближе этого, не считая тел
+const GEAR_BRUSH_FIRE := 6.0
+const GEAR_BRUSH_COLD := 3.0
+const GEAR_AMBUSH := 1.2          ## столько после рывка ждёт усиленный удар
+const GEAR_FLEET := 1.2           ## и столько длится разбег
+
 # ---------- зелья ----------
 const POTIONS := 3
 const POTION_HEAL := 45.0

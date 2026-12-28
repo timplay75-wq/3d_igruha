@@ -13,7 +13,7 @@ func snap(n: String) -> void:
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [o.out, n]); print("снято ", n)
 func put(x: float, z: float, at: Vector3) -> void: h.reset(Vector3(x, 0, z), at); h.control = true; look = at; duel.camera.zoom = 1.0
 func _ready() -> void:
-	Purse.keeps = false; Purse.coins = 340; Purse.owned = {hat = true, mana_rings = true}; Purse.flasks = 0; Duel.hurry = true
+	Purse.keeps = false; Purse.coins = 340; Purse.owned = {hat = true, mana_rings = true, sword = true}; Purse.flasks = 0; Duel.hurry = true
 	for s in OS.get_cmdline_user_args(): if s.contains("="): o[s.get_slice("=", 0)] = s.get_slice("=", 1)
 	Settings.reset_keys(false); Settings.map = "arena"; Kit.slots.assign(["bolt", "fireball", "flame", "gust", "shield"])
 	Wardrobe.worn = {look = "guy", wrists = "mana_rings"}; Settings.shake = 0.0
@@ -43,8 +43,8 @@ func _ready() -> void:
 	if "talk" in on:
 		put(-9.0, -1.35, Vector3(-9.6, 0, -3.3)); await quick(20); await snap("near"); duel.village.meet(duel.village.near); await quick(140); await snap("talk")
 		if "shop" in on:
-			duel.village.talk.chose.emit(0); await quick(10); await snap("shop1"); duel.village.shop._choose("body", "plate_black"); await quick(20); await snap("shop2")
-			duel.village.shop._choose("head", "hat"); await quick(5); await snap("shop3"); duel.village.shop.left_now()
+			duel.village.talk.chose.emit(0); await quick(10); await snap("shop1"); duel.village.shop._choose("right", "greatsword"); await quick(20); await snap("shop2")
+			duel.village.shop._choose("back", "cape_red"); await quick(5); await snap("shop3"); duel.village.shop.left_now()
 		duel.village.stop_talk()
 	if "menu" in on: duel.pause(); await quick(5); await snap("pause"); duel.menu.open("keys"); await quick(5); await snap("keys")
 	Settings.leave()

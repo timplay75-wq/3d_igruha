@@ -232,7 +232,7 @@ func _key_list() -> Control:
 	var walk := " ".join([Settings.hint("up"), Settings.hint("left"), Settings.hint("down"), Settings.hint("right")])
 	var rows := [
 		[walk, "Идти", "целишься мышью"],
-		[Settings.hint("punch"), "Кулаки", "три быстрых удара, сбивают заклинание"],
+		[Settings.hint("punch"), "Удар", "три подряд кулаком или оружием, сбивают заклинание"],
 		[Settings.hint("dash"), "Рывок", "два подряд, маны не стоит"],
 		[Settings.hint("potion"), "Зелье", "пьётся секунду, могут сбить"],
 		["Колесо", "Камера", "ближе и дальше"],

@@ -107,11 +107,8 @@ func refresh() -> void:
 	_details()
 	_try_on()
 
-## Свойство вещи словами. Пока вещь только для вида, вместо него её описание.
-static func perk(id: String) -> String:
-	var all: Script = Wardrobe as Script
-	var s := str(all.call("perk", id)) if all.has_method("perk") else ""
-	return s if s != "" else Wardrobe.THINGS[id].note
+## Что вещь даёт в бою. Ничего не даёт: её описание.
+static func perk(id: String) -> String: return Wardrobe.perk(id) if Wardrobe.perk(id) != "" else str(Wardrobe.THINGS[id].note)
 
 func _name(id: String) -> String: return "Лишняя склянка" if id == FLASK else Wardrobe.THINGS[id].title
 func _price(id: String) -> int: return Purse.flask_price() if id == FLASK else Purse.price(id)
@@ -146,8 +143,12 @@ func _details() -> void:
 		_info.add_child(Ui.note("Она сразу появится на герое, купить можно после примерки. Героя можно крутить мышью.", 24))
 		return
 	_info.add_child(Look.label(_name(_pick), 34, Look.BOLD))
-	if _pick == FLASK: _info.add_child(Ui.note("Навсегда добавляет одно зелье на бой. Сейчас их %d, у торговца осталось %d." % [Balance.POTIONS + Purse.flasks, Purse.FLASKS - Purse.flasks], 24))
-	else: _info.add_child(Ui.note(perk(_pick), 24))
+	if _pick == FLASK: _info.add_child(Ui.note("Навсегда добавляет одно зелье на бой. Сейчас их %d, у торговца осталось %d." % [duel.hero.potions_max, Purse.FLASKS - Purse.flasks], 24))
+	else:
+		var text := Ui.note(perk(_pick), 24)
+		text.add_theme_color_override("font_color", Look.HEAL if Wardrobe.perk(_pick) != "" else Look.DIM)
+		_info.add_child(text)
+		if Wardrobe.perk(_pick) != "": _info.add_child(Ui.note(Wardrobe.THINGS[_pick].note, 21))
 	_info.add_child(Ui.rest())
 	var row := Ui.line(12)
 	_info.add_child(row)
@@ -164,7 +165,7 @@ func _details() -> void:
 func _buy() -> void:
 	if _pick == FLASK:
 		if not Purse.buy_flask(): return
-		duel.hero.potions_max = Balance.POTIONS + Purse.flasks
+		duel.hero.suit_up()
 		duel.hero.potions = duel.hero.potions_max
 		Sfx.flat("coins")
 		refresh()
@@ -182,9 +183,7 @@ func _sell() -> void:
 func _put_on(yes: bool) -> void:
 	if yes: Wardrobe.put(_pick)
 	else: Wardrobe.take(_shelf)
-	# со снаряжением, которое что-то даёт, герой пересчитывает и силы, не только вид
-	if duel.hero.has_method("equip"): duel.hero.call("equip")
-	elif duel.hero.visual(): duel.hero.visual().wear()
+	duel.hero.equip()
 	refresh()
 
 ## На подставке герой уже в выбранной вещи, хотя она ещё не куплена.

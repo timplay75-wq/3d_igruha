@@ -61,7 +61,7 @@ func _physics_process(dt: float) -> void:
 	if not was: Sfx.play("rest", Place.now.rest_at + Vector3.UP)
 	hero.burn_left = 0.0
 	hero.hp = minf(hero.hp_max, hero.hp + HEALS * dt)
-	hero.mana = minf(Balance.MANA, hero.mana + FILLS * dt)
+	hero.gain(FILLS * dt)
 	if hero.potions >= hero.potions_max: return
 	_brew += dt
 	if _brew >= BREWS: _brew = 0.0; hero.potions += 1; hero.healed.emit(0.0)

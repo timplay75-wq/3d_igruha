@@ -205,6 +205,7 @@ func _slash(from: Vector3, dir: Vector3, far: float, dt: float) -> void:
 		h.push = dir * due * trait_of("push") * (charge if kind == Kind.DRILL else 1.0)
 		h.burns = lit
 		h.skill = skill
+		h.full = charge >= Balance.FULL_AT
 		h.chill = due * trait_of("chill") * Balance.ICED_CHILL * (Balance.DEEP_GALE_CHILL if deep else 1.0) if iced else 0.0
 		if kind == Kind.DRILL: h.heavy = charge >= Balance.DRILL_HEAVY_AT; h.stagger = 0.3 * charge
 		sliced.emit(m)
@@ -493,10 +494,10 @@ func _burst(normal: Vector3, target: Fighter) -> void:
 		if not eaten and not burnt: IceTrace.leave(source as Mage, global_position, trace * left, trace_slows)
 		if target and not eaten and not burnt:
 			var h := Hit.make({Spells.School.FIRE: Hit.Kind.FIREBALL, Spells.School.ICE: Hit.Kind.ICE, Spells.School.WIND: Hit.Kind.BLADE}.get(school, Hit.Kind.BOLT), damage, source, global_position)
-			h.skill = skill; h.chill = chill; h.bind = bind; h.freeze = freeze; h.burns = burns; h.stagger = stagger; h.heavy = heavy
+			h.skill = skill; h.chill = chill; h.bind = bind; h.freeze = freeze; h.burns = burns; h.stagger = stagger; h.heavy = heavy; h.full = charge >= Balance.FULL_AT
 			if left < 1.0: h.amount *= left; h.chill *= left; h.bind *= left
 			h.push = vel.normalized() * push
 			target.take_hit(h)
 	elif kind == Kind.FIREBALL and not eaten:
-		Combat.explode(self, global_position, blast(), Balance.fireball_damage(charge), Hit.Kind.FIREBALL, source, target, lerpf(4.0, 10.0, charge), lerpf(0.18, 0.5, charge))
+		Combat.explode(self, global_position, blast(), Balance.fireball_damage(charge), Hit.Kind.FIREBALL, source, target, lerpf(4.0, 10.0, charge), lerpf(0.18, 0.5, charge), Balance.FIREBALL_SPLASH, Balance.FIREBALL_SPLASH_EDGE, false, "", charge >= Balance.FULL_AT)
 	queue_free()

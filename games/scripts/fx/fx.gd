@@ -136,6 +136,11 @@ func add_shake(k: float) -> void:
 func hit_stop(sec: float) -> void:
 	_halt(sec * Balance.HIT_STOPS)
 
+## Герой попал полностью заряженной атакой. Время замирает на каждом, кого она задела, но не тянется.
+func full_hit(at: Vector3) -> void:
+	var rig := get_viewport().get_camera_3d() as CameraRig
+	if rig and rig.outside(at) <= 0.0: _halt(Balance.FULL_STOP)
+
 const STOPPED := 0.06
 const SLOWED := 0.30
 

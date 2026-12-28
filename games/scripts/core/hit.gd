@@ -13,6 +13,7 @@ var stagger := 0.0                ## на сколько секунд теряе
 var breaks_cast := true
 var burns := false                ## поджигает
 var burn_for := Balance.BURN_TIME ## и горит столько секунд
+var full := false                 ## от полностью заряженной атаки
 var heavy := false                ## ломает щит при любой силе
 var ground := false               ## жжёт горящая земля, а не струя
 var held := false                 ## пришлось в щит рыцаря: прошло мало, с ног не сбило

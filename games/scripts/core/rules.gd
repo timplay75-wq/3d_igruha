@@ -392,6 +392,10 @@ const TABLE: Array[Array] = [
 	["st_big", STYLE, "Мощные моменты", [
 		["замедляются", {BIG_MOMENTS = true}],
 		["как было", {BIG_MOMENTS = false}]], 0],
+	["st_full", STYLE, "Попал полным зарядом", [
+		["микростоп", {FULL_STOP = 0.09}],
+		["подольше", {FULL_STOP = 0.14}],
+		["как было", {FULL_STOP = 0.0}]], 0],
 	["st_stops", STYLE, "Стоп-кадры от ударов", [
 		["вдвое короче", {HIT_STOPS = 0.5}],
 		["как было", {HIT_STOPS = 1.0}],

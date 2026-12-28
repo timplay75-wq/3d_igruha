@@ -13,7 +13,7 @@ var _music_want := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for b: String in ["Sfx", "Music"]:
+	for b: String in ["Sfx", "Music", "Clear"]:
 		if AudioServer.get_bus_index(b) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
@@ -23,6 +23,12 @@ func _ready() -> void:
 		var lim := AudioEffectHardLimiter.new()
 		lim.ceiling_db = -0.5
 		AudioServer.add_bus_effect(0, lim)
+	# при замедлении шум боя и музыка глохнут, а шина Clear остаётся чистой
+	for b: String in ["Sfx", "Music"]:
+		var i := AudioServer.get_bus_index(b)
+		if AudioServer.get_bus_effect_count(i) > 0: continue
+		AudioServer.add_bus_effect(i, AudioEffectLowPassFilter.new())
+		AudioServer.set_bus_effect_enabled(i, 0, false)
 	for f in ResourceLoader.list_directory(DIR):
 		if not (f.ends_with(".wav") or f.ends_with(".ogg")): continue
 		var n := f.get_basename()
@@ -84,15 +90,26 @@ func _player(n: String, vol: float, pitch: float) -> AudioStreamPlayer3D:
 	return p
 
 ## Звук без места: меню, начало боя, победа.
-func flat(n: String, vol := 0.0) -> void:
+func flat(n: String, vol := 0.0, bus := "Sfx") -> void:
 	if DisplayServer.get_name() == "headless": return
 	var p := AudioStreamPlayer.new()
 	p.stream = _pick(n)
-	p.bus = "Sfx"
+	p.bus = bus
 	p.volume_db = vol
 	add_child(p)
 	p.finished.connect(p.queue_free)
 	p.play()
+
+## Тоже без места, но при замедлении не глохнет.
+func clear(n: String, vol := 0.0) -> void: flat(n, vol, "Clear")
+
+## Насколько мир оглох: 0 слышно как всегда, 1 глухо и ниже.
+func hush(k: float) -> void:
+	AudioServer.playback_speed_scale = lerpf(1.0, 0.62, k)
+	for b: String in ["Sfx", "Music"]:
+		var i := AudioServer.get_bus_index(b)
+		AudioServer.set_bus_effect_enabled(i, 0, k > 0.0)
+		(AudioServer.get_bus_effect(i, 0) as AudioEffectLowPassFilter).cutoff_hz = 20000.0 * pow(0.035, k)
 
 func ui(n: String) -> void: flat("ui_" + n)
 func music(k: float) -> void: _music_want = k

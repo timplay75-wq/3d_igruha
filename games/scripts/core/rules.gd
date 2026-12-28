@@ -8,6 +8,7 @@ const FOES := "Маги"
 const ICE := "Лёд"                     ## появились в 0.8.0
 const MODES := "Режимы"
 const MORE := "Новые скиллы"
+const STYLE := "Стиль"                 ## появились после 0.9.1
 const KNIGHTS := "Рыцари"              ## появились в 0.5.0, первый вариант здесь тоже предлагаемый
 
 ## id, раздел, название, варианты [подпись, числа], какой предлагаю
@@ -356,9 +357,45 @@ const TABLE: Array[Array] = [
 	["kn_hops", KNIGHTS, "Рыцарь с мечом и лучник", [
 		["отскакивают раз в 5 с", {KNIGHT_HOPS = true}],
 		["не умеют, как было", {KNIGHT_HOPS = false}]], 0],
+	["st_shield", STYLE, "Идеальный щит", [
+		["0,15 с", {PERFECT_SHIELD = 0.15}],
+		["0,1 с, трудно", {PERFECT_SHIELD = 0.10}],
+		["0,25 с, легко", {PERFECT_SHIELD = 0.25}],
+		["выключен", {PERFECT_SHIELD = 0.0}]], 0],
+	["st_back", STYLE, "Снаряд в идеальный щит", [
+		["летит назад", {PERFECT_RETURNS = true}],
+		["гаснет", {PERFECT_RETURNS = false}]], 0],
+	["st_mana", STYLE, "Мана за точность", [
+		["немного", {PERFECT_MANA = 8.0, DODGE_MANA = 5.0}],
+		["побольше", {PERFECT_MANA = 16.0, DODGE_MANA = 10.0}],
+		["нет", {PERFECT_MANA = 0.0, DODGE_MANA = 0.0}]], 0],
+	["st_dodge", STYLE, "Идеальный рывок", [
+		["0,15 с", {PERFECT_DODGE = 0.15}],
+		["0,1 с, трудно", {PERFECT_DODGE = 0.10}],
+		["0,25 с, легко", {PERFECT_DODGE = 0.25}],
+		["выключен", {PERFECT_DODGE = 0.0}]], 0],
+	["st_gives", STYLE, "Рывок вовремя даёт", [
+		["всё сразу", {DODGE_DASH = 1.0, DODGE_RUSH = 1.3}],
+		["заряд", {DODGE_DASH = 1.0, DODGE_RUSH = 1.0}],
+		["скорость", {DODGE_DASH = 0.0, DODGE_RUSH = 1.3}],
+		["ничего", {DODGE_DASH = 0.0, DODGE_RUSH = 1.0}]], 0],
+	["st_slow", STYLE, "Замедление времени", [
+		["среднее", {SLOW_MO = 1.0}],
+		["долгое", {SLOW_MO = 1.7}],
+		["выключено", {SLOW_MO = 0.0}]], 0],
+	["st_big", STYLE, "Мощные моменты", [
+		["замедляются", {BIG_MOMENTS = true}],
+		["как было", {BIG_MOMENTS = false}]], 0],
+	["st_stops", STYLE, "Стоп-кадры от ударов", [
+		["вдвое короче", {HIT_STOPS = 0.5}],
+		["как было", {HIT_STOPS = 1.0}],
+		["нет", {HIT_STOPS = 0.0}]], 0],
+	["st_hush", STYLE, "Звук при замедлении", [
+		["глохнет", {HUSH = true}],
+		["обычный", {HUSH = false}]], 0],
 ]
 ## Эти разделы на своих страницах, а не в общих «Правилах боя».
-const APART := [WIND, FOES, KNIGHTS, ICE, MODES, MORE]
+const APART := [WIND, FOES, KNIGHTS, ICE, MODES, MORE, STYLE]
 
 enum { ID, GROUP, TITLE, VARIANTS, ADVICE }
 

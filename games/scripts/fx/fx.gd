@@ -36,16 +36,31 @@ const SH_GHOST := preload("res://assets/shaders/ghost.gdshader")
 var world: Node3D                     ## куда складывать эффекты; ставит сцена дуэли
 var shake := 0.0                      ## сейчас трясёт, 0..1; читает камера
 var _cache := {}
-var _stop_until := 0
+var closer := 0.0                     ## камера чуть наехала, 0..1; читает камера
+var times := DisplayServer.get_name() != "headless" ## трогать ли время: без картинки незачем
+var _stop := 0.0                      ## сколько ещё стоять кадру, в настоящих секундах
+var _slow := 0.0                      ## и сколько ещё тянуться времени
+var _slow_all := 1.0
+var _moment_in := 0.0                 ## когда снова можно замедлить мощное событие
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 func _process(dt: float) -> void:
 	shake = maxf(0.0, shake - dt * (1.2 + shake * 3.0))
-	if _stop_until > 0 and Time.get_ticks_msec() >= _stop_until:
-		_stop_until = 0
-		Engine.time_scale = 1.0
+	_run_time(dt / maxf(Engine.time_scale, 0.001))
+
+## Замершее и замедленное время. real: сколько прошло на самом деле.
+func _run_time(real: float) -> void:
+	_moment_in = maxf(0.0, _moment_in - real)
+	closer = move_toward(closer, 1.0 if _stop + _slow > 0.08 and closer > 0.0 else 0.0, real * (9.0 if _stop + _slow > 0.08 else 3.0))
+	if _stop <= 0.0 and _slow <= 0.0: return
+	if _stop > 0.0: _stop -= real
+	else: _slow -= real
+	# под конец время разгоняется плавно
+	var k := clampf(_slow / _slow_all / 0.4, 0.0, 1.0) if _slow > 0.0 else 0.0
+	Engine.time_scale = STOPPED if _stop > 0.0 else lerpf(1.0, SLOWED, k)
+	Sfx.hush(k if Balance.HUSH else 0.0)
 
 # ------------------------------------------------------------ общие кирпичики
 func mat(sh: Shader, params := {}) -> ShaderMaterial:
@@ -112,15 +127,80 @@ func clear() -> void:
 	if world == null: return
 	for c in world.get_children(): c.queue_free()
 	shake = 0.0
+	_let_go()
 
 func add_shake(k: float) -> void:
 	shake = clampf(maxf(shake, k) + minf(shake, k) * 0.3, 0.0, 1.0)
 
 ## Короткий стоп-кадр в момент сильного удара.
 func hit_stop(sec: float) -> void:
-	if DisplayServer.get_name() == "headless": return
-	_stop_until = maxi(_stop_until, Time.get_ticks_msec() + int(sec * 1000.0))
-	Engine.time_scale = 0.06
+	_halt(sec * Balance.HIT_STOPS)
+
+const STOPPED := 0.06
+const SLOWED := 0.30
+
+func _halt(sec: float) -> void:
+	if not times or sec <= 0.0: return
+	_stop = maxf(_stop, sec)
+	Engine.time_scale = STOPPED
+
+## Замереть на stop секунд, потом slow секунд тянуться. Камера в это время чуть ближе.
+func slow_down(stop: float, slow: float) -> void:
+	if not times or Balance.SLOW_MO <= 0.0: return
+	_halt(stop)
+	_slow = maxf(_slow, slow * Balance.SLOW_MO)
+	_slow_all = _slow
+	closer = maxf(closer, 0.01)
+
+## Вернуть время как есть.
+func _let_go() -> void:
+	if _stop > 0.0 or _slow > 0.0: Engine.time_scale = 1.0
+	_stop = 0.0; _slow = 0.0; closer = 0.0; _moment_in = 0.0
+	Sfx.hush(0.0)
+
+## Редкое мощное событие. Замедляется, только если его видно и если такого давно не было, иначе в толпе время вязло бы без конца.
+func moment(at: Vector3, stop := 0.06, slow := 0.35, always := false) -> void:
+	var rig := get_viewport().get_camera_3d() as CameraRig
+	if not Balance.BIG_MOMENTS or rig == null or rig.cinema or rig.outside(at) > 0.0 or _moment_in > 0.0 and not always: return
+	_moment_in = 3.0
+	slow_down(stop, slow)
+
+# ------------------------------------------------------------ точно вовремя
+func perfect(who: Mage, kind: Perfect.Kind, at: Vector3) -> void:
+	var held := kind == Perfect.Kind.SHIELD
+	var c := Color(0.85, 0.96, 1.0)
+	glow(who.chest(), c, 5.0 if held else 3.4, 0.28, 1.7)
+	ring(who.global_position, 3.0 if held else 2.2, c, 0.35, 4.0)
+	light(who.chest(), c, 9.0 if held else 5.0, 8.0, 0.35)
+	if held:
+		var out := (at - who.chest()).normalized()
+		glow(at, Color.WHITE, 1.4, 0.2, 3.5)
+		sparks(at, out, c, 34, 13.0, 75.0, 1.4, 0.5)
+		add_shake(0.35)
+	word(who.global_position + Vector3.UP * 3.0, "ИДЕАЛЬНО", c)
+	Sfx.clear("perfect_shield" if held else "perfect_dodge")
+	slow_down(0.10 if held else 0.05, 0.22 if held else 0.40)
+
+## Короткое слово в мире: выскакивает, висит и тает.
+func word(at: Vector3, text: String, c: Color) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font = Look.BOLD
+	l.font_size = 72
+	l.outline_size = 18
+	l.outline_modulate = Color(0.03, 0.05, 0.09, 0.85)
+	l.modulate = c
+	l.pixel_size = 0.0062
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.scale = Vector3.ONE * 0.4
+	_add(l, at)
+	var tw := l.create_tween().set_ignore_time_scale()
+	tw.tween_property(l, "scale", Vector3.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.45)
+	tw.tween_property(l, "modulate:a", 0.0, 0.25)
+	tw.parallel().tween_property(l, "outline_modulate:a", 0.0, 0.25)
+	tw.tween_callback(l.queue_free)
 
 # ------------------------------------------------------------ вспышка света
 func light(at: Vector3, c: Color, energy: float, reach: float, time: float, shadow := false) -> OmniLight3D:
@@ -1178,6 +1258,7 @@ func _fuse(v: Vortex) -> void:
 
 ## Полный фаербол взорвал вихрь: столб огня из середины и огненный вал до самого края круга.
 func firestorm(at: Vector3, radius: float) -> void:
+	moment(at)
 	var ground := Vector3(at.x, 0.0, at.z)
 	explosion(at, radius * 0.62, 1.0)
 	for k in 2:

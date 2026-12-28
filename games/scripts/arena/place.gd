@@ -16,6 +16,9 @@ var hero_at := Vector3.ZERO           ## где герой начинает бо
 var foe_at := Vector3.ZERO            ## и куда он при этом смотрит
 var show_at := Vector3.ZERO           ## где все стоят на заставке и вокруг чего летает камера
 var maze := false                     ## прямой дорогой тут пройдёшь не везде: маг заранее ищет обход
+var peaceful := false                 ## мирное место: врагов нет, есть жители
+var folk: Array[Villager] = []
+var dummies: Array[Dummy] = []        ## манекены на площадке
 var _fires: Array[OmniLight3D] = []
 var _t := 0.0
 
@@ -39,6 +42,8 @@ func around(p: Vector3, dir: Vector3, far: float) -> Vector3: return hold(p + di
 func ahead(p: Vector3, run: Vector3, t: float) -> Vector3: return hold(p + run * t, 1.8)
 ## Сколько метров в сторону dir свободно для ног.
 func room(who: Fighter, dir: Vector3, far: float) -> float: return Combat.free_distance(who, who.chest(), dir, far)
+## Магия здесь не действует.
+func calm(_p: Vector3) -> bool: return false
 ## Скрыта ли точка от игрока крышей.
 func hidden(_p: Vector3) -> bool: return false
 ## Последняя точка на пути от from к to, не закрытая крышей.

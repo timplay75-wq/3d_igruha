@@ -4,7 +4,7 @@ extends Node3D
 ## Герой бьёт по толпе волной или веером: area=wave, area=blade_fan. Режим: mode=1 огненный, 2 ледяной
 ## Другие враги: foes=shield,archer,heavy вместо knights=. Сколько стоит процессору толпа: endless=1 limit=20 n=1
 var n := 10; var many := 3; var lv := 0; var school := 0; var sips := false; var react := 0.28; var alert := 0.65; var seed_ := 1; var limit := 150.0; var trace := false; var map := "arena"; var place: Place; var kinds: Array[String] = []; var endless := false; var since := 0; var steps := 0
-var body_of := {sword = Knight, shield = ShieldKnight, heavy = HeavyKnight, archer = Archer}
+var body_of := {sword = Knight, shield = ShieldKnight, heavy = HeavyKnight, archer = Archer, spear = SpearKnight, spear_strong = SpearKnight, hammer = HammerKnight, marksman = Marksman, thief = Thief, thief_strong = Thief}
 var hero: Mage; var foe: Mage; var knights: Array[Knight] = []; var squad := Squad.new(); var bot := CrowdBot.new(); var t := 0.0; var round_ := 0; var cov: Array[Vector3] = []
 var res := []; var got := {}; var blows := {}; var own := 0.0; var broken := 0; var by_mage := 0.0; var from_mage := 0.0; var worst := 0; var stuck := 0.0; var _was := {}; var died := {}; var thrown := {}; var mates := {}
 var mode := 0; var casts := 0; var caught := {}; var loosed := 0; var struck := 0; var dealt := 0.0; var by := {}
@@ -43,13 +43,14 @@ func _ready() -> void:
 		var ab := AIBrain.new(); foe.set_brain(ab); ab.covers = cov; ab.view = func(p: Vector3) -> float: return CameraRig.beyond(hero.global_position, p)
 		ab.fight(hero, AILevel.get_level(lv, school as AILevel.School))
 	for i in many:
-		var id := kinds[i] if i < kinds.size() else "sword"; var k := _body(body_of[id].new()) as Knight; knights.append(k)
-		var b: KnightBrain = ArcherBrain.new() if id == "archer" else KnightBrain.new(); k.set_brain(b); b.covers = cov; b.view = func(p: Vector3) -> float: return CameraRig.beyond(hero.global_position, p)
+		var id := kinds[i] if i < kinds.size() else "sword"; var kn: Knight = body_of[id].new(); if id.ends_with("_strong"): kn.set("veteran", true)
+		var k := _body(kn) as Knight; knights.append(k)
+		var b: KnightBrain = Foes.brain_for(k); k.set_brain(b); b.covers = cov; b.view = func(p: Vector3) -> float: return CameraRig.beyond(hero.global_position, p)
 		k.act_started.connect(func(a: Knight.Act) -> void: var q: String = Knight.Act.keys()[a]; blows[q] = blows.get(q, 0) + 1)
 		k.died.connect(func(h: Hit) -> void: var q: String = Hit.Kind.keys()[h.kind]; died[q] = died.get(q, 0) + 1)
 		k.blow_broken.connect(func(_a: Knight.Act) -> void: broken += 1)
 		k.blow_landed.connect(func(m: Fighter, a: Knight.Act) -> void: var q: String = Knight.Act.keys()[a] + (" попал" if m == hero else " по своему"); blows[q] = blows.get(q, 0) + 1)
-		if k is Archer: (k as Archer).loosed.connect(func(p: Arrow) -> void: loosed += 1; p.burst.connect(func(_a: Vector3, _n: Vector3, m: Fighter) -> void: if m == hero: struck += 1))
+		if k.has_signal("loosed"): k.connect("loosed", func(p: Arrow) -> void: loosed += 1; p.burst.connect(func(_a: Vector3, _n: Vector3, m: Fighter) -> void: if m == hero: struck += 1))
 		k.hurt.connect(func(h: Hit, d: float) -> void:
 			if h.source == hero:
 				dealt += d; var w: String = Hit.Kind.keys()[h.kind]; by[w] = by.get(w, 0.0) + d

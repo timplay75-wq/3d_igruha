@@ -2,6 +2,7 @@ extends Node3D
 ## Позы врагов рядком на одном снимке: по одному на каждый миг удара. Нужен только разработчику, без самой арены это намного быстрее, чем film.
 ## godot --path . res://tests/poses.tscn -- window kind=heavy act=SWING at=0.1,0.4,0.58,0.64,0.72,1.0 out=/tmp/heavy.png [view=front|side|back|top] [flip=1] [go=1]
 var kind := "sword"; var acts: Array[String] = ["NONE"]; var at: Array[float] = [0.0]; var out := "/tmp/poses.png"; var view := "front"; var flip := false; var go := 0.0; var gap := 2.4; var tall := 3.0
+var line := false                     ## все виды в один ряд, каждый по разу
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args():
 		var kv := s.split("=")
@@ -14,6 +15,7 @@ func _ready() -> void:
 			"flip": flip = kv[1] == "1"
 			"go": go = float(kv[1])
 			"gap": gap = float(kv[1])
+			"line": line = kv[1] == "1"
 			"tall": tall = float(kv[1])
 	Fx.world = self
 	get_viewport().msaa_3d = Viewport.MSAA_4X
@@ -21,12 +23,12 @@ func _ready() -> void:
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-48, 35, 0); sun.light_energy = 1.5; add_child(sun)
 	var floor_ := MeshInstance3D.new(); var pl := PlaneMesh.new(); pl.size = Vector2(60, 60); floor_.mesh = pl; var fm := StandardMaterial3D.new(); fm.albedo_color = Color(0.26, 0.28, 0.32); floor_.material_override = fm; add_child(floor_)
-	var kinds := kind.split(","); var n := 0; var rows := kinds.size() * acts.size(); var men: Array[Knight] = []
+	var kinds := kind.split(","); var n := 0; var rows := 1 if line else kinds.size() * acts.size(); var men: Array[Knight] = []
 	for q in kinds:
 		for a in acts:
 			for i in at.size():
 				var k := Foes.make(q); add_child(k); men.append(k)
-				k.reset(Vector3((i - (at.size() - 1) * 0.5) * gap, 0, -(n - (rows - 1) * 0.5) * -3.2), Vector3(0, 0, 100)); k.yaw = {side = PI * 0.5, back = PI}.get(view, 0.35); k.rotation = Vector3.ZERO
+				k.reset(Vector3((n - (kinds.size() - 1) * 0.5) * gap, 0, 0) if line else Vector3((i - (at.size() - 1) * 0.5) * gap, 0, -(n - (rows - 1) * 0.5) * -3.2), Vector3(0, 0, 100)); k.yaw = {side = PI * 0.5, back = PI}.get(view, 0.35); k.rotation = Vector3.ZERO
 				k.set_physics_process(false); k.backhand = flip; k.visual().set_process(false); k.visual().reset(); k.visual().rotation.y = k.yaw
 				if go > 0.0: k.velocity = k.facing() * Balance.SPEED * go
 				for j in 40: k.visual()._process(1.0 / 60.0)
@@ -38,7 +40,7 @@ func _ready() -> void:
 					k.visual()._process(1.0 / 120.0)
 			n += 1
 	var cam := Camera3D.new(); add_child(cam)
-	var wide := at.size() * gap
+	var wide := (kinds.size() if line else at.size()) * gap
 	if view == "top": cam.fov = 42; cam.look_at_from_position(Vector3(0, 13.6, 9.2) * maxf(wide / 17.0, 0.5) + Vector3(0, 0.9, 0), Vector3(0, 0.9, 0))
 	else:
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL; cam.size = maxf(tall * rows, wide * get_viewport().get_visible_rect().size.y / get_viewport().get_visible_rect().size.x)

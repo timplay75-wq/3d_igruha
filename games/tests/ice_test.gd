@@ -41,7 +41,7 @@ func _ready() -> void:
 	await fresh(6.0); b = Hands.new(); b.does = func(it: Intent) -> void: it.aim = h.chest(); it.fireball = true
 	f.set_brain(b); await wait(0.6); var was := f.charge; ice(1.0); check("заморозка сбила заряд фаербола: было %.2f, стало %.2f" % [was, f.charge], was > 0.3 and f.charge == 0.0 and f.act == Mage.Act.STAGGER); await wait(0.3); check("замёрзший не колдует", f.act == Mage.Act.STAGGER); f.set_brain(Brain.new())
 	# режимы
-	for q: Array in [[Mage.Mode.NONE, 20.0, 20.0], [Mage.Mode.FIRE, 26.0, 14.0], [Mage.Mode.ICE, 14.0, 26.0]]:
+	for q: Array in [[Mage.Mode.NONE, 20.0, 20.0], [Mage.Mode.FIRE, 26.0, 11.0], [Mage.Mode.ICE, 11.0, 26.0]]:
 		await fresh(6.0); h.set_mode(q[0]); burn(20.0); ice(0.0, 20.0); var fire := got(Hit.Kind.FIREBALL); var cold_ := got(Hit.Kind.ICE)
 		check("режим %s: огонь %.0f, лёд %.0f" % [Mage.Mode.keys()[q[0]], fire, cold_], near(fire, q[1]) and near(cold_, q[2]))
 		var v := Vortex.spawn(h, Vector3(1, 0, 0)); check("  вихрь сразу: жар %.2f, лёд %.2f" % [v.heat, v.frost], (v.heat > 0.4) == (q[0] == Mage.Mode.FIRE) and (v.frost > 0.4) == (q[0] == Mage.Mode.ICE)); v.spend(); f.burn_left = 0.0

@@ -48,7 +48,7 @@ func _meet(n: Node) -> void:
 		z.erupted.connect(func() -> void: struck.emit(blow(z.global_position + Vector3.UP * 0.6, Balance.PILLAR_RADIUS, Balance.PILLAR_DAMAGE, true, z.source)))
 	elif n is Vortex:
 		var v := n as Vortex
-		v.boomed.connect(func(at: Vector3, radius: float) -> void: struck.emit(blow(at, radius, Balance.VORTEX_BOOM_DAMAGE, true, v.bomber)))
+		v.boomed.connect(func(at: Vector3, radius: float) -> void: struck.emit(blow(at, radius, v.boom_damage(), true, v.bomber)))
 	elif n is Fighter: _follow(n as Fighter)
 
 ## Бойца слушаем один раз, сколько бы он ни входил в сцену.

@@ -48,12 +48,12 @@ func _ready() -> void:
 	await fresh(6.0); f.global_position.x = 1.9; turn = Vector3(-1.9, 0, 0); await cast("wave"); await wait(0.9); turn = Vector3.ZERO
 	check("волна шире мага: в 1,9 м от середины %.0f" % blade(), near(blade(), 30.0))
 	await fresh(7.0); f.yaw = 0.0; act = "wave"; await wait(0.25); act = ""; for i in 2: Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); await wait(0.06)
-	await wait(0.9); check("волна погасила два снаряда и дошла слабее: %.0f, мне %.0f" % [blade(), own], near(blade(), 12.0) and own == 0.0)
+	await wait(0.9); check("волна погасила два снаряда и дошла слабее: %.0f, мне %.0f" % [blade(), own], blade() > 13.0 and blade() < 20.0 and own == 0.0)
 	# сверло
 	await fresh(14.0); var t := await drill(); var paid := Balance.DRILL_COST_FULL
 	check("сверло с 14 м: урон %.0f, долетело за %.2f с" % [blade(), t], near(blade(), 50.0) and t < 0.25)
 	await fresh(14.0); h.mana = Balance.DRILL_COST_FULL + 0.5; act = "drill"; await wait(1.2); var left := h.mana; act = ""
-	var spent := paid + 0.5 - left; var want := lerpf(Balance.DRILL_COST_START, paid, 1.2 / Balance.DRILL_CHARGE) - 1.2 * Balance.MANA_REGEN
+	var spent := paid + 0.5 - left; var want := lerpf(Balance.DRILL_COST_START, paid, 1.2 * Balance.GALE_PURE / Balance.DRILL_CHARGE) - 1.2 * Balance.MANA_REGEN
 	check("за 1,2 с раскрутки ушло %.0f маны, по расчёту %.0f" % [spent, want], near(spent, want))
 	await fresh(8.0); await drill(0.5)
 	check("недокрученное сверло слабое: %.0f" % blade(), blade() > 11.0 and blade() < 25.0)
@@ -64,9 +64,9 @@ func _ready() -> void:
 		check("сверло через полсекунды, щит ломает %s: щит %s, урон %.0f" % [["с четверти", "с любого", "с 60 %"][q], "цел" if f.shield else "сломан", blade()], f.shield == (q == 2) and (blade() > 5.0) == (q < 2))
 	Rules.use("new")
 	await fresh(9.0); f.yaw = 0.0; act = "drill"; await wait(1.72); act = ""; Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); await wait(0.6)
-	check("снаряд сверло не ослабил: %.0f, мне %.0f" % [blade(), own], near(blade(), 50.0) and own == 0.0)
+	check("снаряд сверло почти не ослабил: %.0f, мне %.0f" % [blade(), own], blade() > 42.0 and blade() < 50.0 and own == 0.0)
 	await fresh(12.0); f.yaw = 0.0; act = "drill"; await wait(1.72); act = ""; var ball := Projectile.spawn(f, Projectile.Kind.FIREBALL, 0.6); await wait(0.6)
-	check("фаербол от сверла взорвался, сверло загорелось: %.0f" % blade(), ball == null or not is_instance_valid(ball) or ball.dead); check("горящее сверло бьёт в полтора раза: %.0f" % blade(), blade() > 74.0)
+	check("фаербол от сверла взорвался, сверло загорелось: %.0f" % blade(), ball == null or not is_instance_valid(ball) or ball.dead); check("и дальше оно горит, но слабее полного горящего: %.0f" % blade(), blade() > 50.0 and blade() < 74.0)
 	await fresh(12.0); var w := Vortex.spawn(f, Vector3(0, 0, 1)); w.vel = Vector3.ZERO; w.global_position = Vector3(0.9, 0, 4); await drill()
 	check("вихрь сверло не сбил: %.0f" % blade(), near(blade(), 50.0))
 	var c0: Vector3 = duel.arena.covers[0]; var out := Vector3(c0.x, 0, c0.z).normalized()

@@ -20,6 +20,7 @@ var flare := 0.0                       ## урон, когда вспыхива�
 var burn := 1.0                        ## сколько потом горит
 var dps := 10.0
 var solid := false                     ## стоит стеной: мана-снаряды и сосульки в ней сгорают
+var force := 0.3                       ## сила огня против льда: стена сильнее, след слабее
 var scored := false                    ## это нажатие уже попало по врагу: в счёт больше не идёт
 
 var _lit := false
@@ -76,6 +77,8 @@ func _burn(amount: float, m: Fighter, breaks: bool, who := source) -> Hit:
 
 # ------------------------------------------------------------ что с ней делают другие
 func hot() -> bool: return burning()
+func might() -> float: return force * source.power(Spells.School.FIRE)
+func loose() -> bool: return flare <= 0.0
 func covers(p: Vector3, q: Vector3, w: float) -> bool:
 	var near := Geometry2D.get_closest_points_between_segments(Vector2(p.x, p.z), Vector2(q.x, q.z), Vector2(a.x, a.z), Vector2(b.x, b.z))
 	return near[0].distance_to(near[1]) < w + wide

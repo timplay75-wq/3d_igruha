@@ -110,9 +110,13 @@ const TABLE: Array[Array] = [
 		["раздувают друг друга", {WIND_FEEDS_FIRE = true}],
 		["сами по себе", {WIND_FEEDS_FIRE = false}]], 0],
 	["vx_boom", WIND, "Фаербол в вихрь", [
-		["полный взрывает", {VORTEX_BOOM_AT = 0.97}],
+		["сильный взрывает, по заряду", {VORTEX_BOOM_AT = 0.4}],
+		["только полный", {VORTEX_BOOM_AT = 0.97}],
 		["поджигает", {VORTEX_BOOM_AT = 9.0}],
 		["любой взрывает", {VORTEX_BOOM_AT = 0.0}]], 0],
+	["vx_merge", WIND, "Два вихря встретились", [
+		["сливаются", {VORTEX_MERGE = true}],
+		["проходят насквозь", {VORTEX_MERGE = false}]], 0],
 	["vx_size", WIND, "Взрыв вихря", [
 		["6 м", {VORTEX_BOOM_SIZE = 2.0}],
 		["4,5 м", {VORTEX_BOOM_SIZE = 1.5}],
@@ -241,6 +245,9 @@ const TABLE: Array[Array] = [
 		["с четверти заряда", {SHACKLES_HEAVY_AT = 0.25}],
 		["полные", {SHACKLES_HEAVY_AT = 1.0}],
 		["нет", {SHACKLES_HEAVY_AT = 9.0}]], 0],
+	["ice_traces", MORE, "Ледяные снаряды оставляют следы", [
+		["да, раскол их взрывает", {ICE_TRACES = true}],
+		["нет", {ICE_TRACES = false}]], 0],
 	["shatter_eats", MORE, "Раскол съедает холод", [
 		["да", {SHATTER_EATS = true}],
 		["нет, можно повторить", {SHATTER_EATS = false}]], 0],
@@ -257,6 +264,14 @@ const TABLE: Array[Array] = [
 		["13 в секунду", {CHILL_DRAIN = 13.0}],
 		["9 в секунду", {CHILL_DRAIN = 9.0}],
 		["17 в секунду", {CHILL_DRAIN = 17.0}]], 0],
+	["breath_cold", MORE, "Ледяное дыхание морозит за", [
+		["2 с", {BREATH_CHILL = 0.52}],
+		["1,3 с", {BREATH_CHILL = 0.8}],
+		["3 с", {BREATH_CHILL = 0.35}]], 0],
+	["spikes_wait", MORE, "Ледяные клыки бьют через", [
+		["0,6 секунды", {SPIKES_DELAY = 0.6}],
+		["0,45 секунды", {SPIKES_DELAY = 0.45}],
+		["0,8 секунды", {SPIKES_DELAY = 0.8}]], 0],
 	# === огонь ===
 	["fw_bolts", MORE, "Снаряд сквозь стену огня", [["сгорает", {FIREWALL_EATS = true}], ["пролетает", {FIREWALL_EATS = false}]], 0],
 	["shots_meet", MORE, "Чужие снаряды в воздухе", [
@@ -275,18 +290,46 @@ const TABLE: Array[Array] = [
 	["wind_step_way", MORE, "Шаг ветра несёт", [
 		["туда, куда идёшь", {WIND_STEP_AIMED = false}],
 		["туда, куда целишься", {WIND_STEP_AIMED = true}]], 0],
+	["swarm_turn", MORE, "Рой искр доворачивает", [
+		["сильно", {SWARM_TURN = 290.0}],
+		["слабо", {SWARM_TURN = 150.0}]], 0],
+	["pull_force", MORE, "Рывок на себя тащит", [
+		["почти вплотную", {PULL_FORCE = 1.0}],
+		["на полпути", {PULL_FORCE = 0.55}]], 0],
 	# === режимы и правки ветра ===
 	["mode_cost", MODES, "Режим стоит", [
 		["5 маны в секунду", {MODE_COST = 12.0, MODE_DRAIN = 5.0}],
 		["ничего", {MODE_COST = 0.0, MODE_DRAIN = 0.0}],
 		["9 в секунду", {MODE_COST = 12.0, MODE_DRAIN = 9.0}]], 0],
 	["mode_other", MODES, "Чужая стихия в режиме", [
-		["слабее и меньше", {MODE_WEAK = 0.7, MODE_NARROW = 0.75, MODE_SHORT = 0.65}],
-		["только слабее", {MODE_WEAK = 0.7, MODE_NARROW = 1.0, MODE_SHORT = 1.0}],
-		["как обычно", {MODE_WEAK = 1.0, MODE_NARROW = 1.0, MODE_SHORT = 1.0}]], 0],
+		["заметно хуже во всём", {MODE_WEAK = 0.55, MODE_NARROW = 0.7, MODE_SHORT = 0.55, MODE_SLOW = 0.7, MODE_DEAR = 1.2}],
+		["слабее, как в 0.8", {MODE_WEAK = 0.7, MODE_NARROW = 0.75, MODE_SHORT = 0.65, MODE_SLOW = 1.0, MODE_DEAR = 1.0}],
+		["как обычно", {MODE_WEAK = 1.0, MODE_NARROW = 1.0, MODE_SHORT = 1.0, MODE_SLOW = 1.0, MODE_DEAR = 1.0}]], 0],
 	["mode_wind", MODES, "Ветер в режиме", [
 		["сразу горит или морозит", {MODE_WIND = true}],
 		["обычный", {MODE_WIND = false}]], 0],
+	["deep_gale", MODES, "Ветер, когда включены и лёд, и холод вокруг", [
+		["с осколками: медленнее, но больнее, оставляет наледь", {DEEP_GALE = true}],
+		["как в одном ледяном режиме", {DEEP_GALE = false}]], 0],
+	["mode_gale", MODES, "Ветер в режиме стоит", [
+		["дороже, мана медленнее", {MODE_GALE = 1.25, MODE_GALE_LITTLE = 1.12, MODE_REGEN = 0.85}],
+		["как чистый", {MODE_GALE = 1.0, MODE_GALE_LITTLE = 1.0, MODE_REGEN = 1.0}]], 0],
+	["wind_rush", MODES, "Разгон чистого ветра", [
+		["попадания подряд ускоряют", {RUSH = true}],
+		["нет", {RUSH = false}]], 0],
+	["rift_stops", MORE, "Рассечение обрывает луч и огнемёт", [
+		["да", {RIFT_STOPS = true}],
+		["нет", {RIFT_STOPS = false}]], 0],
+	["mode_haste", MODES, "Своя стихия", [
+		["быстрее на 25 %, дешевле на 20 %", {MODE_FAST = 1.25, MODE_CHEAP = 0.8}],
+		["ещё быстрее и дешевле", {MODE_FAST = 1.45, MODE_CHEAP = 0.65}],
+		["как обычно", {MODE_FAST = 1.0, MODE_CHEAP = 1.0}]], 0],
+	["aura_helps", MODES, "Холод вокруг", [
+		["помогает льду, мешает огню", {AURA_STRONG = 1.2, AURA_WEAK = 0.75, AURA_WIDE = 1.12, AURA_NARROW = 0.85, AURA_SHORT = 0.8, AURA_FAST = 1.12, AURA_SLOW = 0.85, AURA_CHEAP = 0.9, AURA_DEAR = 1.15}],
+		["ни на что не влияет", {AURA_STRONG = 1.0, AURA_WEAK = 1.0, AURA_WIDE = 1.0, AURA_NARROW = 1.0, AURA_SHORT = 1.0, AURA_FAST = 1.0, AURA_SLOW = 1.0, AURA_CHEAP = 1.0, AURA_DEAR = 1.0}]], 0],
+	["mode_bolts", MODES, "Мана-снаряды в режиме", [
+		["его цвета, чуть больнее", {MODE_BOLTS = true}],
+		["обычные", {MODE_BOLTS = false}]], 0],
 	["mode_own", MODES, "Своя стихия сильнее", [
 		["в 1,3 раза", {MODE_STRONG = 1.3}],
 		["в 1,5", {MODE_STRONG = 1.5}],

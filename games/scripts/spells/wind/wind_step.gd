@@ -19,7 +19,7 @@ func cost() -> float: return Balance.WIND_STEP_COST
 func ready() -> bool: return mage.bound_left <= 0.0
 func carries() -> bool: return flying
 func carry() -> Vector3:
-	return way * (Balance.WIND_STEP_FAR / Balance.WIND_STEP_TIME) * lerpf(1.4, 0.6, clampf((t - Balance.WIND_STEP_WINDUP) / Balance.WIND_STEP_TIME, 0.0, 1.0))
+	return way * mage.pace(Spells.School.WIND) * (Balance.WIND_STEP_FAR / Balance.WIND_STEP_TIME) * lerpf(1.4, 0.6, clampf((t - Balance.WIND_STEP_WINDUP) / Balance.WIND_STEP_TIME, 0.0, 1.0))
 
 func begin() -> void: way = Vector3.ZERO
 
@@ -69,20 +69,24 @@ func _knock(a: Vector3, b: Vector3) -> void:
 		h.push = side * Balance.WIND_STEP_PUSH
 		h.stagger = Balance.WIND_STEP_STUN
 		h.burns = with > 0
-		h.chill = Balance.WIND_STEP_CHILL if with < 0 else 0.0
+		h.chill = Balance.WIND_STEP_CHILL * mage.frosty() if with < 0 else 0.0
 		h.again = _bit                                        # сбил двоих: в счёте одно попадание
 		if mage.against(m): _bit = true
 		struck.emit(m, side)
 		m.take_hit(h)
 
-func _land(stone: bool) -> void:
+func _land(stone: bool, quiet := false) -> void:
 	if not flying: return
 	flying = false
+	if quiet: mage._solid(mage.alive()); landed.emit(stone); return    # новый бой: на земле ничего не оставляет
+	# упёрся в ледяную стену или пронёсся по наледи
+	Combat.smash(mage, _start, mage.global_position + way * 0.8, Balance.WIND_STEP_WIDE * 0.6, Balance.GALE_STEP, with, 0.35)
+	if with < 0: Combat.frost_line(mage, _start, mage.global_position, 4, 0.5)
 	mage._solid(mage.alive())
 	landed.emit(stone)
 
 func stop(_broken: bool) -> void: _land(false)
-func reset() -> void: _land(false)
+func reset() -> void: _land(false, true)
 
 func warm() -> void:
 	way = Vector3.RIGHT

@@ -21,6 +21,7 @@ func run(_dt: float) -> bool:
 		_done = true
 		var w := IceWall.raise(mage, id, mage.intent.ground)
 		IceGroundFx.wall(w)
+		if mage.deep(): IceTrace.skirt(w)                    # двойной лёд: вокруг стены слабая наледь
 		mage.spell_cast.emit(id)
 		_wipe()
 	return t >= Balance.WALL_CAST + Balance.WALL_RECOVER

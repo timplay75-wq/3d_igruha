@@ -33,6 +33,7 @@ var mage: Mage
 var _shown := Mage.Mode.NONE          ## какой режим сейчас на экране: гаснет чуть позже настоящего
 var _k := 0.0
 var _t := 0.0
+var _deep := 0.0                      ## насколько виден двойной лёд
 var _dyes := {}                       ## параметр: Dye
 var _edge := Vector3.ONE              ## цвет каймы в самой модели
 var _floor: MeshInstance3D
@@ -118,7 +119,7 @@ func _build() -> void:
 	snow.scale_max = 0.14
 	_around(snow, 0.95, 0.45, 1.5)
 	var flake := Fx.shared("flake" + c.to_html(), func() -> ShaderMaterial: return Fx.mat(SH_FLAKE, {color = c.lerp(Color.WHITE, 0.55), energy = 2.0})) as ShaderMaterial
-	_ice.append(_apart(Fx.particles(30, 1.5, Fx.quad(Vector2.ONE), flake, snow), 1.35))
+	_ice.append(_apart(Fx.particles(54, 1.5, Fx.quad(Vector2.ONE), flake, snow), 1.35))
 	var creep := ParticleProcessMaterial.new()
 	creep.direction = Vector3.RIGHT
 	creep.spread = 180.0
@@ -194,11 +195,15 @@ func _show(k: float) -> void:
 		_palms[i].visible = on
 		if look.hand_glow.size() <= i: continue
 		for q: Node3D in [_palms[i], _fire[i], _ice[i]]: q.position = look.hand_glow[i].position
+	# двойной лёд: узор на земле шире и ярче, снега больше
+	_deep = move_toward(_deep, 1.0 if mage.deep() else 0.0, 0.06)
+	_floor.scale = Vector3(REACH, 1.0, REACH) * lerpf(1.0, 1.5, _deep)
+	if _ice.size() > 2: _ice[2].amount_ratio = lerpf(0.55, 1.0, _deep)
 	if on:
 		_floor_mat.set_shader_parameter("k", k)
 		_floor_mat.set_shader_parameter("cold", 0.0 if hot else 1.0)
 		_floor_mat.set_shader_parameter("color", c)
-		_floor_mat.set_shader_parameter("energy", 1.25 if hot else 0.85)
+		_floor_mat.set_shader_parameter("energy", 1.25 if hot else lerpf(0.85, 1.7, _deep))
 	# кайма: сколько бы ни было цвета в модели, выходит нужный
 	var glow := Vector3(1.25, 0.40, 0.05) if hot else Vector3(c.r * 0.85, c.g * 1.05, c.b * 1.10)
 	_paint("trim_tint", glow / _edge, k)

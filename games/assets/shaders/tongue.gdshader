@@ -16,12 +16,16 @@ uniform vec3 lean = vec3(0.0);     // куда ветер клонит верш�
 uniform float burst = 0.0;         // и насколько они раскрыты наружу от center: венец взрыва
 uniform vec3 center = vec3(0.0);
 uniform float run = 0.0;           // на сколько метров языки убежали от center
+uniform vec2 holes[8];             // лёд пробил вал: угол и половина ширины
+uniform int hole_n = 0;
 varying float seed;
 varying float live;
 void vertex() {
 	seed = INSTANCE_CUSTOM.x;
 	float t = now - INSTANCE_CUSTOM.y * spread;
 	live = smoothstep(0.0, 0.09, t) * fade * step(INSTANCE_CUSTOM.y, upto);
+	float turn = atan(MODEL_MATRIX[3].z - center.z, MODEL_MATRIX[3].x - center.x);
+	for (int i = 0; i < hole_n; i++) if (abs(mod(turn - holes[i].x + 9.42478, 6.28318) - 3.14159) < holes[i].y) live = 0.0;
 	float high = INSTANCE_CUSTOM.z * live * (1.0 + leap * exp(-max(t, 0.0) * 5.5)) * (0.86 + 0.14 * sin(TIME * (6.0 + seed * 5.0) + seed * 40.0));
 	float wide = INSTANCE_CUSTOM.w * mix(0.55, 1.0, live);
 	vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), INV_VIEW_MATRIX[2].xyz));

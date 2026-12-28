@@ -13,6 +13,9 @@ uniform float energy = 1.0;
 uniform float rim = 1.0;          // светлая кромка; 0, когда пятна ложатся одно на другое и должны слиться
 uniform float near_k = 1.0;       // полоса: ширина в начале, доля от конечной
 uniform float pad = 0.0;          // полоса: на сколько метров плоскость длиннее самой наледи с каждого конца
+uniform vec4 slit[4];             // рассечение прорезало: от xy до zw
+uniform float slit_half[4];
+uniform int slits = 0;
 varying vec2 pos;
 varying vec2 uv;
 vec2 rnd2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -49,6 +52,11 @@ void fragment() {
 	}
 	float have = shape < 0.5 ? edge - (1.0 - grow) : edge;
 	have += (n - 0.5) * 0.45 + (fine - 0.5) * 0.16 - (1.0 - fade) * 1.3;
+	for (int i = 0; i < slits; i++) {
+		vec2 ab = slit[i].zw - slit[i].xy;
+		float d = length(pos - slit[i].xy - ab * clamp(dot(pos - slit[i].xy, ab) / dot(ab, ab), 0.0, 1.0));
+		have = min(have, (d - slit_half[i]) * 0.9 + (fine - 0.5) * 0.10);
+	}
 	float body = smoothstep(0.02, 0.16, have);
 	float lip = smoothstep(0.02, 0.10, have) * (1.0 - smoothstep(0.10, 0.34, have)) * rim;
 	// иголки инея расходятся от рёбер граней

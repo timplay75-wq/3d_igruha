@@ -295,7 +295,8 @@ func _place() -> void:
 	said.emit("", "", 0.0)
 	Engine.time_scale = 1.0
 	Fx.clear()
-	for g in LITTER: for n in get_tree().get_nodes_in_group(g): n.queue_free()
+	# до конца кадра они ещё живы: останавливаем, чтобы напоследок ничего не оставили на земле
+	for g in LITTER: for n in get_tree().get_nodes_in_group(g): n.process_mode = Node.PROCESS_MODE_DISABLED; n.queue_free()
 	hero.control = false
 	for f in team: f.control = false
 	if arena.id != Settings.map: _lift(_curtain(Maps.LIST[Settings.map].title), 0.4)

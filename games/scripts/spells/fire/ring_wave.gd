@@ -6,6 +6,7 @@ extends Field
 signal burst                           ## вал побежал
 signal caught(m: Fighter)              ## вал кого-то настиг
 signal spent                           ## добежал до края
+signal pierced(at: Vector3)            ## лёд пробил в нём дыру
 signal dropped                         ## каст сбили, огонь рассыпался
 
 const THICK := 0.9                     ## толщина самого вала
@@ -14,6 +15,7 @@ var radius := 1.0
 var wait := 1.0                        ## через сколько побежит
 var front := -1.0                      ## где он сейчас, метров от середины. Меньше нуля: ещё не побежал
 
+var holes: Array[Vector2] = []         ## дыры от льда: угол и половина ширины, радианы
 var _met := {}                         ## кого и что вал уже прошёл
 var _scored := false
 
@@ -43,7 +45,7 @@ func _sweep() -> void:
 		if m == source or not m.alive(): continue
 		var to := flat(m.global_position - here)
 		var d := maxf(0.0, to.length() - m.hit_radius())
-		if d > front or not _first(m) or Combat.wall_between(self, here + Vector3.UP * Balance.CHEST, m.chest()): continue
+		if d > front or holed(m.global_position) or not _first(m) or Combat.wall_between(self, here + Vector3.UP * Balance.CHEST, m.chest()): continue
 		var way := to.normalized() if to.length() > 0.05 else -m.facing()
 		var h := Hit.make(Hit.Kind.PILLAR, lerpf(Balance.FIRERING_DAMAGE, Balance.FIRERING_EDGE, d / radius), source, m.chest() - way * m.hit_radius())
 		h.push = way * Balance.FIRERING_PUSH
@@ -63,11 +65,24 @@ func _first(q: Object) -> bool:
 
 # ------------------------------------------------------------ что с ним делают другие
 func hot() -> bool: return running()
+func might() -> float: return Balance.FIRERING_MIGHT * source.power(Spells.School.FIRE) if running() else 0.0
+## Лёд пробил в валу дыру: в эту сторону он дальше не бежит. half: половина дыры на том месте, м.
+func pierce(at: Vector3, half: float) -> void:
+	var to := flat(at - global_position)
+	if to.length() < 0.3: return
+	var a := atan2(to.z, to.x)
+	var w := clampf(half / maxf(front, 0.6), 0.05, 0.9)
+	for i in holes.size():
+		if absf(angle_difference(holes[i].x, a)) < maxf(holes[i].y, w): holes[i].y = maxf(holes[i].y, w); return
+	if holes.size() < 8: holes.append(Vector2(a, w)); pierced.emit(at)
+func holed(at: Vector3) -> bool:
+	var a := atan2(at.z - global_position.z, at.x - global_position.x)
+	return holes.any(func(q: Vector2) -> bool: return absf(angle_difference(q.x, a)) < q.y)
 ## Мана-снаряды и лёд в валу сгорают, фаерболы он пропускает.
 func eats(kind: Projectile.Kind, school: Spells.School) -> bool:
 	return Balance.FIRERING_EATS and running() and (kind == Projectile.Kind.BOLT or kind == Projectile.Kind.SHARD and school == Spells.School.ICE)
 func covers(p: Vector3, q: Vector3, w: float) -> bool:
-	return running() and gap(global_position, p, q) - w < front and maxf(flat(p - global_position).length(), flat(q - global_position).length()) + w > front - THICK
+	return running() and not holed((p + q) * 0.5) and gap(global_position, p, q) - w < front and maxf(flat(p - global_position).length(), flat(q - global_position).length()) + w > front - THICK
 
 # ------------------------------------------------------------ как его видят враги
 ## Через сколько он побежит.

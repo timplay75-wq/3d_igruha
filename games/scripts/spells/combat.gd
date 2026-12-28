@@ -51,6 +51,10 @@ static func fields(n: Node) -> Array[Field]:
 ## Огонь прошёл полосой от a до b (для взрыва a == b, wide радиус): греет всё, что там стоит. k: 1 это полный фаербол.
 static func heat(n: Node, a: Vector3, b: Vector3, wide: float, k: float, who: Mage) -> void:
 	for q in fields(n): if q.covers(a, b, wide): q.warm(k, who)
+	if k < 0.15: return
+	for q in n.get_tree().get_nodes_in_group("projectiles"):
+		var p := q as Projectile
+		if not p.dead and p != n and Field.gap(p.global_position, a, b) < p.radius + wide: p.scald(k)
 
 ## Холод прошёл полосой: горящая земля догорает раньше, вихрь леденеет, фаерболы слабеют, прочее решает само.
 static func cool(n: Node, a: Vector3, b: Vector3, wide: float, k: float, who: Mage) -> void:
@@ -79,11 +83,59 @@ static func hit_stone(r: Dictionary, amount: float, school: Spells.School, who: 
 	if q: q.struck(amount, school, r.position, who)
 	return q
 
+## Ветер ударил в стену, луч уже пущен. Горящий бьёт лёд больнее, но не так, как сам огонь.
+static func hit_wind(r: Dictionary, amount: float, hot: bool, who: Fighter) -> void:
+	hit_stone(r, amount * (Balance.WALL_LIT / Balance.WALL_FIRE if hot else 1.0), Spells.School.FIRE if hot else Spells.School.WIND, who)
+
+## Сильный ветер прошёл по полосе: бьёт ледяные стены на amount прочности, наледь и следы сдувает, а горящий топит. Слабый огонь на полу тоже сдувает.
+static func smash(who: Mage, a: Vector3, b: Vector3, wide: float, amount: float, with: int, k: float) -> void:
+	for z in who.get_tree().get_nodes_in_group("pillars"):
+		if (z as FirePillar).burning() and Field.gap((z as FirePillar).global_position, a, b) < (z as FirePillar).radius + wide * 0.5: (z as FirePillar).cool(k * (0.5 if with < 0 else 0.25))
+	for q in fields(who):
+		if q == who.casting_field() or not q.covers(a, b, wide): continue
+		if q is IceWall: (q as IceWall).gale(amount, with > 0, (q as IceWall).nearest(a if a.distance_to(b) < 0.1 else (a + b) * 0.5), who)
+		elif q.hot():
+			if with < 0: q.cool(k * 0.5, who)
+			elif q.loose(): q.cool(k * 0.25, who)
+		elif q.breaks(): q.warm(k if with > 0 else k * 0.3, who)
+
+## Ледяная струя мага встречает огнемёт, который бьёт ему навстречу: сильнее тот, у кого больше бафов, туда и сдвинута середина.
+## Возвращает, докуда теперь достаёт лёд. Сбоку лёд струю просто сбивает.
+static func jets_meet(who: Mage, far: float) -> float:
+	for n in fighters(who):
+		var m := n as Mage
+		if m == null or m == who or not m.flaming: continue
+		var to := Field.flat(m.global_position - who.global_position)
+		var d := to.length()
+		var ahead := to.normalized().dot(who.facing())
+		var at := who.global_position + who.facing() * minf(far, d * 0.6)
+		if d > far + m.flame_range() + 0.5 or not m._in_cone(at, 0.5, m.flame_range(), Balance.FLAME_ANGLE): continue
+		if ahead < 0.9 or m.facing().dot(-who.facing()) < 0.6: m.choke(who.get_physics_process_delta_time() * 1.6 * who.power(Spells.School.ICE)); continue
+		var mine := who.power(Spells.School.ICE)
+		var share := clampf(mine / (mine + m.power(Spells.School.FIRE)), 0.25, 0.8)
+		var spot := clampf(d * share, d - m.flame_range(), far)
+		m.held_off(d - spot)
+		if Engine.get_physics_frames() % 9 == 0: IceGroundFx.steam(who.global_position + who.facing() * spot + Vector3.UP * Balance.CHEST, 0.6, 7, 0.7)
+		return spot
+	return far
+
+## Двойной лёд: ледяной ветер оставляет за собой полосу следов, n штук от a до b.
+static func frost_line(who: Mage, a: Vector3, b: Vector3, n: int, size: float) -> void:
+	if who.frosty() <= 1.0: return
+	for i in n: IceTrace.leave(who, a.lerp(b, (i + 0.5) / n), size, true)
+
+## Маленький взрыв там, где встретились ветер и огонь.
+static func pop(n: Node3D, at: Vector3, c: float, who: Mage) -> void:
+	var r := Balance.fireball_blast(c)
+	Fx.explosion(at, r, c)
+	Sfx.play("boom_small", at, lerpf(-6.0, 0.0, c), lerpf(1.35, 1.0, c))
+	explode(n, at, r, Balance.fireball_damage(c) * 0.6, Hit.Kind.FIREBALL, who, null, 3.0, 0.0)
+
 ## Разрез от a до b проходит через лёд: наледь, стену, ледяной вихрь.
-static func ice_across(n: Node, a: Vector3, b: Vector3, wide := 0.5) -> bool:
+static func ice_across(n: Node, a: Vector3, b: Vector3, wide := 0.5, walls := true) -> bool:
 	if not Balance.WIND_TAKES_ICE: return false
 	for v in vortexes(n): if v.frost > 0.3 and Field.gap(v.global_position, a, b) < v.radius() * 0.75: return true
-	return fields(n).any(func(q: Field) -> bool: return q.cold() and q.covers(a, b, wide))
+	return fields(n).any(func(q: Field) -> bool: return q.cold() and (walls or not q is IceWall) and q.covers(a, b, wide))
 
 ## Разрез от a до b проходит через огонь: горящую землю, огненный вихрь или струю огнемёта.
 static func fire_across(n: Node, a: Vector3, b: Vector3, wide := 0.5) -> bool:
@@ -96,16 +148,20 @@ static func fire_across(n: Node, a: Vector3, b: Vector3, wide := 0.5) -> bool:
 
 ## Удар ветром от a до b прошёл сквозь огонь или лёд. was: что в нём было (Mage.gale). 1 горит, -1 леденит, противное только гасит.
 static func tempered(n: Node, a: Vector3, b: Vector3, was: int) -> int:
-	return clampi(was + int(fire_across(n, a, b)) - int(Balance.WIND_TEMPER and ice_across(n, a, b)), -1, 1)
+	return clampi(was + int(fire_across(n, a, b)) - int(Balance.WIND_TEMPER and ice_across(n, a, b, 0.5, was <= 0)), -1, 1)
 
 ## Сильный разрез прошёлся по воздуху: чужие снаряды гаснут, любой фаербол взрывается. Возвращает, что задело.
-static func cut_air(n: Node, who: Mage, touches: Callable) -> Array[Projectile]:
+static func cut_air(n: Node, who: Mage, touches: Callable, lit := false) -> Array[Projectile]:
 	var out: Array[Projectile] = []
 	if not Balance.WIND_CLASH: return out
 	for q in n.get_tree().get_nodes_in_group("projectiles"):
 		var p := q as Projectile
 		var fire := p.kind == Projectile.Kind.FIREBALL and Balance.WIND_FEEDS_FIRE
 		if p.dead or not fire and (p.kind != Projectile.Kind.BOLT and p.kind != Projectile.Kind.SHARD or p.source == who) or not touches.call(p): continue
+		# горящему ветру чужой огонь не враг: пролетают насквозь, шар чуть слабеет
+		if fire and lit and p.source != who:
+			if p.wear(Balance.SAME_WEAR): p.eaten = true; p._burst(Vector3.UP, null)
+			continue
 		out.append(p)
 		p.shatter()
 	return out

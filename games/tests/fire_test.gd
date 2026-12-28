@@ -21,7 +21,7 @@ func modes() -> void:
 	print("режимы")
 	await fresh(6.0); await cast("fire_mode")
 	check("огненный режим включён, маны %.1f" % h.mana, h.mode == F and near(h.mana, 100.0 - Balance.MODE_COST, 1.0) and h.spell("fire_mode").on())
-	h.mana = 40.0; await wait(1.0); check("за секунду вернулось %.1f маны вместо %.1f" % [h.mana - 40.0, Balance.MANA_REGEN], near(h.mana - 40.0, Balance.MANA_REGEN - Balance.MODE_DRAIN, 0.2))
+	h.mana = 40.0; await wait(1.0); check("за секунду вернулось %.1f маны вместо %.1f" % [h.mana - 40.0, Balance.MANA_REGEN], near(h.mana - 40.0, Balance.MANA_REGEN * Balance.MODE_REGEN - Balance.MODE_DRAIN, 0.2))
 	var x := Hit.make(Hit.Kind.FIREBALL, 30.0, f, h.chest()); x.stagger = 0.3; h.take_hit(x); await wait(0.5); check("удар режим не сбил", h.mode == F)
 	await wait(1.2); var was := h.mana; await cast("ice_mode"); check("ледяной включился и погасил огненный, взял %.1f" % (was - h.mana), h.mode == I and not h.spell("fire_mode").on() and near(was - h.mana, Balance.MODE_COST, 1.0))
 	await wait(0.1); was = h.mana; await cast("ice_mode"); check("второе нажатие выключило бесплатно", h.mode == N and h.mana >= was)
@@ -34,21 +34,21 @@ func modes() -> void:
 	Rules.pick("mode_cost", 1); await cast("fire_mode"); await wait(0.3); check("правило «ничего»: маны %.1f" % h.mana, h.mode == F and h.mana == 100.0); h.set_mode(N); check("  цена словами: %s" % h.spell("fire_mode").price(), h.spell("fire_mode").price() == "маны не стоит")
 	Rules.pick("mode_cost", 0); check("  и обычно: %s" % h.spell("fire_mode").price(), h.spell("fire_mode").price() == "12 маны и 5 в секунду")
 	Rules.pick("mode_wind", 1); h.set_mode(F); var p := Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); var v := Vortex.spawn(h, Vector3.RIGHT); check("правило «ветер обычный»: разрез и вихрь без огня", not p.lit and v.heat == 0.0); v.spend(); p.queue_free(); Rules.pick("mode_wind", 0)
-	Rules.pick("mode_other", 1); check("правило «только слабее»: размер льда %.2f, срок %.2f, сила %.2f" % [h.size(Spells.School.ICE), h.lasts(Spells.School.ICE), h.power(Spells.School.ICE)], h.size(Spells.School.ICE) == 1.0 and h.lasts(Spells.School.ICE) == 1.0 and h.power(Spells.School.ICE) == 0.7); Rules.pick("mode_other", 0)
+	Rules.pick("mode_other", 1); check("правило «как в 0.8»: размер льда %.2f, срок %.2f, сила %.2f" % [h.size(Spells.School.ICE), h.lasts(Spells.School.ICE), h.power(Spells.School.ICE)], h.size(Spells.School.ICE) == 0.75 and h.lasts(Spells.School.ICE) == 0.65 and h.power(Spells.School.ICE) == 0.7 and h.pace(Spells.School.ICE) == 1.0); Rules.pick("mode_other", 0)
 	Rules.use("new")
 ## Прежние огненные скиллы в режимах: шире или уже, дольше или короче, и бьют ровно там, где нарисовано.
 func sizes() -> void:
 	print("размеры прежнего огня")
-	for q: Array in [[N, 1.0, 1.0], [F, Balance.MODE_WIDE, 1.0], [I, Balance.MODE_NARROW, Balance.MODE_SHORT]]:
-		var who: String = Mage.Mode.keys()[q[0]]; var w: float = q[1]
-		await fresh(9.0); h.set_mode(q[0]); var z := FirePillar.spawn(h, f.global_position + Vector3(Balance.PILLAR_RADIUS * w + 0.12, 0, 0)); await wait(Balance.PILLAR_DELAY + 0.05)
+	for q: Array in [[N, 1.0, 1.0, 1.0], [F, Balance.MODE_WIDE, 1.0, Balance.MODE_BLAST], [I, Balance.MODE_NARROW, Balance.MODE_SHORT, Balance.MODE_NARROW]]:
+		var who: String = Mage.Mode.keys()[q[0]]; var w: float = q[1]; var wide: float = q[3]
+		await fresh(9.0); h.set_mode(q[0]); var z := FirePillar.spawn(h, f.global_position + Vector3(Balance.PILLAR_RADIUS * wide + 0.12, 0, 0)); await wait(Balance.PILLAR_DELAY + 0.05)
 		var at_edge := got(Hit.Kind.PILLAR); hits.clear(); var left := z.time_left()
-		check("%s: столб радиусом %.2f у края бьёт на %.1f, земля горит %.2f с" % [who, z.radius, at_edge, left + 0.05], near(z.radius, Balance.PILLAR_RADIUS * w, 0.01) and at_edge > 15.0 and near(left, Balance.PILLAR_BURN_TIME * q[2], 0.1))
-		await fresh(9.0); h.set_mode(q[0]); z = FirePillar.spawn(h, f.global_position + Vector3(Balance.PILLAR_RADIUS * w + 0.35, 0, 0)); await wait(Balance.PILLAR_DELAY + 0.05); check("  чуть дальше не достал", got(Hit.Kind.PILLAR) == 0.0)
+		check("%s: столб радиусом %.2f у края бьёт на %.1f, земля горит %.2f с" % [who, z.radius, at_edge, left + 0.05], near(z.radius, Balance.PILLAR_RADIUS * wide, 0.01) and at_edge > 15.0 and near(left, Balance.PILLAR_BURN_TIME * q[2], 0.1))
+		await fresh(9.0); h.set_mode(q[0]); z = FirePillar.spawn(h, f.global_position + Vector3(Balance.PILLAR_RADIUS * wide + 0.35, 0, 0)); await wait(Balance.PILLAR_DELAY + 0.05); check("  чуть дальше не достал", got(Hit.Kind.PILLAR) == 0.0)
 		# мана-снаряд насквозь через середину сгорает, по краю проходит
 		await fresh(9.0); h.set_mode(q[0]); z = FirePillar.spawn(h, Vector3(0, 0, 3)); z.age = Balance.PILLAR_DELAY; await wait(0.05); var a := Vector3(0, 1, 6.5); var b := Vector3(0, 1, -0.5); var off := Vector3(z.radius * 0.95, 0, 0)
 		check("  снаряд через середину сгорит, по краю пройдёт", Combat.burns_bolt(h, a, b) and not Combat.burns_bolt(h, a + off, b + off))
-		await fresh(9.0); h.set_mode(q[0]); var ball := Projectile.spawn(h, Projectile.Kind.FIREBALL, 1.0); var r := Balance.FIREBALL_BLAST_MAX * w
+		await fresh(9.0); h.set_mode(q[0]); var ball := Projectile.spawn(h, Projectile.Kind.FIREBALL, 1.0); var r := Balance.FIREBALL_BLAST_MAX * wide
 		check("  фаербол: шар %.2f, взрыв %.2f м" % [ball.radius, ball.blast()], near(ball.radius, Balance.FIREBALL_RADIUS_MAX * w, 0.01) and near(ball.blast(), r, 0.01)); ball.queue_free()
 		for k: Array in [[r + 0.25, true], [r + 0.55, false]]:
 			await fresh(9.0); h.set_mode(q[0]); hits.clear(); ball = Projectile.spawn(h, Projectile.Kind.FIREBALL, 1.0); ball.global_position = f.chest() + Vector3(k[0], 0, 0); ball._burst(Vector3.UP, null)
@@ -135,8 +135,8 @@ func meteor() -> void:
 	await fresh(7.0); hits.clear(); await cast("meteor"); await wait(Balance.METEOR_CAST + 0.1); x = Hit.make(Hit.Kind.BOLT, 9.0, f, h.chest()); x.stagger = 0.3; h.take_hit(x); await wait(Balance.METEOR_FALL); check("а летящий уже не остановить", got(Hit.Kind.FIREBALL) > 40.0)
 	await fresh(18.0); h.global_position = Vector3(0, 0, 11.5); await cast("meteor"); await wait(Balance.METEOR_CAST + 0.1); check("дальше %.1f м не достаёт" % Combat.fields(h)[0].global_position.distance_to(h.global_position), near(Combat.fields(h)[0].global_position.distance_to(h.global_position), minf(Balance.METEOR_REACH, 13.5), 0.1))
 	# режимы
-	for q: Array in [[F, Balance.MODE_WIDE, 1.0, Balance.MODE_STRONG], [I, Balance.MODE_NARROW, Balance.MODE_SHORT, Balance.MODE_WEAK]]:
-		await fresh(7.0); h.set_mode(q[0]); hits.clear(); z = MeteorFall.call_down(h, "meteor", f.global_position); await wait(Balance.METEOR_FALL + 0.02); var b := burning(); check("%s: взрыв %.2f м на %.1f, земля %.2f м горит %.2f с" % [Mage.Mode.keys()[q[0]], z.radius, got(Hit.Kind.FIREBALL), b[0].wide, b[0].burn], near(z.radius, Balance.METEOR_RADIUS * q[1], 0.01) and near(got(Hit.Kind.FIREBALL), Balance.METEOR_DAMAGE * q[3], 0.5) and near(b[0].wide, Balance.METEOR_BURN_RADIUS * q[1], 0.01) and near(b[0].burn, Balance.METEOR_BURN * q[2], 0.01))
+	for q: Array in [[F, Balance.MODE_BLAST, 1.0, Balance.MODE_STRONG], [I, Balance.MODE_NARROW, Balance.MODE_SHORT, Balance.MODE_WEAK]]:
+		await fresh(7.0); h.set_mode(q[0]); hits.clear(); z = MeteorFall.call_down(h, "meteor", f.global_position); await wait(Balance.METEOR_FALL + 0.02); var b := burning(); check("%s: взрыв %.2f м на %.1f, земля %.2f м горит %.2f с" % [Mage.Mode.keys()[q[0]], z.radius, got(Hit.Kind.FIREBALL), b[0].wide, b[0].burn], near(z.radius, Balance.METEOR_RADIUS * q[1], 0.01) and near(got(Hit.Kind.FIREBALL), Balance.METEOR_DAMAGE * q[3], 0.5) and near(b[0].wide, Balance.METEOR_BURN_RADIUS * h.size(Spells.School.FIRE), 0.01) and near(b[0].burn, Balance.METEOR_BURN * q[2], 0.01))
 	await fresh(7.0); var sc := Score.new(h); sc.watch(f); await cast("meteor"); await wait(total + 1.5); check("в счёте %s" % sc.words("meteor"), sc.words("meteor") == "1 из 1")
 	var n: Array[int] = []
 	for level in [1, 2, 3]: n.append(await escapes("meteor", level, 10, 1.0, 7.0, total + 0.1))
@@ -166,7 +166,7 @@ func ring() -> void:
 	await cast("fire_ring"); await wait(1.0); check("вихрь рядом загорелся (жар %.1f), лёд получил жара %.1f, дальний %.1f" % [v.heat, ice.got, far.got], v.heat > 0.9 and near(ice.got, Balance.FIRERING_HEAT, 0.01) and far.got == 0.0)
 	await fresh(1.6); await cast("fire_ring"); await wait(0.15); var x := Hit.make(Hit.Kind.BOLT, 9.0, f, h.chest()); h.take_hit(x); await wait(0.8); check("сбили, пока присел: вала нет, метка пропала", got(Hit.Kind.PILLAR) == 0.0 and Combat.fields(h).is_empty())
 	for q: Array in [[F, Balance.MODE_WIDE, Balance.MODE_STRONG], [I, Balance.MODE_NARROW, Balance.MODE_WEAK]]:
-		await fresh(1.6); h.set_mode(q[0]); await cast("fire_ring"); await wait(0.2); z = Combat.fields(h)[0]; var r := z.radius; await wait(0.4); check("%s: достаёт на %.2f м, вплотную %.1f" % [Mage.Mode.keys()[q[0]], r, got(Hit.Kind.PILLAR)], near(r, Balance.FIRERING_RADIUS * q[1], 0.01) and near(got(Hit.Kind.PILLAR), near_.call(1.6) * q[2], 0.5))
+		await fresh(1.6); h.set_mode(q[0]); await cast("fire_ring"); await wait(0.2); z = Combat.fields(h)[0]; var r := z.radius; await wait(0.65); check("%s: достаёт на %.2f м, вплотную %.1f" % [Mage.Mode.keys()[q[0]], r, got(Hit.Kind.PILLAR)], near(r, Balance.FIRERING_RADIUS * q[1], 0.01) and near(got(Hit.Kind.PILLAR), near_.call(1.6) * q[2], 0.5))
 	# рыцари обступили
 	await fresh(9.0); var sc := Score.new(h); var pain := {}; var round := [man(0), man(1), man(2)]
 	for i in 3:

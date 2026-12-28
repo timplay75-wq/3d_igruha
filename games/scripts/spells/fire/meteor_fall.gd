@@ -14,7 +14,7 @@ var _burn_radius := 0.0
 static func call_down(src: Mage, id: String, at: Vector3) -> MeteorFall:
 	var z := MeteorFall.new()
 	var k := src.size(Spells.School.FIRE)
-	z.radius = Balance.METEOR_RADIUS * k
+	z.radius = Balance.METEOR_RADIUS * src.blast()
 	z.fall = Balance.METEOR_FALL
 	z._burn = Balance.METEOR_BURN * src.lasts(Spells.School.FIRE)
 	z._burn_radius = Balance.METEOR_BURN_RADIUS * k
@@ -47,6 +47,8 @@ func _land() -> void:
 	z.burn = _burn
 	z.dps = Balance.METEOR_DPS
 	z.scored = caught
+	z.solid = true
+	z.force = Balance.METEOR_MIGHT
 	z.place(source, skill, here)
 	FireFx.ground(z)
 	FireFx.hear(z, "", "ground_fire_loop", 0.0)

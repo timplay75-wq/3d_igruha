@@ -1,6 +1,6 @@
 extends Spell
 ## Сосулька: быстрый прямой снаряд изо льда. Держишь клавишу, и летят одна за другой.
-## К врагу не доворачивает, зато холодит: четыре подряд замораживают.
+## К врагу не доворачивает, зато холодит: четыре подряд замораживают. При двойном льде она крупная и ломает щит.
 
 var _grown: Node3D                    ## растёт между пальцами
 
@@ -23,8 +23,9 @@ func throw() -> void:
 	mage.spell_cast.emit(id)
 
 func _make() -> Projectile:
-	var p := Projectile.shard(mage, id, {vel = mage.facing() * Balance.ICICLE_SPEED, radius = Balance.ICICLE_RADIUS * mage.size(Spells.School.ICE),
-		life = Balance.ICICLE_RANGE / Balance.ICICLE_SPEED, force = Balance.ICICLE_MIGHT, damage = Balance.ICICLE_DAMAGE, chill = Balance.ICICLE_CHILL, school = Spells.School.ICE, push = 1.6})
+	var deep := Balance.ICICLE_DEEP if mage.deep() else 1.0
+	var p := Projectile.shard(mage, id, {heavy = mage.deep(), vel = mage.facing() * Balance.ICICLE_SPEED, radius = Balance.ICICLE_RADIUS * mage.size(Spells.School.ICE) * deep,
+		life = Balance.ICICLE_RANGE / Balance.ICICLE_SPEED, force = Balance.ICICLE_MIGHT * deep, damage = Balance.ICICLE_DAMAGE, chill = Balance.ICICLE_CHILL, school = Spells.School.ICE, push = 1.6, trace = Balance.ICICLE_TRACE * deep, trace_slows = mage.deep()})
 	IceShotsFx.icicle(p)
 	return p
 

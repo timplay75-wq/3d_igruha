@@ -27,11 +27,16 @@ func cold() -> bool: return false     ## ледяное: ветер от нег�
 ## Задевает ли полоса от a до b шириной wide в каждую сторону.
 func covers(_a: Vector3, _b: Vector3, _wide: float) -> bool: return false
 
+func might() -> float: return 0.0     ## сила огня: столько теряет ледяной снаряд, пролетая насквозь
+func loose() -> bool: return false    ## просто горящая земля: ветер её сдувает
+
 # что с ним делают другие. k: 1 это полный фаербол, струя огнемёта даёт около 1 за секунду
 func warm(_k: float, _who: Mage) -> void: pass
 func cool(_k: float, _who: Mage) -> void: pass
 func blow(_dir: Vector3, _who: Mage) -> void: pass         ## порыв ветра
-func crack(_who: Mage) -> void: pass                       ## раскол: ледяное разлетается осколками
+func crack(_who: Mage) -> void: pass                       ## раскол: ледяное взрывается
+func breaks() -> bool: return cold()                      ## есть ли тут что взрывать расколу
+func crack_worth(_m: Fighter) -> float: return 0.0         ## сколько урона получит этот боец, если взорвать сейчас
 ## Ударили прямо в него: снаряд, разрез, кулак, меч. Только для того, во что можно попасть (стена).
 func struck(_amount: float, _school: Spells.School, _at: Vector3, _who: Fighter) -> void: pass
 ## Пропадёт ли здесь влетевший снаряд: сгорит, унесёт ветром. Разрезов это не касается.

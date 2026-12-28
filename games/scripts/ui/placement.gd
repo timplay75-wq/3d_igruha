@@ -364,11 +364,14 @@ func _fill() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	_panel.add_child(v)
-	v.add_child(Look.label("Расстановка", 58, Look.TITLE))
+	v.add_child(Look.label("Расстановка", 50, Look.TITLE))
 	v.add_child(_map_row())
 	v.add_child(_gap(4))
 	var left := Roster.MOST - Roster.list.size()
-	for r: Array in ROWS: v.add_child(_count_row(r[0], r[1], left))
+	var list := VBoxContainer.new()                                 # видов много, строки стоят плотно
+	list.add_theme_constant_override("separation", 3)
+	for r: Array in ROWS: list.add_child(_count_row(r[0], r[1], left))
+	v.add_child(list)
 	v.add_child(Look.label("Всего %d из %d" % [Roster.list.size(), Roster.MOST], 21, null, Look.FIRE if left <= 0 else Look.DIM))
 	v.add_child(_gap(2))
 	if picked >= 0: _picked_box(v)
@@ -416,15 +419,15 @@ func _count_row(kind: String, rank: int, left: int) -> Control:
 	dot.size_flags_vertical = SIZE_SHRINK_CENTER
 	dot.add_theme_stylebox_override("panel", Look.box(tint(q) if many > 0 else Color(tint(q), 0.35), Color.TRANSPARENT, 0, 6))
 	h.add_child(dot)
-	var l := Look.label(title(q), 25, Look.BOLD if many > 0 else null, Look.PALE if many > 0 else Look.DIM)
+	var l := Look.label(title(q), 23, Look.BOLD if many > 0 else null, Look.PALE if many > 0 else Look.DIM)
 	l.size_flags_horizontal = SIZE_EXPAND_FILL
 	h.add_child(l)
-	h.add_child(_step("−", less.bind(kind, rank), many > 0))
-	var n := Look.label(str(many), 27, Look.BOLD, Color.WHITE if many > 0 else Look.DIM)
+	h.add_child(_step("−", less.bind(kind, rank), many > 0, 32))
+	var n := Look.label(str(many), 23, Look.BOLD, Color.WHITE if many > 0 else Look.DIM)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	n.custom_minimum_size.x = 40
 	h.add_child(n)
-	h.add_child(_step("+", add.bind(kind, rank), left > 0 and Roster.room(kind) > 0))
+	h.add_child(_step("+", add.bind(kind, rank), left > 0 and Roster.room(kind) > 0, 32))
 	return h
 
 ## Что можно поменять у выбранного врага.
@@ -482,11 +485,13 @@ func _small(text: String, on: Callable, after: Callable, enabled := true) -> But
 		if after.is_valid(): after.call())
 	return b
 
-func _step(text: String, on: Callable, enabled := true) -> Button:
+func _step(text: String, on: Callable, enabled := true, high := 38) -> Button:
 	var b := _small(text, on, Callable(), enabled)
 	b.size_flags_horizontal = SIZE_FILL
-	b.custom_minimum_size = Vector2(44, 38)
-	b.add_theme_font_size_override("font_size", 26)
+	b.custom_minimum_size = Vector2(44, high)
+	b.add_theme_font_size_override("font_size", 26 if high >= 38 else 22)
+	if high < 38:
+		for st: String in ["normal", "hover", "pressed", "disabled"]: (b.get_theme_stylebox(st) as StyleBoxFlat).set_content_margin_all(1)
 	return b
 
 func _big(text: String, on: Signal, enabled := true) -> Button:

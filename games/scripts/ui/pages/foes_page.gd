@@ -33,7 +33,7 @@ func build() -> void:
 	_men(left)
 	right.add_child(Ui.head("Как дерутся маги"))
 	for r in Rules.TABLE: if r[Rules.GROUP] == Rules.FOES: right.add_child(rule(r, 270, duel.parade))
-	right.add_child(Ui.head("Как дерутся рыцари и лучники"))
+	right.add_child(Ui.head("Как дерутся остальные"))
 	for r in Rules.TABLE: if r[Rules.GROUP] == Rules.KNIGHTS: right.add_child(rule(r, 270))
 	var wait := Ui.note("Состав сменится со следующего боя, поведение уже действует.", 22)
 	right.add_child(wait)

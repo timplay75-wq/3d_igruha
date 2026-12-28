@@ -118,6 +118,7 @@ func covers(a: Vector3, b: Vector3, by: float) -> bool:
 func warm(k: float, _who: Mage) -> void:
 	if over: return
 	life -= k * Balance.FROST_MELTS
+	if k >= 0.3: Steam.puff(self, global_position, minf(k, 1.0) * 0.7)
 	melted.emit(k)
 
 ## Порыв: ледяная крошка летит по ветру и сечёт тех, кто на наледи и чуть дальше.

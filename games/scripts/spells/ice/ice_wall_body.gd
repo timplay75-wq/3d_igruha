@@ -233,6 +233,7 @@ func _lose(amount: float, school: Spells.School, at: Vector3, who: Fighter) -> v
 	hp -= amount
 	if school == Spells.School.FIRE: wet = minf(1.0, wet + amount / hp_max * 1.3)
 	struck_at.emit(at, school, amount / hp_max)
+	if hp <= 0.0 and school == Spells.School.FIRE: Steam.puff(self, global_position, 0.8)
 	if hp <= 0.0: end(End.BURNT if school == Spells.School.FIRE else End.BROKEN, who.global_position if who else at)
 
 ## Раскол: стена взрывается. Вплотную бьёт сильно и ломает щит, а осколки летят веером от того, кто расколол.

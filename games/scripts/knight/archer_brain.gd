@@ -34,7 +34,8 @@ func _aim() -> Vector3:
 	# метит туда, где герой будет, когда стрела долетит: после того как линия побелеет, он уже не доворачивает
 	var shot := me.blow(Knight.Act.SHOT)
 	var left: float = minf(shot.windup - me.act_time, shot.lock) if me.winding() else shot.lock
-	return foe.chest() + _flat(foe.velocity) * clampf(left + _off().length() / Balance.ARROW_SPEED, 0.0, 0.8) * _lead
+	var fog := Steam.on_way(me, me.global_position, foe.global_position)
+	return foe.chest() + _off().normalized().cross(Vector3.UP) * fog * 1.4 * sin(me.clock * 2.3) + _flat(foe.velocity) * clampf(left + _off().length() / Balance.ARROW_SPEED, 0.0, 0.8) * _lead
 
 func _strike(it: Intent) -> void:
 	if squad.opening(): _rest = minf(_rest, 0.15)

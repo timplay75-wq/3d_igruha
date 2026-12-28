@@ -64,6 +64,7 @@ func warm(k: float, _who: Mage) -> void:
 	if over: return
 	power = maxf(0.0, power - k * Balance.CHILL_FEARS)
 	steamed.emit(global_position, k)
+	if k >= 0.3: Steam.puff(self, global_position, minf(k, 1.0) * 0.6)
 
 func end() -> void:
 	if over: return

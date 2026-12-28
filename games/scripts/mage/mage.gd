@@ -549,8 +549,8 @@ func _blow() -> void:
 		for p in get_tree().get_nodes_in_group("pillars"):
 			var z := p as FirePillar
 			if not z.burning() or not _in_cone(z.global_position, z.radius, Balance.GUST_RANGE, Balance.GUST_ANGLE * 0.6): continue
+			if not Laws.gust_ground(z, facing(), self): continue
 			waves.append(z.global_position)
-			z.fan()
 			# волна идёт по ветру от огня: полоса шириной с сам огонь
 			for m in Combat.fighters(self):
 				if m == self or not m.alive(): continue

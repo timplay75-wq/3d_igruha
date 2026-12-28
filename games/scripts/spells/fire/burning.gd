@@ -23,6 +23,8 @@ var solid := false                     ## стоит стеной: мана-сн
 var force := 0.3                       ## сила огня против льда: стена сильнее, след слабее
 var scored := false                    ## это нажатие уже попало по врагу: в счёт больше не идёт
 
+var crept := false                     ## огонь отсюда уже уполз по ветру
+
 var _lit := false
 var _tick := 0.0
 var _met: Array[Fighter] = []          ## кого уже обожгла вспышка
@@ -54,6 +56,7 @@ func _physics_process(dt: float) -> void:
 	if _tick > 0.0: return
 	_tick += TICK
 	Combat.heat(self, a, b, wide, 0.06, source)
+	Laws.on_ice(self, a, b, wide, TICK)
 	for m in _inside(): m.take_hit(_burn(dps * TICK, m, false))
 
 func _inside() -> Array[Fighter]:
@@ -89,10 +92,42 @@ func cool(k: float, _who: Mage) -> void:
 	age += k * Balance.ICE_EATS_FIRE
 	hissed.emit(k)
 
-## Порыв: огонь срывается с неё волной, а сама она догорит раньше.
+func burns_for() -> float: return left() if burning() else 0.0
+func snuff() -> void:
+	if not burning(): return
+	age = wait + burn
+	hissed.emit(1.0)
+	Fx.dust(global_position + Vector3.UP * 0.3, Vector3.UP, 8, 1.6, 1.0, 0.9, true)
+func creep(dir: Vector3, who: Mage) -> void:
+	if crept: return
+	crept = true
+	crawl(self, a, b, wide, dir, who, dps, solid, force)
+
+## Огонь с места from (полоса от p до q) переполз по ветру: рядом загорелась такая же земля и догорит вместе с ним.
+static func crawl(from: Field, p: Vector3, q: Vector3, half: float, dir: Vector3, who: Mage, hurts: float, stands: bool, strong: float) -> void:
+	var z := Burning.new()
+	z.wide = clampf(half * 0.65, 0.8, 1.6)
+	# ветер вдоль полосы: ползёт только её передний край
+	if absf((q - p).normalized().dot(dir)) > 0.7: p = p if p.dot(dir) > q.dot(dir) else q; q = p
+	var step := dir * (half + z.wide * 0.8)
+	var mid := flat((p + q) * 0.5)
+	if Combat.wall_between(who, mid + Vector3.UP * 0.5, mid + step + Vector3.UP * 0.5) or Place.now and (Place.now.chasm(mid + step) or Place.now.over(mid + step, 0.0) > 0.0): z.free(); return
+	z.a = p + step
+	z.b = q + step
+	z.burn = from.burns_for()
+	z.dps = hurts
+	z.solid = stands
+	z.force = strong
+	z.scored = true
+	z.place(from.source if from.source else who, from.skill, mid + step)
+	if p == q: FireFx.ground(z)
+	else: FireFx.wall(z)
+	FireFx.hear(z, "flame_start", "ground_fire_loop", -6.0)
+
+## Порыв: огонь срывается с неё волной, а сама она ползёт по ветру. Что именно, решают правила.
 func blow(dir: Vector3, who: Mage) -> void:
-	if not burning() or not Balance.WIND_FEEDS_FIRE: return
-	age += Balance.FAN_EATS
+	if not burning() or age <= 0.0 or not Balance.WIND_FEEDS_FIRE: return        # только что переползла: этот же порыв её не трогает
+	if not Laws.gust_ground(self, dir, who): return
 	fanned.emit(dir)
 	# достанется всем, кто был на пути волны, даже если тот же ветер их и уносит
 	for m in Combat.fighters(self):

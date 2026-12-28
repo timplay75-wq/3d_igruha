@@ -127,6 +127,33 @@ static func steam(at: Vector3, size := 0.7, n := 10, life := 0.9, c := SNOW, box
 	p.emitting = true
 	Fx._die(p, life + 0.3)
 
+## Облако пара: висит, понемногу клубится и тает. Сквозь него всё ещё видно, где кто стоит.
+static func cloud(s: Steam) -> void:
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.UP
+	pm.spread = 80.0
+	pm.initial_velocity_min = 0.1
+	pm.initial_velocity_max = 0.5
+	pm.gravity = Vector3(0, 0.15, 0)
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.scale_min = 0.9
+	pm.scale_max = 1.7
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = s.radius * 0.85
+	pm.emission_ring_inner_radius = 0.0
+	pm.emission_ring_height = 0.8
+	pm.scale_curve = Fx.shared("cv_steam", func() -> CurveTexture: return Fx.curve([Vector2(0, 0.3), Vector2(0.3, 1), Vector2(1, 1.25)])) as CurveTexture
+	var p := Fx.particles(44, 1.2, Fx.quad(Vector2.ONE), IceFx.mist_mat(SNOW, 0.42), pm)
+	p.position.y = 1.2
+	p.sorting_offset = 4.0                                             # поверх пламени: иначе в огне его не видно
+	p.explosiveness = 0.15
+	s.add_child(p)
+	p.emitting = true
+	s.grew.connect(func() -> void: pm.emission_ring_radius = s.radius * 0.85)
+	s.ended.connect(func() -> void: p.emitting = false)
+
 # ------------------------------------------------------------ ледяная стена
 ## Ряд кристаллов: крупные в середине, помельче между ними, у подножия россыпь, торчащая в стороны.
 static func _wall_mesh(half: float, seed_: int) -> ArrayMesh:

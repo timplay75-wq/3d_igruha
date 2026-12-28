@@ -44,6 +44,7 @@ var score: Score                      ## попадания героя
 var foe_scores := {}                  ## маг: его попадания
 var _pool := {}                       ## вид врага: все такие, кого уже создали
 var _rules_were := ""
+var _books := {}                      ## набор скиллов каждого мага в этом бою
 
 # коротко, для боя с одним магом и рыцарями: кто первый маг, каким он выбран, сколько рыцарей
 var foe: Mage:
@@ -195,9 +196,20 @@ func _unseen(p: Vector3) -> float: return maxf(camera.outside(p), 3.0 if arena.h
 func shown(m: Fighter) -> bool: return not arena.hidden(m.global_position) and not (siege.on and siege.garrison.calm(m))
 
 func ai(m: Mage = foe) -> AIBrain: return m.brain as AIBrain
-## Каким выбран i-й враг.
-func level_of(i: int) -> AILevel: return AILevel.get_level(crew[i].level, crew[i].school, crew[i].temper)
+## Каким выбран i-й враг и какие у него в этом бою скиллы.
+func level_of(i: int) -> AILevel:
+	var l := AILevel.get_level(crew[i].level, crew[i].school, crew[i].temper)
+	l.kit = _book(i)
+	return l
+
+## Набор i-го мага. Раздаётся один раз и держится, пока враг тот же: проиграл и пробуешь снова, у него то же самое.
+func _book(i: int) -> Array[String]:
+	if Balance.FOE_KIT == 0 or crew[i].kind != Roster.MAGE: return []
+	var key := "%d %d %d" % [i, crew[i].level, crew[i].school]
+	if not _books.has(key): _books[key] = Spellbook.deal(crew[i].school, crew[i].level)
+	return _books[key]
 func foe_level() -> AILevel: return ai().lvl
+func _kit_of(m: Mage) -> Array[String]: return ai(m).lvl.kit if m.brain is AIBrain else [] as Array[String]
 
 ## Против кого бой, словами.
 func against() -> String: return Roster.words(crew)
@@ -396,7 +408,7 @@ func start(lv := -1) -> void:
 
 ## На что смотреть в этом бою. Подсказки разных врагов идут по очереди.
 func _hint() -> String:
-	if knights.is_empty() and mages.size() == 1: return "Противник %d из 3" % level
+	if knights.is_empty() and mages.size() == 1: return "Противник %d из 3" % level if _kit_of(mages[0]).is_empty() else "Умеет: " + Spellbook.words(_kit_of(mages[0]))
 	var all := PackedStringArray()
 	if mages.size() > 1: all.append("Не стой между магами, держи их с одной стороны")
 	for id: String in Foes.HINTS: if Roster.count(id, crew) > 0: all.append(Foes.HINTS[id])
@@ -466,6 +478,7 @@ func summary(how: String) -> String:
 	var left := "осталось: ты %d и зелий %d" % [hero.hp, hero.potions]
 	for i in mages.size():
 		var name_ := "маг" if mages.size() == 1 else "маг %d" % (i + 1)
+		if not _kit_of(mages[i]).is_empty(): out.append("%s умел: %s" % [name_, Spellbook.words(_kit_of(mages[i]))])
 		out.append("%s: %s" % [name_, (foe_scores[mages[i]] as Score).line()])
 		left += ", %s %d и зелий %d" % [name_, mages[i].hp, mages[i].potions]
 	if not knights.is_empty():
@@ -481,6 +494,7 @@ func _finish(s: State) -> void:
 		if training and state == State.FIGHT: _place(); _go()
 		return
 	_write("победа" if s == State.WON else "поражение")
+	if s == State.WON or Balance.FOE_KIT == 1: _books.clear()
 	if siege.on and s == State.WON: siege.cleared(); Sfx.music(0.25); Sfx.heart(0.0); return
 	hero.control = hero.alive()
 	for m in enemies(): m.control = false

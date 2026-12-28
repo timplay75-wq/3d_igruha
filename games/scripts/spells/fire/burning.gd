@@ -83,7 +83,7 @@ func covers(p: Vector3, q: Vector3, w: float) -> bool:
 	var near := Geometry2D.get_closest_points_between_segments(Vector2(p.x, p.z), Vector2(q.x, q.z), Vector2(a.x, a.z), Vector2(b.x, b.z))
 	return near[0].distance_to(near[1]) < w + wide
 func eats(kind: Projectile.Kind, school: Spells.School) -> bool:
-	return solid and burning() and Balance.FIREWALL_EATS and (kind == Projectile.Kind.BOLT or kind == Projectile.Kind.SHARD and school == Spells.School.ICE)
+	return solid and burning() and Balance.FIREWALL_EATS and Laws.burns(kind, school)
 func cool(k: float, _who: Mage) -> void:
 	if not burning(): return
 	age += k * Balance.ICE_EATS_FIRE

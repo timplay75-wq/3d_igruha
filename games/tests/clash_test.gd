@@ -8,7 +8,7 @@ func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("only="): only = s.trim_prefix("only=").split(",")
 	await open(Kit.FIRE)
 	take_hands()
-	for part: String in ["shots", "ring", "shield", "modes", "traces", "gale", "walls", "streams", "vortexes", "rush", "deep", "both", "spared"]:
+	for part: String in ["shots", "ring", "shield", "modes", "traces", "gale", "walls", "streams", "vortexes", "rush", "deep", "both", "spared", "own"]:
 		if only.is_empty() or part in only: await call("_" + part)
 	Rules.use("new")
 	finish()
@@ -204,3 +204,11 @@ func _spared() -> void:
 		check("%s: на своей наледи %.2f, от своего льда %.2f, замёрз %s, от чужого %.2f из 0.50" % [q[0], feet, mine, froze, its], froze != spared and (its < 0.5) == spared and (feet == 0.0 and mine == 0.0 and its <= 0.21 if q[1] and q[2] else mine > 0.3 and feet > 0.1))
 		h.endless_mana = false; h.set_mode(Mage.Mode.NONE)
 	Rules.pick("ice_spares", 1); await fresh(9.0); h.set_mode(Mage.Mode.ICE); sting.call(h, 1.0); check("правило «морозит, как всех»", h.frozen()); h.set_mode(Mage.Mode.NONE); Rules.use("new")
+# ------------------------------------------------------------ особенность одного снаряда: строка в own, остальное по общим правилам
+func _own() -> void:
+	var left: Array[float] = []
+	for q: Dictionary in [{}, {tough = 4.0}]:
+		await fresh(14.0); var p := cut(h, K.BLADE); p.own = q; p.vel = Vector3.FORWARD * 14.0; p.life = 2.0; await meet(p, Projectile.spawn(f, K.BOLT, 0.0)); left.append(p.might() if is_instance_valid(p) and not p.dead else 0.0)
+	check("обычный разрез после мана-снаряда %.2f, крепкий %.2f" % left, near(left[0], 0.2) and near(left[1], 0.35))
+	await fresh(14.0); var v := Vortex.spawn(f, Vector3.BACK); v.global_position = Vector3(0, 0, 8); v.vel = Vector3.BACK * 0.01; v.frost = 0.6; var s := cut(h, K.BLADE); s.own = {steady = true}; s.vel = Vector3.FORWARD * 14.0; s.life = 2.0; await wait(0.4)
+	check("стойкий разрез вихрь не сбил, а стихию он берёт как все: %.1f°, лёд %s" % [rad_to_deg(s.vel.angle_to(Vector3.FORWARD)), s.iced], s.vel.angle_to(Vector3.FORWARD) < 0.01 and s.iced)

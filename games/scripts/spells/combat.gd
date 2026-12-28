@@ -58,9 +58,6 @@ static func heat(n: Node, a: Vector3, b: Vector3, wide: float, k: float, who: Ma
 
 ## Холод прошёл полосой: горящая земля догорает раньше, вихрь леденеет, фаерболы слабеют, прочее решает само.
 static func cool(n: Node, a: Vector3, b: Vector3, wide: float, k: float, who: Mage) -> void:
-	for p in n.get_tree().get_nodes_in_group("pillars"):
-		var z := p as FirePillar
-		if z.fired and Field.gap(z.global_position, a, b) < z.radius + wide: z.cool(k)
 	for v in vortexes(n): if Field.gap(v.global_position, a, b) < v.radius() + wide: v.freeze(k)
 	for q in n.get_tree().get_nodes_in_group("projectiles"):
 		var p := q as Projectile
@@ -89,8 +86,6 @@ static func hit_wind(r: Dictionary, amount: float, hot: bool, who: Fighter) -> v
 
 ## Сильный ветер прошёл по полосе: бьёт ледяные стены на amount прочности, наледь и следы сдувает, а горящий топит. Слабый огонь на полу тоже сдувает.
 static func smash(who: Mage, a: Vector3, b: Vector3, wide: float, amount: float, with: int, k: float) -> void:
-	for z in who.get_tree().get_nodes_in_group("pillars"):
-		if (z as FirePillar).burning() and Field.gap((z as FirePillar).global_position, a, b) < (z as FirePillar).radius + wide * 0.5: (z as FirePillar).cool(k * (0.5 if with < 0 else 0.25))
 	for q in fields(who):
 		if q == who.casting_field() or not q.covers(a, b, wide): continue
 		if q is IceWall: (q as IceWall).gale(amount, with > 0, (q as IceWall).nearest(a if a.distance_to(b) < 0.1 else (a + b) * 0.5), who)
@@ -134,15 +129,14 @@ static func pop(n: Node3D, at: Vector3, c: float, who: Mage) -> void:
 ## Разрез от a до b проходит через лёд: наледь, стену, ледяной вихрь.
 static func ice_across(n: Node, a: Vector3, b: Vector3, wide := 0.5, walls := true) -> bool:
 	if not Balance.WIND_TAKES_ICE: return false
-	for v in vortexes(n): if v.frost > 0.3 and Field.gap(v.global_position, a, b) < v.radius() * 0.75: return true
+	for v in vortexes(n): if v.cold() and Field.gap(v.global_position, a, b) < v.radius() * 0.75: return true
 	return fields(n).any(func(q: Field) -> bool: return q.cold() and (walls or not q is IceWall) and q.covers(a, b, wide))
 
 ## Разрез от a до b проходит через огонь: горящую землю, огненный вихрь или струю огнемёта.
 static func fire_across(n: Node, a: Vector3, b: Vector3, wide := 0.5) -> bool:
 	if not Balance.WIND_FEEDS_FIRE: return false
-	if fire_on_way(n, a, b) > 0.0: return true
 	var v := vortex_on_way(n, a, b)
-	if v != null and v.heat > 0.3: return true
+	if v != null and v.hot(): return true
 	if fields(n).any(func(q: Field) -> bool: return q.hot() and q.covers(a, b, wide)): return true
 	return fighters(n).any(func(m: Fighter) -> bool: return m is Mage and (m as Mage).in_flame(b, wide))
 
@@ -155,15 +149,7 @@ static func cut_air(n: Node, who: Mage, touches: Callable, lit := false) -> Arra
 	var out: Array[Projectile] = []
 	if not Balance.WIND_CLASH: return out
 	for q in n.get_tree().get_nodes_in_group("projectiles"):
-		var p := q as Projectile
-		var fire := p.kind == Projectile.Kind.FIREBALL and Balance.WIND_FEEDS_FIRE
-		if p.dead or not fire and (p.kind != Projectile.Kind.BOLT and p.kind != Projectile.Kind.SHARD or p.source == who) or not touches.call(p): continue
-		# горящему ветру чужой огонь не враг: пролетают насквозь, шар чуть слабеет
-		if fire and lit and p.source != who:
-			if p.wear(Balance.SAME_WEAR): p.eaten = true; p._burst(Vector3.UP, null)
-			continue
-		out.append(p)
-		p.shatter()
+		if touches.call(q) and Laws.slash(q as Projectile, who, 1 if lit else 0): out.append(q as Projectile)
 	return out
 
 ## Вихрь, который стоит на прямом пути от a до b.

@@ -66,6 +66,7 @@ func _first(q: Object) -> bool:
 # ------------------------------------------------------------ что с ним делают другие
 func hot() -> bool: return running()
 func might() -> float: return Balance.FIRERING_MIGHT * source.power(Spells.School.FIRE) if running() else 0.0
+func torn(at: Vector3, force: float) -> void: if force > 0.35: pierce(at, 0.35 + force * 0.4)
 ## Лёд пробил в валу дыру: в эту сторону он дальше не бежит. half: половина дыры на том месте, м.
 func pierce(at: Vector3, half: float) -> void:
 	var to := flat(at - global_position)
@@ -80,7 +81,7 @@ func holed(at: Vector3) -> bool:
 	return holes.any(func(q: Vector2) -> bool: return absf(angle_difference(q.x, a)) < q.y)
 ## Мана-снаряды и лёд в валу сгорают, фаерболы он пропускает.
 func eats(kind: Projectile.Kind, school: Spells.School) -> bool:
-	return Balance.FIRERING_EATS and running() and (kind == Projectile.Kind.BOLT or kind == Projectile.Kind.SHARD and school == Spells.School.ICE)
+	return Balance.FIRERING_EATS and running() and Laws.burns(kind, school)
 func covers(p: Vector3, q: Vector3, w: float) -> bool:
 	return running() and not holed((p + q) * 0.5) and gap(global_position, p, q) - w < front and maxf(flat(p - global_position).length(), flat(q - global_position).length()) + w > front - THICK
 

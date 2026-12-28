@@ -1,11 +1,9 @@
 class_name FirePillar
-extends Node3D
+extends Field
 ## Столб огня: метка на земле, потом взрыв снизу, потом земля ещё немного горит.
 
 signal erupted
 
-var source: Mage
-var age := 0.0
 var fired := false
 var radius := 0.0                      ## в режиме шире или уже обычного
 var burn := 0.0                        ## и земля горит столько же или меньше
@@ -30,6 +28,7 @@ static func wild(parent: Node, at: Vector3) -> FirePillar:
 func _put(parent: Node) -> void:
 	parent.add_child(self)
 	add_to_group("pillars")
+	add_to_group("fields")
 	reset_physics_interpolation()
 
 func time_to_burst() -> float: return Balance.PILLAR_DELAY - age
@@ -56,7 +55,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if not burning():
 		remove_from_group("pillars")
-		if age > Balance.PILLAR_DELAY + burn + 1.5: queue_free()
+		gone(1.5)
 		return
 	_tick -= dt
 	if _tick <= 0.0:
@@ -72,7 +71,12 @@ func _physics_process(dt: float) -> void:
 ## Порыв раздул огонь волной: земля догорит раньше.
 func fan() -> void: age += Balance.FAN_EATS
 ## Холод гасит землю: k = 1 отнимает столько секунд.
-func cool(k: float) -> void: age += k * Balance.ICE_EATS_FIRE
+func cool(k: float, _who: Mage = null) -> void: if fired: age += k * Balance.ICE_EATS_FIRE
+
+func hot() -> bool: return burning()
+func loose() -> bool: return true
+func might() -> float: return Balance.PILLAR_MIGHT * (source.power(Spells.School.FIRE) if source else 1.0)
+func covers(a: Vector3, b: Vector3, wide: float) -> bool: return gap(global_position, a, b) < radius + wide
 
 func _inside() -> Array[Fighter]:
 	var out: Array[Fighter] = []

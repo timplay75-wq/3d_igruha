@@ -15,6 +15,7 @@ func _ready() -> void:
 			"page": where = kv[1]
 	DirAccess.make_dir_recursive_absolute(out)
 	RenderingServer.render_loop_enabled = false
+	Duel.hurry = true
 	var duel := (load("res://scenes/duel.tscn") as PackedScene).instantiate() as Duel
 	add_child(duel)
 	for i in 30: await get_tree().process_frame

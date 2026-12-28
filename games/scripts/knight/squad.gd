@@ -178,14 +178,14 @@ static func _places(n: int, first: Array) -> Array[Vector2]:
 	return out
 
 # ------------------------------------------------------------ счёт для итогов боя
-const NAMES := {Knight.Act.SWING: "взмах", Knight.Act.CHOP: "сверху", Knight.Act.LUNGE: "рывок", Knight.Act.BASH: "щитом", Knight.Act.SHOT: "стрела"}
+const NAMES := {Knight.Act.SWING: "взмах", Knight.Act.CHOP: "сверху", Knight.Act.LUNGE: "рывок", Knight.Act.BASH: "щитом", Knight.Act.SHOT: "стрела", Knight.Act.FAN: "веер", Knight.Act.PIERCE: "тяжёлая стрела", Knight.Act.THROW: "бросок"}
 
 func count(k: Knight) -> void:
 	k.act_started.connect(func(a: Knight.Act) -> void: if NAMES.has(a): _add(NAMES[a]))
 	var landed := func(m: Fighter, a: Knight.Act) -> void: _add(NAMES[a] + " попал" if k.against(m) else "по своим")
 	k.blow_landed.connect(landed)
 	# стрела долетает сама и позже, а развёрнутая порывом уже не его
-	if k is Archer: (k as Archer).loosed.connect(func(p: Arrow) -> void: p.burst.connect(func(_at: Vector3, _n: Vector3, m: Fighter) -> void: if m and p.source == k: landed.call(m, Knight.Act.SHOT)))
+	if k.has_signal("loosed"): k.connect("loosed", func(p: Arrow) -> void: p.burst.connect(func(_at: Vector3, _n: Vector3, m: Fighter) -> void: if m and p.source == k and not p.twins.has(m): p.twins[m] = 1; landed.call(m, p.act)))
 	k.blow_broken.connect(func(_a: Knight.Act) -> void: _add("сбито"))
 
 func forget() -> void: tally.clear()
@@ -251,4 +251,4 @@ func strikes(k: Knight, a: Knight.Act) -> void: _lands[k] = _lands_at(k, a)
 
 ## Когда удар дойдёт до героя. Стреле ещё лететь.
 func _lands_at(k: Knight, a: Knight.Act) -> float:
-	return clock + k.blow(a).windup + (_off(k).length() / Balance.ARROW_SPEED if a == Knight.Act.SHOT else 0.0)
+	return clock + k.blow(a).windup + (_off(k).length() / Arrow.speed_of(k.blow(a)) if a in Knight.SHOTS else 0.0)

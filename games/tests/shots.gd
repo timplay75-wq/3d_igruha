@@ -75,7 +75,7 @@ func _call(kinds: Array, map: String) -> void:
 	men = duel.knights
 
 func _wise(f: Fighter) -> void:
-	f.set_brain(AIBrain.new() if f is Mage else ArcherBrain.new() if f is Archer else KnightBrain.new())
+	f.set_brain(AIBrain.new() if f is Mage else Foes.brain_for(f as Knight))
 	duel._brief(f)
 
 ## who: [вид, где стоит, что делает]. Без «что делает» стоит и смотрит на героя.
@@ -230,6 +230,43 @@ func _steady() -> Dictionary:
 	_duel_with("heavy", 3.4, func(it: Intent) -> void: it.aim = men[0].chest(); it.bolt = t > 0.1, func(it: Intent, k: Knight) -> void: it.move = Vector2(0, 1); it.swing = k.global_position.distance_to(hero.global_position) < 2.9)
 	men[0].hurt.connect(func(_h: Hit, _d: float) -> void: if men[0].winding() and men[0].act_time > 0.3: _now())
 	return {after = 0.03}.merged(_side(5.0))
+
+# ------------------------------------------------------------ вторая волна врагов
+func _new_family(to: Vector3) -> void:
+	_stage(to, Vector3.ZERO, Callable(), [["thief", Vector3(-4.3, 0, 0.2)], ["spear", Vector3(-2.6, 0, 0)], ["hammer", Vector3(-0.5, 0, -0.2)], ["spear_strong", Vector3(1.6, 0, 0)], ["marksman", Vector3(3.2, 0, 0.1)], ["thief_strong", Vector3(4.7, 0, 0.2)]])
+	hero.visible = false
+func _new_row() -> Dictionary: _new_family(Vector3(0, 0, 16)); return {at = 0.7, draw = 0.7, eye = Vector3(0.2, 1.9, 9.4), to = Vector3(0.2, 1.10, 0), fov = 37.0}
+func _new_back() -> Dictionary: _new_family(Vector3(0, 0, -16)); return {at = 0.7, draw = 0.7, eye = Vector3(0.2, 1.9, 9.4), to = Vector3(0.2, 1.10, 0), fov = 37.0}
+## Враг один раз делает это, снимок после того, как ударил.
+func _does(kind: String, far: float, what: String, after: float, dist := 5.2, does := Callable()) -> Dictionary:
+	_duel_with(kind, far, does, func(it: Intent, _k: Knight) -> void: it.set(what, t > 0.05 and t < 0.2))
+	if after > 0.0: _on(men[0].blow_fell, 1)
+	return {after = after, draw = 0.2}.merged(_side(dist))
+func _spear_poke() -> Dictionary: return _does("spear", 2.7, "swing", 0.07, -4.8)
+func _spear_charge() -> Dictionary: return _does("spear", 7.0, "lunge", 0.20, 7.4)
+func _spear_ready() -> Dictionary: _does("spear", 5.0, "lunge", 0.0); return {at = 0.95, draw = 0.5}.merged(_side(5.6))
+func _spear_throw() -> Dictionary: return _does("spear_strong", 7.0, "throw", 0.12, 6.4)
+func _hammer_wide() -> Dictionary: return _does("hammer", 2.7, "swing", 0.11, -5.4)
+func _hammer_mark() -> Dictionary: _does("hammer", 3.6, "chop", 0.0); return {at = 1.2, draw = 0.5, zoom = 1.0}
+func _hammer_quake() -> Dictionary: _does("hammer", 4.0, "chop", 0.0); _on((men[0] as HammerKnight).quaked, 1); return {after = 0.10, draw = 1.0}.merged(_side(6.4, 3.4))
+func _hammer_swat() -> Dictionary:
+	_duel_with("hammer", 4.6, func(it: Intent) -> void: it.aim = men[0].chest(); it.bolt = t > 0.55, func(it: Intent, _k: Knight) -> void: it.swing = t > 0.05)
+	_on((men[0] as HammerKnight).swatted, 1)
+	return {after = 0.03, draw = 0.6}.merged(_side(5.6))
+func _strong_fan() -> Dictionary: _does("marksman", 7.0, "fan", 0.12); return {after = 0.12, draw = 0.5}.merged(_over())
+func _strong_heavy() -> Dictionary: _does("marksman", 7.0, "pierce", 0.0); return {at = 1.55, draw = 0.9}.merged(_over())
+func _strong_flies() -> Dictionary: _does("marksman", 7.0, "pierce", 0.09); return {after = 0.09, draw = 1.2}.merged(_over())
+func _thief_stab() -> Dictionary: return _does("thief", 1.3, "swing", 0.05, -3.6)
+func _thief_smoke() -> Dictionary:
+	_does("thief_strong", 3.4, "smoke", 0.0)
+	(men[0] as Thief).smoke_in = 0.0
+	_on((men[0] as Thief).vanished)
+	return {after = 0.45, draw = 0.1}.merged(_side(5.0))
+func _thief_ghost() -> Dictionary:
+	_duel_with("thief_strong", 5.0, Callable(), func(it: Intent, k: Knight) -> void: it.smoke = t > 0.05 and t < 0.2; it.move = Vector2(1, 0.4) if (k as Thief).unseen() else Vector2.ZERO)
+	(men[0] as Thief).smoke_in = 0.0
+	_on((men[0] as Thief).vanished)
+	return {after = 1.1, draw = 0.6, zoom = 0.9}
 
 # ------------------------------------------------------------ бои: враги и герой дерутся сами
 func _fight(who: Array, at: float, seed_ := 7, map := "arena") -> Dictionary:

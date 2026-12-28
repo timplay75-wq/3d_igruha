@@ -33,7 +33,7 @@ func build() -> void:
 	_men(left)
 	right.add_child(Ui.head("Как дерутся маги"))
 	for r in Rules.TABLE: if r[Rules.GROUP] == Rules.FOES: right.add_child(rule(r, 270, duel.parade))
-	right.add_child(Ui.head("Как дерутся рыцари и лучники"))
+	right.add_child(Ui.head("Как дерутся остальные"))
 	for r in Rules.TABLE: if r[Rules.GROUP] == Rules.KNIGHTS: right.add_child(rule(r, 270))
 	var wait := Ui.note("Состав сменится со следующего боя, поведение уже действует.", 22)
 	right.add_child(wait)
@@ -137,7 +137,7 @@ func _mage(i: int) -> Control:
 
 # ------------------------------------------------------------ рыцари, лучники и все, у кого нет магии
 func _men(v: Control) -> void:
-	v.add_child(Ui.head("Рыцари и лучники"))
+	v.add_child(Ui.head("Рыцари, лучники и воры"))
 	var cells: Array = range(Roster.EACH + 1).map(func(n: int) -> String: return str(n))
 	for id: String in Foes.LIST:
 		var row := choice(Foes.LIST[id].title, cells, func() -> int: return Roster.count(id), func(n: int) -> void:

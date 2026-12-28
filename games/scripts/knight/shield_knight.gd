@@ -7,7 +7,7 @@ extends Knight
 signal blocked(h: Hit)                ## пришлось в щит
 signal opened(h: Hit)                 ## щит отбросило
 
-const PAST := [Hit.Kind.PILLAR, Hit.Kind.VORTEX, Hit.Kind.SLAM, Hit.Kind.BURN]   ## это щит не держит, откуда бы ни пришло
+const PAST := [Hit.Kind.PILLAR, Hit.Kind.VORTEX, Hit.Kind.SLAM, Hit.Kind.BURN, Hit.Kind.POISON]   ## это щит не держит, откуда бы ни пришло
 
 var _open_until := 0.0
 

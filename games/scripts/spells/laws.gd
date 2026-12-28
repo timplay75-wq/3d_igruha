@@ -218,6 +218,13 @@ static func on_ice(q: Field, a: Vector3, b: Vector3, wide: float, dt: float) -> 
 	if not Balance.FIRE_ON_ICE: return
 	if Combat.fields(q).any(func(c: Field) -> bool: return c.cold() and c.covers(a, b, wide)): q.cool(dt * 0.25, q.source)
 
+## Удар тяжёлым оружием по тому, что летит. k: сила удара. Слабое гаснет, сильное слабеет и летит дальше. Да, если погасло.
+static func swat(p: Projectile, k: float) -> bool:
+	if not p.flimsy() and not p.wear(k): return false
+	if p.form() == Form.BALL: p.fizzle()
+	else: p.shatter()
+	return true
+
 ## Волна сильного взрыва. k: 1 это полный фаербол. Сам взорвавшийся и ветер, который его взорвал, не в счёт.
 static func shock(n: Node3D, at: Vector3, radius: float, k: float) -> void:
 	if Balance.SHOCK == 2 or k < Balance.SHOCK_AT: return

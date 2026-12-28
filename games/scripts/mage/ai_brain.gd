@@ -153,7 +153,7 @@ func restart() -> void:
 	_guard = clampf(lvl.shield_skill * _rng.randf_range(0.6, 1.7), 0.0, 0.95)
 
 func _on_hurt(h: Hit, _d: float) -> void:
-	if h.kind != Hit.Kind.BURN: _quiet = 0.0
+	if h.kind != Hit.Kind.BURN and h.kind != Hit.Kind.POISON: _quiet = 0.0
 	# первый кулак почти всегда неожиданный, а на следующие опытный маг уже не остаётся
 	if h.kind == Hit.Kind.PUNCH and _escape_at == INF and _rng.randf() < lvl.dodge_big: _escape_at = _now + lvl.reaction * _rng.randf_range(0.8, 1.4)
 func _on_foe_hurt(h: Hit, _d: float) -> void:

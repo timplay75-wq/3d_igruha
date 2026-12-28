@@ -402,6 +402,34 @@ const TABLE: Array[Array] = [
 	["kn_hops", KNIGHTS, "Рыцарь с мечом и лучник", [
 		["отскакивают раз в 5 с", {KNIGHT_HOPS = true}],
 		["не умеют, как было", {KNIGHT_HOPS = false}]], 0],
+	["sp_throw", KNIGHTS, "Сильный копейщик бросает копьё", [
+		["при 5 % здоровья", {SPEAR_THROW_AT = 0.05}],
+		["при 20 %", {SPEAR_THROW_AT = 0.20}],
+		["никогда", {SPEAR_THROW_AT = 0.0}]], 0],
+	["hm_hp", KNIGHTS, "Снарядов на молотобойца", [
+		["15", {HAMMER_HP = 135.0}],
+		["11", {HAMMER_HP = 99.0}],
+		["20", {HAMMER_HP = 180.0}]], 0],
+	["hm_wave", KNIGHTS, "Волна от молота", [
+		["3 м", {QUAKE_RADIUS = 3.0}],
+		["2,4 м", {QUAKE_RADIUS = 2.4}],
+		["3,8 м", {QUAKE_RADIUS = 3.8}]], 0],
+	["hm_swat", KNIGHTS, "Молот гасит", [
+		["слабые заклинания", {HAMMER_MIGHT = 0.6}],
+		["почти любые", {HAMMER_MIGHT = 1.0}],
+		["ничего", {HAMMER_MIGHT = 0.0}]], 0],
+	["th_rest", KNIGHTS, "Вор после двух рывков ждёт", [
+		["3 с", {THIEF_REST = 3.0}],
+		["2 с", {THIEF_REST = 2.0}],
+		["5 с", {THIEF_REST = 5.0}]], 0],
+	["th_smoke", KNIGHTS, "Сильный вор в дыму", [
+		["2 с", {SMOKE_TIME = 2.0}],
+		["3 с", {SMOKE_TIME = 3.0}],
+		["не прячется", {SMOKE_TIME = 0.0}]], 0],
+	["th_poison", KNIGHTS, "Яд на кинжале", [
+		["8 здоровья за 4 с", {POISON_DPS = 2.0}],
+		["16 здоровья", {POISON_DPS = 4.0}],
+		["нет", {POISON_DPS = 0.0}]], 0],
 	["st_shield", STYLE, "Идеальный щит", [
 		["0,15 с", {PERFECT_SHIELD = 0.15}],
 		["0,1 с, трудно", {PERFECT_SHIELD = 0.10}],

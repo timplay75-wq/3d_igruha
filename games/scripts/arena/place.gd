@@ -118,14 +118,14 @@ func posts(crew: Array[Dictionary]) -> Array[Vector3]:
 		if mage: m += 1
 		else: k += 1
 		if q.at != null: out.append(q.at if fits(q.at) else hold(q.at, 0.6))
-		elif not ready.is_empty(): out.append(main.pop_front() if mage else rest.pop_back() if q.kind == "archer" else rest.pop_front())
+		elif not ready.is_empty(): out.append(main.pop_front() if mage else rest.pop_back() if q.kind in Foes.SHOOTERS else rest.pop_front())
 		else:
 			var p := spot(m - 1, mages, true) if mage else spot(k - 1, crew.size() - mages, false)
 			var away := flat(p - hero_at).normalized()
 			if posted: out.append(p); continue
 			# маг за спинами рыцарей, лучник за спинами мечников
 			if mage and crew.size() > mages: p += away * 1.4
-			elif q.kind == "archer": p += away * 1.8
+			elif q.kind in Foes.SHOOTERS: p += away * 1.8
 			out.append(beside(p, out))
 	return out
 ## Сколько метров от p в сторону dir под ногами земля: дальше яма или край. Стены не в счёт, их видит луч. cold: и до лавы, лёд на ней не держится.

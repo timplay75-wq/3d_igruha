@@ -32,19 +32,24 @@ func _aim() -> Vector3:
 	# бежит спиной к герою, а не пятится
 	if _flee > 0.0 and me.act == Knight.Act.NONE and _move.length() > 0.1: return me.chest() + _move * 3.0
 	# метит туда, где герой будет, когда стрела долетит: после того как линия побелеет, он уже не доворачивает
-	var shot := me.blow(Knight.Act.SHOT)
+	var shot := me.blow(me.act if me.aiming() else _shot())
 	var left: float = minf(shot.windup - me.act_time, shot.lock) if me.winding() else shot.lock
 	var fog := Steam.on_way(me, me.global_position, foe.global_position)
-	return foe.chest() + _off().normalized().cross(Vector3.UP) * fog * 1.4 * sin(me.clock * 2.3) + _flat(foe.velocity) * clampf(left + _off().length() / Balance.ARROW_SPEED, 0.0, 0.8) * _lead
+	return foe.chest() + _off().normalized().cross(Vector3.UP) * fog * 1.4 * sin(me.clock * 2.3) + _flat(foe.velocity) * clampf(left + _off().length() / Arrow.speed_of(shot), 0.0, 0.8) * _lead
 
 func _strike(it: Intent) -> void:
 	if squad.opening(): _rest = minf(_rest, 0.15)
 	if _rest > 0.0 or _flee > 0.0 or rad_to_deg(me.facing().angle_to(_off())) > 20.0: return
-	if _off().length() > Balance.ARROW_RANGE * 0.6 or _hidden() or not _sees() or not _clear(Knight.Act.SHOT) or not squad.may_strike(me, Knight.Act.SHOT): return
-	it.shot = true
-	squad.strikes(me, Knight.Act.SHOT)
+	var a := _shot()
+	if _off().length() > Balance.ARROW_RANGE * 0.6 or _hidden() or not _sees() or not _clear(a) or not squad.may_strike(me, a): return
+	_loose(it, a)
+	squad.strikes(me, a)
 	_lead = _rng.randf_range(0.70, 1.05)
-	_rest = me.blow(Knight.Act.SHOT).time + _rng.randf_range(0.7, 1.5)
+	_rest = me.blow(a).time + _rng.randf_range(0.7, 1.5)
+
+## Каким выстрелом ударит в следующий раз.
+func _shot() -> Knight.Act: return Knight.Act.SHOT
+func _loose(it: Intent, _a: Knight.Act) -> void: it.shot = true
 
 ## Его самого игрок не видит, он за краем экрана или под крышей: стрелять оттуда нечестно.
 func _hidden() -> bool: return Place.now.hidden(me.global_position) or view.is_valid() and float(view.call(me.global_position)) > 0.0

@@ -41,6 +41,7 @@ var times := DisplayServer.get_name() != "headless" ## трогать ли вр�
 var _stop := 0.0                      ## сколько ещё стоять кадру, в настоящих секундах
 var _slow := 0.0                      ## и сколько ещё тянуться времени
 var _slow_all := 1.0
+var _blast_in := 0.0                   ## и когда снова замрёт взрыв: цепочка бочек не должна склеиться в одну паузу
 var _moment_in := 0.0                 ## когда снова можно замедлить мощное событие
 
 func _ready() -> void:
@@ -53,6 +54,7 @@ func _process(dt: float) -> void:
 ## Замершее и замедленное время. real: сколько прошло на самом деле.
 func _run_time(real: float) -> void:
 	_moment_in = maxf(0.0, _moment_in - real)
+	_blast_in = maxf(0.0, _blast_in - real)
 	closer = move_toward(closer, 1.0 if _stop + _slow > 0.08 and closer > 0.0 else 0.0, real * (9.0 if _stop + _slow > 0.08 else 3.0))
 	if _stop <= 0.0 and _slow <= 0.0: return
 	if _stop > 0.0: _stop -= real
@@ -138,8 +140,26 @@ func hit_stop(sec: float) -> void:
 
 ## Герой попал полностью заряженной атакой. Время замирает на каждом, кого она задела, но не тянется.
 func full_hit(at: Vector3) -> void:
+	if _on_screen(at): _halt(Balance.FULL_STOP)
+
+## Взрыв: чем он сильнее и шире, тем дольше стоит кадр. Самый мелкий времени не трогает, самый большой его ещё и чуть тянет.
+func blast_stop(at: Vector3, radius: float, power: float) -> void:
+	var k := clampf(power, 0.0, 1.0) * clampf(radius / 3.5, 0.5, 1.0)
+	if k < 0.25 or _blast_in > 0.0 or Balance.BLAST_STOP <= 0.0 or not _on_screen(at): return
+	_blast_in = 0.35
+	_halt(lerpf(0.03, 0.09, k) * Balance.BLAST_STOP)
+	if k > 0.9: slow_down(0.0, 0.18)
+
+## Щит сломан. У своего щита время тянется дольше: успеть отскочить. big: пробил полный фаербол.
+func shield_break(at: Vector3, own: bool, big := false) -> void:
+	if Balance.BREAK_STOP <= 0.0 or not _on_screen(at): return
+	_halt(Balance.BREAK_STOP)
+	if Balance.BREAK_SLOW > 0.0: slow_down(0.0, (0.35 if own or big else 0.22) * Balance.BREAK_SLOW)
+
+## Видно ли это место в бою. На заставке время не трогаем.
+func _on_screen(at: Vector3) -> bool:
 	var rig := get_viewport().get_camera_3d() as CameraRig
-	if rig and rig.outside(at) <= 0.0: _halt(Balance.FULL_STOP)
+	return rig != null and not rig.cinema and rig.outside(at) <= 0.0
 
 const STOPPED := 0.06
 const SLOWED := 0.30
@@ -160,13 +180,12 @@ func slow_down(stop: float, slow: float) -> void:
 ## Вернуть время как есть.
 func _let_go() -> void:
 	if _stop > 0.0 or _slow > 0.0: Engine.time_scale = 1.0
-	_stop = 0.0; _slow = 0.0; closer = 0.0; _moment_in = 0.0
+	_stop = 0.0; _slow = 0.0; closer = 0.0; _moment_in = 0.0; _blast_in = 0.0
 	Sfx.hush(0.0)
 
 ## Редкое мощное событие. Замедляется, только если его видно и если такого давно не было, иначе в толпе время вязло бы без конца.
 func moment(at: Vector3, stop := 0.06, slow := 0.35, always := false) -> void:
-	var rig := get_viewport().get_camera_3d() as CameraRig
-	if not Balance.BIG_MOMENTS or rig == null or rig.cinema or rig.outside(at) > 0.0 or _moment_in > 0.0 and not always: return
+	if not Balance.BIG_MOMENTS or _moment_in > 0.0 and not always or not _on_screen(at): return
 	_moment_in = 3.0
 	slow_down(stop, slow)
 
@@ -485,6 +504,7 @@ func _swallowed(at: Vector3, power: float) -> void:
 	light(at, FIRE, 6.0, 6.0, 0.35)
 
 func explosion(at: Vector3, radius: float, power: float, direct := false) -> void:
+	blast_stop(at, radius, power)
 	var m := MeshInstance3D.new()
 	m.mesh = orb_mesh()
 	var mt := mat(SH_BLAST, {t = 0.0, energy = 2.3})

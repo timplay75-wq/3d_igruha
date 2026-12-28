@@ -18,6 +18,8 @@ const FIRE_ROBE := [Vector3(1.75, 2.3, 2.1), Vector3.ONE, Vector3(0.20, 0.27, 0.
 const WIND_ROBE := [Vector3(1.25, 1.20, 1.05), Vector3.ONE, Vector3(0.22, 0.27, 0.36)]
 const ICE_ROBE := [Vector3(0.90, 0.98, 1.08), Vector3(0.55, 0.68, 0.92), Vector3(0.16, 0.22, 0.40)]
 const ICE_WEARS := {Face = 1, Shards = 2, Crown = 3}      ## что под цвет мантии не красим и с какого уровня надето: голова, лёд на плечах, корона
+const COLD_ROBE := [Vector3(1.05, 1.25, 1.55), Vector3(0.80, 0.98, 1.45), Vector3(0.17, 0.25, 0.48)]      ## маг ветра и льда: одежда ветра, инеем
+const COLD_HAT := [Vector3(1.05, 1.2, 1.5), Vector3(0.42, 0.62, 0.95), Vector3(0.07, 0.11, 0.24)]
 const WIND_HAT := [Vector3(1.25, 1.15, 1.0), Vector3(0.45, 0.62, 0.60), Vector3(0.07, 0.09, 0.12)]
 
 var mage: Mage
@@ -467,7 +469,8 @@ func _stretch_flame() -> void:
 
 ## Вид противника: модель по стихии, цвет одежды и рост по уровню.
 func dress(l: AILevel) -> void:
-	var wind := l.school == AILevel.School.WIND
+	var cold := l.school == AILevel.School.COLD
+	var wind := l.school == AILevel.School.WIND or cold
 	var ice := l.school == AILevel.School.ICE
 	var scene: PackedScene = (WIND if wind else ICE if ice else FIRE) if Balance.MAGE_MEN else OLD
 	if scene != model_scene: _put_model(scene)
@@ -477,7 +480,7 @@ func dress(l: AILevel) -> void:
 	# у мага двух стихий бирюзовая только кайма, а прежний маг ветра был перекрашенным магом огня
 	mat.set_shader_parameter("windy", 1.0 if (wind or ice) and scene == OLD else 0.0)
 	mat.set_shader_parameter("windy_trim", 0.0 if l.school == AILevel.School.FIRE or scene == WIND or scene == ICE else 1.0)
-	if scene != OLD: mat.set_shader_parameter("tint", (WIND_ROBE if wind else ICE_ROBE if ice else FIRE_ROBE)[l.rank - 1])
+	if scene != OLD: mat.set_shader_parameter("tint", (COLD_ROBE if cold else WIND_ROBE if wind else ICE_ROBE if ice else FIRE_ROBE)[l.rank - 1])
 	elif ice: mat.set_shader_parameter("tint", l.robe * Vector3(0.9, 0.8, 1.7))
 	if scene == ICE:
 		for p in parts:
@@ -486,8 +489,8 @@ func dress(l: AILevel) -> void:
 			p.material_override = _colour({tint = Vector3.ONE * 0.8})
 		for m in mats: m.set_shader_parameter("rim_color", Color(0.40, 0.68, 1.0))
 	if scene == WIND:
-		for p in parts: if p != body: p.material_override = _colour({tint = WIND_HAT[l.rank - 1]})
-		for m in mats: m.set_shader_parameter("rim_color", Color(0.25, 0.75, 0.62))
+		for p in parts: if p != body: p.material_override = _colour({tint = (COLD_HAT if cold else WIND_HAT)[l.rank - 1]})
+		for m in mats: m.set_shader_parameter("rim_color", Color(0.45, 0.80, 1.0) if cold else Color(0.25, 0.75, 0.62))
 	tilt.scale = Vector3.ONE * l.tall
 	_tall = l.tall
 

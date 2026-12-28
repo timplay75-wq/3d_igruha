@@ -9,6 +9,7 @@ func _measure() -> void:
 	super()
 	hp_max = Balance.MARKSMAN_HP
 	hop_every = Balance.MARKSMAN_HOP
+	wits = 0.9
 
 func hard_blow() -> Act: return Act.PIERCE
 

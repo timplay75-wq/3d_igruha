@@ -107,6 +107,11 @@ func _study() -> void:
 	var m := foe as Mage
 	if m == null: return
 	if m.act == Mage.Act.FLAME: _tricks[Mage.Act.FLAME] = [m.flame_range(), Balance.FLAME_START * 2.0]; return
+	# что бьёт вокруг него самого, запоминают, увидев один раз
+	if m.casting and FieldSense.AROUND.has(m.casting.id): _tricks[m.casting.id] = [float(FieldSense.AROUND[m.casting.id]), m.casting.cost()]; return
+	if m.chilling(): _tricks["chill"] = [Balance.CHILL_RADIUS, 0.0]
+	else: _tricks.erase("chill")
+	if m.act == Mage.Act.VORTEX: _tricks[Mage.Act.VORTEX] = [Balance.VORTEX_RADIUS + 3.6, Balance.VORTEX_COST]; return
 	var z := m.zone()
 	if z.is_empty() or not z.has("angle") and z.wide < 1.0: return
 	_tricks[m.casting.id if m.casting else m.act] = [z.far, z.cost]
@@ -120,10 +125,10 @@ func reach() -> float:
 ## Чем больше отряд, тем дальше стоят ждущие. Маленькому далеко отходить нельзя: пока двое меняются, герой успевает отдышаться.
 func ring() -> float: return clampf(reach() + 0.9, RING.x, lerpf(RING.x, RING.y, clampf((living().size() - 4) / 4.0, 0.0, 1.0)))
 
-## Герой пьёт зелье или копит сильный удар: сейчас его можно наказать, и ждущие своей очереди больше не ждут.
+## Герой пьёт зелье, копит сильный удар, скован, заморожен или оглушён, хоть бы и своим магом: сейчас его можно наказать, и ждущие своей очереди больше не ждут.
 func opening() -> bool:
 	var m := foe as Mage
-	return Balance.KNIGHT_TEAM and m != null and (m.act == Mage.Act.DRINK or (m.act == Mage.Act.CHARGE or m.act == Mage.Act.DRILL) and m.charge > 0.25)
+	return Balance.KNIGHT_TEAM and m != null and (m.act == Mage.Act.DRINK or m.act == Mage.Act.STAGGER and m.act_time < 0.2 or m.frozen() or m.bound_left > 0.3 or (m.act == Mage.Act.CHARGE or m.act == Mage.Act.DRILL) and m.charge > 0.25)
 
 ## Раздаёт ждущим и лучникам направления вокруг героя поровну. Порядок по кругу не меняется, поэтому никто никому не перебегает дорогу.
 func _spread() -> void:
@@ -163,6 +168,7 @@ func _open(need: int) -> Array[float]:
 		var a := -PI + TAU * i / RAYS
 		var dir := Vector3(sin(a), 0, cos(a))
 		if Place.now.over(at + dir * far, 0.7) > 0.0 or Combat.free_distance(foe, foe.chest(), dir, far) < far: continue
+		if FieldSense.bad(foe, at + dir * ring(), 0.4): continue          # там горит или лёд
 		all.append(a)
 		if not busy.any(func(k: Knight) -> bool: return _off(k).angle_to(dir) < 0.3): free.append(a)
 	return free if free.size() >= need * 2 else all
@@ -232,6 +238,8 @@ func guard_post(m: Mage, i: int) -> Vector3:
 	var way := to.normalized()
 	var side := way.cross(Vector3.UP) * (1.0 if i % 2 == 0 else -1.0)
 	var step := 1.5
+	# у мага вокруг свой холод: охрана стоит за его краем
+	if m.chilling(): return m.global_position + way * minf(Balance.CHILL_RADIUS + 0.9, to.length() * 0.6) + side * step
 	if not _charges(m): step = 1.15
 	elif m.charge < 0.8: step = 0.15 if _guards(m) < 2 else 0.6 if i < 2 else 1.4
 	return m.global_position + way * minf(1.7, to.length() * 0.5) + side * step

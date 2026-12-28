@@ -283,6 +283,7 @@ func _build_fx() -> void:
 	flask.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(flask)
 
+var _long := 1.0                      ## какой доли обычной длины сейчас струя
 func _build_flame() -> void:
 	flame_root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(flame_root)
@@ -455,7 +456,8 @@ func _on_died(h: Hit) -> void:
 
 ## Струя огнемёта на экране той же длины, что бьёт: в режиме длиннее или короче.
 func _stretch_flame() -> void:
-	var k := mage.size(Spells.School.FIRE)
+	_long = mage.flame_kept()
+	var k := mage.size(Spells.School.FIRE) * _long
 	for q: Array in [[flame, 21.0], [flame_sparks, 25.0]]:
 		var pm := (q[0] as GPUParticles3D).process_material as ParticleProcessMaterial
 		pm.initial_velocity_min = 16.0 * k
@@ -825,6 +827,7 @@ func _cast_fx(dt: float) -> void:
 	# струя огнемёта
 	flame.emitting = mage.flaming
 	flame_sparks.emitting = mage.flaming
+	if mage.flaming and absf(mage.flame_kept() - _long) > 0.03: _stretch_flame()
 	_jet = move_toward(_jet, 1.0 if mage.flaming else 0.0, dt * 9.0)
 	jet.visible = _jet > 0.01
 	if jet.visible:

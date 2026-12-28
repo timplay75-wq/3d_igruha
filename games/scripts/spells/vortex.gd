@@ -57,7 +57,12 @@ func worth() -> float: return mass * (time_left() + 1.0) * (1.0 + 0.3 * maxf(hea
 func _merge() -> void:
 	if not Balance.VORTEX_MERGE or age < 0.3 or fuse >= 0.0: return
 	for v in Combat.vortexes(self):
-		if v == self or v.over or v.fuse >= 0.0 or v.age < 0.3 or _flat(v.global_position).length() > (radius() + v.radius()) * 0.75: continue
+		if v == self or v.over or v.fuse >= 0.0 or v.age < 0.3: continue
+		var off := _flat(v.global_position)
+		var near := off.length() / (radius() + v.radius())
+		if near > 1.6: continue
+		# рядом их тянет друг к другу, а как сойдутся, сливаются
+		if near > 0.75: global_position += off.normalized() * Balance.VORTEX_DRAWN * get_physics_process_delta_time(); continue
 		if v.worth() > worth(): continue                         # он сам меня вберёт на своём шаге
 		var part := v.mass / (mass + v.mass)
 		global_position = global_position.lerp(v.global_position, part * 0.6)

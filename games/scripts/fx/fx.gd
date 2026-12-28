@@ -287,6 +287,9 @@ func bolt(p: Projectile, c: Color) -> void:
 
 ## Столкнулся в воздухе с чужим снарядом: короткая вспышка между ними, искры в стороны поперёк пути.
 func meets(p: Projectile) -> void:
+	p.steamed.connect(func(at: Vector3) -> void:
+		IceGroundFx.steam(at, 0.6, 9, 0.7)
+		Sfx.play("ice_hiss", at, -6.0, 1.2))
 	p.clashed.connect(func(at: Vector3) -> void:
 		var side := p.vel.normalized().cross(Vector3.UP)
 		glow(at, Color.WHITE, 2.2, 0.12, 3.2)

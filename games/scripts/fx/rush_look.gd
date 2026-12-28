@@ -42,5 +42,5 @@ func _process(dt: float) -> void:
 		some = true
 		var a := _turn + TAU * i / _arcs.size()
 		_arcs[i].position = Vector3(cos(a) * 0.62, 0.18 + 0.10 * i, sin(a) * 0.62)
-		_arcs[i].basis = Basis(Vector3.UP, -a - PI * 0.5 + PI) * Basis.from_scale(Vector3.ONE * 0.34 * _k[i])
+		_arcs[i].basis = Basis(Vector3.UP, -a - PI * 0.5 + PI) * Basis.from_scale(Vector3(0.40, 0.34, 0.24) * _k[i])
 	if not some and mage.rush == 0: set_process(false)

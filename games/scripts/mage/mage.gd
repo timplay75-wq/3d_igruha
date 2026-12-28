@@ -461,6 +461,10 @@ func casting_field() -> Field: return casting.field() if casting else null
 func flame_range() -> float: return Balance.FLAME_RANGE * size(Spells.School.FIRE) * (1.0 - 0.75 * _choked)
 ## Навстречу бьёт лёд: дальше far струя сейчас не пройдёт.
 func held_off(far: float) -> void: _met_at = far; _met_till = clock + 0.05
+## Какая доля обычной длины осталась у струи, когда её сдерживает лёд или сбил ветер. Стены не в счёт.
+func flame_kept() -> float:
+	var full := Balance.FLAME_RANGE * size(Spells.School.FIRE) - 0.8
+	return clampf((minf(flame_range(), _met_at if clock < _met_till else INF) - 0.8) / full, 0.2, 1.0)
 ## Струю сбили: 1 почти до самых рук. Через секунду она снова в полную силу.
 func choke(k: float) -> void: _choked = clampf(_choked + k / power(Spells.School.FIRE), 0.0, 1.0)
 

@@ -23,7 +23,7 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	if target == null: return
 	_t += dt
-	fov = 40.0 if cinema else view
+	fov = 40.0 if cinema else view * (1.0 - 0.07 * smoothstep(0.0, 1.0, Fx.closer))
 	if cinema:
 		var a := 0.28 + sin(_t * 0.09) * 0.10
 		look_at_from_position(show_at + Vector3(sin(a) * 8.6, 2.9 + sin(_t * 0.13) * 0.35, cos(a) * 8.6), show_at + Vector3(0.55, 1.35, 0))

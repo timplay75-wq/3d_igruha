@@ -28,6 +28,7 @@ signal healed(amount: float)
 signal no_mana(skill: Skill)
 signal spell_cast(id: String)         ## скилл из своего файла сработал
 signal mode_changed(m: Mode)
+signal perfected(kind: Perfect.Kind, at: Vector3) ## щит или рывок точно вовремя
 signal backfired(power: float)       ## сбитый заряд взорвался в руках
 
 var endless_mana := false
@@ -41,6 +42,7 @@ var potions_max := Balance.POTIONS
 var dash_charges := float(Balance.DASH_CHARGES)
 var dash_back := 1.0                  ## во сколько раз быстрее возвращается рывок
 var shield := false
+var perfect := Perfect.new(self)
 
 var act := Act.NONE
 var charge := 0.0                     ## заряд фаербола или раскрутка сверла, 0..1
@@ -71,6 +73,7 @@ func reset(at: Vector3, look: Vector3) -> void:
 	dash_charges = Balance.DASH_CHARGES; charge = 0.0; _bolt_ready = 0.0; _hands_free_at = 0.0; _punch_chain = 0.0
 	for k: String in _buf: _buf[k] = 0.0
 	if shield: _drop_shield()
+	perfect.reset()
 	flaming = false
 	_set_act(Act.NONE)
 	for q: Spell in _spells.values(): q.reset()
@@ -168,6 +171,7 @@ func _upkeep(dt: float) -> void:
 		mana -= Balance.SHIELD_DRAIN * dt
 		if mana <= 0.0: mana = 0.0; _drop_shield()
 	super(dt)
+	perfect.tick()
 
 # ------------------------------------------------------------ действия
 func _set_act(a: Act) -> void:
@@ -192,6 +196,7 @@ func _try_start() -> void:
 		elif mana >= Balance.SHIELD_RAISE + 2.0:
 			mana -= Balance.SHIELD_RAISE
 			shield = true
+			perfect.raised()
 			shield_raised.emit()
 		else: _lack(Skill.SHIELD)
 	for k: String in _held:
@@ -367,6 +372,13 @@ func zone() -> Dictionary:
 		Act.SPELL: if casting: return casting.zone()
 	return {}
 
+## Через сколько секунд он ударит туда, где сейчас стоит m. INF: не замахнулся или не достанет.
+func strikes_in(m: Fighter) -> float:
+	if act == Act.PUNCH: return maxf(0.0, Balance.PUNCH_HIT_AT - act_time) if not _punch_done and _in_cone(m.global_position, m.hit_radius(), Balance.PUNCH_RANGE, Balance.PUNCH_ARC) else INF
+	var z := zone()
+	if z.is_empty() or z.left < 0.0 or Danger.cast(self, m.hit_radius(), m.global_position, Vector3.ZERO) <= 0.0: return INF
+	return z.left + global_position.distance_to(m.global_position) / z.get("speed", 999.0)
+
 ## Докуда бьёт струя в чистом поле.
 func flame_range() -> float: return Balance.FLAME_RANGE * size(Spells.School.FIRE)
 
@@ -510,6 +522,7 @@ func _aim_pillar() -> void:
 	pillar_point = _ground_at(to.limit_length(Balance.PILLAR_RANGE))
 
 func _start_dash() -> void:
+	perfect.dashed()
 	dash_charges -= 1.0
 	var d := Vector3(intent.move.x, 0, intent.move.y)
 	_dash_dir = d.normalized() if d.length() > 0.1 else -facing()
@@ -561,7 +574,9 @@ func _drop_shield() -> void:
 ## Мана-щит. Слабый удар съедает ману, сильный ломает щит и частью проходит.
 func _guard(h: Hit) -> float:
 	var dmg := h.amount
+	perfect.touched(h)
 	if not shield or h.kind == Hit.Kind.BURN: return dmg
+	if perfect.holds(h): return -1.0
 	var cost := dmg * Balance.SHIELD_PER_DAMAGE
 	var heavy := h.heavy or dmg >= Balance.SHIELD_BREAK_AT
 	if not heavy and cost < mana:
@@ -644,7 +659,7 @@ func move_mult() -> float:
 		Act.DRINK: k = 0.40
 		Act.STAGGER, Act.DEAD: k = 0.0
 	if clock < _bolt_ready: k = minf(k, Balance.BOLT_MOVE)
-	return k * (Balance.SHIELD_MOVE if shield else 1.0) * super()
+	return k * (Balance.SHIELD_MOVE if shield else 1.0) * perfect.rush() * super()
 
 func _darting() -> bool: return act == Act.DASH or casting != null and casting.carries()
 func _dart() -> Vector3:

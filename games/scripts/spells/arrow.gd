@@ -12,6 +12,7 @@ static func loose(who: Fighter, numbers: Dictionary) -> Arrow:
 	p.source = who
 	p.born = who.clock
 	p.blow = numbers
+	p.damage = numbers.damage
 	p.vel = who.facing() * Balance.ARROW_SPEED
 	p.radius = Balance.ARROW_RADIUS
 	p.life = Balance.ARROW_RANGE / Balance.ARROW_SPEED
@@ -48,6 +49,7 @@ func _physics_process(dt: float) -> void:
 	eaten = (v != null or by != null) and not burnt
 	if burnt or eaten or _meets(from, step, dt): best = minf(best, 0.5); target = null; normal = Vector3.UP
 	global_position = from + step * minf(best, 1.0)
+	if best <= 1.0 and _sent_back(target): return
 	if best <= 1.0: _burst(normal, target)
 	elif life <= 0.0: _burst(Vector3.UP, null)
 

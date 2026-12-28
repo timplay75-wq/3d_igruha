@@ -144,6 +144,8 @@ func apply() -> void:
 		if i >= 0:
 			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(0.0001, volume[b])))
 			AudioServer.set_bus_mute(i, volume[b] < 0.01)
+	var clear := AudioServer.get_bus_index("Clear")                  # громкость у неё общая со звуками
+	if clear >= 0: AudioServer.set_bus_volume_db(clear, linear_to_db(maxf(0.0001, volume.sfx)))
 	if DisplayServer.get_name() != "headless" and not OS.has_feature("editor") and not OS.get_cmdline_user_args().has("window"):
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_MAXIMIZED
 		if DisplayServer.window_get_mode() != want: DisplayServer.window_set_mode(want)

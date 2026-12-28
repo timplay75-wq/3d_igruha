@@ -1,0 +1,76 @@
+extends "res://tests/bench.gd"
+## Щит и рывок точно вовремя: когда засчитаны, что дают, и что время потом идёт как обычно. Без картинки.
+## godot --headless --fixed-fps 120 --path . res://tests/perfect_test.tscn
+const K := Projectile.Kind
+const P := Perfect.Kind
+var seen: Array[int] = []; var way := Vector2.ZERO
+func _ready() -> void:
+	await open(Kit.FIRE)
+	take_hands()
+	var hands := h.brain as Hands; var base := hands.does
+	hands.does = func(it: Intent) -> void: base.call(it); it.move = way
+	h.perfected.connect(func(k: P, _at: Vector3) -> void: seen.append(k))
+	await _shield(); await _dodge(); await _blades(); await _time()
+	Rules.use("new")
+	finish()
+func clean(dist: float) -> void: await fresh(dist); await wait(0.5); h.mana = 60.0; seen.clear(); own = 0.0; hits.clear(); way = Vector2.ZERO
+## Чужой снаряд в dist метрах от героя летит в него.
+func shot(kind: K, charge := 0.0, dist := 3.0) -> Projectile:
+	var p := Projectile.spawn(f, kind, charge, (h.global_position - f.global_position).normalized())
+	p.global_position = h.chest() + (f.global_position - h.global_position).normalized() * dist
+	p.reset_physics_interpolation()
+	return p
+func press(k: String) -> void: act = k; await get_tree().physics_frame; act = "" ## ровно один тик, как у клавиши
+func _shield() -> void:
+	await clean(9.0); var p := shot(K.BOLT, 0.0, 3.0); await press("shield"); await wait(0.13)
+	check("снаряд в свежий щит: идеально, и он летит назад", seen == [P.SHIELD] and is_instance_valid(p) and p.source == h and p.vel.z < 0.0)
+	check("мана вернулась с прибавкой: %.0f" % h.mana, h.mana > 66.0 and h.shield); await wait(0.6)
+	check("вернулся во врага: %.0f, герою %.0f" % [got(Hit.Kind.BOLT), own], got(Hit.Kind.BOLT) > 0.0 and own == 0.0)
+	await clean(9.0); await press("shield"); await wait(0.4); var m := h.mana; shot(K.BOLT); await wait(0.3)
+	check("щит поднят давно: обычный, мана ушла", seen.is_empty() and h.mana < m and own == 0.0)
+	await clean(9.0); await press("shield"); await wait(0.06); await press("shield"); await wait(0.06); shot(K.BOLT, 0.0, 2.6); await press("shield"); await wait(0.2)
+	check("частое нажатие точностью не считается", seen.is_empty())
+	await clean(9.0); p = shot(K.FIREBALL, 0.3, 2.6); await press("shield"); await wait(0.13)
+	check("слабый фаербол летит назад", seen == [P.SHIELD] and is_instance_valid(p) and p.source == h and own == 0.0)
+	await clean(9.0); shot(K.FIREBALL, 1.0, 2.6); await press("shield"); await wait(0.25)
+	check("полный фаербол щит держит и цел, урон %.0f" % own, seen == [P.SHIELD] and own == 0.0 and h.shield)
+	await clean(9.0); Rules.pick("st_shield", 3); shot(K.FIREBALL, 1.0, 2.6); await press("shield"); await wait(0.25)
+	check("правило «выключен»: полный фаербол щит ломает", seen.is_empty() and own > 0.0 and not h.shield); Rules.use("new")
+	await clean(9.0); Rules.pick("st_back", 1); p = shot(K.BOLT); await press("shield"); await wait(0.2)
+	check("правило «гаснет»: идеально, но назад не летит", seen == [P.SHIELD] and not is_instance_valid(p)); Rules.use("new")
+	await clean(9.0); f.shield = false; act = ""; f.shield = true; f.perfect.raised(); shoot_foe(); await wait(0.3); check("врагу точность ничего не даёт", got(Hit.Kind.BOLT) == 0.0 and h.alive() and own == 0.0 and f.mana < 100.0); f.shield = false
+func shoot_foe() -> void:
+	var p := Projectile.spawn(h, K.BOLT, 0.0, (f.global_position - h.global_position).normalized()); p.global_position = f.chest() + (h.global_position - f.global_position).normalized() * 2.5
+func _dodge() -> void:
+	await clean(9.0); shot(K.BOLT, 0.0, 2.6); way = Vector2(1, 0); await press("dash"); await wait(0.2)
+	check("рывок из-под снаряда: идеально, урон %.0f" % own, seen == [P.DODGE] and own == 0.0)
+	check("заряд вернулся: %.2f, мана %.0f, быстрее в %.1f" % [h.dash_charges, h.mana, h.perfect.rush()], h.dash_charges >= 2.0 and h.mana > 65.0 and h.perfect.rush() > 1.2)
+	await wait(1.6); check("прибавка к скорости кончилась", h.perfect.rush() == 1.0)
+	await clean(9.0); shot(K.BOLT, 0.0, 7.0); way = Vector2(1, 0); await press("dash"); await wait(0.5)
+	check("рывок слишком рано: не считается", seen.is_empty() and h.dash_charges < 2.0)
+	await clean(9.0); way = Vector2(1, 0); await press("dash"); await wait(0.3); check("рывок просто так: не считается", seen.is_empty())
+	await clean(9.0); shot(K.BOLT, 0.0, 2.6); way = Vector2(0, -1); await press("dash"); await wait(0.3)
+	check("рывок прямо в снаряд: задело, не считается", seen.is_empty() and own > 0.0)
+	await clean(9.0); var z := FirePillar.spawn(f, h.global_position + Vector3(-1.0, 0, 0)); z.age = Balance.PILLAR_DELAY - 0.13; way = Vector2(1, 0); await press("dash"); await wait(0.3)
+	check("столб огня: урон %.0f, засчитан %s" % [own, seen], own == 0.0 and seen == [P.DODGE])
+	await clean(9.0); Rules.pick("st_dodge", 3); shot(K.BOLT, 0.0, 2.6); way = Vector2(1, 0); await press("dash"); await wait(0.3); check("правило «выключен»", seen.is_empty()); Rules.use("new")
+func _blades() -> void:
+	for q: Array in [["swing", 0.33], ["chop", 0.89]]:
+		for how: String in ["dash", "shield"]:
+			await clean(12.0); f.global_position = Vector3(8, 0, -8)
+			var k := Foes.make("sword"); duel.add_child(k); var b := Hands.new(); var go := [true]
+			b.does = func(it: Intent) -> void: it.aim = h.chest(); it.set(q[0], go[0])
+			k.set_brain(b); k.reset(h.global_position + Vector3(0, 0, -1.6), h.global_position); k.control = true
+			await wait(0.03); go[0] = false; await wait(q[1] - 0.03); way = Vector2(0, 1); await press(how); await wait(0.35)
+			check("%s рыцаря, %s вовремя: урон %.0f" % [q[0], how, own], seen == [P.DODGE if how == "dash" else P.SHIELD] and own == 0.0)
+			k.appear(false); k.queue_free()
+func _time() -> void:
+	Fx.times = true
+	await clean(9.0); shot(K.BOLT); await press("shield"); var low := 1.0; var frames := 0
+	for i in 40: await get_tree().process_frame; low = minf(low, Engine.time_scale)
+	check("время замерло: %.2f" % low, low < 0.1)
+	while Engine.time_scale < 1.0 and frames < 200: await get_tree().process_frame; frames += 1
+	check("и пошло как обычно", Engine.time_scale == 1.0); await wait(0.1)
+	check("звук тоже", AudioServer.playback_speed_scale == 1.0 and not AudioServer.is_bus_effect_enabled(AudioServer.get_bus_index("Sfx"), 0))
+	Fx.slow_down(0.1, 5.0); await get_tree().process_frame; Fx.clear(); check("новый бой сбрасывает замедление", Engine.time_scale == 1.0)
+	Rules.pick("st_slow", 2); Fx.slow_down(0.1, 1.0); check("правило «выключено»", Engine.time_scale == 1.0); Fx.times = false

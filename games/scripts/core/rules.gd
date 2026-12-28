@@ -327,6 +327,12 @@ const TABLE: Array[Array] = [
 	["aura_helps", MODES, "Холод вокруг", [
 		["помогает льду, мешает огню", {AURA_STRONG = 1.2, AURA_WEAK = 0.75, AURA_WIDE = 1.12, AURA_NARROW = 0.85, AURA_SHORT = 0.8, AURA_FAST = 1.12, AURA_SLOW = 0.85, AURA_CHEAP = 0.9, AURA_DEAR = 1.15}],
 		["ни на что не влияет", {AURA_STRONG = 1.0, AURA_WEAK = 1.0, AURA_WIDE = 1.0, AURA_NARROW = 1.0, AURA_SHORT = 1.0, AURA_FAST = 1.0, AURA_SLOW = 1.0, AURA_CHEAP = 1.0, AURA_DEAR = 1.0}]], 0],
+	["deep_ice", MODES, "Ледяной режим и холод вокруг вместе", [
+		["своя большая прибавка: крупнее, дольше, больнее", {DEEP_OWN = true}],
+		["просто перемножаются", {DEEP_OWN = false}]], 0],
+	["ice_spares", MODES, "Холод и сам ледяной маг", [
+		["свой не морозит, чужой хуже", {ICE_SPARES = true}],
+		["морозит, как всех", {ICE_SPARES = false}]], 0],
 	["mode_bolts", MODES, "Мана-снаряды в режиме", [
 		["его цвета, чуть больнее", {MODE_BOLTS = true}],
 		["обычные", {MODE_BOLTS = false}]], 0],

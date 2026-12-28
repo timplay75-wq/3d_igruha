@@ -20,8 +20,8 @@ static func raise(src: Mage, id: String) -> ChillRing:
 	r.place(src, id, flat(src.global_position))
 	return r
 
-## Свой же холод круг не раздувает: его размер решает только режим.
-func reach(who: Mage) -> float: return Balance.CHILL_RADIUS * who._by_mode(Spells.School.ICE, Balance.MODE_WIDE, Balance.MODE_NARROW)
+## Сам по себе круг себя не раздувает: его размер решает режим.
+func reach(who: Mage) -> float: return Balance.CHILL_RADIUS * who.size(Spells.School.ICE) if who.mode == Mage.Mode.ICE and Balance.DEEP_OWN else Balance.CHILL_RADIUS * who._by_mode(Spells.School.ICE, Balance.MODE_WIDE, Balance.MODE_NARROW)
 
 func _physics_process(dt: float) -> void:
 	age += dt
@@ -41,10 +41,10 @@ func _physics_process(dt: float) -> void:
 	_tick += Balance.CHILL_TICK
 	_met.assign(_met.filter(func(n: Variant) -> bool: return is_instance_valid(n)))
 	var k := Balance.CHILL_TICK * power
-	for n in get_tree().get_nodes_in_group("pillars"):
-		var z := n as FirePillar
-		if z.burning() and gap(z.global_position, global_position, global_position) < z.radius + radius: z.cool(k * Balance.CHILL_DOUSES); steamed.emit(z.global_position, 0.2)
-	for q in Combat.fields(self): if q.hot() and q.covers(global_position, global_position, radius): q.cool(k * Balance.CHILL_DOUSES, source)
+	for q in Combat.fields(self):
+		if not q.hot() or not q.covers(global_position, global_position, radius): continue
+		q.cool(k * Balance.CHILL_DOUSES, source)
+		if q is FirePillar: steamed.emit(q.global_position, 0.2)
 	if power < 0.05: return
 	for m in Combat.fighters(self):
 		if m == source or not m.alive() or flat(m.global_position - global_position).length() > radius + m.hit_radius() * 0.5 or Combat.wall_between(self, source.chest(), m.chest()): continue

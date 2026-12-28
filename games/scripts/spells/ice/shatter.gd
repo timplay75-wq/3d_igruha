@@ -156,7 +156,7 @@ class Wave extends Field:
 				burst.emit(q)
 				q.crack(source)
 		for v in Combat.vortexes(self):
-			if v.frost > 0.3 and not _passed.has(v) and flat(v.global_position - global_position).length() - v.radius() * 0.5 < front:
+			if v.cold() and not _passed.has(v) and flat(v.global_position - global_position).length() - v.radius() * 0.5 < front:
 				_passed.append(v)
 				_scatter(v)
 		for m in Combat.fighters(self):

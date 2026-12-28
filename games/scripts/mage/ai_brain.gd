@@ -737,9 +737,8 @@ func _danger(p: Vector3, vel: Vector3) -> float:
 			sum += _projectile_danger(t.node as Projectile, me, vel)
 		elif t.node is Vortex: sum += _vortex_danger(t.node as Vortex, me, vel)
 		elif t.node is Rift: sum += _rift_danger(t.node as Rift, me, vel)
-		elif t.node is Field: sum += (t.node as Field).danger(me, vel, mage.hit_radius())
-		else:
-			sum += _fire_danger(t.node as FirePillar, me, vel)
+		elif t.node is FirePillar: sum += _fire_danger(t.node as FirePillar, me, vel)
+		else: sum += (t.node as Field).danger(me, vel, mage.hit_radius())
 	# в группе маг, как и рыцари, уходит с линии ещё по замаху. Один на один дерётся по-прежнему
 	if Balance.KNIGHT_READS and not _own.is_empty() and _seen.los and _seen.act == foe.act: sum += Danger.cast(foe, mage.hit_radius(), me, vel) * lvl.dodge_big
 	if _seen.los and _seen.act == Mage.Act.FLAME:
@@ -848,7 +847,7 @@ func _dodge(it: Intent) -> void:
 				var off := r.along.cross(Vector3.UP)
 				_go_dash(it, _open_dir(off if off.dot(mage.global_position - r.global_position) >= 0.0 else -off))
 				return
-		elif t.node is Field:
+		elif t.node is Field and not t.node is FirePillar:
 			var q := t.node as Field
 			var left := q.strikes_in()
 			if left > 0.34: continue

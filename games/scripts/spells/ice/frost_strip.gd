@@ -80,21 +80,20 @@ func _go(dt: float) -> void:
 		if p.dead or _met.has(p) or p.school != Spells.School.FIRE or p.cuts() or not covers(p.global_position, p.global_position, p.radius) or flat(p.global_position - global_position).dot(way) < was - 1.2: continue
 		_met.append(p)
 		p.cool(Balance.FROST_WEARS * source.power(Spells.School.ICE))
-	for n in get_tree().get_nodes_in_group("pillars"): if not _met.has(n) and (n as FirePillar).fired and _under(n as FirePillar): _met.append(n); (n as FirePillar).cool(1.0)
 	for q in Combat.fields(self): if q != self and not q is FrostStrip and not _met.has(q) and q.covers(global_position + way * was, head(), half(done)): _met.append(q); q.cool(1.0, source)
 
-func _under(z: FirePillar) -> bool: return covers(z.global_position, z.global_position, z.radius)
 ## Горящее, что оказалось на ней потом, гасит понемногу.
 func _douse(k: float) -> void:
-	for n in get_tree().get_nodes_in_group("pillars"): if (n as FirePillar).burning() and _under(n as FirePillar): (n as FirePillar).cool(k)
 	for q in Combat.fields(self): if q.hot() and q.covers(global_position, head(), half(done)): q.cool(k, source)
 
 ## Ноги вязнут: холод сам подтягивается и не уходит, но заморозить так нельзя. Щит держит большую часть.
 func _hold(m: Fighter, dt: float) -> void: grip(m, source, Balance.FROST_HOLDS, dt)
 static func grip(m: Fighter, who: Mage, holds: float, dt: float) -> void:
 	if m.frozen(): return
-	var most := minf(0.9, holds * who.power(Spells.School.ICE)) * (Balance.SHIELD_COLD if m.shielded() else 1.0)
+	var lets := m.lets_cold(who)
+	var most := minf(0.9, holds * who.power(Spells.School.ICE)) * (Balance.SHIELD_COLD if m.shielded() else 1.0) * lets
 	if m.burn_left > 0.0 and not m.shielded(): m.burn_left = 0.0; m.doused.emit()
+	if lets <= 0.0: return
 	if m.chill <= most + 0.01: m._chilled_at = m.clock
 	m.chill = maxf(m.chill, minf(most, m.chill + Balance.FROST_GRIP * dt))
 

@@ -39,6 +39,8 @@ static func spawn(src: Mage, dir: Vector3) -> Vortex:
 	v.reset_physics_interpolation()
 	return v
 
+func hot() -> bool: return heat > 0.3
+func cold() -> bool: return frost > 0.3
 func radius() -> float: return lerpf(Balance.VORTEX_RADIUS, Balance.VORTEX_RADIUS_HOT, heat) * pow(mass, 0.45)
 func damage() -> float: return lerpf(Balance.VORTEX_DPS, Balance.VORTEX_DPS_HOT, heat) * pow(mass, 0.35)
 ## С скольких метров тянет.
@@ -119,9 +121,6 @@ func _physics_process(dt: float) -> void:
 	if life <= 0.0: spend(); return
 	_go(dt)
 	_merge()
-	for p in get_tree().get_nodes_in_group("pillars"):
-		var z := p as FirePillar
-		if z.burning() and _flat(z.global_position).length() < z.radius + radius() * 0.5: feed(Balance.VORTEX_HEAT_GROUND * dt)
 	for q in Combat.fields(self):
 		if not (q.hot() or q.cold()) or not q.covers(global_position, global_position, radius() * 0.5): continue
 		if q.hot(): feed(Balance.VORTEX_HEAT_GROUND * dt)
@@ -139,7 +138,7 @@ func _physics_process(dt: float) -> void:
 		if not bite or d > r + Balance.BODY_RADIUS * 0.5: continue
 		var h := Hit.make(Hit.Kind.VORTEX, damage() * 0.25, source, m.chest() + (-to / maxf(d, 0.01)) * m.hit_radius())
 		h.breaks_cast = false
-		h.burns = heat > 0.3
+		h.burns = hot()
 		h.chill = Balance.VORTEX_CHILL * frost
 		m.take_hit(h)
 		cut.emit(m)

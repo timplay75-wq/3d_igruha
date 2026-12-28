@@ -188,6 +188,7 @@ class Beam extends Node3D:
 	var _sprout := 0.0
 	var _over := false
 	var _thick := 0.0
+	var wide := 1.0                   ## во сколько раз толще обычного
 
 	static func start(m: Mage) -> Beam:
 		var b := Beam.new()
@@ -289,12 +290,12 @@ class Beam extends Node3D:
 
 	func _span(met: bool) -> void:
 		var beat := 0.93 + 0.07 * sin(Time.get_ticks_msec() * 0.037)
-		for m: MeshInstance3D in [_core, _ray]: (m.material_override as ShaderMaterial).set_shader_parameter("far", _far)
+		for m: MeshInstance3D in [_core, _ray]: (m.material_override as ShaderMaterial).set_shader_parameter("far", _far); m.scale = Vector3(wide, wide, 1.0)
 		(_core.material_override as ShaderMaterial).set_shader_parameter("thick", _thick * beat)
 		(_ray.material_override as ShaderMaterial).set_shader_parameter("open", 0.0 if met else 1.0)
 		(_ray.material_override as ShaderMaterial).set_shader_parameter("energy", 1.25 * _thick * beat)
 		_flare.position.z = _far if met else 0.0
-		_flare.scale = Vector3.ONE * (1.5 if met else 0.8) * beat
+		_flare.scale = Vector3.ONE * (1.5 if met else 0.8) * beat * wide
 		_chips.position.z = _far - 0.05
 		_rime.position.z = _far * 0.5
 		(_rime.process_material as ParticleProcessMaterial).emission_box_extents.z = _far * 0.5

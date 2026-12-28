@@ -110,7 +110,7 @@ func weigh(u: Dictionary, d: float, push: float, boost: float) -> void:
 	if b._walled: u[P.ICICLE] = 0.45
 	if los:
 		if stuck == 0.0: u[P.SHACKLES] = (0.62 if d > 3.0 and d < 13.0 else 0.15) - 0.5 * clampf(1.0 - (b._now - _bound_at) / 7.0, 0.0, 1.0) + 0.1 * push + b._chosen_slow() * 0.25 * punish + dry * 0.15 + shield * (0.4 * punish if _cracks() else -0.4) - under_fire * (0.0 if mage.shield else 0.2) - busy * 0.15
-		var arm := Balance.ICE_BEAM_RANGE - 1.0
+		var arm := Balance.ICE_BEAM_RANGE * mage.size(Spells.School.ICE) - 1.0
 		u[P.BEAM] = ((0.60 if d < arm - 1.5 else 0.35) if d < arm + 1.5 else 0.0) * (0.55 + 0.6 * push) + cold * 0.3 + stuck * 0.4 - shield * 0.15
 		if d < Balance.FROST_LONG: u[P.FROST] = 0.40 + closing * 0.35 * punish + busy * 0.2 * punish + (0.2 if d < 3.5 else 0.0) - shield * 0.1 - (0.3 if _mine(FrostStrip) else 0.0)
 	if fresh and not _hailing():
@@ -119,7 +119,7 @@ func weigh(u: Dictionary, d: float, push: float, boost: float) -> void:
 	var crop := _harvest()
 	if crop > 9.0: u[P.SHATTER] = minf(1.5, (crop - 6.0) / 18.0) * (0.5 + punish) + boost * 0.1
 	if los:
-		u[P.BREATH] = (0.62 + 0.4 * push + cold * 0.3 + stuck * 0.3 if d < Balance.BREATH_RANGE - 0.4 else 0.0) - shield * 0.15
+		u[P.BREATH] = (0.62 + 0.4 * push + cold * 0.3 + stuck * 0.3 if d < Balance.BREATH_RANGE * mage.size(Spells.School.ICE) - 0.4 else 0.0) - shield * 0.15
 	if fresh and d < Balance.SPIKES_REACH: u[P.SPIKES] = 0.40 + stuck * 0.9 * punish + b._chosen_slow() * 0.35 * punish + busy * 0.2 * punish + (0.2 if not los else 0.0) - shield * 0.25
 	if d > 3.6 and los and not _mine(IceWall):
 		var need := 0.0
@@ -132,8 +132,8 @@ func weigh(u: Dictionary, d: float, push: float, boost: float) -> void:
 	if not b._shown: u.erase(P.HAIL); u.erase(P.FROST); u.erase(P.SPIKES)
 	if b._spares():
 		for p: int in [P.ICICLE, P.SHACKLES, P.BEAM, P.FROST, P.BREATH]: if u.has(p) and b._own_on_way(mage.global_position, b._last_pos, _wide(p)): u[p] *= 0.4
-		if u.has(P.HAIL) and b._own_at(b._last_pos, Balance.HAIL_RADIUS + 0.5): u[P.HAIL] *= 0.25
-		if u.has(P.SPIKES) and b._own_at(b._last_pos, Balance.SPIKES_RADIUS + 0.5): u[P.SPIKES] *= 0.25
+		if u.has(P.HAIL) and b._own_at(b._last_pos, Balance.HAIL_RADIUS * mage.size(Spells.School.ICE) + 0.5): u[P.HAIL] *= 0.25
+		if u.has(P.SPIKES) and b._own_at(b._last_pos, Balance.SPIKES_RADIUS * mage.size(Spells.School.ICE) + 0.5): u[P.SPIKES] *= 0.25
 
 ## Половина ширины того, что заденет своих по дороге.
 func _wide(p: int) -> float: return {P.ICICLE: 0.33, P.SHACKLES: 0.55, P.BEAM: 0.3, P.FROST: 1.1, P.BREATH: 1.2}.get(p, 0.3)
@@ -178,14 +178,14 @@ func run(p: int, it: Intent) -> void:
 				if b._seen.shield and _cracks(): ready = c >= minf(1.0, Balance.SHACKLES_HEAVY_AT + 0.06)
 				it.shackles = not (ready and good) and b.plan_time < _want * Balance.SHACKLES_CHARGE + 0.9
 		P.BEAM:
-			if not mine: it.ice_beam = los and clear and d < Balance.ICE_BEAM_RANGE - 0.4 and b._aim_ok(14.0)
+			if not mine: it.ice_beam = los and clear and d < Balance.ICE_BEAM_RANGE * mage.size(Spells.School.ICE) - 0.4 and b._aim_ok(14.0)
 			else:
 				# почти замёрзшего не отпускает
 				if _cold() > 0.6 and mage.act_time > _for and b._chance(3.0): _for += 0.5
-				it.ice_beam = mage.act_time < _for and b._lost < 0.3 and clear and mage.mana > 4.0 and d < Balance.ICE_BEAM_RANGE + 1.0
+				it.ice_beam = mage.act_time < _for and b._lost < 0.3 and clear and mage.mana > 4.0 and d < Balance.ICE_BEAM_RANGE * mage.size(Spells.School.ICE) + 1.0
 		P.BREATH:
-			if not mine: it.ice_breath = los and clear and d < Balance.BREATH_RANGE and b._aim_ok(20.0)
-			else: it.ice_breath = (mage.act_time < _for or _cold() > 0.6 and mage.act_time < _for + 0.8) and b._lost < 0.3 and clear and mage.mana > 4.0 and d < Balance.BREATH_RANGE + 1.0
+			if not mine: it.ice_breath = los and clear and d < Balance.BREATH_RANGE * mage.size(Spells.School.ICE) and b._aim_ok(20.0)
+			else: it.ice_breath = (mage.act_time < _for or _cold() > 0.6 and mage.act_time < _for + 0.8) and b._lost < 0.3 and clear and mage.mana > 4.0 and d < Balance.BREATH_RANGE * mage.size(Spells.School.ICE) + 1.0
 		P.SPIKES: it.ice_spikes = mine or b._shown
 		P.SHATTER: it.shatter = mine or _in_reach()
 		P.WALL: it.ice_wall = mine or b._aim_ok(25.0)
@@ -209,7 +209,7 @@ func want_dist(p: int) -> float:
 		P.HAIL: return 7.5
 		P.WALL: return 9.0
 		P.FROST: return 5.0
-		P.BEAM: return Balance.ICE_BEAM_RANGE * 0.6
+		P.BEAM: return Balance.ICE_BEAM_RANGE * mage.size(Spells.School.ICE) * 0.6
 		P.SHATTER: return 4.0
 		P.BREATH: return 2.8
 		P.SPIKES: return 7.0
@@ -229,5 +229,5 @@ func target(p: int, at: Vector3) -> Vector3:
 	var to := b._flat(at - mage.global_position)
 	if p == P.WALL: return mage.global_position + to.normalized() * WALL_AT
 	# град не себе на голову
-	if p == P.HAIL and b.lvl.fire_care > 0.5: return mage.global_position + to.normalized() * maxf(to.length(), Balance.HAIL_RADIUS + 1.0)
+	if p == P.HAIL and b.lvl.fire_care > 0.5: return mage.global_position + to.normalized() * maxf(to.length(), Balance.HAIL_RADIUS * mage.size(Spells.School.ICE) + 1.0)
 	return at

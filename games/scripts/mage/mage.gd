@@ -136,10 +136,10 @@ func set_mode(m: Mode) -> void:
 	mode_changed.emit(m)
 
 ## Насколько режим и холод вокруг усиливают (больше 1) или ослабляют удары этой стихии.
-func power(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_STRONG, Balance.MODE_WEAK) * _by_aura(s, Balance.AURA_STRONG, Balance.AURA_WEAK)
+func power(s: Spells.School) -> float: return Balance.DEEP_STRONG if _both(s) else _by_mode(s, Balance.MODE_STRONG, Balance.MODE_WEAK) * _by_aura(s, Balance.AURA_STRONG, Balance.AURA_WEAK)
 ## То же для размера и для того, сколько держится.
-func size(s: Spells.School) -> float: return _by_mode(s, Balance.MODE_WIDE, Balance.MODE_NARROW) * _by_aura(s, Balance.AURA_WIDE, Balance.AURA_NARROW)
-func lasts(s: Spells.School) -> float: return _by_mode(s, 1.0, Balance.MODE_SHORT) * _by_aura(s, 1.0, Balance.AURA_SHORT)
+func size(s: Spells.School) -> float: return Balance.DEEP_WIDE if _both(s) else _by_mode(s, Balance.MODE_WIDE, Balance.MODE_NARROW) * _by_aura(s, Balance.AURA_WIDE, Balance.AURA_NARROW)
+func lasts(s: Spells.School) -> float: return Balance.DEEP_LASTS if _both(s) else _by_mode(s, 1.0, Balance.MODE_SHORT) * _by_aura(s, 1.0, Balance.AURA_SHORT)
 ## Во сколько раз быстрее колдуется и какую долю обычной цены стоит.
 func pace(s: Spells.School) -> float:
 	if s == Spells.School.WIND: return (Balance.GALE_PURE if mode == Mode.NONE else 1.0) * (1.0 + Balance.RUSH_CAST * rush)
@@ -153,6 +153,14 @@ func blast() -> float: return _by_mode(Spells.School.FIRE, Balance.MODE_BLAST, B
 func chilling() -> bool: return _spells.has("chill") and (_spells.chill as Spell).on()
 ## Двойной лёд: и режим, и холод вокруг. Ледяное и ледяной ветер становятся крупнее и умеют больше.
 func deep() -> bool: return mode == Mode.ICE and chilling()
+## Лёд при двойном льде: вместо двух прибавок одна своя, больше их обеих.
+func _both(s: Spells.School) -> bool: return Balance.DEEP_OWN and s == Spells.School.ICE and deep()
+
+## Ледяной режим и холод вокруг берегут его от холода: от своего лучше, чем от чужого.
+func lets_cold(from: Mage) -> float:
+	if not Balance.ICE_SPARES or mode != Mode.ICE and not chilling(): return 1.0
+	var k := Balance.DEEP_LETS if deep() else Balance.ICE_LETS
+	return k.x if from == self else k.y
 
 ## Во сколько раз холоднее его ледяной ветер.
 func frosty() -> float: return Balance.DEEP_GALE_CHILL if Balance.DEEP_GALE and deep() else 1.0

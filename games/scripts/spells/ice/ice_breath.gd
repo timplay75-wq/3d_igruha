@@ -17,8 +17,8 @@ func field() -> Field: return cone
 func turn() -> float: return deg_to_rad(Balance.BREATH_TURN) if cone else 12.0
 
 ## Докуда достаёт в чистом поле и на сколько градусов расходится в каждую сторону.
-func reach() -> float: return Balance.BREATH_RANGE * mage.size(Spells.School.ICE) * (Balance.BREATH_DEEP.x if mage.deep() else 1.0)
-func angle() -> float: return Balance.BREATH_ANGLE + (Balance.BREATH_DEEP.y if mage.deep() else 0.0)
+func reach() -> float: return Balance.BREATH_RANGE * mage.size(Spells.School.ICE)
+func angle() -> float: return Balance.BREATH_ANGLE + (Balance.BREATH_DEEP if mage.deep() else 0.0)
 
 ## Совсем без маны вышел бы один вздох: ждём, пока накопится хотя бы на полсекунды.
 func zone() -> Dictionary: return {far = reach(), angle = angle(), left = maxf(0.0, Balance.BREATH_WINDUP - t), cost = 20.0} if cone == null else {}

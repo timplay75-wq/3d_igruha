@@ -21,7 +21,7 @@ func radius() -> float: return lerpf(Balance.HURRICANE_RADIUS, Balance.HURRICANE
 func hot() -> bool: return heat > 0.3 and not over
 func cold() -> bool: return frost > 0.3 and not over
 func covers(a: Vector3, b: Vector3, wide: float) -> bool: return not over and gap(global_position, a, b) < radius() + wide
-func eats(kind: Projectile.Kind, _school: Spells.School) -> bool: return Balance.HURRICANE_EATS and kind in [Projectile.Kind.BOLT, Projectile.Kind.SHARD]
+func eats(kind: Projectile.Kind, _school: Spells.School) -> bool: return Balance.HURRICANE_EATS and Laws.of(kind, "form") == Laws.Form.DART
 
 func warm(k: float, _who: Mage) -> void:
 	if not Balance.WIND_FEEDS_FIRE: return
@@ -97,8 +97,6 @@ func _gather(dt: float) -> void:
 		1: warm(Balance.HURRICANE_KEEPS * dt, source)
 		-1: cool(Balance.HURRICANE_KEEPS * dt, source)
 	var far := radius() * 0.8
-	for p in get_tree().get_nodes_in_group("pillars"):
-		if (p as FirePillar).burning() and flat((p as FirePillar).global_position - global_position).length() < (p as FirePillar).radius + far: warm(Balance.HURRICANE_TAKES * dt, source)
 	for q in Combat.fields(self):
 		if q == self or not q.covers(global_position, global_position, far): continue
 		if q.hot(): warm(Balance.HURRICANE_TAKES * dt, source)
@@ -109,7 +107,7 @@ func _juggle(dt: float) -> void:
 	for q in get_tree().get_nodes_in_group("projectiles"):
 		var p := q as Projectile
 		var to := flat(p.global_position - global_position)
-		if p.kind != Projectile.Kind.FIREBALL or p.dead or _balls.get(p, 0.0) == INF: continue
+		if p.form() != Laws.Form.BALL or p.dead or _balls.get(p, 0.0) == INF: continue
 		if not _balls.has(p):
 			if to.length() > radius() + p.radius: continue
 			_balls[p] = 0.0; p.source = source; p.vel *= Balance.GUST_BALL_SPEED; p.turned.emit()

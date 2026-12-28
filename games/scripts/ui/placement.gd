@@ -136,7 +136,7 @@ func _drop() -> void:
 static func title(q: Dictionary) -> String: return Roster.RANKS[q.level - 1] if q.kind == Roster.MAGE else Foes.LIST[q.kind].title
 
 static func tint(q: Dictionary) -> Color:
-	if q.kind == "mage": return [Look.FIRE, Look.WIND, Color(0.93, 0.80, 0.42), Look.ICE][q.school]
+	if q.kind == "mage": return [Look.FIRE, Look.WIND, Color(0.93, 0.80, 0.42), Look.ICE, Color(0.45, 0.78, 0.95)][q.school]
 	return {sword = Color(0.78, 0.84, 0.92), shield = Color(0.45, 0.68, 0.98), heavy = Color(0.86, 0.46, 0.42), archer = Color(0.62, 0.86, 0.42),
 		spear = Color(0.42, 0.78, 0.76), spear_strong = Color(0.24, 0.62, 0.62), hammer = Color(0.90, 0.56, 0.28), marksman = Color(0.92, 0.76, 0.34), thief = Color(0.70, 0.60, 0.88), thief_strong = Color(0.52, 0.80, 0.34)}[q.kind]
 

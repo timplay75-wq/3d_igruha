@@ -17,6 +17,7 @@ func _measure() -> void:
 	hp_max = Balance.SPEAR_STRONG_HP if veteran else Balance.SPEAR_HP
 	swift = Balance.KNIGHT_SWIFT * Balance.SPEAR_SWIFT
 	lunge_rest = Balance.SPEAR_LUNGES
+	if veteran: wits = 0.9
 
 func reset(at: Vector3, look: Vector3) -> void:
 	armed = true

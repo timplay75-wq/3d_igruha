@@ -13,6 +13,7 @@ func _measure() -> void:
 	heft = Balance.BRUTE_HEFT
 	drawn = 1.0
 	hops = false
+	wits = 0.9
 
 func hit_radius() -> float: return Balance.BRUTE_RADIUS
 func tall() -> float: return Balance.BRUTE_TALL

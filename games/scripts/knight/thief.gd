@@ -23,6 +23,7 @@ func _measure() -> void:
 	swift *= Balance.THIEF_STRONG_SWIFT if veteran else Balance.THIEF_SWIFT
 	hop_every = 0.0
 	hard_share = 0.0
+	wits = 0.9 if veteran else 0.7          # поле он читает лучше простого рыцаря
 
 func reset(at: Vector3, look: Vector3) -> void:
 	charges = Balance.THIEF_HOPS

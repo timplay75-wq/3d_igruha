@@ -43,7 +43,7 @@ func _on_cast(id: String) -> void:
 static func skills(rank: int) -> Array:
 	return ID.keys() if Balance.FOE_ICE_ALL else KNOWS[clampi(rank, 1, 3) - 1]
 static func has(p: int) -> bool: return ID.has(p)
-func on() -> bool: return b.knows.has(P.ICICLE)
+func on() -> bool: return b.knows.any(has)
 
 func price(p: int) -> float:
 	match p:
@@ -80,9 +80,9 @@ func _hailing() -> bool: return Combat.fields(mage).any(func(q: Field) -> bool: 
 # ================================================================ каждый тик
 ## Замёрзший стоит чуть больше секунды: ради раскола маг бросает то, что ещё не начал.
 func tick(dt: float) -> void:
-	if not on(): return
 	if b.foe.frozen() or b.foe.bound_left > 0.0: _held_for += dt
 	else: _held_for = 0.0; _looked = false
+	if not on(): return
 	if b.plan == P.SHATTER or mage.act != Mage.Act.NONE or not b.knows.has(P.SHATTER) or mage.mana < Balance.SHATTER_COST: return
 	# набралось на сильный удар: опытный не упускает
 	if not _frozen() and _harvest() > RIPE and b._chance(3.0 * b.lvl.punish): b._begin(P.SHATTER); return
@@ -166,6 +166,12 @@ func run(p: int, it: Intent) -> void:
 		else: it.icicle = clear and (los or b._walled != null) and b._aim_ok(9.0) and (b._walled != null or Combat.free_distance(mage, mage.chest(), mage.facing(), d) > d - 0.7)
 		return
 	if _went and not mine: _after(p); return
+	# луч не во врага, а в свой вихрь: заледенеет и пойдёт морозить
+	if p == P.BEAM and b._feed != null:
+		var v := b._feed
+		it.ice_beam = is_instance_valid(v) and not v.over and v.frost < 0.95 and b.plan_time < 1.8 and mage.mana > 4.0 and (mine or b._aim_ok(16.0))
+		if not it.ice_beam and not mine and b.plan_time > 0.8: b._end_plan(0.05)
+		return
 	if not mine and (b.plan_time > (1.3 if p in [P.SHACKLES, P.BEAM, P.BREATH] else 0.9) or mage.mana < mage.spell(id).cost()): b._end_plan(0.15); return
 	match p:
 		P.SHACKLES:
@@ -186,11 +192,11 @@ func run(p: int, it: Intent) -> void:
 		P.BREATH:
 			if not mine: it.ice_breath = los and clear and d < Balance.BREATH_RANGE * mage.size(Spells.School.ICE) and b._aim_ok(20.0)
 			else: it.ice_breath = (mage.act_time < _for or _cold() > 0.6 and mage.act_time < _for + 0.8) and b._lost < 0.3 and clear and mage.mana > 4.0 and d < Balance.BREATH_RANGE * mage.size(Spells.School.ICE) + 1.0
-		P.SPIKES: it.ice_spikes = mine or b._shown
-		P.SHATTER: it.shatter = mine or _in_reach()
-		P.WALL: it.ice_wall = mine or b._aim_ok(25.0)
-		P.HAIL: it.hail = mine or b._shown
-		P.FROST: it.frost = mine or b._shown and los and clear and b._aim_ok(10.0)
+		P.SPIKES: it.ice_spikes = not mine and b._shown
+		P.SHATTER: it.shatter = not mine and _in_reach()
+		P.WALL: it.ice_wall = not mine and b._aim_ok(25.0)
+		P.HAIL: it.hail = not mine and b._shown
+		P.FROST: it.frost = not mine and b._shown and los and clear and b._aim_ok(10.0)
 
 ## Связки: что идёт следом за удачным кастом.
 func _after(p: int) -> void:
@@ -199,6 +205,7 @@ func _after(p: int) -> void:
 	if p == P.WALL and mage.hp < 58.0 and mage.potions > 0: b._begin(P.DRINK); return
 	# добил или нет, видно не сразу, а град держит врага сам: можно сразу бросать сосульки
 	if p == P.HAIL and mage.mana > 30.0 and b._seen.los and r < b.lvl.combo + 0.3: b._begin(P.ICICLE); return
+	if not b.lvl.kit.is_empty() and b.more.follow(p): return
 	b._end_plan(0.12 if p == P.SHACKLES or p == P.HAIL else -1.0)
 
 # ================================================================ где стоять и куда целить

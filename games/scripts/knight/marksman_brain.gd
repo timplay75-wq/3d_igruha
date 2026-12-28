@@ -47,7 +47,7 @@ func _back() -> Vector3:
 	var away := -_off().normalized()
 	for a: float in [0.0, 0.45, -0.45, 0.9, -0.9]:
 		var dir := away.rotated(Vector3.UP, a * _side)
-		if Place.now.room(me, dir, Balance.HOP_FAR + 0.4) >= Balance.HOP_FAR + 0.2 and Place.now.over(_flat(me.global_position) + dir * Balance.HOP_FAR, 0.4) <= 0.0: return dir
+		if Place.now.room(me, dir, Balance.HOP_FAR + 0.4) >= Balance.HOP_FAR + 0.2 and Place.now.over(_flat(me.global_position) + dir * Balance.HOP_FAR, 0.4) <= 0.0 and not FieldSense.bad(me, _flat(me.global_position) + dir * Balance.HOP_FAR, 0.2): return dir
 	return Vector3.ZERO
 
 ## Веер шире одной стрелы: своих проверяет на всех трёх путях.

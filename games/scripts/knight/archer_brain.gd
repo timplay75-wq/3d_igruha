@@ -104,6 +104,9 @@ func _post() -> Vector3:
 		if Balance.KNIGHT_TEAM: s -= dir.angle_to(Vector3(sin(slot), 0, cos(slot))) * 1.6
 		if Place.now.hidden(p) or view.is_valid() and float(view.call(p)) > 0.0: s -= 6.0
 		if not _free_line(p, at): s -= 2.0
+		if FieldSense.bad(me, p, 0.4): s -= 5.0
+		if _friendly(p, Vector3.ZERO) > 0.0: s -= 2.0
+		for m in squad.mages: if m.alive() and FieldSense.fiery(m): s -= maxf(0.0, 3.5 - p.distance_to(_flat(m.global_position))) * 0.8
 		# щель между камнями не годится: на полшага мимо, и героя уже не видно
 		var by := dir.cross(Vector3.UP) * 0.3 + Vector3.UP * me.chest().y
 		if Combat.wall_between(me, p + by, foe.chest()) or Combat.wall_between(me, p + by - dir.cross(Vector3.UP) * 0.6, foe.chest()): s -= 9.0
@@ -120,6 +123,6 @@ func _away() -> Vector3:
 		var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / DIRS)
 		var p := Place.now.hold(from + dir * maxf(0.0, Place.now.room(me, dir, 7.5) - 0.5), 1.0)
 		var pass_ := Geometry3D.get_closest_point_to_segment(foe_at, from, p).distance_to(foe_at)
-		var s := p.distance_to(foe_at) + minf(pass_, 3.0) * 1.5 - Combat.fire_on_way(me, from, p) * 3.0
+		var s := p.distance_to(foe_at) + minf(pass_, 3.0) * 1.5 - Combat.fire_on_way(me, from, p) * 3.0 - (0.0 if FieldSense.clear(me, from, dir, minf(from.distance_to(p), 4.0), 0.3) else 3.0)
 		if s > best: best = s; out = p
 	return out

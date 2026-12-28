@@ -142,6 +142,10 @@ const TABLE: Array[Array] = [
 		["вполсилы", {FOE_MATES = 0.5}],
 		["в полную", {FOE_MATES = 1.0}],
 		["не ранят", {FOE_MATES = 0.0}]], 0],
+	["foe_kit", FOES, "Новые скиллы магов", [
+		["никогда", {FOE_KIT = 0}],
+		["каждый бой", {FOE_KIT = 1}],
+		["после победы", {FOE_KIT = 2}]], 2],
 	["foe_ice", FOES, "Маг льда умеет", [
 		["четыре скилла", {FOE_ICE_ALL = false}],
 		["все ледяные", {FOE_ICE_ALL = true}]], 0],

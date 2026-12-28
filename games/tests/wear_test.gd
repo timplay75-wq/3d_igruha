@@ -67,7 +67,7 @@ func _ready() -> void:
 			if at == null: break
 			for level in [1, 3]: at.visual().dress(AILevel.get_level(level, school as AILevel.School)); await _wait(1)
 			var path: String = at.visual().model_scene.resource_path.get_file()
-			check("%s, %s: %s" % ["мужчины" if men else "прежние", AILevel.SCHOOLS[school].to_lower(), path], path == ({0: "mage_fire.glb", 1: "mage_wind.glb", 3: "mage_ice.glb"}.get(school, path) if men else "mage_enemy.glb"))
+			check("%s, %s: %s" % ["мужчины" if men else "прежние", AILevel.SCHOOLS[school].to_lower(), path], path == ({0: "mage_fire.glb", 1: "mage_wind.glb", 3: "mage_ice.glb", 4: "mage_wind.glb"}.get(school, path) if men else "mage_enemy.glb"))
 	Balance.MAGE_MEN = true
 	Wardrobe.worn = before
 	if saved.is_empty(): DirAccess.remove_absolute(ProjectSettings.globalize_path(Wardrobe.PATH))

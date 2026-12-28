@@ -166,7 +166,7 @@ static func cross_fire(p: Projectile, q: Field, at: Vector3) -> bool:
 	var mine := p.might()
 	var toll := q.might()
 	var melted := toll > 0.0 and p.wear(toll)
-	if toll > 0.0: p.steamed.emit(at); Steam.puff(p, at, minf(mine, toll))
+	if toll > 0.0: p.steamed.emit(at); Steam.puff(p, at.lerp(q.global_position, 0.5) if q is FirePillar else at, minf(mine, toll))
 	q.cool(mine * 0.5, p.source as Mage)
 	q.torn(at, mine)
 	return melted

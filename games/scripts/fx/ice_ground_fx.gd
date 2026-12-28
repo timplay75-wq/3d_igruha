@@ -145,8 +145,9 @@ static func cloud(s: Steam) -> void:
 	pm.emission_ring_inner_radius = 0.0
 	pm.emission_ring_height = 0.8
 	pm.scale_curve = Fx.shared("cv_steam", func() -> CurveTexture: return Fx.curve([Vector2(0, 0.3), Vector2(0.3, 1), Vector2(1, 1.25)])) as CurveTexture
-	var p := Fx.particles(26, 1.1, Fx.quad(Vector2.ONE), IceFx.mist_mat(SNOW, 0.26), pm)
-	p.position.y = 0.7
+	var p := Fx.particles(44, 1.2, Fx.quad(Vector2.ONE), IceFx.mist_mat(SNOW, 0.42), pm)
+	p.position.y = 1.2
+	p.sorting_offset = 4.0                                             # поверх пламени: иначе в огне его не видно
 	p.explosiveness = 0.15
 	s.add_child(p)
 	p.emitting = true

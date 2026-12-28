@@ -2,7 +2,7 @@ extends Page
 ## Правила магии: что как работает. Нажал, и вариант уже действует, и на тебя, и на магов.
 
 ## Какие группы правил вместе на одной вкладке. Группа, которой здесь нет, получает свою вкладку сама.
-const BOOKS := {"Физика: новое": [Rules.PHYSICS], "Огонь и мана": ["Фаербол", "Столб огня", "Мана-снаряд", "Огнемёт", "Кулаки", "Движение"], "Ветер": [Rules.WIND]}
+const BOOKS := {"Физика": [Rules.PHYSICS], "Огонь и мана": ["Фаербол", "Столб огня", "Мана-снаряд", "Огнемёт", "Кулаки", "Движение"], "Ветер": [Rules.WIND]}
 const ALIEN: Array[String] = [Rules.FOES, Rules.KNIGHTS]          ## эти на странице «Противники»
 static var _book := 0
 
@@ -15,7 +15,7 @@ func build() -> void:
 	var sets := choice("Набор", ["Как было", "Новые", "Мои"], func() -> int: return kinds.find(Rules.current()), func(i: int) -> void:
 		Rules.use(kinds[i])
 		Settings.save_rules(), -1, 80)
-	sets.custom_minimum_size.x = 620
+	sets.custom_minimum_size.x = 430
 	top.add_child(sets)
 	var tabs := choice("", books.keys(), func() -> int: return _book, func(i: int) -> void:
 		_book = i
@@ -23,7 +23,7 @@ func build() -> void:
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(tabs)
 	top.add_child(Ui.button("К скиллам", menu.open.bind("magic"), Vector2(180, 40)))
-	add_child(Ui.note("Действуют сразу и на тебя, и на магов. Синий вариант: как было в начале. Подчёркнут тот, что предлагаю я. Твоя смесь сохраняется в «Мои».", 21))
+	add_child(Ui.note("Действуют сразу и на тебя, и на магов. Подчёркнут вариант, который предлагаю я. Прежний подписан «как было» или стоит первым. Твоя смесь сохраняется в «Мои».", 21))
 	for name_: String in books:
 		if books[name_] == [Rules.PHYSICS]: _physics(); continue
 		var cols := Ui.line(60)

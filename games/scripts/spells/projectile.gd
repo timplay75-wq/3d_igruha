@@ -163,6 +163,7 @@ func _physics_process(dt: float) -> void:
 	if by: best = 0.5; normal = Vector3.UP; eaten = true; burnt = by.hot()
 	if best <= 1.0:
 		global_position = from + step * best
+		if _sent_back(target): return
 		if best <= 1.0 and not wall.is_empty() and kind != Kind.FIREBALL: Combat.hit_stone(wall, Balance.BOLT_DAMAGE if kind == Kind.BOLT else damage, school, source)
 		_burst(normal, target)
 	elif life <= 0.0:
@@ -376,6 +377,21 @@ func turn_back(who: Mage, dir: Vector3) -> void:
 	source = who
 	life = maxf(life, 1.2)
 	turned.emit()
+
+## Попал в идеальный щит: летит обратно в того, кто стрелял.
+func _sent_back(target: Fighter) -> bool:
+	if not target is Mage or not (target as Mage).perfect.returns(self): return false
+	var to := source.global_position - global_position
+	to.y = 0
+	turn_back(target as Mage, to.normalized() if source.alive() and to.length() > 0.3 else -vel.normalized())
+	return true
+
+## Через сколько секунд он, летя как сейчас, заденет круг body вокруг spot. INF: за soon секунд не заденет.
+func reaches_in(spot: Vector3, body: float, soon: float) -> float:
+	var wide := maxf(radius, _shape().y * power) if cuts() else radius
+	if kind == Kind.FIREBALL: wide += blast() * Balance.FIREBALL_NEAR
+	var t := _sweep(global_position, vel * soon, spot, wide + body) * soon
+	return t if t <= minf(soon, life) else INF
 
 ## Доворот снаряда. Рывок, щит и колонна всё ещё спасают, а шаг в сторону уже не всегда.
 func _bend(dt: float) -> void:

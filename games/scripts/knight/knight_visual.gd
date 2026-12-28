@@ -30,7 +30,10 @@ func _ready() -> void:
 	super()
 	_now = _ready_pose()
 	_from = _now
-	knight.act_started.connect(func(_a: Knight.Act) -> void: _from = _copy(_now); _glinted = false)
+	knight.act_started.connect(func(a: Knight.Act) -> void:
+		_from = _copy(_now)
+		_glinted = false
+		if a == Knight.Act.HOP: Fx.dust(knight.global_position + Vector3.UP * 0.15, -knight._way, 8, 3.5, 0.9, 0.5))
 	knight.blow_fell.connect(_on_fell)
 	knight.blow_landed.connect(_on_landed)
 	knight.blow_broken.connect(func(_a: Knight.Act) -> void:

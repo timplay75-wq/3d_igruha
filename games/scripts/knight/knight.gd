@@ -4,7 +4,7 @@ extends Fighter
 ## Быстрый и рывок сбивает любое попадание, тяжёлый только сильное. Картинка и звук отдельно: KnightVisual и KnightSound.
 ## Остальные враги без магии его наследники: сильный рыцарь (HeavyKnight), рыцарь со щитом (ShieldKnight), лучник (Archer). Список видов: Foes.
 
-enum Act { NONE, SWING, CHOP, LUNGE, STAGGER, DEAD, BASH, SHOT }
+enum Act { NONE, SWING, CHOP, LUNGE, STAGGER, DEAD, BASH, SHOT, HOP }
 
 signal act_started(a: Act)
 signal blow_fell(a: Act)              ## замах кончился, меч пошёл
@@ -16,6 +16,9 @@ var backhand := false                 ## взмах слева направо: �
 
 var lunge_rest := 1.0                 ## во сколько раз дольше обычного отдыхает между рывками
 var hard_share := 0.28                ## какую долю ударов вблизи бьёт самым сильным
+
+var hops := true                      ## умеет ли отскакивать: тяжёлому и тому, кто за щитом, это ни к чему
+var hop_in := 0.0                     ## через сколько снова сможет
 
 var _blow := {}                       ## числа этого удара из Balance.BLOWS
 var _fell := false
@@ -44,6 +47,7 @@ func _measure() -> void:
 func reset(at: Vector3, look: Vector3) -> void:
 	_measure()
 	_set_act(Act.NONE)
+	hop_in = 0.0
 	super(at, look)
 
 # ------------------------------------------------------------ полезное снаружи
@@ -58,6 +62,8 @@ func hard_blow() -> Act: return Act.CHOP
 func holds(_from: Vector3) -> bool: return false
 ## Меч ещё не прошёл: удар можно сбить, а от него уйти.
 func winding() -> bool: return striking() and not _fell
+## Может ли отскочить прямо сейчас. Начатый удар мечом уже не бросить, а недотянутый лук можно.
+func can_hop() -> bool: return Balance.KNIGHT_HOPS and hops and hop_in <= 0.0 and bound_left <= 0.0 and (act == Act.NONE or act == Act.SHOT and winding() and not locked())
 ## Замахнулся и уже не доворачивает.
 func locked() -> bool: return striking() and act_time > _blow.windup - _blow.lock
 ## Сильный удар, от которого не устоять: фаербол, столб, порыв, о камень, сверло и большие разрезы.
@@ -69,8 +75,11 @@ func _live(dt: float) -> void:
 	_turn(dt)
 	_upkeep(dt)
 	if not alive(): return
+	hop_in = maxf(0.0, hop_in - dt)
+	if control and intent.hop and can_hop(): _hop()
 	match act:
 		Act.SWING, Act.CHOP, Act.LUNGE, Act.BASH, Act.SHOT: _strike()
+		Act.HOP: if act_time >= Balance.HOP_TIME + Balance.HOP_RECOVER: _set_act(Act.NONE)
 		Act.STAGGER: if act_time >= _stagger: _set_act(Act.NONE)
 	if act == Act.NONE and control: _start()
 
@@ -97,6 +106,13 @@ func _start() -> void:
 	elif intent.shot: _set_act(Act.SHOT)
 	elif intent.swing: backhand = not backhand; _set_act(Act.SWING)
 
+func _hop() -> void:
+	var to := Vector3(intent.move.x, 0, intent.move.y)
+	_way = to.normalized() if to.length() > 0.1 else -facing()
+	hop_in = Balance.HOP_EVERY
+	_push = Vector3.ZERO
+	_set_act(Act.HOP)
+
 func _strike() -> void:
 	if not _fell:
 		if act_time < _blow.windup: return
@@ -110,6 +126,17 @@ func _strike() -> void:
 		blow_fell.emit(act)
 	if act_time < _blow.windup + _blow.lasts: _cut()
 	elif act_time >= _blow.time: _set_act(Act.NONE)
+
+## Через сколько секунд его меч придёт туда, где сейчас стоит m. INF: не бьёт или не достанет. Выстрел не в счёт: стрела полетит сама.
+func strikes_in(m: Fighter) -> float:
+	if not striking() or act == Act.SHOT or act_time > _blow.windup + _blow.lasts or _got.has(m): return INF
+	var left := maxf(0.0, _blow.windup - act_time)
+	if act != Act.LUNGE: return left + _blow.lasts * 0.5 if reaches(m, act) else INF
+	var to := m.global_position - global_position
+	to.y = 0
+	var far := maxf(0.0, to.length() - m.hit_radius() - _blow.reach)
+	if far > Balance.LUNGE_FAR or facing().angle_to(to) > 0.35 or Combat.wall_between(self, chest(), m.chest()): return INF
+	return left + far / Balance.LUNGE_SPEED
 
 ## Меч в движении: каждого задевает один раз.
 func _cut() -> void:
@@ -172,12 +199,13 @@ func _loosen() -> void: if act == Act.STAGGER: _set_act(Act.NONE)
 # ------------------------------------------------------------ ходьба
 func move_mult() -> float:
 	var k := 1.0
-	if act == Act.STAGGER or act == Act.DEAD: k = 0.0
+	if act == Act.STAGGER or act == Act.DEAD or act == Act.HOP: k = 0.0
 	elif striking(): k = _blow.walk if not _fell else 0.12
 	return k * super()
 
-func _darting() -> bool: return act == Act.LUNGE and _fell and _left > 0.0 and act_time < _blow.windup + _blow.lasts
+func _darting() -> bool: return act == Act.HOP and act_time < Balance.HOP_TIME or act == Act.LUNGE and _fell and _left > 0.0 and act_time < _blow.windup + _blow.lasts
 func _dart() -> Vector3:
+	if act == Act.HOP: return _way * (Balance.HOP_FAR / Balance.HOP_TIME) * lerpf(1.4, 0.6, act_time / Balance.HOP_TIME)
 	var v := Balance.LUNGE_SPEED * lerpf(1.25, 0.75, (act_time - _blow.windup) / _blow.lasts)
 	_left -= v * get_physics_process_delta_time()
 	return _way * v

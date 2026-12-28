@@ -740,6 +740,8 @@ func _danger(p: Vector3, vel: Vector3) -> float:
 		elif t.node is Field: sum += (t.node as Field).danger(me, vel, mage.hit_radius())
 		else:
 			sum += _fire_danger(t.node as FirePillar, me, vel)
+	# в группе маг, как и рыцари, уходит с линии ещё по замаху. Один на один дерётся по-прежнему
+	if Balance.KNIGHT_READS and not _own.is_empty() and _seen.los and _seen.act == foe.act: sum += Danger.cast(foe, mage.hit_radius(), me, vel) * lvl.dodge_big
 	if _seen.los and _seen.act == Mage.Act.FLAME:
 		var off := _flat(p - _seen.pos)
 		var deep := foe.flame_range() + 1.0 - off.length()

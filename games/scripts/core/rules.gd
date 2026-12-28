@@ -240,6 +240,9 @@ const TABLE: Array[Array] = [
 		["с четверти заряда", {SHACKLES_HEAVY_AT = 0.25}],
 		["полные", {SHACKLES_HEAVY_AT = 1.0}],
 		["нет", {SHACKLES_HEAVY_AT = 9.0}]], 0],
+	["ice_traces", MORE, "Ледяные снаряды оставляют следы", [
+		["да, раскол их взрывает", {ICE_TRACES = true}],
+		["нет", {ICE_TRACES = false}]], 0],
 	["shatter_eats", MORE, "Раскол съедает холод", [
 		["да", {SHATTER_EATS = true}],
 		["нет, можно повторить", {SHATTER_EATS = false}]], 0],

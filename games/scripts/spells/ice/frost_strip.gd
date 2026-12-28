@@ -76,9 +76,10 @@ func _douse(k: float) -> void:
 	for q in Combat.fields(self): if q.hot() and q.covers(global_position, head(), half(done)): q.cool(k, source)
 
 ## Ноги вязнут: холод сам подтягивается и не уходит, но заморозить так нельзя. Щит держит большую часть.
-func _hold(m: Fighter, dt: float) -> void:
+func _hold(m: Fighter, dt: float) -> void: grip(m, source, Balance.FROST_HOLDS, dt)
+static func grip(m: Fighter, who: Mage, holds: float, dt: float) -> void:
 	if m.frozen(): return
-	var most := minf(0.9, Balance.FROST_HOLDS * source.power(Spells.School.ICE)) * (Balance.SHIELD_COLD if m.shielded() else 1.0)
+	var most := minf(0.9, holds * who.power(Spells.School.ICE)) * (Balance.SHIELD_COLD if m.shielded() else 1.0)
 	if m.burn_left > 0.0 and not m.shielded(): m.burn_left = 0.0; m.doused.emit()
 	if m.chill <= most + 0.01: m._chilled_at = m.clock
 	m.chill = maxf(m.chill, minf(most, m.chill + Balance.FROST_GRIP * dt))
@@ -126,11 +127,12 @@ func crack(who: Mage) -> void:
 	if over: return
 	for m in Combat.fighters(self):
 		if not m.alive() or not on(m.global_position, m.hit_radius() * 0.5): continue
-		var h := _hit(Balance.FROST_SPIKES, m)
+		var h := _hit(Balance.FROST_SPIKES * Shatter.share(m), m)
 		h.source = who
 		h.stagger = 0.2
 		m.take_hit(h)
 	end(true)
+func crack_worth(m: Fighter) -> float: return Balance.FROST_SPIKES if on(m.global_position, m.hit_radius() * 0.5) else 0.0
 
 func end(spiked: bool) -> void:
 	if over: return

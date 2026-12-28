@@ -63,12 +63,14 @@ func _end(cracked: bool) -> void:
 	if not is_in_group("fields"): return
 	set_physics_process(false)
 	ended.emit(cracked)
+	if not cracked: IceTrace.leave(source, global_position, Balance.SPIKES_TRACE)
 	gone(1.4)
 
 func cold() -> bool: return up
 func covers(a: Vector3, b: Vector3, wide: float) -> bool: return gap(global_position, a, b) < radius + wide
 func warm(k: float, _who: Mage) -> void: if up: left -= k * 2.0       # огонь их топит
-func crack(_who: Mage) -> void: if up: _end(true)
+func crack(who: Mage) -> void: if up: _end(true); Shatter.blast(who, global_position, radius + Balance.TRACE_REACH, Balance.SPIKES_BLAST, Balance.TRACE_CHILL)
+func crack_worth(m: Fighter) -> float: return Shatter.falls(self, global_position, radius + Balance.TRACE_REACH, Balance.SPIKES_BLAST, m) if up else 0.0
 
 func danger(me: Vector3, vel: Vector3, size: float) -> float:
 	var r := radius + size + 0.15

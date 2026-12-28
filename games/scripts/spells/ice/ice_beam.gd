@@ -4,6 +4,7 @@ extends Spell
 
 var _on := false                      ## луч уже бьёт, а не только замах
 var _next := 0.0
+var _drip := 0                        ## укусы луча: каждый пятый оставляет след
 var _far := 0.0                       ## докуда достаёт сейчас, м
 var _stone := {}                      ## во что упёрся, если это камень
 var _met: Fighter                     ## или в кого
@@ -69,6 +70,8 @@ func _aim() -> void:
 
 func _bite() -> void:
 	Combat.cool(mage, _line.a, _line.b + mage.facing() * 0.4, Balance.ICE_BEAM_WIDE, Balance.ICE_BEAM_COOLS * Balance.ICE_BEAM_TICK, mage)
+	_drip += 1
+	if _drip % 5 == 0: IceTrace.leave(mage, _line.b, Balance.BEAM_TRACE, true)      # под тем местом, куда он упёрся
 	if _met == null: return
 	var h := hit(Hit.Kind.ICE, Balance.ICE_BEAM_DPS * Balance.ICE_BEAM_TICK, _met, mage.global_position)
 	h.breaks_cast = false

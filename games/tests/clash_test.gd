@@ -1,5 +1,5 @@
 extends "res://tests/bench.gd"
-## Стихии друг против друга: чужие снаряды в воздухе, огонь и лёд по силе, пробитие щита. Без картинки.
+## Стихии друг против друга: чужие снаряды в воздухе, огонь и лёд по силе, пробитие щита, следы и раскол. Без картинки.
 ## godot --headless --fixed-fps 120 --path . res://tests/clash_test.tscn [-- only=shots,shield]
 const K := Projectile.Kind
 var only: PackedStringArray = []
@@ -8,7 +8,7 @@ func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("only="): only = s.trim_prefix("only=").split(",")
 	await open(Kit.FIRE)
 	take_hands()
-	for part: String in ["shots", "ring", "shield", "modes"]:
+	for part: String in ["shots", "ring", "shield", "modes", "traces"]:
 		if only.is_empty() or part in only: await call("_" + part)
 	Rules.use("new")
 	finish()
@@ -70,3 +70,28 @@ func _modes() -> void:
 		await fresh(6.0); h.set_mode(q[0]); await cast("bolt"); await wait(0.45)
 		check("мана-снаряд в режиме %d: %.1f урона, горит %s, холода %.2f" % [q[0], got(Hit.Kind.BOLT), f.burn_left > 0.0, f.chill], near(got(Hit.Kind.BOLT), 10.5, 0.01) and (f.burn_left > 0.0) == q[1] and near(f.chill, q[2], 0.02)); h.set_mode(Mage.Mode.NONE)
 	await fresh(9.0); h.set_mode(Mage.Mode.FIRE); await cast("phoenix"); await wait(0.6); check("жар феникса в режиме летит так же далеко: %.1f м" % (7.0 - h.global_position.z), near(7.0 - h.global_position.z, Balance.PHOENIX_FAR, 1.2)); h.set_mode(Mage.Mode.NONE)
+# ------------------------------------------------------------ следы и раскол
+func traces() -> Array: return Combat.fields(h).filter(func(q: Field) -> bool: return q is IceTrace)
+## Раскол и всё, что он взорвал. Возвращает, сколько обещал worth прямо перед кастом.
+func quake() -> float: var k := Shatter.worth(h, f); await cast("shatter"); await wait(Balance.SHATTER_WINDUP + 0.5); return k
+func _traces() -> void:
+	var B := Balance
+	await fresh(6.0); await cast("icicle", 0.2); await wait(0.4); var q := traces()
+	check("сосулька оставила след у ног врага: %d, холодным не считается" % q.size(), q.size() == 1 and Field.flat(q[0].global_position - f.global_position).length() < 1.0 and not q[0].cold())
+	f.chill = 0.0; hits.clear(); var k := await quake(); check("раскол его взорвал: обещал %.1f, нанёс %.1f" % [k, got(Hit.Kind.ICE)], traces().is_empty() and k > 5.0 and near(k, got(Hit.Kind.ICE), 0.5))
+	await fresh(6.0); for i in 4: IceTrace.leave(h, f.global_position + Vector3(1.3 * cos(i * TAU / 4), 0, 1.3 * sin(i * TAU / 4)), 0.45)
+	var four := traces().size(); k = await quake(); check("четыре следа вокруг: %d, обещал %.1f, нанёс %.1f, хозяин цел" % [four, k, got(Hit.Kind.ICE)], four == 4 and near(k, got(Hit.Kind.ICE), 1.0) and k < 8.0 * 2.5 and own == 0.0)
+	await fresh(6.0); f.chill = 0.5; k = Shatter.worth(h, f); check("озябший без следов: обещает %.1f и ничего не тронул" % k, near(k, B.SHATTER_COLD.x + 0.5 * B.SHATTER_COLD.y, 0.1) and f.chill == 0.5)
+	await fresh(6.0); IceTrace.leave(h, Vector3(3, 0, 0), 0.4); IceTrace.leave(h, Vector3(3.3, 0, 0), 0.4); q = traces(); check("два рядом срослись: %d, радиус %.2f" % [q.size(), q[0].radius], q.size() == 1 and q[0].radius > 0.45 and q[0].radius < 0.6)
+	for i in 30: IceTrace.leave(h, Vector3(-6 + (i % 6) * 2.0, 0, -6 + (i / 6) * 2.0), 0.3)
+	check("следов не больше %d" % B.TRACES, traces().size() == B.TRACES)
+	await fresh(6.0); IceTrace.leave(h, Vector3(3, 0, 0), 0.4); Combat.heat(h, Vector3(3, 0, 0), Vector3(3, 0, 0), 1.0, 1.0, h); check("огонь след растопил", traces().is_empty())
+	IceTrace.leave(h, Vector3(3, 0, 0), 0.4, false, 0.4); await wait(0.5); check("и сам пропадает", traces().is_empty())
+	await fresh(6.0); h.mana = 100.0; f.shield = true; var w := IceWall.raise(h, "ice_wall", f.global_position + Vector3(0, 0, 1.0)); await wait(0.3); k = await quake()
+	check("стена взорвалась вплотную и сломала щит, урон %.1f (обещал %.1f)" % [got(Hit.Kind.ICE), k], w.over and not f.shield)
+	for deep: bool in [false, true]:
+		await fresh(6.0); h.mana = 100.0; f.shield = true
+		if deep: h.set_mode(Mage.Mode.ICE); await cast("chill"); await wait(0.1)
+		await cast("icicle", 0.2); await wait(0.35); check("сосулька, двойной лёд %s: щит %s" % [deep, "цел" if f.shield else "сломан"], f.shield != deep)
+	h.mana = 100.0; await cast("ice_wall", 0.45); await wait(0.3); check("и у стены наледь: %d" % traces().filter(func(t: IceTrace) -> bool: return t.kept).size(), traces().any(func(t: IceTrace) -> bool: return t.kept and t.cold()))
+	h.set_mode(Mage.Mode.NONE); await fresh(6.0); Rules.pick("ice_traces", 1); await cast("icicle", 0.2); await wait(0.4); check("правило «следов нет»", traces().is_empty()); Rules.use("new")

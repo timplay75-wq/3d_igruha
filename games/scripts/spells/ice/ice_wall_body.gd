@@ -231,7 +231,7 @@ func _lose(amount: float, school: Spells.School, at: Vector3, who: Fighter) -> v
 	struck_at.emit(at, school, amount / hp_max)
 	if hp <= 0.0: end(End.BURNT if school == Spells.School.FIRE else End.BROKEN, who.global_position if who else at)
 
-## Раскол: вся стена улетает веером осколков от того, кто расколол.
+## Раскол: стена взрывается. Вплотную бьёт сильно и ломает щит, а осколки летят веером от того, кто расколол.
 func crack(who: Mage) -> void:
 	if over: return
 	var out := way if Field.flat(global_position - who.global_position).dot(way) >= 0.0 else -way
@@ -243,12 +243,33 @@ func crack(who: Mage) -> void:
 		var p := Projectile.shard(who, skill, {
 			vel = out.rotated(Vector3.UP, fan * (u + randf_range(-0.06, 0.06))) * Balance.WALL_SHARD_SPEED * randf_range(0.92, 1.08),
 			life = Balance.WALL_SHARD_FAR / Balance.WALL_SHARD_SPEED, radius = 0.16, force = Balance.CHIP_MIGHT, school = Spells.School.ICE,
-			damage = Balance.WALL_SHARD_DAMAGE, chill = Balance.WALL_SHARD_CHILL, push = 1.5}, from)
+			damage = Balance.WALL_SHARD_DAMAGE, chill = Balance.WALL_SHARD_CHILL, push = 1.5, trace = Balance.CHIP_TRACE}, from)
 		p.burst.connect(func(_at: Vector3, _n: Vector3, m: Fighter) -> void:
 			if m and scored[0]: p.skill = ""
 			elif m and who.against(m): scored[0] = true)
 		IceGroundFx.shard(p)
+	for m in Combat.fighters(self):
+		var k := _blast(m)
+		if m == who or not m.alive() or k <= 0.0: continue
+		var h := Hit.make(Hit.Kind.ICE, k * Shatter.share(m), who, m.chest() - flat(m.global_position - global_position).normalized() * m.hit_radius())
+		h.heavy = true
+		h.chill = Balance.WALL_SHARD_CHILL
+		h.push = (way if flat(m.global_position - global_position).dot(way) >= 0.0 else -way) * 6.0
+		if who.against(m) and not scored[0]: scored[0] = true; h.skill = skill
+		m.take_hit(h)
 	end(End.CRACKED, who.global_position)
+
+## Сколько достанется от самого взрыва: вплотную всё, у края меньше.
+func _blast(m: Fighter) -> float:
+	var near := nearest(m.global_position)
+	var d := maxf(0.0, flat(m.global_position - near).length() - Balance.WALL_THICK * 0.5 - m.hit_radius())
+	var far := Balance.WALL_BLAST_FAR * (Balance.SHATTER_DEEP if source.deep() else 1.0)
+	return Balance.WALL_BLAST * lerpf(1.0, Balance.SHATTER_EDGE, d / far) if d <= far else 0.0
+## Взрыв и пара осколков веера, если боец с той стороны, куда они полетят.
+func crack_worth(m: Fighter) -> float:
+	var to := flat(m.global_position - global_position)
+	var away := to.dot(way) * flat(global_position - source.global_position).dot(way) > 0.0
+	return _blast(m) + (Balance.WALL_SHARD_DAMAGE * (1.5 if absf(to.dot(along)) < half else 0.5) if away and to.length() < Balance.WALL_SHARD_FAR else 0.0)
 
 ## Больше её нет. Камнем перестаёт быть только со следующего шага: взрыв, который её снёс, она успевает удержать.
 func end(how: End, from: Vector3) -> void:

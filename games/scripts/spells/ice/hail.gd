@@ -66,6 +66,7 @@ class Storm extends Field:
 	var _falling: Array[Dictionary] = []
 	var _wind := Vector3.ZERO
 	var _counted := false
+	var _stones := 0
 
 	func _ready() -> void: _wait = Balance.HAIL_DELAY - Balance.HAIL_SHADOW
 
@@ -103,6 +104,8 @@ class Storm extends Field:
 			return
 		if Place.now.chasm(at): return                      # улетела в пропасть
 		landed.emit(at, false)
+		_stones += 1
+		if _stones % 3 == 0: IceTrace.leave(source, at, Balance.HAIL_TRACE)
 		Combat.cool(self, at, at, Balance.HAIL_BITE, Balance.HAIL_COOLS, source)
 		for m in Combat.fighters(self):
 			var to := flat(m.global_position - at)
@@ -116,6 +119,13 @@ class Storm extends Field:
 	func cold() -> bool: return falling()
 	func covers(a: Vector3, b: Vector3, wide: float) -> bool: return gap(global_position, a, b) < radius + wide
 	func warm(k: float, _who: Mage) -> void: left -= k          # огонь растапливает его в воздухе
+	## Раскол: всё, что ещё не упало, взрывается в воздухе над кругом.
+	func crack(who: Mage) -> void:
+		ended.emit()
+		gone(1.0)
+		set_physics_process(false)
+		Shatter.blast(who, global_position, radius, Balance.HAIL_BLAST, Balance.HAIL_CHILL)
+	func crack_worth(m: Fighter) -> float: return Shatter.falls(self, global_position, radius, Balance.HAIL_BLAST, m)
 	func blow(dir: Vector3, who: Mage) -> void: _wind = dir * Balance.HAIL_DRIFT * 4.0; source = who
 
 	func danger(me: Vector3, vel: Vector3, size: float) -> float:

@@ -46,6 +46,8 @@ var stagger := 0.0
 var heavy := false                     ## ломает щит
 var force := Balance.BOLT_MIGHT        ## сила целого снаряда, см. might
 var tint := 0                          ## мана-снаряд в режиме хозяина: 1 огненный, -1 ледяной, 0 обычный
+var trace := 0.0                       ## какой след изо льда оставит там, где разбился, м
+var trace_slows := false               ## и держит ли он за ноги
 var left := 1.0                        ## сколько от неё осталось
 var power := 1.0                       ## сила волны
 var boom := 1.0                        ## во сколько раз шире взрыв: ветер раздул
@@ -433,6 +435,7 @@ func _burst(normal: Vector3, target: Fighter) -> void:
 			elif tint < 0: h.chill = Balance.BOLT_TINT_CHILL
 			target.take_hit(h)
 	elif kind == Kind.SHARD:
+		if not eaten and not burnt: IceTrace.leave(source as Mage, global_position, trace * left, trace_slows)
 		if target and not eaten and not burnt:
 			var h := Hit.make({Spells.School.FIRE: Hit.Kind.FIREBALL, Spells.School.ICE: Hit.Kind.ICE, Spells.School.WIND: Hit.Kind.BLADE}.get(school, Hit.Kind.BOLT), damage, source, global_position)
 			h.skill = skill; h.chill = chill; h.bind = bind; h.freeze = freeze; h.burns = burns; h.stagger = stagger; h.heavy = heavy

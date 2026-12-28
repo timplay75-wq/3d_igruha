@@ -669,6 +669,24 @@ func finish() -> void:
 		arena.add_child(i)
 	_batches.clear()
 
+## Всё, что нарисовано, одной сеткой: для отдельной вещи, которую двигают. Цвета для шейдера бойцов, а не камня.
+func mesh() -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	var all := Batch.new()
+	for b: Batch in _batches.values():
+		all.v.append_array(b.v)
+		all.n.append_array(b.n)
+		for c in b.c: all.c.push_back(Color(c.linear_to_srgb(), 1.0))
+	_batches.clear()
+	if all.v.is_empty(): return out
+	arr[Mesh.ARRAY_VERTEX] = all.v
+	arr[Mesh.ARRAY_NORMAL] = all.n
+	arr[Mesh.ARRAY_COLOR] = all.c
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return out
+
 ## Дно: море лавы или чернота.
 func _bottom() -> void:
 	var box := _frame(true)

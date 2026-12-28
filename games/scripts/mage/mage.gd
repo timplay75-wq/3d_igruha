@@ -22,6 +22,7 @@ signal rift_placed(r: Rift)
 signal gusted(waves: Array[Vector3])  ## откуда порыв погнал волну огня
 signal vortex_placed(v: Vortex)
 signal punch_swung(index: int)
+signal blow_fell(index: int)            ## удар дошёл до цели или до пустого места
 signal punch_landed(target: Fighter, index: int)
 signal dashed(dir: Vector3)
 signal healed(amount: float)
@@ -37,6 +38,7 @@ var mode := Mode.NONE                 ## огненный или ледяной 
 var casting: Spell                    ## какой скилл из своего файла сейчас колдует
 var seated := 0.0                     ## 1 сидит за столом, 0 стоит: решает Garrison, картинка только показывает
 
+var gear := Gear.new()                ## что дают надетые вещи. У врагов пусто
 var mana := Balance.MANA
 var potions := Balance.POTIONS
 var potions_max := Balance.POTIONS
@@ -62,6 +64,9 @@ var _blown: Array[Node] = []          ## что этот порыв уже по�
 var _hands_free_at := 0.0
 var _punch_chain := 0.0
 var _punch_done := false
+var _brushed: Array[Fighter] = []     ## кого плащ уже задел в этом рывке
+var _ambush_until := -9.0
+var _fleet_until := -9.0
 var _healed := false
 var _flame_tick := 0.0
 var _choked := 0.0                    ## насколько струя огнемёта сбита, 0..1
@@ -76,8 +81,8 @@ var _held := {bolt = false, fireball = false, flame = false, pillar = false, pun
 var _buf := {bolt = 0.0, fireball = 0.0, flame = 0.0, pillar = 0.0, punch = 0.0, blade = 0.0, gust = 0.0, vortex = 0.0, sweep = 0.0, rift = 0.0, wave = 0.0, drill = 0.0, dash = 0.0, shield = 0.0, potion = 0.0}
 
 func reset(at: Vector3, look: Vector3) -> void:
-	mana = Balance.MANA; potions = potions_max
-	dash_charges = Balance.DASH_CHARGES; charge = 0.0; _bolt_ready = 0.0; _hands_free_at = 0.0; _punch_chain = 0.0
+	mana = mana_max(); potions = potions_max; _ambush_until = -9.0; _fleet_until = -9.0
+	dash_charges = dash_max(); charge = 0.0; _bolt_ready = 0.0; _hands_free_at = 0.0; _punch_chain = 0.0
 	for k: String in _buf: _buf[k] = 0.0
 	if shield: _drop_shield()
 	perfect.reset()
@@ -86,6 +91,25 @@ func reset(at: Vector3, look: Vector3) -> void:
 	for q: Spell in _spells.values(): q.reset()
 	set_mode(Mode.NONE); _rush(0); _rush_due.clear(); _choked = 0.0
 	super(at, look)
+
+# ------------------------------------------------------------ вещи
+## Надел или снял: числа и картинка разом.
+func equip() -> void:
+	suit_up()
+	var v := visual()
+	if v and v.dressed: v.wear()
+
+## Только числа. Здоровья и маны на ходу не прибавляет: иначе можно лечиться, переодеваясь.
+func suit_up() -> void:
+	gear = Gear.of(Wardrobe.worn) if Balance.GEAR else Gear.new()
+	hp_max = Balance.HP + gear.hp
+	potions_max = Balance.POTIONS + int(gear.potions)
+	hp = minf(hp, hp_max); mana = minf(mana, mana_max()); potions = mini(potions, potions_max); dash_charges = minf(dash_charges, dash_max())
+
+func mana_max() -> float: return Balance.MANA + gear.mana
+func dash_max() -> int: return Balance.DASH_CHARGES + int(gear.dashes)
+func dash_far() -> float: return Balance.DASH_DISTANCE * (1.0 + gear.dash_far)
+func gain(m: float) -> void: mana = minf(mana_max(), mana + m)
 
 # ------------------------------------------------------------ полезное снаружи
 func visual() -> MageVisual: return get_node_or_null("Visual") as MageVisual
@@ -97,7 +121,7 @@ func is_casting() -> bool:
 	return act == Act.CHARGE or act == Act.PILLAR or act == Act.FLAME or act == Act.DRINK or act == Act.BOLT or act == Act.BLADE or act >= Act.GUST
 func skill_cost(s: Skill) -> float:
 	var k := _price_of(s)
-	if school_of(s) == Spells.School.WIND and mode != Mode.NONE: return k * (Balance.MODE_GALE if k >= Balance.GALE_CHEAP or s == Skill.DRILL else Balance.MODE_GALE_LITTLE)
+	if school_of(s) == Spells.School.WIND and mode != Mode.NONE: return k * (1.0 - gear.cost) * (Balance.MODE_GALE if k >= Balance.GALE_CHEAP or s == Skill.DRILL else Balance.MODE_GALE_LITTLE)
 	return k * thrift(school_of(s))
 
 ## Какой стихии скилл. Щит и мана-снаряд ничьи.
@@ -136,15 +160,18 @@ func set_mode(m: Mode) -> void:
 	mode_changed.emit(m)
 
 ## Насколько режим и холод вокруг усиливают (больше 1) или ослабляют удары этой стихии.
-func power(s: Spells.School) -> float: return Balance.DEEP_STRONG if _both(s) else _by_mode(s, Balance.MODE_STRONG, Balance.MODE_WEAK) * _by_aura(s, Balance.AURA_STRONG, Balance.AURA_WEAK)
+func power(s: Spells.School) -> float: return gear.power(s) * _power(s)
+func _power(s: Spells.School) -> float: return Balance.DEEP_STRONG if _both(s) else _by_mode(s, Balance.MODE_STRONG, Balance.MODE_WEAK) * _by_aura(s, Balance.AURA_STRONG, Balance.AURA_WEAK)
 ## То же для размера и для того, сколько держится.
 func size(s: Spells.School) -> float: return Balance.DEEP_WIDE if _both(s) else _by_mode(s, Balance.MODE_WIDE, Balance.MODE_NARROW) * _by_aura(s, Balance.AURA_WIDE, Balance.AURA_NARROW)
 func lasts(s: Spells.School) -> float: return Balance.DEEP_LASTS if _both(s) else _by_mode(s, 1.0, Balance.MODE_SHORT) * _by_aura(s, 1.0, Balance.AURA_SHORT)
 ## Во сколько раз быстрее колдуется и какую долю обычной цены стоит.
-func pace(s: Spells.School) -> float:
+func pace(s: Spells.School) -> float: return _pace(s) * (1.0 + (gear.hands if act == Act.PUNCH else 0.0 if act in [Act.NONE, Act.DRINK, Act.DASH, Act.STAGGER, Act.DEAD] else gear.haste))
+func _pace(s: Spells.School) -> float:
 	if s == Spells.School.WIND: return (Balance.GALE_PURE if mode == Mode.NONE else 1.0) * (1.0 + Balance.RUSH_CAST * rush)
 	return _by_mode(s, Balance.MODE_FAST, Balance.MODE_SLOW) * _by_aura(s, Balance.AURA_FAST, Balance.AURA_SLOW)
-func thrift(s: Spells.School) -> float:
+func thrift(s: Spells.School) -> float: return (1.0 - gear.cost) * _thrift(s)
+func _thrift(s: Spells.School) -> float:
 	if s == Spells.School.WIND: return 1.0 if mode == Mode.NONE else Balance.MODE_GALE
 	return _by_mode(s, Balance.MODE_CHEAP, Balance.MODE_DEAR) * _by_aura(s, Balance.AURA_CHEAP, Balance.AURA_DEAR)
 ## Во сколько раз шире его огненные взрывы.
@@ -157,7 +184,8 @@ func deep() -> bool: return mode == Mode.ICE and chilling()
 func _both(s: Spells.School) -> bool: return Balance.DEEP_OWN and s == Spells.School.ICE and deep()
 
 ## Ледяной режим и холод вокруг берегут его от холода: от своего лучше, чем от чужого.
-func lets_cold(from: Mage) -> float:
+func lets_cold(from: Mage) -> float: return (1.0 - gear.coldless) * _lets_cold(from)
+func _lets_cold(from: Mage) -> float:
 	if not Balance.ICE_SPARES or mode != Mode.ICE and not chilling(): return 1.0
 	var k := Balance.DEEP_LETS if deep() else Balance.ICE_LETS
 	return k.x if from == self else k.y
@@ -221,9 +249,10 @@ func _turn(dt: float) -> void:
 		yaw = rotate_toward(yaw, want, (casting.turn() if casting else 22.0) * dt)
 
 func _upkeep(dt: float) -> void:
-	mana = Balance.MANA if endless_mana else minf(Balance.MANA, mana + Balance.MANA_REGEN * (1.0 if mode == Mode.NONE else Balance.MODE_REGEN) * dt)
-	dash_charges = minf(Balance.DASH_CHARGES, dash_charges + dt * dash_back / (Balance.DASH_RECHARGE if is_player else Balance.DASH_RECHARGE_FOE))
+	mana = mana_max() if endless_mana else minf(mana_max(), mana + Balance.MANA_REGEN * (1.0 + gear.regen) * (1.0 if mode == Mode.NONE else Balance.MODE_REGEN) * dt)
+	dash_charges = minf(dash_max(), dash_charges + dt * dash_back * (1.0 + gear.dash_back) / (Balance.DASH_RECHARGE if is_player else Balance.DASH_RECHARGE_FOE))
 	_punch_chain = maxf(0.0, _punch_chain - dt)
+	if gear.heals > 0.0 and alive() and control and clock - _hurt_at > Balance.GEAR_REST: hp = minf(hp_max, hp + gear.heals * dt)
 	if not _rush_due.is_empty() and clock > _rush_due[0]: _rush_due.pop_front(); _rush(0)
 	if rush > 0 and clock - _rush_at > Balance.RUSH_LASTS: _rush(0)
 	_choked = move_toward(_choked, 0.0, Balance.FLAME_REGAINS * dt)
@@ -253,8 +282,8 @@ func _try_start() -> void:
 	if _buf.shield > 0.0 and act != Act.STAGGER and act != Act.DASH:
 		_buf.shield = 0.0
 		if shield: _drop_shield()
-		elif mana >= Balance.SHIELD_RAISE + 2.0:
-			mana -= Balance.SHIELD_RAISE
+		elif mana >= skill_cost(Skill.SHIELD) + 2.0:
+			mana -= skill_cost(Skill.SHIELD)
 			shield = true
 			perfect.raised()
 			shield_raised.emit()
@@ -384,8 +413,9 @@ func _run_act(dt: float) -> void:
 				pillar_placed.emit(p)
 			elif act_time >= Balance.PILLAR_CAST + Balance.PILLAR_RECOVER: _set_act(Act.NONE)
 		Act.PUNCH:
-			if not _punch_done and act_time >= Balance.PUNCH_HIT_AT: _punch_done = true; _land_punch()
-			if act_time >= (Balance.PUNCH_LAST_TIME if punch_index == 2 else Balance.PUNCH_TIME):
+			var w := gear.weapon
+			if not _punch_done and act_time >= w.hit_at: _punch_done = true; _land_punch()
+			if act_time >= w.lasts(punch_index):
 				_punch_chain = 0.0 if punch_index == 2 else Balance.PUNCH_CHAIN
 				_set_act(Act.NONE)
 		Act.DRINK:
@@ -393,10 +423,11 @@ func _run_act(dt: float) -> void:
 				_healed = true
 				potions -= 1
 				var was := hp
-				hp = minf(hp_max, hp + Balance.POTION_HEAL)
+				hp = minf(hp_max, hp + Balance.POTION_HEAL * (1.0 + gear.potion))
 				healed.emit(hp - was)
 			if act_time >= Balance.POTION_TIME: _set_act(Act.NONE)
 		Act.DASH:
+			_brush()
 			if act_time >= Balance.DASH_TIME: _walk = _dash_dir * Balance.SPEED; _set_act(Act.NONE)
 		Act.STAGGER:
 			if act_time >= _stagger: _set_act(Act.NONE)
@@ -437,7 +468,7 @@ func zone() -> Dictionary:
 
 ## Через сколько секунд он ударит туда, где сейчас стоит m. INF: не замахнулся или не достанет.
 func strikes_in(m: Fighter) -> float:
-	if act == Act.PUNCH: return maxf(0.0, Balance.PUNCH_HIT_AT - act_time) if not _punch_done and _in_cone(m.global_position, m.hit_radius(), Balance.PUNCH_RANGE, Balance.PUNCH_ARC) else INF
+	if act == Act.PUNCH: return maxf(0.0, gear.weapon.hit_at - act_time) if not _punch_done and _in_cone(m.global_position, m.hit_radius(), gear.weapon.reach, gear.weapon.arc) else INF
 	var z := zone()
 	if z.is_empty() or z.left < 0.0 or Danger.cast(self, m.hit_radius(), m.global_position, Vector3.ZERO) <= 0.0: return INF
 	return z.left + global_position.distance_to(m.global_position) / z.get("speed", 999.0)
@@ -651,7 +682,29 @@ func _start_dash() -> void:
 	_dash_dir = d.normalized() if d.length() > 0.1 else -facing()
 	_push = Vector3.ZERO
 	_set_act(Act.DASH)
+	_brushed.clear()
+	if gear.ambush > 0.0: _ambush_until = clock + Balance.DASH_TIME + Balance.GEAR_AMBUSH
+	if gear.dash_run > 0.0: _fleet_until = clock + Balance.DASH_TIME + Balance.GEAR_FLEET
+	if gear.dash_mana > 0.0: gain(gear.dash_mana)
 	dashed.emit(_dash_dir)
+
+## Плащ жжёт или холодит тех, мимо кого герой пронёсся. Каждого один раз за рывок.
+func _brush() -> void:
+	if gear.dash_fire <= 0.0 and gear.dash_cold <= 0.0: return
+	for m in Combat.fighters(self):
+		if not against(m) or not m.alive() or _brushed.has(m): continue
+		var to := m.global_position - global_position
+		to.y = 0
+		if to.length() > Balance.GEAR_BRUSH + Balance.BODY_RADIUS + m.hit_radius() or Combat.wall_between(self, chest(), m.chest()): continue
+		_brushed.append(m)
+		var h := Hit.make(Hit.Kind.FLAME if gear.dash_fire > 0.0 else Hit.Kind.ICE, Balance.GEAR_BRUSH_FIRE if gear.dash_fire > 0.0 else Balance.GEAR_BRUSH_COLD, self, m.chest() - to.normalized() * m.hit_radius())
+		h.burns = gear.dash_fire > 0.0
+		h.chill = gear.dash_cold
+		h.again = true
+		h.ground = h.burns                                         # в счёт огнемёта не идёт
+		m.take_hit(h)
+		if h.burns: Fx.fire_burst(m.chest(), 0.6, 10, 3.5, 0.45)
+		else: IceFx.shards(m.chest(), _dash_dir, Fx.ICE, 10, 5.0)
 
 func _start_punch() -> void:
 	_buf.punch = 0.0
@@ -659,27 +712,37 @@ func _start_punch() -> void:
 	_punch_done = false
 	_set_act(Act.PUNCH)
 	punch_swung.emit(punch_index)
-	var t := _nearest_foe(3.2)
+	var w := gear.weapon
+	var t := _nearest_foe(w.reach + 1.45)
 	if t:
 		var to := t.global_position - global_position
 		to.y = 0
-		if to.length() > 1.0 and facing().angle_to(to) < 1.2: _push = to.normalized() * Balance.PUNCH_LUNGE
+		if to.length() > maxf(1.0, w.reach - 1.0) and facing().angle_to(to) < 1.2: _push = to.normalized() * Balance.PUNCH_LUNGE
 
 func _land_punch() -> void:
-	Combat.strike(self, chest(), facing(), Balance.PUNCH_RANGE, Balance.PUNCH_DAMAGE[punch_index], Spells.School.MANA)
+	var w := gear.weapon
+	var ambush := clock < _ambush_until
+	var dmg: float = w.bite(punch_index) * (1.0 + gear.hits) * (1.0 + (gear.ambush if ambush else 0.0))
+	var fed := false
+	Combat.strike(self, chest(), facing(), w.reach, dmg, Spells.School.MANA)
+	blow_fell.emit(punch_index)
 	for m in Combat.fighters(self):
 		if m == self or not m.alive(): continue
 		var to := m.global_position - global_position
 		to.y = 0
-		if to.length() > Balance.PUNCH_RANGE + (0.4 if m.shielded() else 0.0): continue
-		if to.length() > 0.6 and rad_to_deg(facing().angle_to(to)) > Balance.PUNCH_ARC: continue
+		if to.length() > w.reach + (0.4 if m.shielded() else 0.0): continue
+		if to.length() > 0.6 and rad_to_deg(facing().angle_to(to)) > w.arc: continue
 		if Combat.wall_between(self, chest(), m.chest()): continue
-		var h := Hit.make(Hit.Kind.PUNCH, Balance.PUNCH_DAMAGE[punch_index], self, m.chest() - to.normalized() * m.hit_radius())
+		var h := Hit.make(Hit.Kind.PUNCH, dmg, self, m.chest() - to.normalized() * m.hit_radius())
+		h.amount = dmg                                             # прибавка к магии на удары не идёт
 		h.stagger = Balance.PUNCH_STAGGER
 		if punch_index == 2: h.push = to.normalized() * Balance.PUNCH_KNOCKBACK; h.stagger = 0.32
 		else: h.push = to.normalized() * 1.5
 		m.take_hit(h)
 		punch_landed.emit(m, punch_index)
+		if not against(m): continue
+		if ambush: _ambush_until = -9.0
+		if not fed: fed = true; gain(w.mana[punch_index])
 
 func _nearest_foe(within: float) -> Fighter:
 	var best: Fighter = null
@@ -700,7 +763,8 @@ func _guard(h: Hit) -> float:
 	perfect.touched(h)
 	if not shield or h.kind == Hit.Kind.BURN or h.kind == Hit.Kind.POISON: return dmg
 	if perfect.holds(h): return -1.0
-	var cost := dmg * Balance.SHIELD_PER_DAMAGE
+	var toll := Balance.SHIELD_PER_DAMAGE * (1.0 - gear.shield)
+	var cost := dmg * toll
 	var heavy := h.heavy or dmg >= Balance.SHIELD_BREAK_AT
 	if not heavy and cost < mana:
 		mana -= cost
@@ -715,13 +779,15 @@ func _guard(h: Hit) -> float:
 		h.bind = 0.0                                              # оковы сомкнулись на щите, а не на ногах
 		mana = maxf(0.0, mana - Balance.SHIELD_BREAK_MANA)
 	else:
-		dmg -= mana / Balance.SHIELD_PER_DAMAGE
+		dmg -= mana / toll
 		mana = 0.0
 	shield = false
 	h.stagger = maxf(h.stagger, Balance.SHIELD_BREAK_STAGGER)
 	h.breaks_cast = true
 	shield_broken.emit(h)
 	return dmg
+
+func softens(h: Hit) -> float: return (1.0 - gear.guard) * (1.0 - (gear.burnless if Spells.school_of(h.kind) == Spells.School.FIRE else 0.0))
 
 ## Устоит ли под этим ударом то, чем он занят: слабый удар сильный каст не сбивает.
 func _stands(h: Hit) -> bool:
@@ -766,7 +832,7 @@ func _backfire(power: float) -> void:
 
 # ------------------------------------------------------------ ходьба
 func move_mult() -> float:
-	var k := 1.0 + Balance.RUSH_RUN * rush
+	var k := (1.0 + Balance.RUSH_RUN * rush) * (1.0 + gear.speed + (gear.dash_run if clock < _fleet_until else 0.0))
 	match act:
 		Act.BOLT, Act.BLADE: k *= Balance.BOLT_MOVE
 		Act.GUST: k *= 0.55
@@ -787,4 +853,4 @@ func move_mult() -> float:
 func _darting() -> bool: return act == Act.DASH or casting != null and casting.carries()
 func _dart() -> Vector3:
 	if casting: return casting.carry()
-	return _dash_dir * (Balance.DASH_DISTANCE / Balance.DASH_TIME) * lerpf(1.4, 0.6, clampf(act_time / Balance.DASH_TIME, 0.0, 1.0))
+	return _dash_dir * (dash_far() / Balance.DASH_TIME) * lerpf(1.4, 0.6, clampf(act_time / Balance.DASH_TIME, 0.0, 1.0))

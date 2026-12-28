@@ -67,6 +67,7 @@ func _ready() -> void:
 	var pb := PlayerBrain.new()
 	pb.camera = camera
 	hero.set_brain(pb)
+	hero.suit_up()
 	camera.target = hero
 	hero.died.connect(func(_h: Hit) -> void: _finish(State.LOST))
 	hero.perfected.connect(func(k: Perfect.Kind, at: Vector3) -> void: Fx.perfect(hero, k, at))
@@ -349,6 +350,7 @@ func _set_up() -> void:
 			ai(f as Mage).teach(foe_skill if training else "", foe_gap)
 			(f as Mage).set_mode(foe_mode if training else Mage.Mode.NONE)
 		else: Squad.head(f as Knight).mood = [KnightBrain.Mood.STAND, KnightBrain.Mood.STAND, KnightBrain.Mood.WALK, KnightBrain.Mood.FIGHT][drill] if training else KnightBrain.Mood.FIGHT
+	hero.suit_up()
 	hero.endless_hp = training and endless_hp
 	hero.endless_mana = training and endless_mana
 
@@ -444,6 +446,7 @@ func _go() -> void:
 
 ## Правила или врагов поменяли посреди боя: попадания считаем заново, чтобы было видно, что дала правка.
 func _new_rules() -> void:
+	hero.suit_up()
 	if training:
 		var same := crew == Roster.list and arena.id == Settings.map
 		_choose()

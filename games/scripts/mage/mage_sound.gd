@@ -84,8 +84,16 @@ func _ready() -> void:
 	mage.shield_dropped.connect(func() -> void: _here("shield_down"))
 	mage.shield_hit.connect(func(h: Hit) -> void: _here("shield_hit", -12.0 if h.drips() else 0.0))
 	mage.shield_broken.connect(func(_h: Hit) -> void: _here("shield_break"))
-	mage.punch_swung.connect(func(i: int) -> void: _here("swing_strong" if i == 2 else "swing"))
-	mage.punch_landed.connect(func(m: Fighter, i: int) -> void: Sfx.play("punch_strong" if i == 2 else "punch", m.chest()))
+	mage.punch_swung.connect(func(i: int) -> void:
+		var w := mage.gear.weapon
+		if w.fists() or w.blunt: _here("swing_strong" if i == 2 else "swing", 0.0, 1.0 if w.fists() or w.look == "stab" else 0.8)
+		elif w.id == "greatsword": _here("sword_heavy", -1.0, 1.05)
+		else: _here("sword", -4.0, 1.45 if w.look in ["stab", "pair"] else 1.25 if w.look == "thrust" else 1.12))
+	mage.punch_landed.connect(func(m: Fighter, i: int) -> void:
+		var w := mage.gear.weapon
+		if w.fists() or w.blunt: Sfx.play("punch_strong" if i == 2 else "punch", m.chest())
+		else: Sfx.play("sword_hit", m.chest(), 1.0 if i == 2 else -2.0, 1.3 if w.look in ["stab", "pair"] else 1.05)
+		if w.mana[i] > 0.0 and mage.against(m): Sfx.play("bolt_hit", m.chest(), -9.0, 1.5))
 	mage.slammed.connect(func(at: Vector3, _n: Vector3) -> void: Sfx.play("punch_strong", at, 3.0, 0.72); Sfx.play("bolt_wall", at, 2.0, 0.6))
 	mage.stood.connect(func(_d: Vector3) -> void: _here("shield_hit", -6.0, 0.55))
 	mage.dashed.connect(func(_d: Vector3) -> void: _here("dash"))

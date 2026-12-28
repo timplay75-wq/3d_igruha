@@ -158,6 +158,7 @@ func take_hit(h: Hit) -> void:
 		h.breaks_cast = false
 	var dmg := _guard(h)
 	if dmg < 0.0: return
+	dmg *= softens(h)
 	# ветер по горящему раздувает огонь на нём
 	if burn_left > 0.0 and Balance.WIND_FEEDS_FIRE and (h.kind == Hit.Kind.BLADE or h.kind == Hit.Kind.GUST):
 		dmg += Balance.FAN_DAMAGE
@@ -191,6 +192,8 @@ func take_hit(h: Hit) -> void:
 
 ## Сколько урона прошло через защиту. Меньше нуля: удар удержан целиком.
 func _guard(h: Hit) -> float: return h.amount
+## Какую долю этого урона пропускает то, что на нём надето.
+func softens(_h: Hit) -> float: return 1.0
 ## Удар сбивает то, чем он занят, или оглушает.
 func _flinch(_h: Hit) -> void: pass
 func _fall() -> void: pass

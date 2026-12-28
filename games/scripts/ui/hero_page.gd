@@ -1,6 +1,6 @@
 class_name HeroPage
 extends Control
-## Страница «Персонаж»: герой, места под вещи, характеристики, скиллы на клавишах. Вещи лежат в Wardrobe и пока только для вида.
+## Страница «Персонаж»: герой, места под вещи, характеристики, скиллы на клавишах. Вещи лежат в Wardrobe.
 
 signal done                           ## пора закрывать: «Назад» или Esc
 
@@ -18,7 +18,9 @@ var _listed := ""                     ## чей он
 var _turning := false
 var _idle := 0.0                      ## сколько героя не трогали
 
-func setup(d: Duel) -> void: duel = d
+func setup(d: Duel) -> void:
+	duel = d
+	if _side: _refresh()                 # числа страница берёт у героя, без него их нет
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -60,7 +62,7 @@ func _ready() -> void:
 	_side.custom_minimum_size.x = 440
 	_side.add_theme_constant_override("separation", 10)
 	p.add_child(_side)
-	_refresh()
+	if duel: _refresh()
 
 func _button(text: String, on: Callable, least := Vector2(0, 46)) -> Button:
 	var b := Button.new()
@@ -105,10 +107,7 @@ func _open(id: String) -> void:
 func _wear(id: String) -> void:
 	if id == "": Wardrobe.take(_place)
 	else: Wardrobe.put(id)
-	for m: Mage in [hero, duel.hero]:
-		var look := m.visual()
-		if look.has_method("wear"): look.call("wear")
-		elif look.cape: look.cape.visible = Wardrobe.worn.has("back")
+	for m: Mage in [hero, duel.hero]: m.equip()
 	_refresh()
 
 func _refresh() -> void:
@@ -136,10 +135,11 @@ func _things(at: int) -> void:
 	if all.is_empty():
 		_side.add_child(_label("Вещей для этого места пока нет.", 24))
 	else:
-		_side.add_child(_label("Пока только для вида, на бой не влияет.", 22))
+		if all.all(func(id: String) -> bool: return Wardrobe.perk(id) == ""): _side.add_child(_label("Только для вида, на бой не влияет.", 22))
 		for id: String in all + ([""] if _place != "look" else []):         # облик не снять, только сменить
 			var on: bool = Wardrobe.worn.get(_place, "") == id
-			var b := _button("", _wear.bind(id), Vector2(0, 78 if id != "" else 58))
+			var tells := "" if id == "" else Wardrobe.perk(id) if Wardrobe.perk(id) != "" else str(Wardrobe.THINGS[id].note)
+			var b := _button("", _wear.bind(id), Vector2(0, 58 if id == "" else 52 + 27 * _lines(tells)))
 			b.add_theme_stylebox_override("normal", Look.box(Color(Look.MANA, 0.22) if on else Color(0.10, 0.13, 0.19), Look.MANA if on else Look.LINE, 2 if on else 1, 7))
 			var in_ := VBoxContainer.new()
 			in_.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
@@ -148,26 +148,36 @@ func _things(at: int) -> void:
 			in_.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(in_)
 			in_.add_child(_label(Wardrobe.THINGS[id].title if id != "" else "Ничего", 26, Look.PALE, Look.BOLD))
-			if id != "": in_.add_child(_label(Wardrobe.THINGS[id].note, 21))
+			if id != "": in_.add_child(_label(tells, 21))
 			list.add_child(b)
 	_scroll = Ui.scroll(list)
 	_side.add_child(_scroll)
 	_side.add_child(_button("К характеристикам", _open.bind(_place)))
 	_scroll.set_deferred("scroll_vertical", at)
 
-## Числа берём из Balance: их меняют правила боя.
+static func _lines(t: String) -> int: return maxi(1, roundi(Look.TEXT.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, 400.0, 21).y / Look.TEXT.get_height(21)))
+
+## Числа вместе с вещами. Что вещи изменили, горит зелёным.
 func _stats() -> void:
 	_side.add_child(_label("Характеристики", 34, Look.PALE, Look.BOLD))
+	var g := duel.hero.gear
+	var w := g.weapon
+	var hot := func(on: bool, c: Color) -> Color: return Look.HEAL if on else c
 	var rows := [
-		["Здоровье", _num(Balance.HP), Look.HP],
-		["Мана", _num(Balance.MANA), Look.MANA],
-		["Возврат маны", "%s в секунду" % _num(Balance.MANA_REGEN), Look.MANA],
-		["Скорость", "%s м/с" % _num(Balance.SPEED), Look.PALE],
-		["Рывок", "%d по %s м" % [Balance.DASH_CHARGES, _num(Balance.DASH_DISTANCE)], Look.PALE],
-		["Возврат рывка", "%s с" % _num(Balance.DASH_RECHARGE), Look.PALE],
-		["Удары кулаком", ", ".join(Balance.PUNCH_DAMAGE.map(_num)), Look.PALE],
-		["Зелья", "%d, лечат по %s" % [Balance.POTIONS, _num(Balance.POTION_HEAL)], Look.HEAL],
+		["Здоровье", _num(duel.hero.hp_max), hot.call(g.hp > 0.0, Look.HP)],
+		["Мана", _num(duel.hero.mana_max()), hot.call(g.mana > 0.0, Look.MANA)],
+		["Возврат маны", "%s в секунду" % _num(Balance.MANA_REGEN * (1.0 + g.regen)), hot.call(g.regen > 0.0, Look.MANA)],
+		["Скорость", "%s м/с" % _num(Balance.SPEED * (1.0 + g.speed)), Look.HP if g.speed < 0.0 else hot.call(g.speed > 0.0, Look.PALE)],
+		["Рывок", "%d по %s м" % [duel.hero.dash_max(), _num(duel.hero.dash_far())], hot.call(g.dashes + g.dash_far > 0.0, Look.PALE)],
+		["Возврат рывка", "%s с" % _num(Balance.DASH_RECHARGE / (1.0 + g.dash_back)), hot.call(g.dash_back > 0.0, Look.PALE)],
+		["Удары", ", ".join([0, 1, 2].map(func(i: int) -> String: return _num(w.bite(i) * (1.0 + g.hits)))), hot.call(not w.fists() or g.hits > 0.0, Look.PALE)],
+		["Зелья", "%d, лечат по %s" % [duel.hero.potions_max, _num(Balance.POTION_HEAL * (1.0 + g.potion))], Look.HEAL],
 	]
+	# остальное, чего у голого героя нет
+	var more := {}
+	for place: String in Wardrobe.worn:
+		var gives: Dictionary = Wardrobe.THINGS[Wardrobe.worn[place]].get("gives", {})
+		for k: String in gives: if not k in ["hp", "mana", "regen", "speed", "dashes", "dash_far", "dash_back", "hits", "potion", "potions"]: more[k] = g.get(k)
 	for r: Array in rows:
 		var h := HBoxContainer.new()
 		var l := Look.label(r[0], 25, null, Look.DIM)
@@ -175,12 +185,14 @@ func _stats() -> void:
 		h.add_child(l)
 		h.add_child(Look.label(r[1], 26, Look.BOLD, r[2]))
 		_side.add_child(h)
+	if Balance.GEAR: for k: String in more: _side.add_child(_label(Gear.words({k: more[k]}), 23, Look.HEAL))
+	else: _side.add_child(_label("Вещи сейчас только для вида: так выбрано в правилах, раздел «Стиль».", 22))
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_side.add_child(gap)
 	_side.add_child(_label("Щёлкни по месту рядом с героем, чтобы сменить вещь. Героя можно крутить мышью."))
 
-static func _num(x: float) -> String: return ("%.1f" % x).trim_suffix(".0").replace(".", ",")
+static func _num(x: float) -> String: return Wardrobe.num(x)
 
 # ================================================================ герой
 func _stage() -> Control:

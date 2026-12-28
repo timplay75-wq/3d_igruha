@@ -1,3 +1,4 @@
+class_name IceBeam
 extends Spell
 ## Ледяной луч: держишь, и он бьёт в первого, кто на пути. Урона мало, зато за две секунды подряд замораживает.
 ## Поворачивается медленно, поэтому от него можно убежать вокруг. По пути гасит огонь, леденит вихрь и крепит лёд.
@@ -17,6 +18,7 @@ func cost() -> float: return Balance.ICE_BEAM_START
 func price() -> String: return "%d маны в секунду" % roundi(Balance.ICE_BEAM_COST)
 func grows() -> bool: return true
 func walk() -> float: return Balance.ICE_BEAM_MOVE
+func field() -> Field: return _line
 func turn() -> float: return deg_to_rad(Balance.ICE_BEAM_TURN) if _on else 12.0
 
 ## Совсем без маны луч только мигнул бы: ждём, пока накопится хотя бы на полсекунды.
@@ -64,11 +66,14 @@ func _aim() -> void:
 		var d := along - sqrt(r * r - off * off)
 		if d < _far: _far = maxf(d, 0.3); _met = m
 	if _met: _stone = {}
+	var stop := Combat.jets_meet(mage, _far)
+	if stop < _far: _far = stop; _met = null; _stone = {}
 	_line.a = from
 	_line.b = from + dir * _far
 	if _ray: _ray.reach(_far, _met, _stone.get("normal", Vector3.ZERO))
 
 func _bite() -> void:
+	for q in Combat.fields(mage): if q is RingWave and q.source != mage and (q as RingWave).running() and Field.flat(q.global_position - mage.global_position).length() > 1.0: (q as RingWave).pierce(mage.global_position, Balance.ICE_BEAM_WIDE + 0.55)
 	Combat.cool(mage, _line.a, _line.b + mage.facing() * 0.4, Balance.ICE_BEAM_WIDE, Balance.ICE_BEAM_COOLS * Balance.ICE_BEAM_TICK, mage)
 	_drip += 1
 	if _drip % 5 == 0: IceTrace.leave(mage, _line.b, Balance.BEAM_TRACE, true)      # под тем местом, куда он упёрся

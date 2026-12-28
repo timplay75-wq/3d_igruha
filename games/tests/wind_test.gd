@@ -103,7 +103,7 @@ func _ready() -> void:
 	await wait(0.8); check("огненный вихрь жжёт сильнее: %.0f" % got(Hit.Kind.VORTEX), got(Hit.Kind.VORTEX) > 8.0)
 	await fresh(7.0); await cast("vortex"); await wait(0.4); v = Combat.vortexes(self)[0]; left = v.life; await cast("bolt"); await wait(0.6)
 	check("мана-снаряд пропал в вихре и укоротил ему жизнь: %.1f с вместо %.1f" % [v.life, left - 0.66], got(Hit.Kind.BOLT) == 0.0 and absf(left - 0.66 - v.life - 1.0) < 0.1)
-	v = await storm(9.0, 5.0, 0.6); await wait(0.6)
+	v = await storm(9.0, 5.0, 0.25); await wait(0.6)
 	check("слабый фаербол только поджёг вихрь: жар %.2f, урона %.0f" % [v.heat, got(Hit.Kind.FIREBALL)], not v.over and v.heat > 0.4 and got(Hit.Kind.FIREBALL) == 0.0)
 	v = await storm(12.0, 5.0, 1.0); z0 = f.global_position.z; var boomed := [0.0]; v.boomed.connect(func(_a: Vector3, r: float) -> void: boomed[0] = r)
 	while v.fuse < 0.0 and not v.over: await get_tree().physics_frame
@@ -113,12 +113,12 @@ func _ready() -> void:
 	check("взрыв вихря ломает щит, врагу в середине %.0f" % got(Hit.Kind.FIREBALL), not f.shield and v.over)
 	v = await storm(5.0, 1.5, 1.0); await wait(1.2)
 	check("хозяина вблизи ранит тоже: %.0f" % own, own > 20.0)
-	Rules.pick("vx_boom", 1); v = await storm(12.0, 3.0, 1.0); await wait(1.2)
+	Rules.pick("vx_boom", 2); v = await storm(12.0, 3.0, 1.0); await wait(1.2)
 	check("правило «поджигает»: полный не взрывает", not v.over and got(Hit.Kind.FIREBALL) == 0.0); Rules.use("new")
 	# ветер и чужое в воздухе
 	await fresh(8.0); f.yaw = 0.0; Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.8)
-	check("разрез и снаряд погасили друг друга", got(Hit.Kind.BLADE) == 0.0 and own == 0.0)
-	await fresh(8.0); f.yaw = 0.0; var ball2 := Projectile.spawn(f, Projectile.Kind.FIREBALL, 0.7); var where := [Vector3.ZERO]
+	check("разрез сильнее снаряда: погасил его и дошёл вполсилы, %.0f" % got(Hit.Kind.BLADE), got(Hit.Kind.BLADE) > 4.0 and got(Hit.Kind.BLADE) < 12.0 and own == 0.0)
+	await fresh(8.0); f.yaw = 0.0; var ball2 := Projectile.spawn(f, Projectile.Kind.FIREBALL, 0.2); var where := [Vector3.ZERO]
 	ball2.burst.connect(func(p: Vector3, _n: Vector3, _m: Fighter) -> void: where[0] = p); await wait(0.15); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.7)
 	check("разрез взорвал чужой фаербол в %.1f м от меня, в %.1f от него" % [where[0].distance_to(h.chest()), where[0].distance_to(f.chest())], where[0].distance_to(h.chest()) > 2.0 and where[0].distance_to(f.chest()) > 1.0)
 	Rules.pick("clash", 1); await fresh(8.0); f.yaw = 0.0; Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.8)

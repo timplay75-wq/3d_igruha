@@ -27,6 +27,9 @@ func cold() -> bool: return false     ## ледяное: ветер от нег�
 ## Задевает ли полоса от a до b шириной wide в каждую сторону.
 func covers(_a: Vector3, _b: Vector3, _wide: float) -> bool: return false
 
+func might() -> float: return 0.0     ## сила огня: столько теряет ледяной снаряд, пролетая насквозь
+func loose() -> bool: return false    ## просто горящая земля: ветер её сдувает
+
 # что с ним делают другие. k: 1 это полный фаербол, струя огнемёта даёт около 1 за секунду
 func warm(_k: float, _who: Mage) -> void: pass
 func cool(_k: float, _who: Mage) -> void: pass

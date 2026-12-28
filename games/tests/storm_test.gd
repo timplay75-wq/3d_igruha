@@ -18,11 +18,11 @@ func poke(kind: Hit.Kind, dmg: float, stagger := 0.0) -> void:
 func _sweep() -> void:
 	await fresh(3.5); var at := [h.clock, -1.0]; var note := func(_g: Array[Fighter], _l: bool) -> void: at[1] = h.clock - at[0]
 	h.swept.connect(note); await cast("sweep"); await wait(0.48); var busy := h.act == Mage.Act.SWEEP; await wait(0.1)
-	check("взмах бьёт через %.2f с, руки свободны через 0,6: %s, урон %.0f" % [at[1], h.act == Mage.Act.NONE, blade()], near(at[1], 0.24, 0.03) and busy and h.act == Mage.Act.NONE and near(blade(), Balance.SWEEP_DAMAGE))
+	check("взмах бьёт через %.2f с, руки свободны через 0,6: %s, урон %.0f" % [at[1], h.act == Mage.Act.NONE, blade()], near(at[1], 0.24 / Balance.GALE_PURE, 0.02) and h.act == Mage.Act.NONE and near(blade(), Balance.SWEEP_DAMAGE))
 	for q: Array in [["мана-снаряд", Hit.Kind.BOLT, 9.0, 0.0, true], ["кулак", Hit.Kind.PUNCH, 4.0, 0.2, true], ["сильный удар", Hit.Kind.BLADE, 16.0, 0.0, false], ["порыв", Hit.Kind.GUST, 5.0, 0.22, false], ["третий кулак", Hit.Kind.PUNCH, 4.0, 0.32, false]]:
 		await fresh(3.5); act = "sweep"; await wait(0.12); act = ""; poke(q[1], q[2], q[3]); await wait(0.6)
 		check("%s по замаху: взмах %s, урон врагу %.0f" % [q[0], "прошёл" if blade() > 0.0 else "сбит", blade()], (blade() > 0.0) == q[4] and own > 0.0)
-	await fresh(3.5); h.shield = true; h.mana = 38.0; act = "sweep"; await wait(0.12); act = ""; poke(Hit.Kind.BOLT, 9.0); await wait(0.6)
+	await fresh(3.5); h.shield = true; h.mana = h.skill_cost(Mage.Skill.SWEEP) + 5.0; act = "sweep"; await wait(0.12); act = ""; poke(Hit.Kind.BOLT, 9.0); await wait(0.6)
 	check("щит сломали последним снарядом, взмах сбит: %.0f" % blade(), blade() == 0.0 and not h.shield)
 	Rules.pick("sweep_pace", 1); await fresh(3.5); act = "sweep"; await wait(0.12); act = ""; poke(Hit.Kind.BOLT, 9.0); await wait(0.8); var knocked := blade()
 	await fresh(3.5); await cast("sweep"); await wait(0.8)
@@ -90,8 +90,8 @@ func storm() -> WindStorm:
 func _hurricane() -> void:
 	Kit.slots[0] = "hurricane"
 	await fresh(9.0); act = "hurricane"; await wait(0.05); var s := storm(); var r0 := s.radius(); var m0 := h.mana; await wait(1.0); var took := m0 - h.mana; await wait(0.6)
-	check("ураган: старт %.0f, радиус %.1f -> %.1f за полторы секунды, ходит со скоростью %.2f" % [100.0 - m0, r0, s.radius(), h.casting.walk()], near(m0, 90.0, 1.2) and near(r0, 2.0, 0.15) and near(s.radius(), 4.5, 0.01))
-	check("за секунду съел %.1f маны, %.1f из них вернулось само" % [took + Balance.MANA_REGEN, Balance.MANA_REGEN], near(took + Balance.MANA_REGEN, 24.0, 0.6)); act = ""; await wait(0.1); check("отпустил: бури нет", storm() == null)
+	check("ураган: старт %.0f, радиус %.1f -> %.1f за полторы секунды, ходит со скоростью %.2f" % [100.0 - m0, r0, s.radius(), h.casting.walk()], near(m0, 100.0 - Balance.HURRICANE_COST, 1.2) and near(r0, 2.0, 0.15) and near(s.radius(), 4.5, 0.01))
+	check("за секунду съел %.1f маны, %.1f из них вернулось само" % [took + Balance.MANA_REGEN, Balance.MANA_REGEN], near(took + Balance.MANA_REGEN, Balance.HURRICANE_DRAIN, 0.6)); act = ""; await wait(0.1); check("отпустил: бури нет", storm() == null)
 	await fresh(1.8); var from := f.global_position - h.global_position; act = "hurricane"; await wait(1.5); var turned_ := rad_to_deg(absf(from.signed_angle_to(f.global_position - h.global_position, Vector3.UP))); var d := h.global_position.distance_to(f.global_position); var dmg := got(Hit.Kind.VORTEX)
 	check("стоящего внутри несёт: прошёл %.0f градусов, от середины %.1f м, урон %.0f" % [turned_, d, dmg], turned_ > 60.0 and d < 4.0 and near(dmg, 12.0, 2.1) and own == 0.0)
 	act = ""; await wait(0.7); var flew := h.global_position.distance_to(f.global_position) - d
@@ -153,7 +153,7 @@ func _fan() -> void:
 		await fresh(2.0); h.set_mode(mode as Mage.Mode); await cast("blade_fan"); await wait(0.6); var cold := 0.35 * Balance.ICED_CHILL * 1.5 * Balance.MODE_STRONG
 		check("веер, режим %d: урон %.1f, горит %s, холод %.2f" % [mode, blade(), f.burn_left > 0.0, f.chill], near(blade(), full * Balance.BLADE_LIT + Balance.FAN_DAMAGE if mode == 1 else full, 0.1) and (f.burn_left > 0.0) == (mode == 1) and near(f.chill, cold if mode == 2 else 0.0, 0.06))
 	await fresh(5.0); act = "blade_fan"; await wait(0.12); act = ""; poke(Hit.Kind.BOLT, 9.0); await wait(0.7); check("снаряд по замаху сбивает веер: %.0f" % blade(), blade() == 0.0 and h.casting == null)
-	await fresh(5.0); await cast("blade_fan"); await wait(0.26); var b := Projectile.spawn(f, Projectile.Kind.BOLT, 0.0, (h.chest() - f.chest()).normalized()); b.global_position = h.chest() + Vector3(0, 0, -1.6); await wait(0.5)
+	await fresh(5.0); await cast("blade_fan"); await wait(0.2); var b := Projectile.spawn(f, Projectile.Kind.BOLT, 0.0, (h.chest() - f.chest()).normalized()); b.global_position = h.chest() + Vector3(0, 0, -1.6); await wait(0.5)
 	check("встречный снаряд гасит один разрез, остальные летят: мне %.0f, врагу %.1f" % [own, blade()], own == 0.0 and blade() >= Balance.BLADE_DAMAGE)
 	await fresh(5.0); var wall := Slab.new(); wall.place(f, "", Vector3(0, 0, 1.0)); await wait(0.05); await cast("blade_fan"); await wait(0.6)
 	check("пять разрезов в одну стену: ей %.1f, врагу за ней %.0f" % [wall.took, blade()], near(wall.took, full, 0.1) and blade() == 0.0); wall.queue_free()
@@ -172,7 +172,7 @@ func _step() -> void:
 	h.brain.does = func(it: Intent) -> void: hands.call(it); it.move = go
 	# направление нажато только в начале замаха: шаг его запомнил
 	await fresh(5.0); go = Vector2(1, 0); h.global_position = Vector3(-4, 0, 2); f.global_position = Vector3(0, 0, -6); var from := h.global_position; act = "wind_step"; await wait(0.05); act = ""; go = Vector2.ZERO; await wait(0.03); var m0 := h.mana; await wait(0.12); var hidden := not h.visual().visible; await wait(0.3)
-	check("шаг ветра: пронёс на %.1f м туда, куда шёл, маны ушло %.0f, рывков осталось %.0f, в полёте тела не видно %s" % [h.global_position.distance_to(from), 101.0 - m0, h.dash_charges, hidden], near(h.global_position.x - from.x, 8.0, 0.4) and near(m0, 81.0, 1.0) and h.dash_charges == 2.0 and hidden and _whole())
+	check("шаг ветра: пронёс на %.1f м туда, куда шёл, маны ушло %.0f, рывков осталось %.0f, в полёте тела не видно %s" % [h.global_position.distance_to(from), 101.0 - m0, h.dash_charges, hidden], near(h.global_position.x - from.x, 8.0, 0.4) and near(m0, 101.0 - Balance.WIND_STEP_COST, 1.0) and h.dash_charges == 2.0 and hidden and _whole())
 	await fresh(9.0); var at := await _leap(Vector3(0, 0, 6), Vector3(0, 0, -7)); check("стоял на месте: понесло туда, куда смотрел, %s" % at, near(at.z, -2.0, 0.4) and near(at.x, 0.0, 0.2))
 	Rules.pick("wind_step_way", 1); go = Vector2(1, 0); await fresh(9.0); at = await _leap(Vector3(0, 0, 6), Vector3(0, 0, -7), 0.35); check("правило «куда целишься»: %s" % at, at.z < -1.0); Rules.use("new")
 	go = Vector2(0, -1); await fresh(5.0); duel.score.clear(); at = await _leap(Vector3(0, 0, 4), Vector3(0.3, 0, 0), 0.38); var side := f.global_position.x - 0.3; var slid := absf(f.global_position.z)

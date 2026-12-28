@@ -131,6 +131,7 @@ func _upkeep(dt: float) -> void:
 # ------------------------------------------------------------ получить удар
 func take_hit(h: Hit) -> void:
 	if not alive() or not control: return
+	if h.source is Mage and h.source != self and h.source.against(self) and Spells.school_of(h.kind) == Spells.School.WIND: (h.source as Mage).wind_hit()
 	# иначе у стены порывами можно забить, не дав пошевелиться
 	if h.kind == Hit.Kind.GUST and braced():
 		stood.emit(h.push.normalized())

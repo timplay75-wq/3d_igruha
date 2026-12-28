@@ -356,6 +356,19 @@ static func frost(f: FrostStrip) -> void:
 	l.light_color = c
 	l.omni_range = 4.5
 	f.add_child(l)
+	f.slashed.connect(func(a: Vector3, b: Vector3, _h: float) -> void:
+		var at := PackedVector4Array()
+		var halfs := PackedFloat32Array()
+		for q: Array in f.slits: at.append(Vector4(q[0].x, q[0].z, q[1].x, q[1].z)); halfs.append(q[2])
+		at.resize(4); halfs.resize(4)
+		for m: ShaderMaterial in [cm, em, sm]:
+			m.set_shader_parameter("slit", at)
+			m.set_shader_parameter("slit_half", halfs)
+			m.set_shader_parameter("slits", f.slits.size())
+		var mid := f.global_position + f.way * clampf(Field.flat((a + b) * 0.5 - f.global_position).dot(f.way), 0.0, f.done)
+		IceFx.shards(mid + Vector3.UP * 0.2, Vector3.UP, c, 18, 7.0, 75.0, 0.36, 0.6)
+		IceFx.mist(mid + Vector3.UP * 0.1, 0.7, 7, 0.7, c, 0.2)
+		Sfx.play("ice_smash", mid, -3.0, 1.35))
 	var ran := [0.0, 0.0, 1.0]            # докуда дошла волна, когда бросить следующую крошку, сколько ещё видно
 	var tick := Fx.Ticker.new()
 	tick.each = func(dt: float) -> void:

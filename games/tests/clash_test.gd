@@ -8,7 +8,7 @@ func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("only="): only = s.trim_prefix("only=").split(",")
 	await open(Kit.FIRE)
 	take_hands()
-	for part: String in ["shots", "ring", "shield", "modes", "traces"]:
+	for part: String in ["shots", "ring", "shield", "modes", "traces", "gale", "walls", "streams", "vortexes", "rush", "deep"]:
 		if only.is_empty() or part in only: await call("_" + part)
 	Rules.use("new")
 	finish()
@@ -28,8 +28,8 @@ func _shots() -> void:
 	check("фаербол сбил мана-снаряд и ослаб до %.2f, стал мельче" % ball.charge, r == [ball, null] and near(ball.charge, 0.8) and ball.radius < was)
 	await fresh(14.0); ball = Projectile.spawn(h, K.FIREBALL, 0.05); r = await meet(ball, Projectile.spawn(f, K.BOLT, 0.0))
 	check("еле заряженный фаербол гаснет о мана-снаряд", r[0] == null and hits.is_empty())
-	await fresh(14.0); ball = Projectile.spawn(h, K.FIREBALL, 1.0); r = await meet(ball, Projectile.spawn(f, K.FIREBALL, 0.4))
-	check("сильный фаербол ломает слабый и летит дальше: %.2f" % ball.charge, r == [ball, null] and near(ball.charge, 0.5))
+	await fresh(14.0); ball = Projectile.spawn(h, K.FIREBALL, 1.0); var far := [0.0, 0]; ball.burst.connect(func(_a: Vector3, _n: Vector3, _m: Fighter) -> void: far[0] = ball.blast(); far[1] += 1); r = await meet(ball, Projectile.spawn(f, K.FIREBALL, 0.4))
+	check("два фаербола взорвались вместе, взрыв %.1f м вместо %.1f" % [far[0], Balance.fireball_blast(1.0)], r == [null, null] and far[0] > Balance.fireball_blast(1.0) * 1.3)
 	await fresh(14.0); r = await meet(Projectile.spawn(h, K.FIREBALL, 0.6), Projectile.spawn(f, K.FIREBALL, 0.6)); check("равные взорвались оба", r == [null, null])
 	await fresh(14.0); var spike := ice(h, 0.3, fwd); r = await meet(spike, Projectile.spawn(f, K.BOLT, 0.0)); check("сосулька сильнее мана-снаряда, но осталась от неё треть: %.2f" % spike.left, r == [spike, null] and near(spike.left, 0.33))
 	await wait(0.5); check("и бьёт слабее: %.1f" % got(Hit.Kind.ICE), near(got(Hit.Kind.ICE), 3.0, 0.3))
@@ -95,3 +95,81 @@ func _traces() -> void:
 		await cast("icicle", 0.2); await wait(0.35); check("сосулька, двойной лёд %s: щит %s" % [deep, "цел" if f.shield else "сломан"], f.shield != deep)
 	h.mana = 100.0; await cast("ice_wall", 0.45); await wait(0.3); check("и у стены наледь: %d" % traces().filter(func(t: IceTrace) -> bool: return t.kept).size(), traces().any(func(t: IceTrace) -> bool: return t.kept and t.cold()))
 	h.set_mode(Mage.Mode.NONE); await fresh(6.0); Rules.pick("ice_traces", 1); await cast("icicle", 0.2); await wait(0.4); check("правило «следов нет»", traces().is_empty()); Rules.use("new")
+# ------------------------------------------------------------ ветер и огонь по силе
+func cut(who: Mage, k: Projectile.Kind, c := 1.0, look := 0) -> Projectile:
+	var p := Projectile.spawn(who, k, c); p.lit = look > 0; p.iced = look < 0; return p
+func _gale() -> void:
+	# мой разрез или волна против его фаербола: [что, заряд, вид, фаербол, жив ли мой, горит ли, жив ли его]
+	for q: Array in [["волна и слабый шар", K.WAVE, 0, 0.3, true, true, false], ["разрез и полный шар", K.BLADE, 0, 1.0, false, false, true], ["горящая волна и шар", K.WAVE, 1, 0.8, true, true, true], ["ледяная волна и шар", K.WAVE, -1, 0.6, true, false, false]]:
+		await fresh(7.5); var ball := Projectile.spawn(f, K.FIREBALL, q[3]); ball.vel *= 0.5; var p := cut(h, q[1], 1.0, q[2]); var booms := [0]; ball.burst.connect(func(_a: Vector3, _n: Vector3, _m: Fighter) -> void: booms[0] += 1)
+		var r := await meet(p, ball, 0.2); check("%s: мой %s, горит %s, сила %.2f; шар %s" % [q[0], "летит" if r[0] else "пропал", r[0] != null and p.lit, p.power if r[0] else 0.0, "летит" if r[1] else "взорвался"], (r[0] != null) == q[4] and (r[0] == null or p.lit == q[5] and p.power < 1.0) and (r[1] != null) == q[6])
+	# зона: ветер сквозь неё летит целым
+	await fresh(9.0); var z := fire_at(4.0); var left := z.time_left(); var w := cut(h, K.WAVE); await wait(0.2); check("волна над горящей землёй: сила %.2f, горит %s, земля почти та же: %.1f с" % [w.power, w.lit, z.time_left()], w.power == 1.0 and w.lit and z.time_left() > (left - 0.2) * 0.6)
+	# сосулька сквозь огонь
+	for q: Array in [[0.3, false], [1.0, true]]:
+		await fresh(14.0); z = fire_at(5.0); var s := ice(h, q[0], Vector3(0, 0, -1)); await wait(0.42); var on := is_instance_valid(s) and not s.dead; check("осколок силой %.1f сквозь столб огня: %s" % [q[0], "прошёл, осталось %.2f" % s.left if on else "растаял"], on == q[1] and (not on or s.left < 0.8))
+	# мороз по земле под фаерболом
+	await fresh(12.0); await cast("frost", 0.35); var low := Projectile.spawn(f, K.FIREBALL, 0.8); await wait(0.6); check("ледяная волна по земле ослабила фаербол: %.2f" % (low.charge if is_instance_valid(low) else 0.0), not is_instance_valid(low) or low.dead or low.charge < 0.6)
+# ------------------------------------------------------------ ветер по ледяной стене
+func _walls() -> void:
+	for q: Array in [["sweep", 0.06, 0.6, 2.2], ["rift", 0.06, 1.0, 5.0], ["wind_step", 0.06, 0.8, 5.0], ["hurricane", 1.7, 0.4, 2.8], ["wave", 0.06, 1.0, 5.0], ["drill", 1.72, 0.6, 6.0]]:
+		var lost: Array[float] = []
+		for m: Mage.Mode in [Mage.Mode.NONE, Mage.Mode.FIRE]:
+			await fresh(9.0); h.set_mode(m); h.mana = 100.0; h.endless_mana = true; f.global_position = h.global_position + Vector3(0, 0, -q[3])
+			var w := IceWall.raise(f, "ice_wall", h.global_position + Vector3(0, 0, -q[3])); f.global_position.z -= 3.0; turn = w.global_position - f.global_position; await wait(0.45); var was := w.hp; await cast(q[0], q[1]); await wait(q[2])
+			lost.append(was - w.hp if is_instance_valid(w) and not w.over else was); h.set_mode(Mage.Mode.NONE); h.endless_mana = false; turn = Vector3.ZERO
+		check("%s по стене: обычный снял %.0f, огненный %.0f из %.0f" % [q[0], lost[0], lost[1], Balance.WALL_HP], lost[0] > 3.0 and lost[1] > lost[0] * 1.3 and lost[1] < Balance.WALL_HP)
+# ------------------------------------------------------------ струи
+func _streams() -> void:
+	var foe := ["flame"]; var drive := func(it: Intent) -> void:
+		it.aim = h.chest(); it.ground = h.global_position
+		if foe[0] != "": it.set(foe[0], true)
+	await fresh(3.6); var b := Hands.new(); b.does = drive; f.set_brain(b); f.endless_mana = true; await wait(0.7); var burnt := own; own = 0.0; await cast("gust"); await wait(0.45)
+	check("порыв в огнемёт: мне за 0,5 с %.1f (было %.1f за 0,7), огонь вернулся в него: %s" % [own, burnt, hits], f._choked > 0.1 and got(Hit.Kind.GUST) + got(Hit.Kind.FLAME) > 5.0 and got(Hit.Kind.GUST) + got(Hit.Kind.FLAME) < 20.0)
+	for q: Array in [["ice_beam", 6.0], ["ice_breath", 4.5]]:
+		await fresh(q[1]); await wait(0.5); h.endless_mana = true; own = 0.0; act = q[0]; await wait(1.0); var there: float = f._met_at; act = ""; check("%s против огнемёта: сошлись в %.1f м от него, мне %.1f" % [q[0], there, own], there > 0.5 and there < f.flame_range() and own < 8.0); await wait(0.3)
+	foe[0] = "ice_beam"; await fresh(6.0); await wait(1.0); var there2 := f.casting is IceBeam; turn = Vector3(0, 0, 2.5); await cast("rift"); await wait(Balance.RIFT_DELAY + 0.45); check("рассечение оборвало луч: был %s" % there2, there2 and not (f.casting is IceBeam)); foe[0] = ""; turn = Vector3.ZERO
+	f.endless_mana = false; h.endless_mana = false; f.set_brain(Brain.new())
+	# дыра в кольце
+	await fresh(9.0); await cast("fire_ring", 0.06); await wait(0.45); var ring: RingWave = null
+	for n in Combat.fields(self): if n is RingWave: ring = n as RingWave
+	if ring: ring.pierce(ring.global_position + Vector3(0, 0, -2), 0.6)
+	check("лёд пробил дыру в кольце: туда огня нет, вбок есть", ring != null and ring.holed(ring.global_position + Vector3(0, 0, -3)) and not ring.holed(ring.global_position + Vector3(3, 0, 0))); await wait(0.8)
+	# рассечение режет наледь
+	await fresh(9.0); await cast("frost", 0.35); await wait(0.8); var strip: FrostStrip = null
+	for n in Combat.fields(self): if n is FrostStrip: strip = n as FrostStrip
+	turn = Vector3(0, 0, 3.0); await cast("rift"); await wait(Balance.RIFT_DELAY + 0.3); turn = Vector3.ZERO; check("рассечение прорезало наледь", strip != null and strip.slits.size() == 1)
+	# огненный ураган над чужим лучом стынет
+	await fresh(5.0); h.set_mode(Mage.Mode.FIRE); h.endless_mana = true; act = "hurricane"; await wait(1.2); var s: WindStorm = null
+	for n in Combat.fields(self): if n is WindStorm: s = n as WindStorm
+	var hot := s.heat; foe[0] = "ice_beam"; b = Hands.new(); b.does = drive; f.set_brain(b); f.endless_mana = true; await wait(1.0); var mid := s.heat; await wait(1.6); check("луч по огненному урагану: жар %.2f, потом %.2f, потом лёд %.2f" % [hot, mid, s.frost], hot > 0.5 and mid < hot * 0.7 and s.heat < 0.2 and s.frost > 0.1)
+	act = ""; h.set_mode(Mage.Mode.NONE); h.endless_mana = false; f.endless_mana = false; f.set_brain(Brain.new()); await wait(0.3)
+# ------------------------------------------------------------ вихри
+func _vortexes() -> void:
+	await fresh(14.0); var a := Vortex.spawn(h, Vector3.RIGHT); var c := Vortex.spawn(f, Vector3.RIGHT); a.global_position = Vector3(0, 0, 4); c.global_position = Vector3(1.5, 0, 4); a.vel = Vector3.ZERO; c.vel = Vector3.ZERO; a.life = 6.0; c.life = 3.0
+	var r0 := a.radius(); var one := a.time_left(); await wait(0.5); check("два вихря слились в мой: радиус %.2f вместо %.2f, жить %.1f с вместо %.1f" % [a.radius(), r0, a.time_left(), one - 0.5], not a.over and c.over and a.source == h and a.mass == 2.0 and a.radius() > r0 * 1.25 and a.time_left() > one - 0.5)
+	await fresh(14.0); a = Vortex.spawn(h, Vector3.RIGHT); c = Vortex.spawn(f, Vector3.RIGHT); a.global_position = Vector3(0, 0, 4); c.global_position = Vector3(1.5, 0, 4); a.vel = Vector3.ZERO; c.vel = Vector3.ZERO; a.life = 2.0; await wait(0.5); check("а вражеский, которому дольше жить, забирает мой", a.over and not c.over and c.source == f)
+	var far: Array[float] = []
+	for q: float in [0.5, 1.0]:
+		await fresh(14.0); a = Vortex.spawn(h, Vector3.RIGHT); a.global_position = Vector3(0, 0, 4); a.vel = Vector3.ZERO; await wait(0.3); a.arm(h, q); far.append(a.boom_radius()); far.append(a.boom_damage())
+	check("взрыв вихря по силе шара: %.1f м на %.0f и %.1f м на %.0f" % far, far[0] < far[2] * 0.85 and far[1] < far[3] * 0.65)
+	Rules.pick("vx_merge", 1); await fresh(14.0); a = Vortex.spawn(h, Vector3.RIGHT); c = Vortex.spawn(f, Vector3.RIGHT); a.global_position = Vector3(0, 0, 4); c.global_position = Vector3(1.0, 0, 4); await wait(0.5); check("правило «проходят насквозь»", not a.over and not c.over); Rules.use("new")
+# ------------------------------------------------------------ чистый ветер и разгон
+func _rush() -> void:
+	await fresh(5.0); h.mana = 100.0; var seen: Array[int] = []; var note := func(n: int) -> void: seen.append(n)
+	h.rushed.connect(note); for i in 3: await cast("blade"); await wait(0.72)
+	await wait(0.25); check("три разреза подряд попали: разгон %d, бег %.2f, каст %.2f" % [h.rush, h.move_mult(), h.pace(Spells.School.WIND)], h.rush == 3 and h.move_mult() > 1.1 and near(h.pace(Spells.School.WIND), Balance.GALE_PURE * 1.18, 0.01))
+	turn = Vector3(40, 0, 0); await wait(0.2); await cast("blade"); await wait(1.6); turn = Vector3.ZERO; check("промах сбил: %s" % [seen], h.rush == 0 and str(seen) == "[1, 2, 3, 0]")
+	h.mana = 100.0; await cast("blade"); await wait(0.6); h.set_mode(Mage.Mode.FIRE); check("в режиме разгона нет", h.rush == 0); h.mana = 100.0; await cast("blade"); await wait(0.6); check("  и не копится", h.rush == 0)
+	var cost := [h.skill_cost(Mage.Skill.RIFT), h.skill_cost(Mage.Skill.BLADE)]; h.set_mode(Mage.Mode.NONE); check("рассечение %.0f маны, в режиме %.0f; разрез %.0f и %.0f" % [h.skill_cost(Mage.Skill.RIFT), cost[0], h.skill_cost(Mage.Skill.BLADE), cost[1]], cost[0] > h.skill_cost(Mage.Skill.RIFT) * 1.15 and cost[1] < h.skill_cost(Mage.Skill.BLADE) * 1.2)
+	await fresh(5.0); h.mana = 100.0; await cast("blade"); await wait(0.6); var had := h.rush; await wait(Balance.RUSH_LASTS); check("без ветра разгон остывает: %d, потом %d" % [had, h.rush], had == 1 and h.rush == 0); h.rushed.disconnect(note)
+# ------------------------------------------------------------ двойной лёд и ветер
+func _deep() -> void:
+	var out: Array[Array] = []
+	for deep: bool in [false, true]:
+		await fresh(9.0); h.mana = 100.0; h.set_mode(Mage.Mode.ICE)
+		if deep: await cast("chill"); await wait(0.1)
+		h.mana = 100.0; var s := h.clock; var p := cut(h, K.DRILL, 1.0, -1); var speed := p.vel.length(); while got(Hit.Kind.BLADE) == 0.0 and h.clock - s < 1.5: await get_tree().physics_frame
+		out.append([speed, got(Hit.Kind.BLADE), traces().size()]); h.set_mode(Mage.Mode.NONE); await wait(0.2)
+	check("сверло: скорость, урон, следы %s; при двойном льде %s" % out, out[1][0] < out[0][0] * 0.8 and out[1][1] > out[0][1] * 1.2 and out[0][2] == 0 and out[1][2] >= 3)
+	await fresh(3.0); h.set_mode(Mage.Mode.ICE); await cast("chill"); h.mana = 100.0; await cast("sweep"); await wait(0.5); check("взмах при двойном льде оставил следы: %d" % traces().size(), traces().size() >= 2); h.set_mode(Mage.Mode.NONE)

@@ -10,6 +10,7 @@ func chest_to(from: Fighter, to: Fighter) -> Vector3: return (to.chest() - from.
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("only="): only = s.trim_prefix("only=").split(",")
 	await open(Kit.WIND)
+	Balance.ICE_TRACES = false             # следы проверяет clash_test
 	take_hands()
 	for part: String in ["breath", "spikes", "swarm", "pull"]:
 		if only.is_empty() or part in only: await call("_" + part)

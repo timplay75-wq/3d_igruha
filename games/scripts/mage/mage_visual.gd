@@ -75,6 +75,7 @@ func _ready() -> void:
 	super()
 	_build_fx()
 	add_child(ModeLook.new())
+	add_child(RushLook.new())
 	_listen()
 
 func _skin_mat() -> ShaderMaterial: return Fx.mat(SH_BODY, {mana_color = mana_color, rim_color = trim_color})

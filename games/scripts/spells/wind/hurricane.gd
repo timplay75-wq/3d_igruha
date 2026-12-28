@@ -10,18 +10,22 @@ func price() -> String: return "%d маны и %d в секунду" % [roundi(B
 func grows() -> bool: return true
 func walk() -> float: return Balance.HURRICANE_MOVE
 func charging() -> float: return storm.spin if storm else -1.0
+func field() -> Field: return storm
 func stands(h: Hit) -> bool: return h.amount < Balance.HURRICANE_BREAK
 
 func begin() -> void:
 	let_go = INF
 	storm = WindStorm.new()
 	storm.place(mage, id, mage.global_position)
+	match mage.gale(true):
+		1: storm.heat = 1.0
+		-1: storm.frost = 1.0
 	WindFx.storm(storm)
 	mage.spell_cast.emit(id)
 
 func run(dt: float) -> bool:
 	if storm:
-		mage.mana = maxf(0.0, mage.mana - Balance.HURRICANE_DRAIN * dt)
+		mage.mana = maxf(0.0, mage.mana - Balance.HURRICANE_DRAIN * mage.thrift(Spells.School.WIND) * dt)
 		if (held() or t < Balance.HURRICANE_LEAST) and mage.mana > 0.0 and mage.control: return false
 		let_go = t
 		_end(false)

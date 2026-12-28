@@ -34,6 +34,7 @@ func _lay(at: Vector3) -> void:
 	z.burn = Balance.FIREWALL_BURN * mage.lasts(Spells.School.FIRE)
 	z.dps = Balance.FIREWALL_DPS
 	z.solid = true
+	z.force = Balance.FIREWALL_MIGHT
 	z.place(mage, id, at)
 	FireFx.wall(z)
 	FireFx.hear(z, "fire_wall", "fire_wall_loop")

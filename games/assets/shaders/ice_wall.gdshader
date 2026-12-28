@@ -18,6 +18,9 @@ uniform vec3 blow = vec3(0.0);   // куда разносит куски, м/с
 uniform float flash = 0.0;       // вспышка от попадания
 uniform float high = 2.2;
 uniform vec4 peek = vec4(0.0);   // кого стена заслонила от камеры: где он и насколько его показать
+uniform vec4 slit[4];             // наледь: рассечение прорезало от xy до zw
+uniform float slit_half[4];
+uniform int slits = 0;
 varying vec3 local;
 varying vec3 world;
 varying float rnd;
@@ -28,6 +31,11 @@ void vertex() {
 	local = VERTEX;
 	float ran = grow * (1.0 + wave) - CUSTOM1.w;
 	float g = CUSTOM1.w > last ? 0.0 : clamp(ran / wave, 0.0, 1.0);
+	vec2 there = (MODEL_MATRIX * vec4(root, 1.0)).xz;
+	for (int i = 0; i < slits; i++) {
+		vec2 ab = slit[i].zw - slit[i].xy;
+		if (length(there - slit[i].xy - ab * clamp(dot(there - slit[i].xy, ab) / dot(ab, ab), 0.0, 1.0)) < slit_half[i]) g = 0.0;
+	}
 	float q = g - 1.0;
 	float up = (1.0 + 2.4 * q * q * q + 1.4 * q * q) * (1.0 - wet * (0.10 + 0.22 * rnd)) * (1.0 - sink * (0.75 + 0.25 * rnd)) * mix(1.0, stay, smoothstep(0.0, 0.2, ran - wave));
 	vec2 thin = vec2(mix(0.45, 1.0, g) * (1.0 - 0.14 * wet));

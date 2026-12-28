@@ -109,9 +109,13 @@ const TABLE: Array[Array] = [
 		["раздувают друг друга", {WIND_FEEDS_FIRE = true}],
 		["сами по себе", {WIND_FEEDS_FIRE = false}]], 0],
 	["vx_boom", WIND, "Фаербол в вихрь", [
-		["полный взрывает", {VORTEX_BOOM_AT = 0.97}],
+		["сильный взрывает, по заряду", {VORTEX_BOOM_AT = 0.4}],
+		["только полный", {VORTEX_BOOM_AT = 0.97}],
 		["поджигает", {VORTEX_BOOM_AT = 9.0}],
 		["любой взрывает", {VORTEX_BOOM_AT = 0.0}]], 0],
+	["vx_merge", WIND, "Два вихря встретились", [
+		["сливаются", {VORTEX_MERGE = true}],
+		["проходят насквозь", {VORTEX_MERGE = false}]], 0],
 	["vx_size", WIND, "Взрыв вихря", [
 		["6 м", {VORTEX_BOOM_SIZE = 2.0}],
 		["4,5 м", {VORTEX_BOOM_SIZE = 1.5}],
@@ -297,12 +301,24 @@ const TABLE: Array[Array] = [
 		["ничего", {MODE_COST = 0.0, MODE_DRAIN = 0.0}],
 		["9 в секунду", {MODE_COST = 12.0, MODE_DRAIN = 9.0}]], 0],
 	["mode_other", MODES, "Чужая стихия в режиме", [
-		["заметно хуже во всём", {MODE_WEAK = 0.55, MODE_NARROW = 0.7, MODE_SHORT = 0.55, MODE_SLOW = 0.7, MODE_DEAR = 1.3}],
+		["заметно хуже во всём", {MODE_WEAK = 0.55, MODE_NARROW = 0.7, MODE_SHORT = 0.55, MODE_SLOW = 0.7, MODE_DEAR = 1.2}],
 		["слабее, как в 0.8", {MODE_WEAK = 0.7, MODE_NARROW = 0.75, MODE_SHORT = 0.65, MODE_SLOW = 1.0, MODE_DEAR = 1.0}],
 		["как обычно", {MODE_WEAK = 1.0, MODE_NARROW = 1.0, MODE_SHORT = 1.0, MODE_SLOW = 1.0, MODE_DEAR = 1.0}]], 0],
 	["mode_wind", MODES, "Ветер в режиме", [
 		["сразу горит или морозит", {MODE_WIND = true}],
 		["обычный", {MODE_WIND = false}]], 0],
+	["deep_gale", MODES, "Ветер, когда включены и лёд, и холод вокруг", [
+		["с осколками: медленнее, но больнее, оставляет наледь", {DEEP_GALE = true}],
+		["как в одном ледяном режиме", {DEEP_GALE = false}]], 0],
+	["mode_gale", MODES, "Ветер в режиме стоит", [
+		["дороже, мана медленнее", {MODE_GALE = 1.25, MODE_GALE_LITTLE = 1.12, MODE_REGEN = 0.85}],
+		["как чистый", {MODE_GALE = 1.0, MODE_GALE_LITTLE = 1.0, MODE_REGEN = 1.0}]], 0],
+	["wind_rush", MODES, "Разгон чистого ветра", [
+		["попадания подряд ускоряют", {RUSH = true}],
+		["нет", {RUSH = false}]], 0],
+	["rift_stops", MORE, "Рассечение обрывает луч и огнемёт", [
+		["да", {RIFT_STOPS = true}],
+		["нет", {RIFT_STOPS = false}]], 0],
 	["mode_haste", MODES, "Своя стихия", [
 		["быстрее на 25 %, дешевле на 20 %", {MODE_FAST = 1.25, MODE_CHEAP = 0.8}],
 		["ещё быстрее и дешевле", {MODE_FAST = 1.45, MODE_CHEAP = 0.65}],

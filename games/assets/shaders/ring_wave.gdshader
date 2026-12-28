@@ -10,6 +10,8 @@ uniform float pull = 0.0;      // 0..1 сколько набрал
 uniform float front = -1.0;    // где вал, метров; меньше нуля: ещё не побежал
 uniform float fade = 1.0;
 uniform float energy = 2.4;
+uniform vec2 holes[8];          // лёд пробил вал: угол и половина ширины
+uniform int hole_n = 0;
 const float PI2 = 6.28318;
 float line(float d, float w) { return smoothstep(w, w * 0.35, abs(d)); }
 float rnd(float x) { return fract(sin(x * 91.7) * 4375.5); }
@@ -40,6 +42,8 @@ void fragment() {
 	float wake = step(0.0, behind) * exp(-behind * 0.55) * (vein * 0.75 + 0.35 * exp(-behind * 1.6)) * smoothstep(radius, radius - 0.5, r);
 	float edge = line(behind - 0.02, 0.09) * (0.35 + 0.65 * smoothstep(0.35, 0.65, texture(noise_tex, vec2(a * 5.0, TIME * 0.7)).g));
 	float v = (rim * 0.9 + tooth * 0.55) * before + gather + (1.0 - waits) * (wake + edge);
+	float turn = atan(p.y, p.x);
+	for (int i = 0; i < hole_n; i++) v *= smoothstep(holes[i].y * 0.75, holes[i].y, abs(mod(turn - holes[i].x + 9.42478, 6.28318) - 3.14159));
 	ALBEDO = mix(color, vec3(1.0, 0.75, 0.4), clamp(edge * (1.0 - waits) * 0.45 + heat * 0.6 + pull * pull * waits * 0.3, 0.0, 1.0)) * energy;
 	ALPHA = clamp(v, 0.0, 1.0) * fade * step(r, radius + 0.04);
 }

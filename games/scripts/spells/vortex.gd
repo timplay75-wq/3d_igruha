@@ -1,12 +1,15 @@
 class_name Vortex
 extends Node3D
 ## Вихрь: идёт вперёд, слегка заворачивая за врагом, тянет к себе и режет, от стен отскакивает.
+## Встретил другой вихрь, и они сливаются в один: шире, тянет сильнее, живёт чуть дольше. Хозяин тот, чей был сильнее.
 ## Огонь его раздувает: чем больше огня влито, тем он шире и больнее, но тем быстрее кончается.
 
 signal ended
 signal armed                          ## в нём полный фаербол: втягивает и сейчас рванёт
 signal boomed(at: Vector3, radius: float)
 signal cut(m: Fighter)
+signal merged(at: Vector3)            ## вобрал в себя другой вихрь
+signal swallowed(by: Vortex)          ## или его вобрали
 
 var source: Mage
 var vel := Vector3.ZERO
@@ -16,6 +19,8 @@ var life := 0.0                       ## сколько ещё жить, есл�
 var age := 0.0
 var over := false
 var fuse := -1.0                      ## сколько до взрыва; меньше нуля = не заряжен
+var mass := 1.0                       ## сколько вихрей в нём слилось
+var bomb := 1.0                       ## какой заряд был у фаербола внутри
 var bomber: Mage                      ## чей фаербол внутри
 var _tick := 0.3
 
@@ -34,24 +39,49 @@ static func spawn(src: Mage, dir: Vector3) -> Vortex:
 	v.reset_physics_interpolation()
 	return v
 
-func radius() -> float: return lerpf(Balance.VORTEX_RADIUS, Balance.VORTEX_RADIUS_HOT, heat)
-func damage() -> float: return lerpf(Balance.VORTEX_DPS, Balance.VORTEX_DPS_HOT, heat)
+func radius() -> float: return lerpf(Balance.VORTEX_RADIUS, Balance.VORTEX_RADIUS_HOT, heat) * pow(mass, 0.45)
+func damage() -> float: return lerpf(Balance.VORTEX_DPS, Balance.VORTEX_DPS_HOT, heat) * pow(mass, 0.35)
+## С скольких метров тянет.
+func reach() -> float: return Balance.VORTEX_REACH * pow(mass, 0.35)
 ## Как тянет на таком расстоянии: у самой воронки сильнее всего, к краю вдвое слабее.
 func pull(d: float) -> float:
-	return Balance.VORTEX_PULL * clampf(age / Balance.VORTEX_SPIN_UP, 0.0, 1.0) * lerpf(1.0, 0.5, clampf((d - radius()) / maxf(Balance.VORTEX_REACH - radius(), 0.1), 0.0, 1.0))
+	return Balance.VORTEX_PULL * pow(mass, 0.55) * clampf(age / Balance.VORTEX_SPIN_UP, 0.0, 1.0) * lerpf(1.0, 0.5, clampf((d - radius()) / maxf(reach() - radius(), 0.1), 0.0, 1.0))
 
 ## Сколько секунд осталось на самом деле, с учётом огня.
 func time_left() -> float: return life / (1.0 + Balance.VORTEX_HUNGER * heat)
 
-## Полный фаербол внутри: вихрь встаёт, втягивает всех вокруг и взрывается.
-func arm(who: Mage) -> void:
+## Чего он стоит против другого вихря: слилось больше, осталось дольше, раскалился сильнее.
+func worth() -> float: return mass * (time_left() + 1.0) * (1.0 + 0.3 * maxf(heat, frost))
+
+## Сошлись два вихря: сильный вбирает слабого. Стихии складываются, лёд с огнём гасят друг друга.
+func _merge() -> void:
+	if not Balance.VORTEX_MERGE or age < 0.3 or fuse >= 0.0: return
+	for v in Combat.vortexes(self):
+		if v == self or v.over or v.fuse >= 0.0 or v.age < 0.3 or _flat(v.global_position).length() > (radius() + v.radius()) * 0.75: continue
+		if v.worth() > worth(): continue                         # он сам меня вберёт на своём шаге
+		var part := v.mass / (mass + v.mass)
+		global_position = global_position.lerp(v.global_position, part * 0.6)
+		vel = (vel * (1.0 - part) + v.vel * part).normalized() * Balance.VORTEX_SPEED if (vel * (1.0 - part) + v.vel * part).length() > 0.3 else vel
+		life = minf(life + v.life * Balance.VORTEX_MERGE_LIFE, Balance.VORTEX_LIFE * 1.6)
+		mass = minf(Balance.VORTEX_MOST, mass + v.mass)
+		var both := clampf(heat - frost + (v.heat - v.frost) * part * 1.5, -1.0, 1.0)
+		heat = maxf(0.0, both); frost = maxf(0.0, -both)
+		v.swallowed.emit(self)
+		v.spend()
+		merged.emit(global_position)
+		return
+
+## Сильный фаербол внутри: вихрь встаёт, втягивает всех вокруг и взрывается. Чем сильнее шар и больше сам вихрь, тем больше взрыв.
+func arm(who: Mage, c := 1.0) -> void:
 	if over or fuse >= 0.0: return
+	bomb = c
 	fuse = Balance.VORTEX_FUSE
 	bomber = who
 	heat = 1.0
 	armed.emit()
 
-func boom_radius() -> float: return Balance.fireball_blast(1.0) * Balance.VORTEX_BOOM_SIZE
+func boom_radius() -> float: return Balance.fireball_blast(1.0) * Balance.VORTEX_BOOM_SIZE * lerpf(0.55, 1.0, bomb) * pow(mass, 0.3)
+func boom_damage() -> float: return Balance.VORTEX_BOOM_DAMAGE * lerpf(0.35, 1.0, bomb * bomb) * pow(mass, 0.25)
 
 func feed(k: float) -> void:
 	if not Balance.WIND_FEEDS_FIRE or over: return
@@ -83,6 +113,7 @@ func _physics_process(dt: float) -> void:
 	life -= dt * (1.0 + Balance.VORTEX_HUNGER * heat)
 	if life <= 0.0: spend(); return
 	_go(dt)
+	_merge()
 	for p in get_tree().get_nodes_in_group("pillars"):
 		var z := p as FirePillar
 		if z.burning() and _flat(z.global_position).length() < z.radius + radius() * 0.5: feed(Balance.VORTEX_HEAT_GROUND * dt)
@@ -98,7 +129,7 @@ func _physics_process(dt: float) -> void:
 		if not m.alive(): continue
 		var to := _flat(m.global_position)
 		var d := to.length()
-		if d > maxf(Balance.VORTEX_REACH, r) or Combat.wall_between(self, global_position + Vector3.UP, m.chest()): continue
+		if d > maxf(reach(), r) or Combat.wall_between(self, global_position + Vector3.UP, m.chest()): continue
 		if d > 0.15: m.shove(-to / d * pull(d) * (0.35 if m.shielded() else 1.0) * m.drawn * dt)
 		if not bite or d > r + Balance.BODY_RADIUS * 0.5: continue
 		var h := Hit.make(Hit.Kind.VORTEX, damage() * 0.25, source, m.chest() + (-to / maxf(d, 0.01)) * m.hit_radius())
@@ -119,7 +150,7 @@ func _burn_down(dt: float) -> void:
 		return
 	fuse = 0.0
 	var at := global_position + Vector3.UP * Balance.CHEST
-	Combat.explode(self, at, far, Balance.VORTEX_BOOM_DAMAGE, Hit.Kind.FIREBALL, bomber, null, 15.0, 0.6, 1.0, Balance.VORTEX_BOOM_EDGE, true)
+	Combat.explode(self, at, far, boom_damage(), Hit.Kind.FIREBALL, bomber, null, 15.0, 0.6, 1.0, Balance.VORTEX_BOOM_EDGE, true)
 	boomed.emit(at, far)
 	spend()
 

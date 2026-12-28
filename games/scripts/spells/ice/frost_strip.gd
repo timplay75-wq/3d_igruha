@@ -6,6 +6,7 @@ extends Field
 signal bitten(m: Fighter)              ## фронт дошёл до него
 signal melted(k: float)
 signal blown(dir: Vector3)
+signal slashed(a: Vector3, b: Vector3, half: float)   ## рассечение прорезало в ней полосу
 signal ended(spiked: bool)
 
 var way := Vector3.FORWARD
@@ -15,6 +16,7 @@ var done := 0.0                        ## столько уже пробежал
 var wide := Vector2.ONE                ## половина ширины в начале и в конце всего пути
 var life := 1.0                        ## сколько ещё пролежит
 var over := false
+var slits: Array = []                  ## прорези: [начало, конец, половина ширины]
 var _met: Array[Node] = []
 var _tick := 0.0
 var _scored := false                   ## для счёта: одно нажатие, одно попадание
@@ -35,8 +37,14 @@ static func run(src: Mage, id: String) -> FrostStrip:
 ## Половина ширины на расстоянии u от начала.
 func half(u: float) -> float: return lerpf(wide.x, wide.y, clampf(u / full, 0.0, 1.0))
 func head() -> Vector3: return global_position + way * done
+## Рассечение прорезало наледь насквозь: там снова голый камень.
+func slit(a: Vector3, b: Vector3, thick: float) -> void:
+	if over or slits.size() >= 4 or not covers(a, b, 0.0): return
+	slits.append([a, b, thick])
+	slashed.emit(a, b, thick)
 ## Стоит ли тело радиуса size в точке p на наледи.
 func on(p: Vector3, size := 0.0) -> bool:
+	for q: Array in slits: if gap(p, q[0], q[1]) < q[2]: return false
 	var to := flat(p - global_position)
 	var u := to.dot(way)
 	return u > -size and u < done + size and (to - way * u).length() < half(u) + size
@@ -66,6 +74,12 @@ func _go(dt: float) -> void:
 		h.push = way * 2.5
 		m.take_hit(h)
 		bitten.emit(m)
+	# осколки бьют из земли прямо под фаерболом: слабый гаснет, сильный слабеет
+	for n in get_tree().get_nodes_in_group("projectiles"):
+		var p := n as Projectile
+		if p.dead or _met.has(p) or p.school != Spells.School.FIRE or p.cuts() or not covers(p.global_position, p.global_position, p.radius) or flat(p.global_position - global_position).dot(way) < was - 1.2: continue
+		_met.append(p)
+		p.cool(Balance.FROST_WEARS * source.power(Spells.School.ICE))
 	for n in get_tree().get_nodes_in_group("pillars"): if not _met.has(n) and (n as FirePillar).fired and _under(n as FirePillar): _met.append(n); (n as FirePillar).cool(1.0)
 	for q in Combat.fields(self): if q != self and not q is FrostStrip and not _met.has(q) and q.covers(global_position + way * was, head(), half(done)): _met.append(q); q.cool(1.0, source)
 

@@ -214,6 +214,10 @@ func cool(k: float, _who: Mage) -> void:
 	hp = minf(hp_max, hp + k * Balance.WALL_HEALS)
 	wet = maxf(0.0, wet - k)
 
+## Удар ветром на столько прочности. Горящий ветер ещё и подтапливает.
+func gale(amount: float, hot: bool, at: Vector3, who: Fighter) -> void:
+	if hot: _lose(amount / ((who as Mage).power(Spells.School.FIRE) if who is Mage else 1.0) * Balance.GALE_LIT, Spells.School.FIRE, at, who)
+	else: _lose(amount, Spells.School.WIND, at, who)
 func blow(dir: Vector3, who: Mage) -> void: struck(Balance.GUST_DAMAGE, Spells.School.WIND, global_position - dir * Balance.WALL_THICK * 0.5 + Vector3.UP * Balance.CHEST, who)
 
 ## Один и тот же огонь может прийти и ударом, и взрывом: берём то, что больше, а не сумму.

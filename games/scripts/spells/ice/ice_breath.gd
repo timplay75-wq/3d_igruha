@@ -13,6 +13,7 @@ func cost() -> float: return Balance.BREATH_START
 func price() -> String: return "%d маны в секунду" % roundi(Balance.BREATH_COST)
 func grows() -> bool: return true
 func walk() -> float: return Balance.BREATH_MOVE
+func field() -> Field: return cone
 func turn() -> float: return deg_to_rad(Balance.BREATH_TURN) if cone else 12.0
 
 ## Докуда достаёт в чистом поле и на сколько градусов расходится в каждую сторону.
@@ -20,6 +21,7 @@ func reach() -> float: return Balance.BREATH_RANGE * mage.size(Spells.School.ICE
 func angle() -> float: return Balance.BREATH_ANGLE + (Balance.BREATH_DEEP.y if mage.deep() else 0.0)
 
 ## Совсем без маны вышел бы один вздох: ждём, пока накопится хотя бы на полсекунды.
+func zone() -> Dictionary: return {far = reach(), angle = angle(), left = maxf(0.0, Balance.BREATH_WINDUP - t), cost = 20.0} if cone == null else {}
 func ready() -> bool:
 	if mage.mana >= Balance.BREATH_START * 3.0: return true
 	mage._lack(Spells.number(id) as Mage.Skill)
@@ -33,7 +35,7 @@ func run(dt: float) -> bool:
 	if t < Balance.BREATH_WINDUP: return false
 	if cone == null: _start()
 	mage.mana = maxf(0.0, mage.mana - Balance.BREATH_COST * mage.thrift(Spells.School.ICE) * dt)
-	cone.aim(mage, reach(), angle())
+	cone.aim(mage, Combat.jets_meet(mage, reach()), angle())
 	if _look: _look.reach(cone)
 	_next -= dt
 	if _next <= 0.0: _next += Balance.BREATH_TICK; _bite()
@@ -52,7 +54,7 @@ func _start() -> void:
 func _bite() -> void:
 	Combat.cool(mage, cone.a + mage.facing() * 0.9, cone.b + mage.facing() * 0.2, 0.8, Balance.BREATH_COOLS * Balance.BREATH_TICK, mage)
 	for m in Combat.fighters(mage):
-		if m == mage or not m.alive() or not mage._in_cone(m.global_position, m.hit_radius(), reach(), angle()): continue
+		if m == mage or not m.alive() or not mage._in_cone(m.global_position, m.hit_radius(), cone.far, angle()): continue
 		var h := hit(Hit.Kind.ICE, Balance.BREATH_DPS * Balance.BREATH_TICK, m, mage.global_position)
 		h.breaks_cast = false
 		h.chill = Balance.BREATH_CHILL * Balance.BREATH_TICK

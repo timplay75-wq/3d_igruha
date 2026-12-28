@@ -92,6 +92,9 @@ static func falls(n: Node3D, at: Vector3, far: float, amount: float, m: Fighter)
 
 ## Лёд взорвался. Каждый следующий взрыв одного раскола бьёт того же бойца слабее.
 static func blast(who: Mage, at: Vector3, far: float, amount: float, chill := 0.0, heavy := false, but: Fighter = null) -> void:
+	for q in who.get_tree().get_nodes_in_group("projectiles"):
+		var p := q as Projectile
+		if not p.dead and p.school == Spells.School.FIRE and not p.cuts() and Field.flat(p.global_position - at).length() < far + p.radius: p.cool(Balance.FROST_WEARS * who.power(Spells.School.ICE))
 	for m in Combat.fighters(who):
 		if m == who or m == but or not m.alive(): continue
 		var k := falls(who, at, far, amount, m)

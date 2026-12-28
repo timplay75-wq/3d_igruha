@@ -43,10 +43,23 @@ func _strike() -> void:
 	var half := along * long * 0.5
 	var with := Combat.tempered(self, global_position - half, global_position + half, source.gale())
 	var power := 1.0
-	for p in Combat.cut_air(self, source, func(q: Projectile) -> bool: return gap(q.global_position) < Balance.RIFT_THICK + q.radius + 0.2):
+	for p in Combat.cut_air(self, source, func(q: Projectile) -> bool: return gap(q.global_position) < Balance.RIFT_THICK + q.radius + 0.2, with > 0):
 		if p.kind == Projectile.Kind.FIREBALL: with = mini(1, with + 1)
 		else: power = maxf(Balance.CUT_LEAST, power - Balance.CUT_WEAKENS)
+	# луч, дыхание и струя огнемёта, через которые прошла линия, обрываются. Огнемёт ещё и хлопает
+	for n in Combat.fighters(self):
+		var m := n as Mage
+		if m == null or m == source or not Balance.RIFT_STOPS: continue
+		var hit := m.stream_across(global_position - half, global_position + half)
+		if hit == Vector3.INF: continue
+		if m.flaming:
+			Combat.pop(self, hit, 0.3, m)
+			with = mini(1, with + 1)
+		m.cut_short(0.4)
 	lit = with > 0; iced = with < 0
+	Combat.smash(source, global_position - half, global_position + half, Balance.RIFT_THICK, Balance.GALE_RIFT, with, 0.5)
+	for q in Combat.fields(self): if q is FrostStrip: (q as FrostStrip).slit(global_position - half, global_position + half, Balance.RIFT_THICK * (1.8 if lit else 1.0))
+	if iced: Combat.frost_line(source, global_position - half * 0.8, global_position + half * 0.8, 4, 0.5)
 	var got: Array[Fighter] = []
 	for m in Combat.fighters(self):
 		if m.alive() and gap(m.global_position) < Balance.RIFT_THICK + m.hit_radius(): got.append(m)
@@ -56,5 +69,5 @@ func _strike() -> void:
 		h.push = along.cross(Vector3.UP) * (1.0 if along.cross(Vector3.UP).dot(m.global_position - global_position) > 0.0 else -1.0) * 4.0
 		h.burns = lit
 		h.heavy = Balance.CUTS_BREAK
-		h.chill = Balance.RIFT_CHILL if iced else 0.0
+		h.chill = Balance.RIFT_CHILL * source.frosty() if iced else 0.0
 		m.take_hit(h)

@@ -680,14 +680,16 @@ func blade(p: Projectile) -> void:
 ## Разрез, волну и сверло на лету одевает огонь или лёд. paint красит всё в цвет, fire и ice надевают своё и отдают узел, который потом снимут.
 ## Лёд и огонь гасят друг друга через пар: сначала остаётся просто ветер.
 func _wear(p: Projectile, own: Color, paint: Callable, fire: Callable, ice: Callable) -> void:
-	var now := [0, null, null]                             # 0 ветер, 1 огонь, 2 лёд; что надето; след на земле
+	var now := [0, null, null, null]                             # 0 ветер, 1 огонь, 2 лёд; что надето; след на земле
 	var put := func(look: int) -> void:
 		if now[0] == look: return
 		now[0] = look
 		if is_instance_valid(now[1]): (now[1] as Node).queue_free()
 		if is_instance_valid(now[2]): (now[2] as IceGroundFx.Wake).end(); (now[2] as Node).queue_free()
+		if is_instance_valid(now[3]): (now[3] as Node).queue_free()
 		now[1] = null
 		now[2] = null
+		now[3] = null
 		var c := IceFx.of(p.source)
 		paint.call([own, FIRE, Color(c.r * 0.55, c.g * 0.80, c.b)][look])            # лёд берём синее самого льда: дуга яркая, иначе она просто белая
 		if look == 1:
@@ -698,6 +700,7 @@ func _wear(p: Projectile, own: Color, paint: Callable, fire: Callable, ice: Call
 			Sfx.play("wind_ice", p.global_position, -7.0 if p.kind == Projectile.Kind.BLADE else -3.0)
 			now[1] = ice.call()
 			now[2] = IceGroundFx.wake(p)
+			if p.deep: now[3] = DeepWindFx.dress(p)
 	if p.lit: put.call(1)
 	elif p.iced: put.call(2)
 	p.caught_fire.connect(put.bind(1))
@@ -1122,6 +1125,13 @@ func vortex(v: Vortex) -> void:
 	v.add_child(tick)
 	live.call(0.0)
 	v.armed.connect(func() -> void: rim.visible = false; _fuse(v))
+	v.merged.connect(func(at: Vector3) -> void:
+		ring(at, v.radius() * 1.8, air, 0.4, 2.6)
+		glow(at + Vector3.UP * 1.2, air, 3.5, 0.25, 2.2)
+		sparks(at + Vector3.UP * 0.8, Vector3.UP, air, 24, 9.0, 80.0, 1.4, 0.5)
+		add_shake(0.16)
+		Sfx.play("gust", at, 0.0, 0.7))
+	v.swallowed.connect(func(by: Vortex) -> void: v.create_tween().tween_property(v, "global_position", by.global_position, 0.3))
 	v.boomed.connect(func(at: Vector3, radius: float) -> void: body.visible = false; firestorm(at, radius))
 	v.ended.connect(func() -> void:
 		tick.queue_free()

@@ -126,9 +126,11 @@ func flimsy() -> bool: return false
 ## Половина ширины дуги у руки, половина раскрытой, и на скольких метрах она раскрывается.
 func _shape() -> Vector3:
 	match kind:
-		Kind.WAVE: return Vector3(Balance.WAVE_BIRTH, Balance.WAVE_WIDTH * _share, Balance.WAVE_OPEN)
+		Kind.WAVE: return Vector3(Balance.WAVE_BIRTH, Balance.WAVE_WIDTH * _share * _broad(), Balance.WAVE_OPEN)
 		Kind.DRILL: return Vector3(Balance.DRILL_RADIUS, Balance.DRILL_RADIUS, 1.0)
-	return Vector3(Balance.BLADE_BIRTH, Balance.BLADE_WIDTH, Balance.BLADE_OPEN)
+	return Vector3(Balance.BLADE_BIRTH, Balance.BLADE_WIDTH * _broad(), Balance.BLADE_OPEN)
+## Ледяной ветер при двойном льде шире.
+func _broad() -> float: return Balance.DEEP_GALE_WIDE if deep and iced else 1.0
 
 func _physics_process(dt: float) -> void:
 	if dead: return
@@ -247,11 +249,11 @@ func _part(dir: Vector3, far: float) -> void:
 	for i in mini(2, runs.size()):
 		var p := self if i == 0 else Projectile.new()
 		if i == 1:
-			for k: String in ["kind", "vel", "life", "source", "born", "power", "school", "lit", "iced", "_gone", "_met"]: p.set(k, get(k))
+			for k: String in ["kind", "vel", "life", "source", "born", "power", "school", "lit", "iced", "deep", "_gone", "_met"]: p.set(k, get(k))
 			source.get_parent().add_child(p)
 			p.add_to_group("projectiles")
 		p.radius = (runs[i].y - runs[i].x) * 0.5 * whole
-		p._share = p.radius / (Balance.WAVE_WIDTH * lerpf(0.55, 1.0, power))
+		p._share = p.radius / (Balance.WAVE_WIDTH * _broad() * lerpf(0.55, 1.0, power))
 		p.global_position = from + side * (runs[i].x + runs[i].y) * 0.5 * whole
 		p.reset_physics_interpolation()
 		if i == 0: turned.emit()

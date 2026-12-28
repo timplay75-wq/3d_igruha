@@ -20,8 +20,8 @@ static func raise(src: Mage, id: String) -> ChillRing:
 	r.place(src, id, flat(src.global_position))
 	return r
 
-## Свой же холод круг не раздувает: его размер решает только режим.
-func reach(who: Mage) -> float: return Balance.CHILL_RADIUS * who._by_mode(Spells.School.ICE, Balance.MODE_WIDE, Balance.MODE_NARROW)
+## Сам по себе круг себя не раздувает: его размер решает режим.
+func reach(who: Mage) -> float: return Balance.CHILL_RADIUS * who.size(Spells.School.ICE) if who.mode == Mage.Mode.ICE and Balance.DEEP_OWN else Balance.CHILL_RADIUS * who._by_mode(Spells.School.ICE, Balance.MODE_WIDE, Balance.MODE_NARROW)
 
 func _physics_process(dt: float) -> void:
 	age += dt

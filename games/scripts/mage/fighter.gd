@@ -47,6 +47,7 @@ var _bolts_in := 0                    ## сколько снарядов под�
 var _bolts_until := 0.0
 var _hurt_at := -9.0
 var _chilled_at := -9.0
+var _rest_from_ice := 0.0             ## столько после оттаивания его не заморозить снова: решает тот, кто заморозил
 var _warm_until := 0.0                ## недавно оттаял: снова замёрзнуть пока не может
 
 func _ready() -> void:
@@ -185,19 +186,26 @@ func _count_bolt() -> void:
 ## Холод копится и замедляет. Накопился полностью: замёрз. k: какая доля дошла (щит пропускает часть).
 func _take_cold(h: Hit, k: float) -> void:
 	if h.chill <= 0.0 and h.bind <= 0.0 and h.freeze <= 0.0: return
-	var m := (h.source as Mage).power(Spells.School.ICE) if h.source is Mage else 1.0
-	_chilled_at = clock
+	var who := h.source as Mage
+	var m := who.power(Spells.School.ICE) if who else 1.0
 	if burn_left > 0.0: burn_left = 0.0; doused.emit()
-	if frozen(): return
+	var lets := lets_cold(who)
+	if frozen() or lets <= 0.0: return
+	_chilled_at = clock
 	if h.bind > 0.0 and k >= 1.0:
 		bound_left = maxf(bound_left, h.bind * m)
 		bound.emit(h.bind * m)
-	chill = minf(1.0, chill + h.chill * k * m)
-	if h.freeze > 0.0 and k >= 1.0: _freeze(h.freeze * m)
-	elif chill >= 1.0: _freeze(Balance.FREEZE_TIME)
+	chill = minf(1.0, chill + h.chill * k * m * lets)
+	if lets < 1.0 and who == self: chill = minf(chill, Balance.CHILL_SAFE); return      # свой лёд замедлит, но не заморозит
+	if h.freeze > 0.0 and k >= 1.0: _freeze(h.freeze * m, who)
+	elif chill >= 1.0: _freeze(Balance.FREEZE_TIME * (who.lasts(Spells.School.ICE) if who and who.deep() else 1.0), who)
 
-func _freeze(sec: float) -> void:
-	if clock < _warm_until: chill = minf(chill, 0.75); return
+## Какая доля холода от этого мага его берёт: 1 вся, 0 никакой. Маг во льду сам к нему привычен.
+func lets_cold(_from: Mage) -> float: return 1.0
+
+func _freeze(sec: float, who: Mage = null) -> void:
+	if clock < _warm_until: chill = minf(chill, Balance.CHILL_SAFE); return
+	_rest_from_ice = Balance.FREEZE_AGAIN * (Balance.DEEP_AGAIN if who and who.deep() else 1.0)
 	frozen_left = sec
 	chill = 1.0
 	_walk = Vector3.ZERO
@@ -213,7 +221,7 @@ func _thaw(cracked: bool) -> void:
 	frozen_left = 0.0
 	bound_left = 0.0
 	chill = 0.0
-	_warm_until = clock + Balance.FREEZE_AGAIN
+	_warm_until = clock + _rest_from_ice
 	_loosen()
 	thawed.emit(cracked)
 

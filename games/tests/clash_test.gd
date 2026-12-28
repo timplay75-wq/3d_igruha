@@ -8,7 +8,7 @@ func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("only="): only = s.trim_prefix("only=").split(",")
 	await open(Kit.FIRE)
 	take_hands()
-	for part: String in ["shots", "ring", "shield", "modes", "traces", "gale", "walls", "streams", "vortexes", "rush", "deep"]:
+	for part: String in ["shots", "ring", "shield", "modes", "traces", "gale", "walls", "streams", "vortexes", "rush", "deep", "both", "spared"]:
 		if only.is_empty() or part in only: await call("_" + part)
 	Rules.use("new")
 	finish()
@@ -176,3 +176,31 @@ func _deep() -> void:
 		out.append([speed, got(Hit.Kind.BLADE), traces().size()]); h.set_mode(Mage.Mode.NONE); await wait(0.2)
 	check("сверло: скорость, урон, следы %s; при двойном льде %s" % out, out[1][0] < out[0][0] * 0.8 and out[1][1] > out[0][1] * 1.2 and out[0][2] == 0 and out[1][2] >= 3)
 	await fresh(3.0); h.set_mode(Mage.Mode.ICE); await cast("chill"); h.mana = 100.0; await cast("sweep"); await wait(0.5); check("взмах при двойном льде оставил следы: %d" % traces().size(), traces().size() >= 2); h.set_mode(Mage.Mode.NONE)
+# ------------------------------------------------------------ двойной лёд: своя прибавка, больше и суммы, и произведения
+func _both() -> void:
+	var out: Array[Array] = []
+	for deep: bool in [false, true]:
+		await fresh(9.0); h.mana = 100.0; h.set_mode(Mage.Mode.ICE)
+		if deep: await cast("chill"); await wait(0.1)
+		h.endless_mana = true; f.endless_hp = true; act = "ice_beam"; await wait(0.8); var beam: float = (h.casting as IceBeam).reach(); act = ""; await wait(0.3)
+		var ice_ := FrostStrip.run(h, "frost"); var spikes := IceSpikes.grow(h, "ice_spikes", Vector3(6, 0, 0))
+		var row := [h.power(IC), beam, ice_.full, ice_.life, spikes.radius]
+		await wait(0.4); f.reset(f.global_position, h.global_position); var cold := Hit.make(Hit.Kind.ICE, 1.0, h, f.chest()); cold.chill = 1.0; f.take_hit(cold); row.append(f.frozen_left); row.append(1.0 / f._rest_from_ice)
+		out.append(row); h.endless_mana = false; f.endless_hp = false; h.set_mode(Mage.Mode.NONE)
+	check("сила, луч, наледь, сколько лежит, клыки, заморозка, как скоро снова: %s; вместе с холодом %s" % out, range(7).all(func(i: int) -> bool: return out[1][i] >= out[0][i] * 1.35))
+	var one := Balance.MODE_WIDE * Balance.AURA_WIDE; check("больше, чем просто перемножить: %.2f и %.2f" % [Balance.DEEP_WIDE, one], Balance.DEEP_WIDE > one and Balance.DEEP_STRONG > Balance.MODE_STRONG * Balance.AURA_STRONG)
+# ------------------------------------------------------------ холод и сам ледяной маг
+func _spared() -> void:
+	var sting := func(who: Mage, k: float) -> void: var c := Hit.make(Hit.Kind.ICE, 0.1, who, h.chest()); c.chill = k; c.breaks_cast = false; h.take_hit(c)
+	var stand := func() -> float: var s := FrostStrip.run(h, "frost"); s.done = s.long; s.global_position = h.global_position - s.way * 2.0; await wait(1.0); return h.chill
+	for q: Array in [["без режима", false, false], ["ледяной режим", true, false], ["один холод вокруг", false, true], ["оба", true, true]]:
+		await fresh(9.0); h.mana = 100.0; h.endless_mana = true
+		if q[1]: h.set_mode(Mage.Mode.ICE)
+		if q[2]: await cast("chill"); await wait(0.1)
+		var feet: float = await stand.call(); h.chill = 0.0
+		for i in 6: sting.call(h, 0.5)
+		var froze := h.frozen(); var mine := h.chill; h.chill = 0.0; h.frozen_left = 0.0; sting.call(f, 0.5); var its := h.chill
+		var spared: bool = q[1] or q[2]
+		check("%s: на своей наледи %.2f, от своего льда %.2f, замёрз %s, от чужого %.2f из 0.50" % [q[0], feet, mine, froze, its], froze != spared and (its < 0.5) == spared and (feet == 0.0 and mine == 0.0 and its <= 0.21 if q[1] and q[2] else mine > 0.3 and feet > 0.1))
+		h.endless_mana = false; h.set_mode(Mage.Mode.NONE)
+	Rules.pick("ice_spares", 1); await fresh(9.0); h.set_mode(Mage.Mode.ICE); sting.call(h, 1.0); check("правило «морозит, как всех»", h.frozen()); h.set_mode(Mage.Mode.NONE); Rules.use("new")

@@ -13,7 +13,7 @@ var _tick := 0.0
 
 static func grow(src: Mage, id: String, at: Vector3) -> IceSpikes:
 	var s := IceSpikes.new()
-	s.radius = Balance.SPIKES_RADIUS * src.size(Spells.School.ICE) * (Balance.SPIKES_DEEP if src.deep() else 1.0)
+	s.radius = Balance.SPIKES_RADIUS * src.size(Spells.School.ICE)
 	s.left = Balance.SPIKES_STAY * src.lasts(Spells.School.ICE)
 	s.place(src, id, at)
 	return s

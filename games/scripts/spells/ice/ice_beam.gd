@@ -21,6 +21,11 @@ func walk() -> float: return Balance.ICE_BEAM_MOVE
 func field() -> Field: return _line
 func turn() -> float: return deg_to_rad(Balance.ICE_BEAM_TURN) if _on else 12.0
 
+## Докуда достаёт и как далеко от середины до края: режим и холод вокруг меняют и то и другое.
+func reach() -> float: return Balance.ICE_BEAM_RANGE * mage.size(Spells.School.ICE)
+func wide() -> float: return Balance.ICE_BEAM_WIDE * thick()
+func thick() -> float: return mage.size(Spells.School.ICE) * (Balance.ICE_BEAM_DEEP if mage.deep() else 1.0)
+
 ## Совсем без маны луч только мигнул бы: ждём, пока накопится хотя бы на полсекунды.
 func ready() -> bool:
 	if mage.mana >= Balance.ICE_BEAM_START * 3.0: return true
@@ -52,29 +57,30 @@ func _start() -> void:
 func _aim() -> void:
 	var from := mage.chest()
 	var dir := mage.facing()
-	var wide := Balance.ICE_BEAM_WIDE * mage.size(Spells.School.ICE)
-	_stone = Combat.ray(mage, from, from + dir * Balance.ICE_BEAM_RANGE)
-	_far = Balance.ICE_BEAM_RANGE if _stone.is_empty() else from.distance_to(_stone.position)
+	var far := reach()
+	_stone = Combat.ray(mage, from, from + dir * far)
+	_far = far if _stone.is_empty() else from.distance_to(_stone.position)
 	_met = null
 	for m in Combat.fighters(mage):
 		if m == mage or not m.alive(): continue
 		var to := Field.flat(m.global_position - from)
 		var along := to.dot(dir)
 		var off := (to - dir * along).length()
-		var r := m.hit_radius() + wide
+		var r := m.hit_radius() + wide()
 		if along <= 0.0 or off >= r: continue
 		var d := along - sqrt(r * r - off * off)
 		if d < _far: _far = maxf(d, 0.3); _met = m
 	if _met: _stone = {}
 	var stop := Combat.jets_meet(mage, _far)
 	if stop < _far: _far = stop; _met = null; _stone = {}
+	_line.half = wide()
 	_line.a = from
 	_line.b = from + dir * _far
-	if _ray: _ray.reach(_far, _met, _stone.get("normal", Vector3.ZERO))
+	if _ray: _ray.wide = thick(); _ray.reach(_far, _met, _stone.get("normal", Vector3.ZERO))
 
 func _bite() -> void:
-	for q in Combat.fields(mage): if q is RingWave and q.source != mage and (q as RingWave).running() and Field.flat(q.global_position - mage.global_position).length() > 1.0: (q as RingWave).pierce(mage.global_position, Balance.ICE_BEAM_WIDE + 0.55)
-	Combat.cool(mage, _line.a, _line.b + mage.facing() * 0.4, Balance.ICE_BEAM_WIDE, Balance.ICE_BEAM_COOLS * Balance.ICE_BEAM_TICK, mage)
+	for q in Combat.fields(mage): if q is RingWave and q.source != mage and (q as RingWave).running() and Field.flat(q.global_position - mage.global_position).length() > 1.0: (q as RingWave).pierce(mage.global_position, wide() + 0.55)
+	Combat.cool(mage, _line.a, _line.b + mage.facing() * 0.4, wide(), Balance.ICE_BEAM_COOLS * Balance.ICE_BEAM_TICK, mage)
 	_drip += 1
 	if _drip % 5 == 0: IceTrace.leave(mage, _line.b, Balance.BEAM_TRACE, true)      # под тем местом, куда он упёрся
 	if _met == null: return
@@ -107,14 +113,15 @@ func warm() -> void:
 class Line extends Field:
 	var a := Vector3.ZERO
 	var b := Vector3.ZERO
+	var half := Balance.ICE_BEAM_WIDE
 	func cold() -> bool: return true
 	func covers(from: Vector3, to: Vector3, wide: float) -> bool:
 		var q := Geometry2D.get_closest_points_between_segments(Vector2(a.x, a.z), Vector2(b.x, b.z), Vector2(from.x, from.z), Vector2(to.x, to.z))
-		return q[0].distance_to(q[1]) < wide + Balance.ICE_BEAM_WIDE
+		return q[0].distance_to(q[1]) < wide + half
 	func danger(me: Vector3, vel: Vector3, size: float) -> float:
 		if flat(me - a).length() < 0.7: return 0.0                   # сам хозяин
 		var off := gap(me + vel * 0.3, a, b + flat(b - a).normalized() * 1.2)
-		var r := size + Balance.ICE_BEAM_WIDE + 0.5
+		var r := size + half + 0.5
 		return 2.6 * (1.0 - off / r) + 0.5 if off < r else 0.0
 	func way_out(me: Vector3) -> Vector3:
 		var dir := flat(b - a).normalized()

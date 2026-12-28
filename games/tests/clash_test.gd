@@ -28,8 +28,11 @@ func _shots() -> void:
 	check("фаербол сбил мана-снаряд и ослаб до %.2f, стал мельче" % ball.charge, r == [ball, null] and near(ball.charge, 0.8) and ball.radius < was)
 	await fresh(14.0); ball = Projectile.spawn(h, K.FIREBALL, 0.05); r = await meet(ball, Projectile.spawn(f, K.BOLT, 0.0))
 	check("еле заряженный фаербол гаснет о мана-снаряд", r[0] == null and hits.is_empty())
-	await fresh(14.0); ball = Projectile.spawn(h, K.FIREBALL, 1.0); var far := [0.0, 0]; ball.burst.connect(func(_a: Vector3, _n: Vector3, _m: Fighter) -> void: far[0] = ball.blast(); far[1] += 1); r = await meet(ball, Projectile.spawn(f, K.FIREBALL, 0.4))
-	check("два фаербола взорвались вместе, взрыв %.1f м вместо %.1f" % [far[0], Balance.fireball_blast(1.0)], r == [null, null] and far[0] > Balance.fireball_blast(1.0) * 1.3)
+	await fresh(14.0); ball = Projectile.spawn(h, K.FIREBALL, 1.0); var far := [0.0, 0]; var other := Projectile.spawn(f, K.FIREBALL, 0.4)
+	# общий взрыв делает тот, кто заметил встречу первым, а второй пропадает без взрыва
+	for q: Projectile in [ball, other]: q.burst.connect(func(_a: Vector3, _n: Vector3, _m: Fighter) -> void: if not q.eaten: far[0] = q.blast(); far[1] += 1)
+	r = await meet(ball, other)
+	check("два фаербола взорвались вместе, взрыв %.1f м вместо %.1f" % [far[0], Balance.fireball_blast(1.0)], r == [null, null] and far[1] == 1 and far[0] > Balance.fireball_blast(1.0) * 1.3)
 	await fresh(14.0); r = await meet(Projectile.spawn(h, K.FIREBALL, 0.6), Projectile.spawn(f, K.FIREBALL, 0.6)); check("равные взорвались оба", r == [null, null])
 	await fresh(14.0); var spike := ice(h, 0.3, fwd); r = await meet(spike, Projectile.spawn(f, K.BOLT, 0.0)); check("сосулька сильнее мана-снаряда, но осталась от неё треть: %.2f" % spike.left, r == [spike, null] and near(spike.left, 0.33))
 	await wait(0.5); check("и бьёт слабее: %.1f" % got(Hit.Kind.ICE), near(got(Hit.Kind.ICE), 3.0, 0.3))

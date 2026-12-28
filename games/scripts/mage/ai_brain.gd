@@ -11,7 +11,7 @@ extends Brain
 ##   5. _dodge     рывок или щит, если шагом не уйти
 ##   6. _throw_worth  перед броском фаербола смотрит, где он взорвётся и кого заденет
 
-enum Plan { NONE, BOLTS, FIREBALL, FLAME, PILLAR, MELEE, DRINK, RECOVER, BLADE, GUST, VORTEX, ICICLE, SHACKLES, HAIL, SHATTER, WALL, FROST, BEAM }   ## ледяные ведёт IceWits
+enum Plan { NONE, BOLTS, FIREBALL, FLAME, PILLAR, MELEE, DRINK, RECOVER, BLADE, GUST, VORTEX, ICICLE, SHACKLES, HAIL, SHATTER, WALL, FROST, BEAM, BREATH, SPIKES }   ## ледяные ведёт IceWits
 enum Drill { STAND, SHIELD, DODGE, FIGHT }   ## на тренировке: стоит, стоит под щитом, уворачивается, дерётся
 
 class Seen:

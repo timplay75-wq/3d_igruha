@@ -18,7 +18,7 @@ func _ready() -> void:
 	print("по одной вещи")
 	for id: String in Wardrobe.THINGS:
 		await _wear([id])
-		check("%s: %s" % [Wardrobe.PLACES[Wardrobe.THINGS[id].place], Wardrobe.THINGS[id].title], _on(id) and _hung() == (1 if Wardrobe.THINGS[id].has("file") else 0))
+		check("%s: %s" % [Wardrobe.PLACES[Wardrobe.THINGS[id].place], Wardrobe.THINGS[id].title], _on(id) and _hung() == (2 if Wardrobe.THINGS[id].has("pair") else 1 if Wardrobe.THINGS[id].has("file") else 0))
 	print("вместе")
 	await _wear(["helmet", "pauldrons", "plate", "cape_red", "bracers", "sword", "shield"])
 	check("полный доспех, меч и щит", ["helmet", "pauldrons", "plate", "bracers", "sword", "shield"].all(_on) and v.cape != null and _hung() == 2)

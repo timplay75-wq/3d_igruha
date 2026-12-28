@@ -49,8 +49,8 @@ class Src:
         s.parent={nm:(j['nodes'][s.par[s.jidx[nm]]].get('name') if s.par.get(s.jidx[nm]) is not None else None) for nm in s.joints}
     def pos(s,nm): return s.bindR[nm][:3,3].copy()
 
-def write_glb(out_path,src,prims,anims_keep=None,extra_nodes=()):
-    """prims: список dict(name,V,N,F,J,W,C). Всё сливается в один меш, по поверхности на prim."""
+def write_glb(out_path,src,prims,anims_keep=None,apart=()):
+    """prims: список dict(name,V,N,F,J,W,C). Всё сливается в один меш, по поверхности на prim. apart: то же, но каждый своим узлом, чтобы в игре его можно было спрятать."""
     j=src.j; buf=bytearray(); views=[]; accs=[]
     def add(arr,ctype,typ,target=None,minmax=False,normalized=False):
         nonlocal buf
@@ -75,7 +75,7 @@ def write_glb(out_path,src,prims,anims_keep=None,extra_nodes=()):
     ibm=np.array([np.linalg.inv(src.bindR[nm]).T for nm in names],np.float32).reshape(-1,16)
     skin={'joints':list(range(len(names))),'inverseBindMatrices':add(ibm,5126,'MAT4'),'skeleton':rootj}
     mats=[];meshprims=[]
-    for p in prims:
+    for p in list(prims)+list(apart):
         mats.append({'name':p['name'],'pbrMetallicRoughness':{'metallicFactor':0,'roughnessFactor':0.9},'doubleSided':bool(p.get('double',False))})
         at={'POSITION':add(p['V'].astype(np.float32),5126,'VEC3',34962,True),'NORMAL':add(p['N'].astype(np.float32),5126,'VEC3',34962),
             'COLOR_0':add(np.clip(p['C']*255+0.5,0,255).astype(np.uint8),5121,'VEC4',34962,normalized=True),
@@ -85,6 +85,9 @@ def write_glb(out_path,src,prims,anims_keep=None,extra_nodes=()):
     nodes.append({'name':'Rig','children':[rootj,body]}); nodes.append({'name':'Body','mesh':0,'skin':0})
     # имя меша не должно совпадать с костью Body
     nodes[body]['name']='MageMesh'
+    meshes=[{'name':'MageMesh','primitives':meshprims[:len(prims)]}]
+    for k,p in enumerate(apart):
+        nodes[arm]['children'].append(len(nodes)); nodes.append({'name':p['name'],'mesh':len(meshes),'skin':0}); meshes.append({'name':p['name'],'primitives':[meshprims[len(prims)+k]]})
     # анимации
     armn=[n for n in j['nodes'] if n.get('name')=='CharacterArmature'][0]
     Ra=quat(armn.get('rotation',[0,0,0,1])); qa=np.array(armn.get('rotation',[0,0,0,1])); S=armn.get('scale',[1,1,1])[0]
@@ -116,7 +119,7 @@ def write_glb(out_path,src,prims,anims_keep=None,extra_nodes=()):
                 samps.append({'input':add(t2,5126,'SCALAR',minmax=True),'output':add(np.array([q,q],np.float32),5126,'VEC4'),'interpolation':'LINEAR'}); chans.append({'sampler':len(samps)-1,'target':{'node':names.index(b),'path':'rotation'}})
         out.append({'name':nm,'channels':chans,'samplers':samps})
     while len(buf)%4: buf+=b'\0'
-    doc={'asset':{'version':'2.0','generator':'3d_igruha tools/build_mage.py'},'scene':0,'scenes':[{'nodes':[arm]}],'nodes':nodes,'meshes':[{'name':'MageMesh','primitives':meshprims}],'skins':[skin],'materials':mats,'animations':out,'accessors':accs,'bufferViews':views,'buffers':[{'byteLength':len(buf)}]}
+    doc={'asset':{'version':'2.0','generator':'3d_igruha tools/build_mage.py'},'scene':0,'scenes':[{'nodes':[arm]}],'nodes':nodes,'meshes':meshes,'skins':[skin],'materials':mats,'animations':out,'accessors':accs,'bufferViews':views,'buffers':[{'byteLength':len(buf)}]}
     js=json.dumps(doc,separators=(',',':')).encode(); js+=b' '*((4-len(js)%4)%4)
     with open(out_path,'wb') as f:
         f.write(struct.pack('<4sII',b'glTF',2,12+8+len(js)+8+len(buf))); f.write(struct.pack('<I4s',len(js),b'JSON')+js); f.write(struct.pack('<I4s',len(buf),b'BIN\0')+bytes(buf))

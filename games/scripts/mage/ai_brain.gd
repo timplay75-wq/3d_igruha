@@ -1056,7 +1056,7 @@ func _take_aim(it: Intent, dt: float) -> void:
 	if plan == Plan.FIREBALL and not _careless and not _bomb and _ball_at != Vector3.INF: target = _ball_at
 	target = Combat.clamp_to_arena(target)
 	_aim = _aim.lerp(target, 1.0 - exp(-lvl.aim_speed * dt))
-	var err := deg_to_rad(lvl.aim_error) * _noise.get_noise_1d(_now * 1.7) * 2.2 * (0.6 + 0.4 * vel.length() / Balance.SPEED)
+	var err := deg_to_rad(lvl.aim_error + Balance.STEAM_BLINDS * Steam.on_way(mage, mage.global_position, _last_pos)) * _noise.get_noise_1d(_now * 1.7) * 2.2 * (0.6 + 0.4 * vel.length() / Balance.SPEED)
 	var from := mage.global_position
 	var aimed := from + (_aim - from).rotated(Vector3.UP, err)
 	it.aim = aimed + Vector3.UP * Balance.CHEST

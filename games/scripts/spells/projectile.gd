@@ -14,6 +14,7 @@ signal caught_fire                     ## разрез загорелся
 signal iced_over                       ## разрез стал ледяным
 signal went_out                        ## горящий погас или ледяной растаял
 signal turned                          ## ветер сбил с пути
+signal grew                            ## ветер раздул фаербол
 signal weakened                        ## погасил что-то по пути и ослаб
 signal clashed(at: Vector3)            ## столкнулся в воздухе с чужим снарядом
 signal steamed(at: Vector3)            ## лёд прошёл сквозь огонь
@@ -52,6 +53,7 @@ var trace_slows := false               ## и держит ли он за ног�
 var left := 1.0                        ## сколько от неё осталось
 var power := 1.0                       ## сколько силы осталось у разреза
 var boom := 1.0                        ## во сколько раз шире взрыв: ветер раздул
+var proof := false                     ## сейчас сам взрывает чужое: волна этого взрыва его не гасит
 var wide := 1.0                        ## фаербол в режиме крупнее или мельче обычного, и взрыв тоже
 var bang := 1.0                        ## и во сколько раз шире взрыв от режима
 var _fire := 0.0                       ## сколько метров снаряд уже пролетел над ней
@@ -269,14 +271,17 @@ func _clash(from: Vector3, dir: Vector3, far: float) -> bool:
 		var ball := p.form() == Laws.Form.BALL
 		if p == self or p.dead or p.cuts() or _met.has(p) or ball and not Laws.mixes(1) or not ball and p.source == source or not _reaches(from, dir, far, p.global_position, p.radius + 0.25): continue
 		_met.append(p)
-		if p.flimsy(): p.shatter()
-		elif Laws.meet(self, p, global_position): _burst(Vector3.UP, null); return true
+		if p.flimsy(): p.shatter(); continue
+		proof = true
+		var spent := Laws.meet(self, p, global_position)
+		proof = false
+		if spent: _burst(Vector3.UP, null); return true
 	return false
 
 ## Пролетая над зоной, забирает немного её самой. С каждой один раз.
 func _brush(from: Vector3, to: Vector3) -> void:
 	for q in Combat.fields(self):
-		if _met.has(q) or q is IceWall or not (q.hot() or q.breaks()) or not q.covers(from, to, radius): continue
+		if _met.has(q) or q is IceWall or not (q.hot() or q.breaks() or q is Steam) or not q.covers(from, to, radius): continue
 		_met.append(q)
 		Laws.brush(self, q)
 
@@ -349,9 +354,7 @@ func wear(k: float) -> bool:
 	if kind == Kind.FIREBALL:
 		if charge + Balance.BALL_MIGHT <= k: charge = 0.0; return true
 		charge = maxf(0.0, charge - k)
-		var was := radius / scale.x
-		radius = Balance.fireball_radius(charge) * wide
-		scale = Vector3.ONE * radius / was
+		_resize()
 	elif kind == Kind.SHARD:
 		left -= k / (force * trait_of("tough"))
 		if left < 0.05: return true
@@ -359,6 +362,21 @@ func wear(k: float) -> bool:
 	else: return true                      # мана-снаряд целиком или никак
 	weakened.emit()
 	return false
+
+## Размер шара по тому, сколько в нём сейчас огня.
+func _resize() -> void:
+	var was := radius / scale.x
+	radius = Balance.fireball_radius(charge) * wide * sqrt(boom)
+	scale = Vector3.ONE * radius / was
+
+## Ветер такой силы раздул шар: растёт заряд, а у полного взрыв становится шире.
+func fan(k: float) -> void:
+	k *= Balance.FAN_GROWS
+	var room := minf(k, 1.0 - charge)
+	charge += room
+	boom = maxf(boom, minf(Balance.CLASH_SIZE, boom + (k - room) * 0.8))
+	_resize()
+	grew.emit()
 
 ## Встретил в воздухе чужой снаряд. Да, если сам при этом пропал. Стрелы и разрезы разбираются сами.
 func _meets_shot(from: Vector3, step: Vector3, dt: float) -> bool:

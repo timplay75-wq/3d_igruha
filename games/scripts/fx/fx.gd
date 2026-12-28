@@ -413,6 +413,11 @@ func fireball(p: Projectile) -> void:
 	var r := p.radius
 	meets(p)
 	p.turned.connect(func() -> void: _turned(p))
+	p.grew.connect(func() -> void:
+		fire_burst(p.global_position, p.radius * 1.6, 14, 4.5, 0.45)
+		glow(p.global_position, FIRE, 1.6 + p.radius * 4.0, 0.22, 2.8)
+		ring(Vector3(p.global_position.x, 0.05, p.global_position.z), 1.5, FIRE, 0.25, 2.2)
+		Sfx.play("flame_start", p.global_position, 0.0, 0.85))
 	var orb := MeshInstance3D.new()
 	orb.mesh = orb_mesh()
 	orb.material_override = mat(SH_ORB, {power = p.charge})
@@ -612,6 +617,12 @@ func _erupt(p: FirePillar, rune: MeshInstance3D, rm: ShaderMaterial, l: OmniLigh
 		f2 = particles(26, 0.6, quad(Vector2.ONE), fire_mat(1.5, 0.2), low)
 		f2.position.y = 0.2
 		p.add_child(f2)
+	p.snuffed.connect(func() -> void:
+		for q: GPUParticles3D in [f, f2]: if q: q.emitting = false
+		l.visible = false
+		rune.visible = false
+		dust(at + Vector3.UP * 0.3, Vector3.UP, 12, 1.8, 1.2, 1.0, true)
+		Sfx.play("fizzle", at, -5.0, 0.9))
 	var rt := rune.create_tween()
 	rm.set_shader_parameter("fill", 0.0)
 	rt.tween_method(func(v: float) -> void: rm.set_shader_parameter("alpha", v), 0.8, 0.5, 0.35)

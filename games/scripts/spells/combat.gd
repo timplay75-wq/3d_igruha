@@ -88,10 +88,11 @@ static func hit_wind(r: Dictionary, amount: float, hot: bool, who: Fighter) -> v
 static func smash(who: Mage, a: Vector3, b: Vector3, wide: float, amount: float, with: int, k: float) -> void:
 	for q in fields(who):
 		if q == who.casting_field() or not q.covers(a, b, wide): continue
-		if q is IceWall: (q as IceWall).gale(amount, with > 0, (q as IceWall).nearest(a if a.distance_to(b) < 0.1 else (a + b) * 0.5), who)
+		if q is Steam: q.blow(Field.flat(q.global_position - who.global_position).normalized(), who)
+		elif q is IceWall: (q as IceWall).gale(amount, with > 0, (q as IceWall).nearest(a if a.distance_to(b) < 0.1 else (a + b) * 0.5), who)
 		elif q.hot():
 			if with < 0: q.cool(k * 0.5, who)
-			elif q.loose(): q.cool(k * 0.25, who)
+			else: Laws.sweep_ground(q, k * 0.25, who)
 		elif q.breaks(): q.warm(k if with > 0 else k * 0.3, who)
 
 ## Ледяная струя мага встречает огнемёт, который бьёт ему навстречу: сильнее тот, у кого больше бафов, туда и сдвинута середина.
@@ -110,6 +111,7 @@ static func jets_meet(who: Mage, far: float) -> float:
 		var share := clampf(mine / (mine + m.power(Spells.School.FIRE)), 0.25, 0.8)
 		var spot := clampf(d * share, d - m.flame_range(), far)
 		m.held_off(d - spot)
+		if Engine.get_physics_frames() % 9 == 0: Steam.puff(who, who.global_position + who.facing() * spot, 0.35)
 		if Engine.get_physics_frames() % 9 == 0: IceGroundFx.steam(who.global_position + who.facing() * spot + Vector3.UP * Balance.CHEST, 0.6, 7, 0.7)
 		return spot
 	return far
@@ -171,6 +173,7 @@ static func clamp_to_arena(p: Vector3) -> Vector3: return Place.now.hold(p) if P
 ## Взрыв. Бьёт всех вокруг, хозяина тоже. direct получает полный урон, остальные долю по расстоянию.
 static func explode(n: Node3D, at: Vector3, radius: float, damage: float, kind: Hit.Kind, src: Fighter, direct: Fighter, push: float, stagger: float, middle := Balance.FIREBALL_SPLASH, edge := Balance.FIREBALL_SPLASH_EDGE, heavy := false, skill := "", full := false) -> void:
 	heat(n, at, at, radius, damage / Balance.FIREBALL_DAMAGE_MAX, src as Mage)
+	Laws.shock(n, at, radius, damage / Balance.FIREBALL_DAMAGE_MAX)
 	for m in fighters(n):
 		if not m.alive(): continue
 		var to := m.global_position - Vector3(at.x, 0, at.z)

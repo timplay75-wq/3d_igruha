@@ -3,10 +3,12 @@ extends Field
 ## Столб огня: метка на земле, потом взрыв снизу, потом земля ещё немного горит.
 
 signal erupted
+signal snuffed                         ## задуло раньше срока
 
 var fired := false
 var radius := 0.0                      ## в режиме шире или уже обычного
 var burn := 0.0                        ## и земля горит столько же или меньше
+var crept := false                     ## огонь отсюда уже уполз по ветру
 var _tick := 0.0
 
 static func spawn(src: Mage, at: Vector3) -> FirePillar:
@@ -61,6 +63,7 @@ func _physics_process(dt: float) -> void:
 	if _tick <= 0.0:
 		_tick += 0.25
 		Combat.heat(self, global_position, global_position, radius, 0.06, source)
+		Laws.on_ice(self, global_position, global_position, radius, 0.25)
 		for m in _inside():
 			var h := Hit.make(Hit.Kind.FLAME, Balance.PILLAR_BURN_DPS * 0.25, source, m.chest())
 			h.breaks_cast = false
@@ -68,8 +71,15 @@ func _physics_process(dt: float) -> void:
 			h.ground = true
 			m.take_hit(h)
 
-## Порыв раздул огонь волной: земля догорит раньше.
-func fan() -> void: age += Balance.FAN_EATS
+func burns_for() -> float: return time_left() if burning() else 0.0
+func snuff() -> void:
+	if not burning(): return
+	age = Balance.PILLAR_DELAY + burn
+	snuffed.emit()
+func creep(dir: Vector3, who: Mage) -> void:
+	if crept: return
+	crept = true
+	Burning.crawl(self, global_position, global_position, radius, dir, who, Balance.PILLAR_BURN_DPS, Balance.FIRE_STOPS_BOLTS, Balance.PILLAR_MIGHT)
 ## Холод гасит землю: k = 1 отнимает столько секунд.
 func cool(k: float, _who: Mage = null) -> void: if fired: age += k * Balance.ICE_EATS_FIRE
 

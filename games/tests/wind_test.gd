@@ -121,7 +121,7 @@ func _ready() -> void:
 	await fresh(8.0); f.yaw = 0.0; var ball2 := Projectile.spawn(f, Projectile.Kind.FIREBALL, 0.2); var where := [Vector3.ZERO]
 	ball2.burst.connect(func(p: Vector3, _n: Vector3, _m: Fighter) -> void: where[0] = p); await wait(0.15); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.7)
 	check("разрез взорвал чужой фаербол в %.1f м от меня, в %.1f от него" % [where[0].distance_to(h.chest()), where[0].distance_to(f.chest())], where[0].distance_to(h.chest()) > 2.0 and where[0].distance_to(f.chest()) > 1.0)
-	Rules.pick("clash", 1); await fresh(8.0); f.yaw = 0.0; Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.8)
+	Rules.pick("wind_ball", 4); await fresh(8.0); f.yaw = 0.0; Projectile.spawn(f, Projectile.Kind.BOLT, 0.0); Projectile.spawn(h, Projectile.Kind.BLADE, 0.0); await wait(0.8)
 	check("правило выключено: снаряд пролетел сквозь разрез", own > 0.0); Rules.use("new")
 	await fresh(9.0); f.global_position = Vector3(9, 0, 9); var w := Vortex.spawn(h, Vector3(0, 0, 1)); w.life = 30.0
 	var far := 0.0

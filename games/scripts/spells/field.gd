@@ -33,6 +33,10 @@ func loose() -> bool: return false    ## просто горящая земля:
 ## Сквозь него пролетел лёд такой силы.
 func torn(_at: Vector3, _force: float) -> void: pass
 
+func burns_for() -> float: return 0.0   ## сколько ещё гореть этой земле; 0: это не горящая земля
+func snuff() -> void: pass              ## задуло
+func creep(_dir: Vector3, _who: Mage) -> void: pass   ## огонь перебирается дальше по ветру
+
 # что с ним делают другие. k: 1 это полный фаербол, струя огнемёта даёт около 1 за секунду
 func warm(_k: float, _who: Mage) -> void: pass
 func cool(_k: float, _who: Mage) -> void: pass

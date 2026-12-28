@@ -127,6 +127,17 @@ func _strike() -> void:
 	if act_time < _blow.windup + _blow.lasts: _cut()
 	elif act_time >= _blow.time: _set_act(Act.NONE)
 
+## Через сколько секунд его меч придёт туда, где сейчас стоит m. INF: не бьёт или не достанет. Выстрел не в счёт: стрела полетит сама.
+func strikes_in(m: Fighter) -> float:
+	if not striking() or act == Act.SHOT or act_time > _blow.windup + _blow.lasts or _got.has(m): return INF
+	var left := maxf(0.0, _blow.windup - act_time)
+	if act != Act.LUNGE: return left + _blow.lasts * 0.5 if reaches(m, act) else INF
+	var to := m.global_position - global_position
+	to.y = 0
+	var far := maxf(0.0, to.length() - m.hit_radius() - _blow.reach)
+	if far > Balance.LUNGE_FAR or facing().angle_to(to) > 0.35 or Combat.wall_between(self, chest(), m.chest()): return INF
+	return left + far / Balance.LUNGE_SPEED
+
 ## Меч в движении: каждого задевает один раз.
 func _cut() -> void:
 	for m in Combat.fighters(self):

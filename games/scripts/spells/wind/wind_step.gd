@@ -75,9 +75,10 @@ func _knock(a: Vector3, b: Vector3) -> void:
 		struck.emit(m, side)
 		m.take_hit(h)
 
-func _land(stone: bool) -> void:
+func _land(stone: bool, quiet := false) -> void:
 	if not flying: return
 	flying = false
+	if quiet: mage._solid(mage.alive()); landed.emit(stone); return    # новый бой: на земле ничего не оставляет
 	# упёрся в ледяную стену или пронёсся по наледи
 	Combat.smash(mage, _start, mage.global_position + way * 0.8, Balance.WIND_STEP_WIDE * 0.6, Balance.GALE_STEP, with, 0.35)
 	if with < 0: Combat.frost_line(mage, _start, mage.global_position, 4, 0.5)
@@ -85,7 +86,7 @@ func _land(stone: bool) -> void:
 	landed.emit(stone)
 
 func stop(_broken: bool) -> void: _land(false)
-func reset() -> void: _land(false)
+func reset() -> void: _land(false, true)
 
 func warm() -> void:
 	way = Vector3.RIGHT

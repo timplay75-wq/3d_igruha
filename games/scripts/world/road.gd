@@ -56,13 +56,13 @@ func build() -> void:
 	_meadow()
 
 # ------------------------------------------------------------ засада
-## Кусты и валуны по обе стороны тропы: за ними сидят гоблины. На самой тропе брошенный груз, чтобы герой загляделся.
+## Кусты по обе стороны тропы, гоблины сидят прямо в них, поэтому сквозь кусты можно пройти. На самой тропе брошенный груз, чтобы герой загляделся.
 func _ambush() -> void:
-	for q: Array in [[Vector2(103.2, -45.3), 0.75], [Vector2(107.5, -45.0), 0.8], [Vector2(105.4, -38.8), 0.7], [Vector2(101.3, -39.0), 0.65], [Vector2(109.2, -44.6), 0.6], [Vector2(109.0, -39.4), 0.6]]:
-		var at: Vector2 = q[0]
-		map.solid_round(at, q[1] * 0.8)
-		map.covers.pop_back()
-		if kit.on: map._bush(BuiltArena.v3(at), q[1], ["c96f8e", "e8e2c4"]); map._bush(BuiltArena.v3(at + Vector2(0.55, 0.15)), q[1] * 0.7, ["e8e2c4"])
+	if kit.on:
+		for q in OpenWorld.AMBUSH_FOES:
+			for d: Array in [[Vector2(0, 0.1), 0.8], [Vector2(0.65, 0.25), 0.5], [Vector2(-0.6, -0.1), 0.55]]: map._bush(BuiltArena.v3(q + d[0]), d[1], ["c96f8e", "e8e2c4"])
+		# такие же пустые, чтобы эти не выделялись
+		for q: Vector2 in [Vector2(96.4, -38.6), Vector2(88.4, -46.8), Vector2(114.6, -46.4), Vector2(116.2, -38.0), Vector2(133.6, -47.0)]: map._bush(BuiltArena.v3(q), 0.8, ["c96f8e", "e8e2c4"]); map._bush(BuiltArena.v3(q + Vector2(0.6, 0.2)), 0.5, ["e8e2c4"])
 	map._crate(OpenWorld.AMBUSH + Vector2(1.6, -1.0), 0.75, 18.0)
 	map._crate(OpenWorld.AMBUSH + Vector2(2.5, -0.5), 0.55, -31.0)
 	if not kit.on: return

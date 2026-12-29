@@ -120,7 +120,7 @@ func _road(duel: Duel, b: Goer) -> void:
 		if i > 240 and h.global_position.distance_to(j.guide.global_position) > 7.0: led = false
 		if h.global_position.distance_to(b.to) < 0.8: break
 	ok("огонёк держится рядом и впереди", led and j.guide.ahead(BuiltArena.v2(h.global_position), 3.0).x > h.global_position.x + 2.0)
-	ok("камень зажёгся, гоблины не заметили", j.rest == 2 and w.road.stones[2].lit and not w.road.stones[3].lit and q.ambush.foes.all(q.calm))
+	ok("камень зажёгся, гоблины не заметили", j.rest == 2 and w.road.stones[2].lit and not w.road.stones[3].lit and q.ambush.foes.all(q.calm) and not q.ambush.foes.any(func(f: Fighter) -> bool: return f.visible))
 	h.hp = 40.0
 	b.to = BuiltArena.v3(OpenWorld.RESTS[2].stone + Vector2(0, 1.6))
 	for i in 480: await get_tree().physics_frame
@@ -129,7 +129,7 @@ func _road(duel: Duel, b: Goer) -> void:
 	for i in 120 * 8:
 		await get_tree().physics_frame
 		if q.ambush.garrison.alarm: break
-	ok("выскочили все разом", h.global_position.x > 100.0 and q.ambush.foes.all(q.awake) and q.ambush.foes.size() == 6)
+	ok("выскочили все разом", h.global_position.x > 100.0 and q.ambush.foes.all(q.awake) and q.ambush.foes.all(func(f: Fighter) -> bool: return f.visible) and q.ambush.foes.size() == 6)
 	for i in 120: await get_tree().physics_frame
 	ok("в бою огонёк гаснет и отлетает: %.2f, %.1f м" % [j.guide.glow, h.global_position.distance_to(j.guide.global_position)], j.guide.shy and j.guide.glow < 0.3 and h.global_position.distance_to(j.guide.global_position) > 3.0)
 	h.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, null, h.chest()))

@@ -21,7 +21,7 @@ func setup(d: Duel) -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
-	visible = Story.on and duel.journey.on() and duel.hud.visible and not duel.village.busy()
+	visible = Story.on and duel.journey.on() and duel.journey.world != null and duel.hud.visible and not duel.village.busy()
 	if visible: queue_redraw()
 
 func _mid() -> Vector2: return Vector2(size.x - 40.0 - R, 96.0 + R)
@@ -33,6 +33,7 @@ func _at(p: Vector3, edge := false) -> Vector2:
 func _seen(p: Vector3, spare := 6.0) -> bool: return _at(p).distance_to(_mid()) < R - spare
 
 func _draw() -> void:
+	if duel.journey.world == null: return
 	var w := duel.journey.world
 	if _of != w:
 		_of = w

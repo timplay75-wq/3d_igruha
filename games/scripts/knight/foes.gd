@@ -1,5 +1,6 @@
 class_name Foes
-## Враги без магии: кого можно позвать в бой. Все они Knight, поэтому отряд и бой обращаются с ними одинаково.
+## Враги с готовым видом: кого можно позвать в бой. Все они Knight, поэтому отряд и бой обращаются с ними одинаково.
+## Кроме тех, кто в MAGIC: шаман это Mage, живёт по правилам магов, и отряд его прикрывает.
 ## words: один, два, пять таких врагов.
 
 const LIST := {
@@ -15,12 +16,16 @@ const LIST := {
 	thief_strong = {title = "Сильный вор", words = ["сильный вор", "сильных вора", "сильных воров"], note = "Крепче и быстрее, кинжал отравлен. Надолго прячется в дыму", scene = "res://scenes/thief_strong.tscn"},
 	goblin = {title = "Гоблин", words = ["гоблин", "гоблина", "гоблинов"], note = "Мелкий, юркий и очень слабый. Сбивает касты дубинкой, издалека прыгает. Мана-щит ему не пробить", scene = "res://scenes/goblin.tscn"},
 	goblin_stone = {title = "Гоблин с камнями", words = ["гоблин с камнями", "гоблина с камнями", "гоблинов с камнями"], note = "Кидает камни издалека и сбивает касты. Подойдёшь быстро: убегает и кидает снова", scene = "res://scenes/goblin_stone.tscn"},
-	hobgoblin = {title = "Хобгоблин", words = ["хобгоблин", "хобгоблина", "хобгоблинов"], note = "Ростом с человека, дубина с железом. Раскручивается, а удар на бегу ломает мана-щит", scene = "res://scenes/hobgoblin.tscn"},
+	goblin_archer = {title = "Гоблин с луком", words = ["гоблин с луком", "гоблина с луком", "гоблинов с луком"], note = "Крупнее и крепче мелкого. Целится, пока видна линия выстрела, вплотную отбегает", scene = "res://scenes/goblin_archer.tscn"},
+	goblin_dagger = {title = "Гоблин с кинжалом", words = ["гоблин с кинжалом", "гоблина с кинжалом", "гоблинов с кинжалом"], note = "Крупнее мелкого и бьёт больнее. В прыжке вонзает кинжал двумя руками", scene = "res://scenes/goblin_dagger.tscn"},
+	goblin_shaman = {title = "Гоблин-шаман", words = ["гоблин-шаман", "гоблина-шамана", "гоблинов-шаманов"], note = "Прячется за своими под мана-щитом и долго колдует сильный огонь. Попади в него, и каст сорвётся", scene = "res://scenes/goblin_shaman.tscn"},
+	hobgoblin = {title = "Хобгоблин", words = ["хобгоблин", "хобгоблина", "хобгоблинов"], note = "Большой, здоровый и тёмный, с тяжёлой дубиной. Раскручивается, а удар на бегу ломает мана-щит", scene = "res://scenes/hobgoblin.tscn"},
 }
 
 ## На что смотреть, когда он выходит.
 ## Кто стреляет издалека: им место в заднем ряду.
-const SHOOTERS := ["archer", "marksman", "goblin_stone"]
+const SHOOTERS := ["archer", "marksman", "goblin_stone", "goblin_archer", "goblin_shaman"]
+const MAGIC := ["goblin_shaman"]
 const HINTS := {
 	sword = "Блеснул меч: уходи вбок",
 	shield = "Щитоносца обходи сбоку",
@@ -34,6 +39,9 @@ const HINTS := {
 	thief_strong = "В дыму вора выдаёт пыль",
 	goblin = "Присел гоблин: сейчас прыгнет",
 	goblin_stone = "Полез в мешок: сейчас бросит камень",
+	goblin_archer = "Гоблин натянул лук: уходи с линии",
+	goblin_dagger = "Поднял кинжал над головой: уходи вбок",
+	goblin_shaman = "Шаман колдует долго: успей попасть",
 	hobgoblin = "Раскрутится хобгоблин: отойди и бей, когда встанет",
 }
 
@@ -42,6 +50,13 @@ static func make(id: String) -> Knight:
 	var k := (load(LIST[id].scene) as PackedScene).instantiate() as Knight
 	k.set_brain(brain_for(k))
 	return k
+
+## То же для того, кто колдует.
+static func caster(id: String) -> Mage:
+	var m := (load(LIST[id].scene) as PackedScene).instantiate() as Mage
+	m.set_brain(ShamanBrain.new())
+	return m
+static func level(id: String) -> AILevel: return ShamanBrain.level() if id in MAGIC else null
 
 static func brain_for(k: Knight) -> KnightBrain:
 	if k is Marksman: return MarksmanBrain.new()

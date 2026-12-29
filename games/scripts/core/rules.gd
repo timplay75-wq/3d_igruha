@@ -457,6 +457,17 @@ const TABLE: Array[Array] = [
 		["раз в 2,4 с", {GOBLIN_HOP_EVERY = 2.4}],
 		["раз в 5 с", {GOBLIN_HOP_EVERY = 5.0}],
 		["не умеет", {GOBLIN_HOP_EVERY = 999.0}]], 0],
+	["gd_hp", KNIGHTS, "Мана-снарядов на гоблина с луком и с кинжалом", [
+		["4", {BIG_GOBLIN_HP = 36.0}],
+		["3", {BIG_GOBLIN_HP = 27.0}],
+		["6", {BIG_GOBLIN_HP = 54.0}]], 0],
+	["sh_slow", KNIGHTS, "Шаман колдует дольше мага", [
+		["в 1,7 раза", {SHAMAN_SLOW = 1.7}],
+		["в 2,2 раза", {SHAMAN_SLOW = 2.2}],
+		["как маг", {SHAMAN_SLOW = 1.0}]], 0],
+	["sh_guard", KNIGHTS, "Сколько гоблинов прикрывают шамана", [
+		["половина, до 4", {SHAMAN_GUARDS = 4}],
+		["двое", {SHAMAN_GUARDS = 2}]], 0],
 	["hb_hp", KNIGHTS, "Мана-снарядов на хобгоблина", [
 		["10", {HOB_HP = 90.0}],
 		["7", {HOB_HP = 63.0}],

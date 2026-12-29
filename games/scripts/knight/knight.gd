@@ -3,7 +3,7 @@ extends Fighter
 ## Рыцарь с мечом. Маны у него нет, каждый удар выдаёт замах: быстрый взмах, тяжёлый сверху и рывок с выпадом издалека.
 ## Быстрый и рывок сбивает любое попадание, тяжёлый только сильное. Картинка и звук отдельно: KnightVisual и KnightSound.
 ## Остальные враги без магии его наследники: сильный рыцарь (HeavyKnight), молотобоец (HammerKnight), рыцарь со щитом (ShieldKnight),
-## копейщик (SpearKnight), лучник (Archer), сильный лучник (Marksman), вор (Thief), гоблин (Goblin), гоблин с камнями (StoneGoblin), хобгоблин (Hobgoblin). Список видов: Foes.
+## копейщик (SpearKnight), лучник (Archer), сильный лучник (Marksman), вор (Thief), гоблин (Goblin), гоблин с камнями (StoneGoblin), с луком (GoblinArcher), с кинжалом (DaggerGoblin), хобгоблин (Hobgoblin). Список видов: Foes.
 
 enum Act { NONE, SWING, CHOP, LUNGE, STAGGER, DEAD, BASH, SHOT, HOP, FAN, PIERCE, THROW, SMOKE, FLURRY, SPIN, STONE }
 
@@ -192,7 +192,8 @@ func reaches(m: Fighter, a: Act, spare := 0.0) -> bool:
 	var d := to.length()
 	if d - m.hit_radius() > b.reach - spare: return false
 	var slack := rad_to_deg(asin(clampf(m.hit_radius() / maxf(d, 0.01), 0.0, 1.0)))
-	if d - m.hit_radius() < b.get("near", 0.0): return false
+	# мана-щит шире тела: кто вплотную, тот уже внутри него, и расстояние до края меньше нуля
+	if b.has("near") and d - m.hit_radius() < b.near: return false
 	return rad_to_deg(facing().angle_to(to)) <= b.angle + slack and not Combat.wall_between(self, chest(), m.chest())
 
 # ------------------------------------------------------------ получить удар

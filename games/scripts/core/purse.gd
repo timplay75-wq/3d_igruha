@@ -3,7 +3,7 @@ class_name Purse
 
 const START := 150                    ## столько монет в самом начале мастерской, чтобы было на что купить первую вещь. В обычной игре пусто
 ## Сколько монет падает с врага.
-const PAY := {sword = 10, shield = 14, heavy = 22, spear = 16, spear_strong = 28, hammer = 30, archer = 12, marksman = 24, thief = 14, thief_strong = 24, goblin = 5, goblin_stone = 6, hobgoblin = 20}
+const PAY := {sword = 10, shield = 14, heavy = 22, spear = 16, spear_strong = 28, hammer = 30, archer = 12, marksman = 24, thief = 14, thief_strong = 24, goblin = 5, goblin_stone = 6, goblin_archer = 12, goblin_dagger = 12, goblin_shaman = 30, hobgoblin = 20}
 const MAGE_PAY: Array[int] = [40, 70, 120]   ## с мага по его силе
 const PRICE := 60                     ## цена вещи, у которой своей нет
 const SELLS := 0.5                    ## за столько от цены торговец берёт обратно

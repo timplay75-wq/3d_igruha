@@ -17,7 +17,8 @@ var _creaked := false                 ## тетива уже скрипнула
 func _ready() -> void:
 	knight = get_parent() as Knight
 	position.y = 1.0
-	_gob = knight is Goblin or knight is StoneGoblin or knight is Hobgoblin
+	_gob = knight is Goblin or knight is StoneGoblin or knight is GoblinArcher or knight is Hobgoblin
+	if knight is GoblinArcher or knight is DaggerGoblin: _voice = 1.3
 	if knight is Hobgoblin: _voice = 0.95
 	knight.act_started.connect(func(a: Knight.Act) -> void:
 		_rang = false
@@ -35,6 +36,7 @@ func _ready() -> void:
 		if a == Knight.Act.THROW: _here("throw", 2.0, 0.7); return
 		if a in Knight.SHOTS: return
 		if knight is Thief: _here("swing", -2.0, 1.25); return
+		if knight is DaggerGoblin: _here("swing", -1.0, 1.15 if a == Knight.Act.SWING else 0.9); return
 		if _gob:
 			if a != Knight.Act.SPIN: _here("swing_strong", -2.0, (1.1 if a == Knight.Act.SWING else 0.9) * (1.0 if _voice > 1.0 else 0.8))
 			if a == Knight.Act.CHOP: get_tree().create_timer(knight.blow(a).lasts, false).timeout.connect(func() -> void: Sfx.play("punch_strong", global_position + knight.facing() * 1.6, 1.0, 0.6))
@@ -44,7 +46,7 @@ func _ready() -> void:
 		if a == Knight.Act.CHOP: get_tree().create_timer(knight.blow(a).lasts, false).timeout.connect(func() -> void: Sfx.play("sword_ground", global_position + knight.facing() * 1.6)))
 	knight.blow_landed.connect(func(m: Fighter, a: Knight.Act) -> void:
 		if a == Knight.Act.BASH: Sfx.play("bash", m.chest()); return
-		if _gob: Sfx.play("punch" if a == Knight.Act.SWING else "punch_strong", m.chest(), 0.0, (1.1 if a == Knight.Act.SWING else 1.0) * (1.0 if _voice > 1.0 else 0.8)); return
+		if _gob and not knight is DaggerGoblin: Sfx.play("punch" if a == Knight.Act.SWING else "punch_strong", m.chest(), 0.0, (1.1 if a == Knight.Act.SWING else 1.0) * (1.0 if _voice > 1.0 else 0.8)); return
 		Sfx.play("sword_hit", m.chest(), 3.0 if a == Knight.Act.CHOP else -1.0, 0.85 if a == Knight.Act.CHOP else 1.0))
 	knight.blow_broken.connect(func(_a: Knight.Act) -> void: _here("fizzle" if _gob else "sword_broken"))
 	knight.hurt.connect(func(h: Hit, _d: float) -> void: if not h.held and not h.drips(): _here("hurt" if _gob else "armor_hit", 0.0, _voice if _gob else 1.0))
@@ -75,7 +77,7 @@ func _process(_dt: float) -> void:
 		_rang = true
 		var g: Array = GLINT[knight.act]
 		_here(g[0], g[1], g[2])
-	if knight is Archer and not _gob and knight.aiming() and not _creaked and knight.act_time > ArcherVisual.NOCK: _creaked = true; _here("bow_draw", 2.0 if knight.act == Knight.Act.PIERCE else 0.0, 0.55 if knight.act == Knight.Act.PIERCE else 1.0)
+	if knight is Archer and not knight is StoneGoblin and knight.aiming() and not _creaked and knight.act_time > ArcherVisual.NOCK: _creaked = true; _here("bow_draw", 2.0 if knight.act == Knight.Act.PIERCE else 0.0, 0.55 if knight.act == Knight.Act.PIERCE else 1.0)
 	var d := knight.global_position.distance_to(_last)
 	_last = knight.global_position
 	if d > 1.0 or not knight.alive(): return

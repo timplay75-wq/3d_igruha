@@ -1,13 +1,14 @@
 class_name Talks
 ## Разговоры жителей. Реплика: что говорит житель (text) и варианты ответа героя (say): [что сказать, куда ведёт].
-## Ведёт к другой реплике этого же жителя или к делу: "!shop" лавка, "!road:arena" на карту, "!map" выбор карты, "!magic" выбор скиллов, "!bye" уйти.
-## Новый житель: строка в PEOPLE, его реплики в LINES и место на карте деревни (maps/village.gd). {coins} заменится на деньги героя.
+## Ведёт к другой реплике этого же жителя или к делу: "!shop" лавка, "!road:arena" на карту, "!map" выбор карты, "!magic" выбор скиллов, "!flask" отдать герою зелье, "!bye" уйти.
+## Новый житель: строка в PEOPLE, его реплики в LINES и место на карте деревни (maps/village.gd). {coins} заменится на деньги героя, {potion} на клавишу зелья.
 
 const PEOPLE := {
 	trader = {title = "Торговец", model = "mage_wind", tint = Vector3(1.5, 1.05, 0.62), shows = ["Hat"], hat = Vector3(1.0, 0.92, 0.8)},
 	elder = {title = "Староста", model = "mage_hero", tint = Vector3(1.0, 0.92, 0.82)},
 	guard = {title = "Стражник", model = "knight", tint = Vector3.ONE},
 	mentor = {title = "Наставник", model = "hero", tint = Vector3(1.0, 0.95, 0.88), shows = ["Hat", "Hair", "Bracers"]},
+	healer = {title = "Лекарь", model = "mage_hero", tint = Vector3(1.0, 0.62, 0.36)},
 }
 
 const LINES := {
@@ -67,7 +68,24 @@ const LINES := {
 			["Зачем одному щит?", "shield"],
 			["Понял", "!bye"]]},
 	},
+	healer = {
+		hello = {text = "Живой! Амулет уже трещал, ещё пара ударов, и лечить пришлось бы меня самого. Спасибо тебе.", say = [
+			["Ты цел?", "fine"],
+			["Что им было нужно?", "want"]]},
+		fine = {text = "Пара синяков, не больше. А тебе ещё пригодится: из всего груза уцелела одна склянка, возьми.", say = [
+			["Спасибо", "!flask"]]},
+		want = {text = "Склянки. Гоблины думают, что это выпивка. Почти всё перебили, уцелела одна. Возьми, тебе она нужнее.", say = [
+			["Спасибо", "!flask"]]},
+		given = {text = "Пей, когда прижмёт: клавиша {potion}. Только отойди от врага, на глоток нужно время.", say = [
+			["Куда ведёт эта тропа?", "road"],
+			["Береги себя", "!bye"]]},
+		road = {text = "В деревню, она уже недалеко. Но дальше тропу завалило камнями. Я пока соберу, что осталось от телеги.", say = [
+			["Береги себя", "!bye"]]},
+		after = {text = "Я тут ещё повожусь. Склянка у тебя, помни: клавиша {potion}.", say = [
+			["Куда ведёт эта тропа?", "road"],
+			["Береги себя", "!bye"]]},
+	},
 }
 
 static func line(who: String, id: String) -> Dictionary: return LINES[who].get(id, {})
-static func fill(text: String) -> String: return text.replace("{coins}", Purse.words(Purse.coins))
+static func fill(text: String) -> String: return text.replace("{coins}", Purse.words(Purse.coins)).replace("{potion}", Settings.hint("potion"))

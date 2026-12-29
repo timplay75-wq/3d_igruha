@@ -93,6 +93,7 @@ func _draw() -> void:
 
 func _villager(v: Villager, p: Vector2) -> void:
 	if not Rect2(Vector2.ZERO, size).grow(60).has_point(p): return
+	if v.says != "": _text(Look.BOLD, p + Vector2(0, -14), v.says, 30, Color(1.0, 0.86, 0.62), 7); return
 	var mine := v == life.near and not life.busy()
 	var far := v.global_position.distance_to(life.duel.hero.global_position)
 	var a := 1.0 if mine else 0.85 * (1.0 - smoothstep(6.0, 10.0, far))

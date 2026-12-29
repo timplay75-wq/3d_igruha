@@ -62,10 +62,6 @@ func settle(whole: bool) -> void:
 	var box := Rect2(Hamlet.BOX.position + HOME, Hamlet.BOX.size).grow(3.0)
 	_survey(Rect2i(Vector2i(((box.position - _box.position) / CELL).floor()), Vector2i((box.size / CELL).ceil())).intersection(_grid.region))
 
-func restart() -> void:
-	super()
-	hamlet.restart()
-
 func calm(p: Vector3) -> bool: return hamlet.calm(p)
 ## Куда смотрят гоблины: в огонь, на лекаря, на тропу.
 func watch(p: Vector3) -> Vector3:
@@ -78,7 +74,7 @@ func wet_at(p: Vector2) -> float: return _to_poly(p, river)
 func path_at(p: Vector2) -> float:
 	var d := INF
 	for i in TRAIL.size() - 1: d = minf(d, _to_line(p, TRAIL[i], TRAIL[i + 1]))
-	return d
+	return minf(d, Hamlet.path_at(p - HOME))
 func fits_ground(p: Vector2) -> bool: return pits.all(func(w: PackedVector2Array) -> bool: return _to_poly(p, w) > 0.3)
 
 # ------------------------------------------------------------ свет
@@ -115,6 +111,7 @@ func build() -> void:
 	_ledge()
 	_camp()
 	_meadow()
+	settle(Story.rebuilt)
 
 func _shape_of_world() -> void:
 	var left := PackedVector2Array([Vector2(14.0, 2.6), Vector2(13.9, -3), Vector2(14.5, -8), Vector2(13.8, -12), Vector2(14.55, -15), Vector2(14.45, -16.5), Vector2(13.8, -21), Vector2(14.3, -26), Vector2(13.9, -31), Vector2(14.3, -37)])
@@ -432,5 +429,6 @@ func _fences() -> void:
 	pits.clear()                                                         # дальше MapKit.finish: его обрывы и бордюры тут не нужны
 
 func restart() -> void:
+	hamlet.restart()
 	for id: Variant in _guests.keys(): free_way(id)
 	for t in traps: t.restart()

@@ -192,7 +192,8 @@ func reaches(m: Fighter, a: Act, spare := 0.0) -> bool:
 	var d := to.length()
 	if d - m.hit_radius() > b.reach - spare: return false
 	var slack := rad_to_deg(asin(clampf(m.hit_radius() / maxf(d, 0.01), 0.0, 1.0)))
-	if d - m.hit_radius() < b.get("near", 0.0): return false
+	# мана-щит шире тела: кто вплотную, тот уже внутри него, и расстояние до края меньше нуля
+	if b.has("near") and d - m.hit_radius() < b.near: return false
 	return rad_to_deg(facing().angle_to(to)) <= b.angle + slack and not Combat.wall_between(self, chest(), m.chest())
 
 # ------------------------------------------------------------ получить удар

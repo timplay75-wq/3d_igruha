@@ -11,6 +11,7 @@ var snapped := false                  ## сломана в воздухе
 var act := Knight.Act.SHOT            ## каким выстрелом пущена
 var hard := false                     ## тяжёлая стрела или копьё: слабую магию прошибает, щит ломает
 
+var stone := false                    ## камень гоблина: летит медленнее и в огне не горит
 var charged := false                  ## выстрел сильного лучника, который он долго копил
 
 static func speed_of(numbers: Dictionary) -> float: return numbers.get("flies", Balance.ARROW_SPEED)
@@ -26,6 +27,7 @@ static func loose(who: Fighter, numbers: Dictionary, aside := 0.0) -> Arrow:
 	if who is Knight: p.act = (who as Knight).act
 	p.hard = numbers.get("hard", false)
 	p.heavy = p.hard
+	p.stone = numbers.get("stone", false)
 	p.charged = p.act == Knight.Act.PIERCE
 	p.vel = who.facing().rotated(Vector3.UP, deg_to_rad(aside)) * speed_of(numbers)
 	p.radius = numbers.get("wide", Balance.ARROW_RADIUS)
@@ -63,7 +65,7 @@ func _physics_process(dt: float) -> void:
 		_soak(from, to)
 	else:
 		var v := Combat.vortex_on_way(self, from, to)
-		burnt = _in_fire(from, to) or v != null and v.hot() or by != null and by.hot()
+		burnt = not stone and (_in_fire(from, to) or v != null and v.hot() or by != null and by.hot())
 		if v: eaten = not burnt
 	if by: eaten = not burnt
 	if burnt or eaten or _meets(from, step, dt): best = minf(best, 0.5); target = null; normal = Vector3.UP
@@ -87,7 +89,7 @@ func _meets(from: Vector3, step: Vector3, dt: float) -> bool:
 		elif _sweep(from, step - p.vel * dt, p.global_position, p.radius + Balance.ARROW_MEETS) > 1.0: continue
 		if breaks(p): continue
 		if p.kind == Kind.BOLT: p.shatter()
-		if p.kind == Kind.FIREBALL: burnt = true
+		if p.kind == Kind.FIREBALL and not stone: burnt = true
 		else: snapped = true
 		return true
 	return false

@@ -15,6 +15,7 @@ uniform vec3 tint = vec3(1.0);                       // перекраска о�
 uniform vec3 trim_tint = vec3(1.0);                  // и светящейся каймы
 uniform float windy = 0.0;                         // маг ветра: красное становится бирюзовым
 uniform float windy_trim = 0.0;
+uniform float wet = 0.0;                           // мокрый: темнее и блестит
 varying vec3 local;
 void vertex() { local = VERTEX; }
 void fragment() {
@@ -38,6 +39,9 @@ void fragment() {
 	ALBEDO = mix(min(c * lift, vec3(0.95)) * (1.0 - e), vec3(0.02), burn * 0.35 * noise);
 	ROUGHNESS = 0.86;
 	SPECULAR = 0.22;
+	ALBEDO *= 1.0 - 0.48 * wet;
+	ROUGHNESS = mix(ROUGHNESS, 0.46, wet);
+	SPECULAR = mix(SPECULAR, 0.42, wet);
 	NORMAL = n;
 	EMISSION += c * e * mix(0.15, 2.1, energy);
 	EMISSION += mix(rim_color, vec3(0.25, 0.75, 0.62), windy) * fres * rim * (1.0 - e);

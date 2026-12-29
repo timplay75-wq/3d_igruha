@@ -36,6 +36,7 @@ var tries := 0
 
 var visiting := false                 ## герой в деревне: врагов нет
 var village := VillageLife.new()
+var journey := Journey.new()          ## общая карта: сцены, свет, звуки
 var training := false
 var drill := AIBrain.Drill.DODGE      ## что делает маг на тренировке
 var endless_hp := true
@@ -82,6 +83,8 @@ func _ready() -> void:
 	siege.setup(self, $Interface, menu)
 	add_child(village)
 	village.setup(self, $Interface, menu)
+	add_child(journey)
+	journey.setup(self, $Interface)
 	menu.setup(self)
 	menu.closed.connect(_resume)
 	get_window().focus_exited.connect(func() -> void: if state == State.FIGHT or state == State.INTRO: pause())
@@ -462,16 +465,18 @@ func visit() -> void:
 	said.emit(arena.title, "Здесь мирно: магия действует только на площадке с манекенами", 4.5)
 
 ## Обычная игра с начала: герой в пещере, ничего не выбирают.
-func play() -> void:
+func play(fresh := true) -> void:
 	training = false
 	visiting = false
 	_begin()
 	_go()
-	Sfx.music(0.2)
+	journey.begin(fresh)
+	Sfx.music(0.12)
 
 ## Из игры на заставку.
 func leave() -> void:
 	get_tree().paused = false
+	journey.stop()
 	_set_state(State.TITLE)
 	hero.control = false
 	parade()
@@ -528,7 +533,7 @@ func summary(how: String) -> String:
 	if mages.size() > 1: who += " (%s)" % ", ".join(range(mages.size()).map(func(i: int) -> String: return ai(mages[i]).lvl.title.to_lower()))
 	var out := PackedStringArray([Time.get_datetime_string_from_system(false, true), who, how, "%d с" % fight_time, "правила %s" % _rules_were])
 	if arena.id != "arena": out.insert(1, arena.title)
-	out.append("набор: " + ", ".join(Kit.slots.map(func(id: String) -> String: return (Kit.SKILLS[id][Kit.TITLE] as String).to_lower())))
+	out.append("набор: " + ", ".join(Kit.slots.filter(func(id: String) -> bool: return id != "").map(func(id: String) -> String: return (Kit.SKILLS[id][Kit.TITLE] as String).to_lower())))
 	out.append("ты: " + score.line())
 	var left := "осталось: ты %d и зелий %d" % [hero.hp, hero.potions]
 	for i in mages.size():
@@ -585,7 +590,7 @@ func _after(s: State) -> Array[Dictionary]:
 	return Roster.harder(crew) if s == State.WON and Settings.grow and Roster.list == crew else Roster.list
 
 func next() -> void:
-	if Story.on: play(); return
+	if Story.on: play(false); return
 	if not siege.on: Roster.list = _after(state)
 	start()
 

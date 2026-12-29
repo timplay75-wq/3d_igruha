@@ -24,6 +24,7 @@ var tilt := Node3D.new()              ## наклон всего тела: ры�
 var body_fire: GPUParticles3D
 var body_light: OmniLight3D
 
+var sway := Vector3.ZERO              ## сцена качнула его: куда и насколько, радианы
 var _lean := Vector3.ZERO
 var _flash := 0.0
 var _flash_color := Color.WHITE
@@ -232,7 +233,7 @@ func reset() -> void:
 	player.stop()
 	tree.active = true
 	for s: Array in _shots(): tree.set("parameters/%s/request" % s[0], AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
-	_flash = 0.0; _dissolve = 0.0; _burn = 0.0; _lean = Vector3.ZERO
+	_flash = 0.0; _dissolve = 0.0; _burn = 0.0; _lean = Vector3.ZERO; sway = Vector3.ZERO
 	rotation.y = who.yaw
 	reset_physics_interpolation()
 
@@ -276,7 +277,7 @@ func _locomotion(dt: float) -> void:
 	tree.set("parameters/move/blend_position", was.lerp(w, _ease(16.0, dt)))
 	tree.set("parameters/speed/scale", 1.0 if w.length() < 0.05 else lerpf(1.15, 1.55, w.length()) * clampf(Balance.SPEED / 5.4, 0.7, 1.1))
 	_lean = _lean.lerp(_leaning(v) if who.alive() else Vector3.ZERO, _ease(26.0 if _darting() else 11.0, dt))
-	var ll := _lean.rotated(Vector3.UP, -who.yaw)
+	var ll := (_lean + sway).rotated(Vector3.UP, -who.yaw)
 	var ang := ll.length()
 	tilt.basis = (Basis(Vector3(ll.z, 0, -ll.x).normalized(), ang) if ang > 0.002 else Basis()).scaled(Vector3.ONE * _tall)
 	tilt.position.y = -0.10 * smoothstep(0.1, 0.4, ang)

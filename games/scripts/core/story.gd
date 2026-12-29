@@ -4,7 +4,7 @@ class_name Story
 ## У обычной игры свои файлы: деньги и вещи из мастерской в неё не попадают. Клавиши, звук и экран общие.
 
 ## С чем герой начинает. Пустая строка: на этом месте пока ничего нет. Щит на той же клавише, что в мастерской.
-const START: Array[String] = ["bolt", "", "", "", "shield"]
+const START: Array[String] = ["bolt", "", "", "", ""]
 
 static var on := OS.get_cmdline_user_args().has("play")
 

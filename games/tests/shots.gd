@@ -260,6 +260,21 @@ func _charge_at(at: float) -> Dictionary: _does("marksman", 7.0, "pierce", 0.0);
 func _charge_1() -> Dictionary: return _charge_at(0.80)
 func _charge_2() -> Dictionary: return _charge_at(1.45)
 func _charge_3() -> Dictionary: return _charge_at(2.25)
+## Тяжёлая стрела на лету уже прошла сквозь огонь или лёд. Обычная в том же огне сгорает.
+func _soaked(what: String, ice: bool, after: float) -> Dictionary:
+	_does("marksman", 9.0, what, 0.0)
+	var mid := Vector3(0.35, 0, -2.2)
+	if ice: IceTrace.leave(hero, mid, 1.3, true, 9.0)
+	else: var z := FirePillar.spawn(hero, mid); z.burn = 9.0; hero.pillar_placed.emit(z)
+	_on(men[0].blow_fell, 1)
+	return {after = after, draw = 0.6, eye = Vector3(-7.4, 3.0, 1.6), to = Vector3(0.3, 0.8, -1.2), fov = 44.0}
+func _soak_fire() -> Dictionary: return _soaked("pierce", false, 0.15)
+func _soak_ice() -> Dictionary: return _soaked("pierce", true, 0.15)
+func _soak_none() -> Dictionary: return _soaked("shot", false, 0.17)
+func _break_ball() -> Dictionary:
+	_duel_with("marksman", 9.0, func(it: Intent) -> void: it.aim = men[0].chest(); it.fireball = t > 1.75 and t < 2.15, func(it: Intent, _k: Knight) -> void: it.pierce = t > 0.05 and t < 0.2)
+	_on(men[0].blow_fell, 1)
+	return {after = 0.17, draw = 0.6, eye = Vector3(-7.4, 3.0, 1.6), to = Vector3(0.3, 0.8, -1.2), fov = 44.0}
 func _roll_at(at: float) -> Dictionary:
 	_duel_with("marksman", 2.4, Callable(), func(it: Intent, _k: Knight) -> void: it.hop = t > 0.30 and t < 0.42; it.shot = t > 0.45 and t < 1.0; it.move = Vector2(0, -1))
 	return {at = at, draw = 0.2, eye = Vector3(-7.6, 2.4, 1.5), to = Vector3(0, 0.9, -0.2), fov = 40.0}

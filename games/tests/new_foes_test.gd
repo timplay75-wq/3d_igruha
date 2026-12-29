@@ -63,7 +63,16 @@ func _marksman() -> void:
 	call_out("marksman"); a = k as Marksman; a.loosed.connect(func(p: Arrow) -> void: out.append(p))
 	await place(8.0); h.shield = true; h.mana = 100.0; await strike("pierce"); await wait(2.9); check("тяжёлая ломает мана-щит", not h.shield)
 	await place(9.0); await strike("pierce"); await wait(2.30); var b := shoot(Projectile.Kind.BOLT); await wait(0.6); check("тяжёлая прошибает мана-снаряд: мне %.0f, ему %.0f" % [own, pain], near(own, 50.0) and pain == 0.0 and not is_instance_valid(b))
-	await place(9.0); await strike("pierce"); await wait(2.30); shoot(Projectile.Kind.FIREBALL, 0.5); await wait(0.8); check("фаербол её останавливает: мне %.0f, ему %.0f" % [own, pain], own == 0.0 and pain > 0.0)
+	await place(9.0); await strike("pierce"); await wait(2.30); shoot(Projectile.Kind.FIREBALL, 1.0); await wait(0.8); check("полный фаербол её останавливает: мне %.0f, ему %.0f" % [own, pain], own == 0.0 and pain > 0.0)
+	# что гасит в полёте и какую стихию забирает: сама летит дальше
+	for c: Array in [["половинный фаербол", Projectile.Kind.FIREBALL, 0.5, 1], ["лезвие", Projectile.Kind.BLADE, 0.0, 0], ["слабое сверло", Projectile.Kind.DRILL, 0.2, 0]]:
+		await place(11.0); out.clear(); await strike("pierce"); await wait(2.28); var z := shoot(c[1], c[2]); await wait(0.6)
+		check("тяжёлая гасит: %s, мне %.0f, ему %.0f, горю %s" % [c[0], own, pain, h.burn_left > 0.0], own >= 50.0 and pain == 0.0 and not is_instance_valid(z) and (h.burn_left > 0.0) == (c[3] == 1)); h.burn_left = 0.0
+	await place(11.0); await strike("pierce"); await wait(2.28); shoot(Projectile.Kind.DRILL, 1.0); await wait(0.7); check("полное сверло её ломает: мне %.0f" % own, own == 0.0)
+	await place(9.0); FirePillar.spawn(h, k.global_position.lerp(h.global_position, 0.5)).burn = 9.0; await wait(0.9); await strike("pierce"); await wait(2.9); check("сквозь огонь: мне %.0f, горю %s" % [own, h.burn_left > 0.0], own >= 50.0 and h.burn_left > 0.0); h.burn_left = 0.0
+	await place(9.0); FirePillar.spawn(h, k.global_position.lerp(h.global_position, 0.5)).burn = 9.0; await wait(0.9); await strike("shot"); await wait(1.4); check("обычная в огне сгорает: мне %.0f" % own, own == 0.0)
+	await place(9.0); IceTrace.leave(h, k.global_position.lerp(h.global_position, 0.5), 1.2, true, 9.0); await strike("pierce"); await wait(2.75); check("сквозь лёд: мне %.0f, холод %.2f" % [own, h.chill], near(own, 50.0) and h.chill > 0.4); h.chill = 0.0
+	for g: Node in get_tree().get_nodes_in_group("fields"): g.remove_from_group("fields"); g.queue_free()
 	await place(5.5); await strike("pierce"); await wait(2.32); h._blow(); await wait(0.6); check("порыв её роняет: мне %.0f, ему %.0f" % [own, pain], own == 0.0 and pain < 5.0)
 	await place(2.5); await strike("pierce"); await wait(1.0); k.intent.move = Vector2(0, -1); var at := k.global_position; var can := k.can_hop(); k._hop(); await wait(0.6); check("бросил тяжёлую и кувырнулся: %s, на %.1f м" % [can, at.distance_to(k.global_position)], can and at.distance_to(k.global_position) > 3.2)
 	check("снаряд сбивает долгий выстрел", await swing_and("pierce", 1.0, func() -> void: shoot(Projectile.Kind.BOLT), 6.0))
@@ -93,7 +102,14 @@ func _heads() -> void:
 		sq.gather([x], h, []); await wait(14.0)
 		check("%s: %s, урон за 14 с %.0f, до героя %.1f м" % [id, acts, own, x.global_position.distance_to(h.global_position)], own > 20.0)
 		if id == "spear_strong": check("бросил копьё", acts.get("THROW", 0) == 1)
-		if id == "marksman": check("стреляет по-разному", int(acts.has("SHOT")) + int(acts.has("FAN")) + int(acts.has("PIERCE")) >= 2); x.reset(h.global_position + Vector3(0, 0, -2.0), h.global_position); x.control = true; acts.clear(); await wait(1.0); check("вплотную отскочил и стреляет: %s" % acts, acts.get("HOP", 0) >= 1 and acts.get("SHOT", 0) >= 1)
+		if id == "marksman":
+			check("по стоящему чаще тяжёлой: %s" % acts, acts.get("PIERCE", 0) >= 2)
+			# герой бегает туда-сюда: обычные, веер и каждая четвёртая тяжёлая
+			var runs := Hands.new(); runs.does = func(it: Intent) -> void: it.move = Vector2(1.0 if fmod(h.clock, 1.6) < 0.8 else -1.0, 0); it.aim = x.chest()
+			h.set_brain(runs); await wait(2.0); acts.clear(); await wait(26.0); var heavy: int = acts.get("PIERCE", 0); var light: int = acts.get("SHOT", 0) + acts.get("FAN", 0); h.set_brain(Brain.new()); h.global_position = Vector3(0, 0, 3)
+			check("по бегущему: %s" % acts, acts.get("FAN", 0) >= 2 and heavy >= 1 and light >= heavy * 2)
+			x.reset(h.global_position + Vector3(0, 0, -2.0), h.global_position); x.control = true; acts.clear(); await wait(1.0); check("вплотную отскочил и стреляет: %s" % acts, acts.get("HOP", 0) >= 1 and acts.get("SHOT", 0) >= 1)
 		if id.begins_with("thief"): check("бьёт и отскакивает", acts.get("SWING", 0) >= 4 and acts.get("HOP", 0) >= 2)
+		for p in get_tree().get_nodes_in_group("projectiles"): p.remove_from_group("projectiles"); p.queue_free()
 		x.appear(false); x.queue_free(); sq.queue_free(); await wait(0.1)
 	h.endless_hp = false

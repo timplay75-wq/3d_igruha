@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Дуэль магов"
-config/version="0.17.0"
+config/version="0.17.1"
 config/icon="res://assets/icons/app.svg"
 run/main_scene="res://scenes/duel.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")

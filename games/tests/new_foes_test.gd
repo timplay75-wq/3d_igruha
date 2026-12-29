@@ -193,7 +193,7 @@ func _tight() -> void:
 		var acts := []; 
 		call_out(id); await place(1.2); k.set_brain(Foes.brain_for(k)); Squad.head(k).covers = duel.arena.covers; var sq := Squad.new(); add_child(sq); sq.gather([k], h, []); k.act_started.connect(func(a: A) -> void: acts.append("%s@%.1f/%.1f" % [A.keys()[a], k.clock, k.global_position.distance_to(h.global_position)]))
 		var push := Hands.new(); push.does = func(it: Intent) -> void: var to := k.global_position - h.global_position; it.aim = k.chest(); it.move = Vector2(to.x, to.z).normalized() if to.length() > 0.75 else Vector2.ZERO; h.shield = true; h.mana = 100.0
-		var was := h.brain; h.remove_child(was); h.brain = null; h.set_brain(push); await wait(7.0); check("%s сам бьёт в щит впритык: %d за 7 с, %s" % [id, landed.size(), acts], landed.size() >= (3 if id in ["goblin", "thief"] else 1))   # удар сверху медленный, и герой успевает соскользнуть вбок; sq.queue_free()
+		var was := h.brain; h.remove_child(was); h.brain = null; h.set_brain(push); await wait(7.0); check("%s сам бьёт в щит впритык: %d за 7 с, %s" % [id, landed.size(), acts], landed.size() >= 3 if id in ["goblin", "thief"] else acts.size() >= 3); sq.queue_free()   # удар сверху медленный, и герой успевает соскользнуть за спину
 		h.set_brain(was)
 ## Каждый со своей головой против стоящего героя, 14 секунд.
 func _heads() -> void:

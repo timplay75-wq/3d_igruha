@@ -171,6 +171,7 @@ func _go(it: Intent, a: Knight.Act) -> void:
 	it.bash = a == Knight.Act.BASH
 	it.lunge = a == Knight.Act.LUNGE
 	it.flurry = a == Knight.Act.FLURRY
+	it.spin = a == Knight.Act.SPIN
 	squad.strikes(me, a)
 	_ready_at = INF
 	blows += 1
@@ -306,7 +307,7 @@ func _steer() -> Vector3:
 			if near < 1.3: s -= (1.3 - near) * 2.0
 			# и не лезть под чужой меч
 			var k := q as Knight
-			if k and k.striking() and (k.winding() or k._darting()) and _under(k, p): s -= 2.2
+			if k and k.striking() and (k.winding() or k._darting() or k.sweeping()) and _under(k, p): s -= 2.2
 		for m in squad.mages:
 			# возле своего огненного мага взрывается чаще всего
 			if role == Role.GUARD or not m.alive() or not FieldSense.fiery(m): continue

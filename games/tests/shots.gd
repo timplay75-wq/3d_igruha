@@ -310,6 +310,37 @@ func _gob_swing(at: float) -> Dictionary: _alone("goblin", func(it: Intent, _k: 
 func _gob_lean_1() -> Dictionary: return _gob_swing(0.29)
 func _gob_lean_2() -> Dictionary: return _gob_swing(0.44)
 func _gob_run() -> Dictionary: _walks("goblin"); return {at = 0.55, draw = 0.2}.merged(_near(men[0], 0.0, 40.0, 4.6, 1.3, 0.6))
+# ------------------------------------------------------------ хобгоблин и гоблин с камнями
+func _hob_near(turn: float, far := 3.9) -> Dictionary: _alone("hobgoblin"); return {at = 0.7, draw = 0.7}.merged(_near(men[0], men[0].yaw, turn, far, 1.6, 0.98))
+func _hob_front() -> Dictionary: return _hob_near(24.0)
+func _hob_side() -> Dictionary: return _hob_near(-78.0)
+func _hob_back() -> Dictionary: return _hob_near(160.0)
+func _hob_row() -> Dictionary:
+	_stage(Vector3(0, 0, 16), Vector3.ZERO, Callable(), [["goblin", Vector3(-2.4, 0, 0.3)], ["sword", Vector3(-1.2, 0, 0)], ["hobgoblin", Vector3(0.1, 0, 0.2)], ["goblin_stone", Vector3(1.3, 0, 0.3)], ["heavy", Vector3(2.5, 0, 0)]])
+	hero.visible = false
+	return {at = 0.7, draw = 0.7, eye = Vector3(0.1, 1.8, 7.4), to = Vector3(0.1, 1.0, 0), fov = 36.0}
+func _hob_at(what: String, far: float, at: float, dist := -5.4) -> Dictionary: _does("hobgoblin", far, what, 0.0); return {at = 0.05 + at, draw = 0.1}.merged(_side(dist))
+func _hob_wind() -> Dictionary: return _hob_at("swing", 1.9, 0.48)
+func _hob_hit() -> Dictionary: return _hob_at("swing", 1.9, 0.62)
+func _hob_chop() -> Dictionary: return _hob_at("chop", 1.9, 0.94)
+func _hob_run_1() -> Dictionary: return _hob_at("lunge", 6.4, 0.85, -7.4)
+func _hob_run_2() -> Dictionary: _does("hobgoblin", 5.0, "lunge", 0.0); _on(men[0].blow_landed, 2); return {after = 0.05, draw = 0.4}.merged(_side(-6.0))
+func _hob_spin_1() -> Dictionary: return _hob_at("spin", 2.6, 0.68, -6.6)
+func _hob_spin_2() -> Dictionary: return _hob_at("spin", 2.6, 1.00, -6.6)
+func _hob_spin_3() -> Dictionary: return _hob_at("spin", 2.6, 1.14, -6.6)
+func _hob_spin_4() -> Dictionary: return _hob_at("spin", 3.4, 2.75, -6.6)
+func _hob_spin_top() -> Dictionary: _does("hobgoblin", 2.6, "spin", 0.0); return {at = 1.15, draw = 0.2, zoom = 0.8}
+func _hob_walk() -> Dictionary: _walks("hobgoblin"); return {at = 0.55, draw = 0.2}.merged(_near(men[0], 0.0, 40.0, 5.0, 1.8))
+func _stn_near(turn: float, far := 3.0) -> Dictionary: _alone("goblin_stone"); return {at = 0.7, draw = 0.7}.merged(_near(men[0], men[0].yaw, turn, far, 1.1, 0.68))
+func _stn_front() -> Dictionary: return _stn_near(-30.0)
+func _stn_side() -> Dictionary: return _stn_near(-85.0)
+func _stn_throw(at: float) -> Dictionary: _alone("goblin_stone", func(it: Intent, _k: Knight) -> void: it.stone = t > 0.05 and t < 0.2); return {at = 0.05 + at, draw = 0.1}.merged(_near(men[0], men[0].yaw, -50.0, 3.6, 1.2, 0.72))
+func _stn_1() -> Dictionary: return _stn_throw(0.25)
+func _stn_2() -> Dictionary: return _stn_throw(0.44)
+func _stn_3() -> Dictionary: return _stn_throw(0.72)
+func _stn_4() -> Dictionary: return _stn_throw(0.84)
+func _stn_flies() -> Dictionary: _does("goblin_stone", 6.5, "stone", 0.0); _on((men[0] as Archer).loosed, 1); return {after = 0.20, draw = 0.6}.merged(_side(-7.0))
+func _hob_pack() -> Dictionary: return _fight(["hobgoblin", "goblin", "goblin", "goblin_stone", "goblin_stone"], 3.4)
 func _gob_pack() -> Dictionary: return _fight(["goblin", "goblin", "goblin", "goblin", "goblin"], 3.2)
 
 func _thief_stab() -> Dictionary: return _does("thief", 1.3, "swing", 0.05, -3.6)

@@ -15,7 +15,7 @@ const APART := 0.9                    ## ближе друг к другу вр�
 const CLEAR := 3.0                    ## и к герою
 const REACH := 30.0                   ## на сколько точек экрана можно промахнуться мимо врага
 ## Строки слева: вид врага и ранг, если это маг.
-const ROWS := [["sword", 0], ["shield", 0], ["spear", 0], ["spear_strong", 0], ["heavy", 0], ["hammer", 0], ["archer", 0], ["marksman", 0], ["thief", 0], ["thief_strong", 0], ["goblin", 0], ["mage", 1], ["mage", 2], ["mage", 3]]
+const ROWS := [["sword", 0], ["shield", 0], ["spear", 0], ["spear_strong", 0], ["heavy", 0], ["hammer", 0], ["archer", 0], ["marksman", 0], ["thief", 0], ["thief_strong", 0], ["goblin", 0], ["goblin_stone", 0], ["hobgoblin", 0], ["mage", 1], ["mage", 2], ["mage", 3]]
 
 var duel: Duel
 var board := Control.new()            ## ловит мышь и рисует метки поверх карты
@@ -140,7 +140,7 @@ static func title(q: Dictionary) -> String: return Roster.RANKS[q.level - 1] if 
 static func tint(q: Dictionary) -> Color:
 	if q.kind == "mage": return [Look.FIRE, Look.WIND, Color(0.93, 0.80, 0.42), Look.ICE, Color(0.45, 0.78, 0.95)][q.school]
 	return {sword = Color(0.78, 0.84, 0.92), shield = Color(0.45, 0.68, 0.98), heavy = Color(0.86, 0.46, 0.42), archer = Color(0.62, 0.86, 0.42),
-		spear = Color(0.42, 0.78, 0.76), spear_strong = Color(0.24, 0.62, 0.62), hammer = Color(0.90, 0.56, 0.28), marksman = Color(0.92, 0.76, 0.34), thief = Color(0.70, 0.60, 0.88), thief_strong = Color(0.52, 0.80, 0.34), goblin = Color(0.36, 0.66, 0.24)}[q.kind]
+		spear = Color(0.42, 0.78, 0.76), spear_strong = Color(0.24, 0.62, 0.62), hammer = Color(0.90, 0.56, 0.28), marksman = Color(0.92, 0.76, 0.34), thief = Color(0.70, 0.60, 0.88), thief_strong = Color(0.52, 0.80, 0.34), goblin = Color(0.36, 0.66, 0.24), goblin_stone = Color(0.62, 0.74, 0.40), hobgoblin = Color(0.24, 0.42, 0.20)}[q.kind]
 
 ## Можно ли поставить сюда врага i.
 func ok(p: Vector3, i: int) -> bool:
@@ -371,7 +371,7 @@ func _fill() -> void:
 	v.add_child(_gap(4))
 	var left := Roster.MOST - Roster.list.size()
 	var list := VBoxContainer.new()                                 # видов много, строки стоят плотно
-	list.add_theme_constant_override("separation", 3)
+	list.add_theme_constant_override("separation", 1)
 	for r: Array in ROWS: list.add_child(_count_row(r[0], r[1], left))
 	v.add_child(list)
 	v.add_child(Look.label("Всего %d из %d" % [Roster.list.size(), Roster.MOST], 21, null, Look.FIRE if left <= 0 else Look.DIM))
@@ -424,12 +424,12 @@ func _count_row(kind: String, rank: int, left: int) -> Control:
 	var l := Look.label(title(q), 23, Look.BOLD if many > 0 else null, Look.PALE if many > 0 else Look.DIM)
 	l.size_flags_horizontal = SIZE_EXPAND_FILL
 	h.add_child(l)
-	h.add_child(_step("−", less.bind(kind, rank), many > 0, 32))
+	h.add_child(_step("−", less.bind(kind, rank), many > 0, 29))
 	var n := Look.label(str(many), 23, Look.BOLD, Color.WHITE if many > 0 else Look.DIM)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	n.custom_minimum_size.x = 40
 	h.add_child(n)
-	h.add_child(_step("+", add.bind(kind, rank), left > 0 and Roster.room(kind) > 0, 32))
+	h.add_child(_step("+", add.bind(kind, rank), left > 0 and Roster.room(kind) > 0, 29))
 	return h
 
 ## Что можно поменять у выбранного врага.

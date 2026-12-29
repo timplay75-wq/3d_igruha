@@ -39,17 +39,29 @@ func holds(from: Vector3) -> bool:
 	return guarding() and to.length() > 0.05 and rad_to_deg(facing().angle_to(to)) <= Balance.BUCKLER_ANGLE
 
 func _guard(h: Hit) -> float:
-	if h.ground or h.kind in PAST or not holds(h.pos): return h.amount
-	if h.heavy or h.kind == Hit.Kind.GUST or h.amount >= Balance.BUCKLER_BREAK_AT:
+	var held := holds(h.pos)
+	var out := meet(h, held)
+	if h.held: blocked.emit(h)
+	elif flings(h, held):
 		_open_until = clock + Balance.BUCKLER_OPEN
+		opened.emit(h)
+	return out
+
+## Щит ли перед этим ударом вообще.
+static func faces(h: Hit, held: bool) -> bool: return held and not h.ground and not h.kind in PAST
+## Отбросит ли этот удар щит.
+static func flings(h: Hit, held: bool) -> bool: return faces(h, held) and (h.heavy or h.kind == Hit.Kind.GUST or h.amount >= Balance.BUCKLER_BREAK_AT)
+
+## Удар пришёлся в щит (held) или мимо него: сколько урона пройдёт. По этим же правилам живёт манекен со щитом.
+static func meet(h: Hit, held: bool) -> float:
+	if not faces(h, held): return h.amount
+	if flings(h, held):
 		h.stagger = maxf(h.stagger, Balance.BUCKLER_REEL)
 		h.breaks_cast = true
-		opened.emit(h)
 		return h.amount * Balance.BUCKLER_LEAK
 	h.held = true
 	h.push *= 0.5
 	h.stagger = 0.0
 	h.breaks_cast = false
 	h.burns = false
-	blocked.emit(h)
 	return h.amount * (Balance.BUCKLER_LETS_MELEE if h.kind == Hit.Kind.PUNCH or h.kind == Hit.Kind.SWORD else Balance.BUCKLER_LETS)

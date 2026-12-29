@@ -6,7 +6,6 @@ signal done                           ## пора закрывать: «Наза
 
 const LEFT: Array[String] = ["head", "shoulders", "body", "right"]
 const RIGHT: Array[String] = ["look", "back", "wrists", "left"]
-const TURN := 0.011                   ## радиан на точку экрана
 
 var duel: Duel
 var hero: Mage                        ## второй экземпляр героя, только для картинки
@@ -15,8 +14,6 @@ var _slots := {}                      ## место: его кнопка
 var _side: VBoxContainer
 var _scroll: ScrollContainer          ## список вещей: длинный прокручивается
 var _listed := ""                     ## чей он
-var _turning := false
-var _idle := 0.0                      ## сколько героя не трогали
 
 func setup(d: Duel) -> void:
 	duel = d
@@ -52,7 +49,9 @@ func _ready() -> void:
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mid.add_theme_constant_override("separation", 18)
 	h.add_child(mid)
-	mid.add_child(_stage())
+	var stage := HeroStage.new()
+	hero = stage.hero
+	mid.add_child(stage)
 	mid.add_child(_skills())
 	h.add_child(_places(RIGHT))
 	var p := PanelContainer.new()
@@ -129,11 +128,11 @@ func _refresh() -> void:
 ## at: докуда список был прокручен, чтобы после щелчка он не прыгал в начало.
 func _things(at: int) -> void:
 	_side.add_child(_label(Wardrobe.PLACES[_place], 34, Look.PALE, Look.BOLD))
-	var all := Wardrobe.of(_place)
+	var all := Purse.allowed(Wardrobe.of(_place))
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 10)
 	if all.is_empty():
-		_side.add_child(_label("Вещей для этого места пока нет.", 24))
+		_side.add_child(_label("Купленных вещей для этого места пока нет." if Purse.strict else "Вещей для этого места пока нет.", 24))
 	else:
 		if all.all(func(id: String) -> bool: return Wardrobe.perk(id) == ""): _side.add_child(_label("Только для вида, на бой не влияет.", 22))
 		for id: String in all + ([""] if _place != "look" else []):         # облик не снять, только сменить
@@ -152,6 +151,10 @@ func _things(at: int) -> void:
 			list.add_child(b)
 	_scroll = Ui.scroll(list)
 	_side.add_child(_scroll)
+	_side.add_child(_button("Показаны только купленные" if Purse.strict else "Показаны все вещи", func() -> void:
+		Purse.strict = not Purse.strict
+		Purse.save()
+		_refresh()))
 	_side.add_child(_button("К характеристикам", _open.bind(_place)))
 	_scroll.set_deferred("scroll_vertical", at)
 
@@ -193,71 +196,6 @@ func _stats() -> void:
 	_side.add_child(_label("Щёлкни по месту рядом с героем, чтобы сменить вещь. Героя можно крутить мышью."))
 
 static func _num(x: float) -> String: return Wardrobe.num(x)
-
-# ================================================================ герой
-func _stage() -> Control:
-	var box := SubViewportContainer.new()
-	box.stretch = true
-	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.mouse_default_cursor_shape = Control.CURSOR_DRAG
-	box.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT: _turning = e.pressed
-		elif e is InputEventMouseMotion and _turning: hero.yaw += e.relative.x * TURN; _idle = 0.0)
-	var view := SubViewport.new()
-	view.own_world_3d = true
-	view.msaa_3d = Viewport.MSAA_4X
-	view.handle_input_locally = false
-	box.add_child(view)
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.045, 0.06, 0.09)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.63, 0.80)
-	env.ambient_light_energy = 0.55
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
-	env.glow_intensity = 0.6
-	env.glow_hdr_threshold = 1.1
-	var world := WorldEnvironment.new()
-	world.environment = env
-	view.add_child(world)
-	for q: Array in [[Vector3(-32, 34, 0), Color(1.0, 0.94, 0.86), 1.15, true], [Vector3(-18, -140, 0), Color(0.45, 0.65, 1.0), 1.1, false]]:
-		var sun := DirectionalLight3D.new()
-		sun.rotation_degrees = q[0]
-		sun.light_color = q[1]
-		sun.light_energy = q[2]
-		sun.shadow_enabled = q[3]
-		view.add_child(sun)
-	var floor_ := MeshInstance3D.new()
-	var disk := CylinderMesh.new()
-	disk.top_radius = 0.78
-	disk.bottom_radius = 0.83
-	disk.height = 0.10
-	disk.radial_segments = 48
-	floor_.mesh = disk
-	floor_.position.y = -0.05
-	var stone := StandardMaterial3D.new()
-	stone.albedo_color = Color(0.20, 0.24, 0.31)
-	stone.roughness = 0.95
-	floor_.material_override = stone
-	view.add_child(floor_)
-	hero = (load("res://scenes/mage_hero.tscn") as PackedScene).instantiate()
-	hero.get_node("Sound").free()
-	hero.yaw = 0.35
-	hero.ready.connect(func() -> void:                                # на поле боя его нет, и ходить ему незачем
-		hero.remove_from_group("fighters")
-		hero.set_physics_process(false))
-	view.add_child(hero)
-	var cam := Camera3D.new()
-	cam.fov = 30.0
-	view.add_child(cam)
-	cam.look_at_from_position(Vector3(0, 1.35, 4.35), Vector3(0, 0.96, 0))
-	return box
-
-func _process(dt: float) -> void:
-	# постоял, и медленно поворачивается обратно лицом
-	_idle += dt
-	if not _turning and _idle > 4.0: hero.yaw = lerp_angle(hero.yaw, 0.35, 1.0 - exp(-1.5 * dt))
 
 # ================================================================ скиллы
 func _skills() -> Control:

@@ -31,13 +31,17 @@ var _say_t := 0.0
 var _say_len := 0.0
 var _t := 0.0
 var _score_box: StyleBoxFlat
+var _coins := Purse.coins             ## сколько монет было в прошлом кадре
+var _coin_more := 0
+var _coin_pop := 0.0
+var _coin_t := 9.0
 
 func setup(d: Duel) -> void:
 	duel = d
 	hero = d.hero
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for n: String in Kit.SKILLS.keys() + ["potion", "dash"]: icons[n] = load("res://assets/icons/%s.svg" % n)
+	for n: String in Kit.SKILLS.keys() + ["potion", "dash", "coin"]: icons[n] = load("res://assets/icons/%s.svg" % n)
 	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vignette.show_behind_parent = true
@@ -85,6 +89,13 @@ func say(big: String, small: String, time: float) -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	_say_t += dt
+	_coin_t += dt
+	_coin_pop = maxf(0.0, _coin_pop - dt * 3.5)
+	if Purse.coins != _coins:
+		_coin_more = Purse.coins - _coins + (_coin_more if _coin_t < 0.8 else 0)
+		_coins = Purse.coins
+		_coin_pop = 1.0
+		_coin_t = 0.0
 	for q: Fighter in _hp_old:
 		if q.hp > _hp_old[q] or duel.state == Duel.State.INTRO: _hp_old[q] = q.hp
 		_hp_wait[q] = maxf(0.0, _hp_wait[q] - dt)
@@ -99,7 +110,7 @@ func _process(dt: float) -> void:
 	var m := vignette.material as ShaderMaterial
 	m.set_shader_parameter("hurt", _hurt)
 	m.set_shader_parameter("low", clampf(1.0 - hero.hp / 30.0, 0.0, 1.0) if hero.alive() else 0.7)
-	console.modulate.a = move_toward(console.modulate.a, 0.28 if _foe_behind_console() else 1.0, dt * 4.0)
+	console.modulate.a = move_toward(console.modulate.a, 0.0 if duel.village.busy() else 0.28 if _foe_behind_console() else 0.5 if duel.village.quiet() else 1.0, dt * 4.0)
 	console.queue_redraw()
 	queue_redraw()
 
@@ -115,8 +126,9 @@ func _draw() -> void:
 	if duel.state == Duel.State.TITLE: return
 	for q in duel.enemies(): if duel.shown(q): _draw_foe(q)
 	_draw_message()
+	_draw_coins()
 	if duel.training or duel.state == Duel.State.WON or duel.state == Duel.State.LOST: _draw_score()
-	if (duel.state == Duel.State.FIGHT or duel.state == Duel.State.WON and hero.control) and not get_tree().paused: _draw_cursor()
+	if (duel.state == Duel.State.FIGHT or duel.state == Duel.State.WON and hero.control) and not get_tree().paused and not duel.village.busy(): _draw_cursor()
 
 func _text(font: Font, at: Vector2, s: String, size: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, outline := 5) -> void:
 	if outline > 0: layer.draw_string_outline(font, at, s, align, width, size, outline, Color(0.02, 0.03, 0.05, 0.85 * c.a))
@@ -132,6 +144,12 @@ func _bar(r: Rect2, k: float, c: Color, old := -1.0, back := Color(0.03, 0.04, 0
 		var w := maxf(r.size.x * k, s * 2.0)
 		_slab(Rect2(r.position, Vector2(w, r.size.y)), s, c)
 		_slab(Rect2(r.position + Vector2(s * 0.4, 1.0), Vector2(w - s * 0.8, r.size.y * 0.36)), s * 0.4, Color(1, 1, 1, 0.22))
+
+## Такая же полоска на чужом слое.
+func bar_on(on: CanvasItem, r: Rect2, k: float, c: Color, old := -1.0) -> void:
+	layer = on
+	_bar(r, k, c, old)
+	layer = self
 
 func _slab(r: Rect2, s: float, c: Color) -> void:
 	var a := r.position
@@ -287,6 +305,17 @@ func _lesson() -> String:
 	if duel.foe_skill != "": out.append(Kit.SKILLS[duel.foe_skill][Kit.TITLE])
 	if duel.foe_mode != Mage.Mode.NONE: out.append("атаки огненные" if duel.foe_mode == Mage.Mode.FIRE else "атаки ледяные")
 	return "Маг: " + ", ".join(out).to_lower() if not out.is_empty() else ""
+
+## Монеты в правом верхнем углу. Прибавилось: число подпрыгивает и рядом видно, сколько.
+func _draw_coins() -> void:
+	var s := "%d" % Purse.coins
+	var px := int(34 * (1.0 + 0.28 * _coin_pop))
+	var w := Look.BOLD.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var at := Vector2(size.x - 40.0 - w, 62)
+	draw_texture_rect(icons.coin, Rect2(at + Vector2(-46, -29), Vector2(38, 38)), false)
+	_text(Look.BOLD, at, s, px, Color(1.0, 0.92, 0.70).lerp(Color.WHITE, _coin_pop))
+	if _coin_t < 2.0 and _coin_more != 0:
+		_text(Look.BOLD, Vector2(size.x - 240, 98), "%+d" % _coin_more, 26, Color(Color(1.0, 0.82, 0.38) if _coin_more > 0 else Look.DIM, clampf((2.0 - _coin_t) / 0.4, 0.0, 1.0)), HORIZONTAL_ALIGNMENT_RIGHT, 200)
 
 func _draw_message() -> void:
 	if _say_t > _say_len or _big == "": return

@@ -33,6 +33,8 @@ var time := 0.0                       ## сколько идёт текущее 
 var fight_time := 0.0
 var tries := 0
 
+var visiting := false                 ## герой в деревне: врагов нет
+var village := VillageLife.new()
 var training := false
 var drill := AIBrain.Drill.DODGE      ## что делает маг на тренировке
 var endless_hp := true
@@ -77,6 +79,8 @@ func _ready() -> void:
 	hud.setup(self)
 	add_child(siege)
 	siege.setup(self, $Interface, menu)
+	add_child(village)
+	village.setup(self, $Interface, menu)
 	menu.setup(self)
 	menu.closed.connect(_resume)
 	get_window().focus_exited.connect(func() -> void: if state == State.FIGHT or state == State.INTRO: pause())
@@ -86,12 +90,15 @@ func _ready() -> void:
 	_warm_up()
 
 # ================================================================ карта
-## Ставит карту, выбранную в меню. Если она уже стоит, ничего не трогает.
+## Где герой сейчас: в деревне или на карте, выбранной в меню.
+func where() -> String: return Maps.VILLAGE if visiting else Settings.map
+
+## Ставит нужную карту. Если она уже стоит, ничего не трогает.
 func _build_map() -> void:
-	if arena and arena.id == Settings.map: return
+	if arena and arena.id == where(): return
 	siege.garrison.stop()
 	if arena: arena.free()
-	arena = Maps.build(Settings.map)
+	arena = Maps.build(where())
 	arena.hero = hero
 	add_child(arena)
 	arena.light_up($WorldEnvironment.environment, $Moon)
@@ -155,6 +162,7 @@ func _recruit(kind: String) -> Fighter:
 	_brief(f)
 	score.watch(f)
 	f.died.connect(func(_h: Hit) -> void: if team.all(func(q: Fighter) -> bool: return not q.alive()): Fx.moment(f.global_position, 0.10, 0.8, true); _finish(State.WON))
+	f.died.connect(func(_h: Hit) -> void: _pay(f))
 	f.hurt.connect(func(h: Hit, _d: float) -> void: if h.full and h.source == hero: Fx.full_hit(f.global_position))
 	# раскол разбил лёд на враге, а удар героя сломал чужой щит
 	f.hurt.connect(func(h: Hit, _d: float) -> void: if h.cracked and h.kind == Hit.Kind.ICE: Fx.moment(f.global_position))
@@ -163,6 +171,15 @@ func _recruit(kind: String) -> Fighter:
 	f.appear(false)
 	joined.emit(f)
 	return f
+
+## За убитого врага платят, но только в настоящем бою.
+func _pay(f: Fighter) -> void:
+	if training or visiting or not f in team: return
+	var n := Purse.worth(crew[team.find(f)])
+	Purse.earn(n)
+	Fx.word(f.global_position + Vector3.UP * 1.3, "+%d" % n, Color(1.0, 0.82, 0.38))
+	Fx.sparks(f.global_position + Vector3.UP * 0.8, Vector3.UP, Color(1.0, 0.72, 0.25), 12, 4.5, 50.0, 0.8, 0.7)
+	Sfx.play("coins", f.global_position, -4.0)
 
 ## Рассказывает врагу, где на этой карте камни и где край экрана игрока.
 func _brief(f: Fighter) -> void:
@@ -175,7 +192,7 @@ func _brief(f: Fighter) -> void:
 
 ## Выводит на поле тех, кто в списке, и прячет остальных.
 func _muster() -> void:
-	crew = Roster.list.duplicate(true)
+	crew.assign([] if visiting else Roster.list.duplicate(true))
 	team.clear()
 	mages.clear()
 	knights.clear()
@@ -315,7 +332,7 @@ func _place() -> void:
 	for g in LITTER: for n in get_tree().get_nodes_in_group(g): n.process_mode = Node.PROCESS_MODE_DISABLED; n.queue_free()
 	hero.control = false
 	for f in team: f.control = false
-	if arena.id != Settings.map: _lift(_curtain(Maps.LIST[Settings.map].title), 0.4)
+	if arena.id != where(): _lift(_curtain(Maps.title_of(where())), 0.4)
 	_build_map()
 	_muster()
 	arena.layout = Settings.posts
@@ -334,6 +351,7 @@ func _place() -> void:
 		if training: m.set_mode(foe_mode)                              # reset режим погасил
 	squad.gather(knights.duplicate(), hero, mages)
 	siege.begin()
+	village.begin()
 
 ## Противники и условия. На тренировке их меняют на ходу, поэтому отдельно от расстановки.
 func _set_up() -> void:
@@ -351,7 +369,7 @@ func _set_up() -> void:
 			(f as Mage).set_mode(foe_mode if training else Mage.Mode.NONE)
 		else: Squad.head(f as Knight).mood = [KnightBrain.Mood.STAND, KnightBrain.Mood.STAND, KnightBrain.Mood.WALK, KnightBrain.Mood.FIGHT][drill] if training else KnightBrain.Mood.FIGHT
 	hero.suit_up()
-	hero.endless_hp = training and endless_hp
+	hero.endless_hp = training and endless_hp or visiting
 	hero.endless_mana = training and endless_mana
 
 # ================================================================ ход боя
@@ -401,6 +419,7 @@ func start(lv := -1) -> void:
 	Settings.save_kit()
 	tries += 1
 	training = false
+	visiting = false
 	_begin()
 	if siege.on: _go(); Sfx.music(0.45); siege.hello(); return
 	_set_state(State.INTRO)
@@ -421,11 +440,22 @@ func train() -> void:
 	if training: _write("тренировка")
 	_choose()
 	training = true
+	visiting = false
 	if menu.last == "rules": menu.last = "practice"                     # пока никуда не заходил, клавиша ведёт к заданию
 	_begin()
 	_go()
 	Sfx.music(0.6)
 	said.emit("Тренировка", "%s открывает задание магу, противников и магию" % Settings.hint("rules"), 4.0)
+
+## В деревню: врагов там нет, поэтому ни победы, ни смерти.
+func visit() -> void:
+	if training: _write("тренировка")
+	training = false
+	visiting = true
+	_begin()
+	_go()
+	Sfx.music(0.2)
+	said.emit(arena.title, "Здесь мирно: магия действует только на площадке с манекенами", 4.5)
 
 ## Совсем без врагов боя не бывает.
 func _choose() -> void:

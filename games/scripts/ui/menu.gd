@@ -115,7 +115,7 @@ func _prep(own: Page) -> void:
 	v.add_child(row)
 	var fighting := duel.state != Duel.State.TITLE
 	if fighting: row.add_child(Ui.button("Продолжить", close, Vector2(300, 54), true))
-	row.add_child(Ui.button("В бой" if not fighting or duel.training else "Начать бой заново", _fight, Vector2(300, 54), not fighting and page != "practice"))
+	row.add_child(Ui.button("В бой" if not fighting or duel.training or duel.visiting else "Начать бой заново", _fight, Vector2(300, 54), not fighting and page != "practice"))
 	if not (fighting and duel.training): row.add_child(Ui.button("Тренировка", _train, Vector2(300, 54), not fighting and page == "practice"))
 	else: row.add_child(Ui.button("Сбросить счёт", func() -> void: duel.reset_score()))
 	if _home != "": row.add_child(Ui.button("Назад", back))
@@ -156,13 +156,20 @@ func _train() -> void:
 	close()
 	duel.train()
 
+func _visit() -> void:
+	close()
+	duel.visit()
+
 # ================================================================ заставка и пауза
+func _village() -> Button: return Ui.entry("Деревня", "лавка, жители, манекены", _visit)
+
 func _title() -> void:
 	var v := _left()
 	v.add_child(Look.label("Дуэль магов", 104, Look.TITLE))
 	v.add_child(Look.label("Прототип боя", 28, null, Look.DIM))
 	v.add_child(Ui.gap(22))
 	v.add_child(_pair(["В бой", _fight], ["Тренировка", _train]))
+	v.add_child(_village())
 	_list(v)
 	var ver := Look.label("версия %s" % ProjectSettings.get_setting("application/config/version"), 20, null, Look.DIM)
 	ver.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -176,9 +183,10 @@ func _pause() -> void:
 	var on := Ui.button("Продолжить", close, Vector2(620, 66), true)
 	v.add_child(on)
 	if duel.training: v.add_child(_pair(["В бой", _fight], ["Сбросить счёт", func() -> void: duel.reset_score(); close()], false))
-	else: v.add_child(_pair(["Начать бой заново", _fight], ["Тренировка", _train], false))
+	else: v.add_child(_pair(["В бой" if duel.visiting else "Начать бой заново", _fight], ["Тренировка", _train], false))
+	if not duel.visiting: v.add_child(_village())
 	_list(v)
-	if not duel.training: v.add_child(Ui.note("Карта и противники сменятся со следующего боя, магия сразу."))
+	if not duel.training and not duel.visiting: v.add_child(Ui.note("Карта и противники сменятся со следующего боя, магия сразу."))
 
 ## Левая колонка заставки и паузы. Справа всегда видно, на какой клавише что.
 func _left() -> VBoxContainer:
@@ -252,7 +260,7 @@ func _keys() -> void:
 	var g := GridContainer.new()
 	g.columns = 3
 	g.add_theme_constant_override("h_separation", 14)
-	g.add_theme_constant_override("v_separation", 7)
+	g.add_theme_constant_override("v_separation", 5)
 	v.add_child(g)
 	for a: String in Settings.ACTIONS:
 		var l := Look.label(Settings.ACTIONS[a][0], 26, Look.BOLD)
@@ -262,7 +270,7 @@ func _keys() -> void:
 		var c := Settings.codes(a)
 		for i in 2:
 			var b := Button.new()
-			b.custom_minimum_size = Vector2(230, 44)
+			b.custom_minimum_size = Vector2(230, 42)
 			b.add_theme_font_size_override("font_size", 24)
 			for st: String in ["normal", "hover", "pressed", "focus"]:
 				var sb := theme.get_stylebox(st, "Button").duplicate() as StyleBoxFlat

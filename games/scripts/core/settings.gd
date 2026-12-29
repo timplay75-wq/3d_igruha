@@ -24,6 +24,7 @@ const ACTIONS := {
 	pillar = ["Скилл 4", KEY_Z, null],
 	shield = ["Скилл 5", KEY_X, KEY_C],
 	potion = ["Зелье", KEY_Q, null],
+	use = ["Поговорить", KEY_G, null],
 	rules = ["Настройки боя", KEY_TAB, null],
 	tree = ["Древо навыков", KEY_K, null],
 	hero = ["Персонаж", KEY_I, null],

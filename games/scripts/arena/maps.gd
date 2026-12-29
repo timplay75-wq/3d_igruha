@@ -18,6 +18,10 @@ const LIST := {
 	sands = {title = "Раскоп", note = "Песок, ямы и валуны"},
 }
 
+## Мирная деревня. Боя в ней нет, поэтому среди карт её не показываем, туда ведёт своя кнопка.
+const VILLAGE := "village"
+
+static func title_of(id: String) -> String: return LIST[id].title if has(id) else "Деревня" if id == VILLAGE else id
 static func has(id: String) -> bool: return LIST.has(id)
 
 ## Собирает карту: осталось добавить её в сцену. У арены и аванпоста есть нарисованная модель, остальные строит их скрипт.
@@ -26,7 +30,7 @@ static func build(id: String) -> Place:
 	if not ResourceLoader.exists(file): file = "res://scripts/arena/%s.gd" % id
 	var p := (load(file) as GDScript).new() as Place
 	p.id = id
-	p.title = LIST[id].title if has(id) else id
+	p.title = title_of(id)
 	p.name = "Place"
 	var model := "res://assets/models/%s.glb" % id
 	if ResourceLoader.exists(model):

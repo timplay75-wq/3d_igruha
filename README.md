@@ -10,6 +10,7 @@ RPG с магией. Пока это прототип боя «Дуэль маг
 
 | Версия | Дата | Что нового | |
 |---|---|---|---|
+| [0.18.2](https://github.com/timplay75-wq/3d_igruha/tree/v0.18.2) | 29.12.2026 | Шаман помогает гоблинам реже, а они сбегаются к нему в круг | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.18.1...v0.18.2) |
 | [0.18.1](https://github.com/timplay75-wq/3d_igruha/tree/v0.18.1) | 29.12.2026 | Шаман лечит гоблинов и приводит их в ярость | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.18.0...v0.18.1) |
 | [0.18.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.18.0) | 29.12.2026 | Гоблины с луком и с кинжалом, гоблин-шаман | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.17.1...v0.18.0) |
 | [0.17.1](https://github.com/timplay75-wq/3d_igruha/tree/v0.17.1) | 29.12.2026 | Новые гоблины в пещере и у телеги | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.17.0...v0.17.1) |

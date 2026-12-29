@@ -2,7 +2,7 @@ class_name ShamanBrain
 extends AIBrain
 ## Голова гоблина-шамана. Осторожный: держится далеко и за своими, щит поднимает при каждом случае, вблизи не дерётся.
 ## Берётся только за сильный огонь. Мелочь вспоминает, когда рядом почти никого не осталось.
-## Между огнём помогает своим: раненых вокруг лечит, целых приводит в ярость. Это тоже касты, и сорвать их можно так же.
+## Изредка помогает своим: раненых лечит, целых приводит в ярость, а гоблины на это время сбегаются к нему в круг. Это тоже касты, и сорвать их можно так же.
 ## Магу учился сам: целится хуже и не всегда смотрит, кто из своих стоит на дороге.
 
 const BIG: Array[int] = [Plan.FIREBALL, Plan.METEOR, Plan.PILLAR, Plan.FIREWALL]
@@ -15,13 +15,21 @@ var _past: Array[int] = []            ## что колдовал, последн
 var _heal_at := 0.0                   ## раньше этого снова лечить не станет
 var _rage_at := 0.0                   ## и злить тоже
 var _went := false                    ## каст помощи уже пошёл
+var _fires := 0                       ## сколько огня бросил с прошлой помощи
 
 func _ready() -> void:
 	super()
 	mage.spell_cast.connect(func(id: String) -> void:
-		if id == "goblin_heal": _heal_at = _now + _rng.randf_range(6.0, 9.0)
-		elif id == "goblin_rage": _rage_at = _now + Balance.RAGE_TIME + _rng.randf_range(4.0, 7.0))
-	mage.cast_broken.connect(func(_a: int) -> void: _heal_at = maxf(_heal_at, _now + 2.0); _rage_at = maxf(_rage_at, _now + 3.0))
+		if id not in HELP.values(): _fires += 1; return
+		_fires = 0
+		if id == "goblin_heal": _heal_at = _now + _rng.randf_range(20.0, 28.0) * Balance.SHAMAN_HELP_REST
+		else: _rage_at = _now + _rng.randf_range(26.0, 36.0) * Balance.SHAMAN_HELP_REST
+		_heal_at = maxf(_heal_at, _now + 10.0 * Balance.SHAMAN_HELP_REST)
+		_rage_at = maxf(_rage_at, _now + 10.0 * Balance.SHAMAN_HELP_REST))
+	mage.fireball_thrown.connect(func(_p: Projectile) -> void: _fires += 1)
+	mage.pillar_placed.connect(func(_p: FirePillar) -> void: _fires += 1)
+	# сорвали помощь: снова попробует не сразу
+	mage.cast_broken.connect(func(_a: int) -> void: if HELP.has(plan) or _went: _went = false; _heal_at = maxf(_heal_at, _now + 6.0); _rage_at = maxf(_rage_at, _now + 6.0))
 
 static func level() -> AILevel:
 	var l := AILevel.get_level(2, AILevel.School.FIRE, AILevel.Temper.CAREFUL)
@@ -42,7 +50,8 @@ func restart() -> void:
 	_past.clear()
 	_guard = 0.95
 	_heal_at = _now
-	_rage_at = _now + _rng.randf_range(1.0, 2.5)
+	_rage_at = _now + _rng.randf_range(3.0, 8.0)
+	_fires = Balance.SHAMAN_HELPS - 1                                 # первую помощь даёт после одного огненного
 
 func think(it: Intent, dt: float) -> void:
 	if foe and foe.alive():
@@ -66,23 +75,33 @@ func _price(p: Plan) -> float: return Balance.SHAMAN_HEAL_COST if p == Plan.HEAL
 
 ## Кому и чем помочь прямо сейчас.
 func _help() -> Plan:
-	if lesson.on() or drill == Drill.DODGE: return Plan.NONE
-	var kin := (mage as GoblinShaman).kin()
-	if Balance.SHAMAN_HEAL > 0.0 and _now >= _heal_at:
-		var lost := 0.0
-		for f in kin: lost += 1.0 - f.hp / f.hp_max
-		# ради одной царапины не колдует: двое ранены наполовину, или он сам, или остался всего один помощник
-		if lost >= (0.9 if kin.size() > 3 else 0.45) or mage.hp < mage.hp_max * 0.6: return Plan.HEAL
-	if Balance.RAGE_TIME > 0.0 and _now >= _rage_at and _lost < 2.0:
-		var calm := kin.filter(func(f: Fighter) -> bool: return f is Knight and not (f as Knight).raging()).size()
-		if calm >= mini(2, _own.size()) and calm > 0: return Plan.RAGE
+	if lesson.on() or drill == Drill.DODGE or _fires < Balance.SHAMAN_HELPS: return Plan.NONE
+	var kin := (mage as GoblinShaman).kin(Balance.SHAMAN_CALLS)       # считает и тех, кто только придёт
+	if Balance.SHAMAN_HEAL > 0.0 and _now >= _heal_at and _hurt(kin) and not _busy_with("goblin_heal"): return Plan.HEAL
+	if Balance.RAGE_TIME > 0.0 and _now >= _rage_at and _lost < 2.0 and _calm(kin) and not _busy_with("goblin_rage"): return Plan.RAGE
 	return Plan.NONE
+
+## Есть кого лечить: ранен он сам или видит раненых. Пока своих больше двух, ради одного не колдует, если тот не при смерти.
+func _hurt(kin: Array[Fighter]) -> bool:
+	if mage.hp < mage.hp_max * Balance.SHAMAN_HURT: return true
+	var others := kin.filter(func(f: Fighter) -> bool: return f != mage)
+	var hurt := others.filter(func(f: Fighter) -> bool: return f.hp < f.hp_max * Balance.SHAMAN_HURT)
+	return hurt.size() >= (2 if others.size() > 2 else 1) or hurt.any(func(f: Fighter) -> bool: return f.hp < f.hp_max * 0.3)
+
+## Есть кого злить: спокойных больше, чем тех, кто уже в ярости. Сам он в ярость не впадает и не в счёт.
+func _calm(kin: Array[Fighter]) -> bool:
+	var all := kin.filter(func(f: Fighter) -> bool: return f is Knight)
+	var mad := all.filter(func(f: Fighter) -> bool: return (f as Knight).raging()).size()
+	return all.size() - mad >= mini(2, _own.size()) and all.size() > mad * 2
+
+## Другой шаман рядом уже колдует то же самое.
+func _busy_with(id: String) -> bool: return _peers.any(func(m: Fighter) -> bool: return m is GoblinShaman and (m as Mage).casting != null and (m as Mage).casting.id == id)
 
 func _do_plan(it: Intent) -> void:
 	if HELP.has(plan):
 		var id: String = HELP[plan]
 		if mage.casting and mage.casting.id == id: _went = true
-		elif _went or plan_time > 0.8: _end_plan(0.2)
+		elif _went or plan_time > 0.8: _went = false; _end_plan(0.2)
 		else: it.set(id, true)
 	super(it)
 
@@ -90,7 +109,7 @@ func _begin(p: Plan) -> void:
 	super(p)
 	if HELP.has(p):
 		_went = false
-		if mage.mana > 70.0 or mage.shield: _raise_shield(1.2 * Balance.SHAMAN_SLOW)
+		if mage.mana > 70.0 or mage.shield: _raise_shield(1.5 * Balance.SHAMAN_SLOW)
 	# дважды подряд одно и то же не любит: хочет показать всё, что умеет
 	if p in lvl.taste:
 		_past.erase(p)

@@ -19,23 +19,24 @@ func bolts(id: String) -> int:
 	while k.alive() and n < 40: shoot(Projectile.Kind.BOLT); n += 1; await wait(0.35)
 	return n
 func _spear() -> void:
-	for id: Array in [["spear", 14.0, 8.0, 26.0], ["spear_strong", 19.0, 11.0, 34.0]]:
-		call_out(id[0]); var sk := k as SpearKnight
-		await place(2.9); await strike("swing"); await wait(1.4); check("%s: укол с 2,9 м: %.0f" % [id[0], own], near(own, id[1]))
-		await place(1.0); await strike("swing"); await wait(1.4); check("вплотную копьём не достать: %.0f" % own, own == 0.0)
-		await place(1.2); var from := h.global_position; await strike("bash"); await wait(1.2); check("щитом вплотную: %.0f, отбросил на %.1f м" % [own, from.distance_to(h.global_position)], near(own, id[2]) and from.distance_to(h.global_position) > 0.8)
-		await place(7.5); await strike("lunge"); await wait(0.5); var early := own; await wait(1.6); check("разбег с 7,5 м: %.0f, через полсекунды ещё %.0f" % [own, early], near(own, id[3]) and early == 0.0)
-		await place(4.0); await strike("lunge"); await wait(0.8); h.global_position.x = 3.0; var z0 := k.global_position.z; await wait(0.9); var went := k.global_position.z - z0; var open_ := not sk.guarding() and k.act == A.LUNGE
+	for id: Array in [["spear", "swing", 14.0, 8.0, 26.0], ["spear_strong", "flurry", 33.0, 13.0, 40.0]]:
+		call_out(id[0]); var sk := k as SpearKnight; var strong: bool = id[0] == "spear_strong"; var poke: String = id[1]; var run := k.blow(A.LUNGE)
+		await place(2.7); await strike(poke); await wait(0.45 if strong else 1.4); var first := own; await wait(1.0); check("%s: укол с 2,7 м: первый %.0f, всего %.0f" % [id[0], first, own], near(own, id[2]) and near(first, 11.0 if strong else 14.0))
+		await place(1.0); await strike(poke); await wait(1.4); check("вплотную: %.0f" % own, near(own, 33.0) if strong else own == 0.0)
+		await place(1.2); var from := h.global_position; await strike("bash"); await wait(1.2); check("щитом вплотную: %.0f, отбросил на %.1f м" % [own, from.distance_to(h.global_position)], near(own, id[3]) and from.distance_to(h.global_position) > 0.8)
+		await place(7.5); await strike("lunge"); await wait(0.5); var early := own; await wait(1.6); check("разбег с 7,5 м: %.0f, через полсекунды ещё %.0f" % [own, early], near(own, id[4]) and early == 0.0)
+		await place(8.0); await strike("lunge"); await wait(run.windup + 0.02); h.global_position.x += 1.7; await wait(0.8); check("шагнул вбок уже на разбеге: %.0f, доворачивает только сильный" % own, near(own, 40.0) if strong else own == 0.0)
+		await place(5.0, Vector3(0, 0, -6)); await strike("lunge"); await wait(run.windup + 0.02); var z0 := k.global_position.z; h.global_position.x += 4.5; await wait(run.lasts + 0.05); var went := k.global_position.z - z0; var open_ := not sk.guarding() and k.act == A.LUNGE
 		var t0 := k.clock; while k.act == A.LUNGE: await wait(0.05)
-		check("промахнулся: пронёсся ещё на %.1f м, открыт %s ещё %.1f с, мне %.0f" % [went, open_, k.clock - t0, own], went > 4.5 and open_ and k.clock - t0 > 0.6 and own == 0.0)
+		check("промахнулся: пронёсся на %.1f м, открыт %s ещё %.1f с, мне %.0f" % [went, open_, k.clock - t0, own], went > 6.0 and open_ and k.clock - t0 > 0.5 and own == 0.0)
 		var c0: Vector3 = duel.arena.covers[0]; var post := Vector3(c0.x, 0, c0.z); var way := -post.normalized()
-		await place(4.0); k.reset(post + way * (c0.y + 3.0), post); h.reset(post - way * (c0.y + 1.0), post); await strike("lunge"); await wait(1.45); check("в колонну: оглушён %s" % (k.act == A.STAGGER), k.act == A.STAGGER and own == 0.0)
-		var gone: bool = await swing_and("swing", 0.25, func() -> void: shoot(Projectile.Kind.BOLT), 2.6); check("на уколе открыт: снаряд сбил %s, ему %.0f" % [gone, pain], gone and near(pain, 9.0))
-		await place(2.6); q.reset(Vector3(0, 0, -0.55), Vector3(0, 0, 9)); await strike("swing"); await wait(1.4); check("прокалывает обоих: своему %.0f, мне %.0f" % [q.hp_max - q.hp, own], q.hp < q.hp_max and own > 0.0)
+		await place(4.0); k.reset(post + way * (c0.y + 3.0), post); h.reset(post - way * (c0.y + 1.0), post); await strike("lunge"); await wait(run.windup + 0.5); check("в колонну: оглушён %s" % (k.act == A.STAGGER), k.act == A.STAGGER and own == 0.0)
+		var gone: bool = await swing_and(poke, 0.25, func() -> void: shoot(Projectile.Kind.BOLT), 2.6); check("на уколе открыт: снаряд сбил %s, ему %.0f" % [gone, pain], gone and near(pain, 9.0))
+		await place(2.4); q.reset(Vector3(0, 0, -0.75), Vector3(0, 0, 9)); await strike(poke); await wait(1.4); check("прокалывает обоих: своему %.0f, мне %.0f" % [q.hp_max - q.hp, own], q.hp < q.hp_max and own > 0.0)
 	call_out("spear"); await place(6.0); k.hp = 1.0; check("обычный копьё не бросает", not (k as SpearKnight).can_throw())
 	call_out("spear_strong"); var s := k as SpearKnight; await place(7.0); var whole := s.can_throw(); k.hp = k.hp_max * 0.04; var last := s.can_throw(); await strike("throw"); await wait(1.6)
-	check("сильный бросает только еле живой: %s, %s; мне %.0f, копья больше нет" % [whole, last, own], not whole and last and near(own, 36.0) and not s.armed)
-	own = 0.0; await strike("swing"); await wait(0.3); check("без копья не колет", k.act == A.NONE)
+	check("сильный бросает только еле живой: %s, %s; мне %.0f, копья больше нет" % [whole, last, own], not whole and last and near(own, 40.0) and not s.armed)
+	own = 0.0; await strike("flurry"); await wait(0.3); check("без копья не колет", k.act == A.NONE)
 	await place(7.0); check("новый бой: копьё снова в руке", s.armed); h.shield = true; h.mana = 100.0; k.hp = 2.0; await strike("throw"); await wait(1.6); check("бросок ломает мана-щит: щит %s, маны %.0f" % [h.shield, h.mana], not h.shield)
 	print("  снарядов: копейщик %d, сильный %d (в щит)" % [await bolts("spear"), await bolts("spear_strong")])
 func _hammer() -> void:
@@ -57,13 +58,14 @@ func _hammer() -> void:
 func _marksman() -> void:
 	var n := await bolts("marksman"); check("сильный лучник: мана-снарядов %d" % n, n == 7)
 	call_out("marksman"); var a := k as Marksman; var out := []; a.loosed.connect(func(p: Arrow) -> void: out.append(p))
-	for c: Array in [["shot", 13.0, 1, 1.4], ["fan", 11.0, 3, 1.8], ["pierce", 34.0, 1, 2.4]]: await place(8.0); out.clear(); await strike(c[0]); await wait(c[3]); check("%s: стрел %d, мне %.0f" % [c[0], out.size(), own], out.size() == c[2] and near(own, c[1]))
+	for c: Array in [["shot", 13.0, 1, 1.4], ["fan", 11.0, 3, 1.8], ["pierce", 50.0, 1, 3.0]]: await place(8.0); out.clear(); await strike(c[0]); await wait(c[3]); check("%s: стрел %d, мне %.0f" % [c[0], out.size(), own], out.size() == c[2] and near(own, c[1]))
 	await place(8.0); h.global_position = k.global_position + Vector3(0, 0, 8.0).rotated(Vector3.UP, deg_to_rad(13.0)); turn = Vector3.ZERO; k.set_brain(Brain.new()); k.yaw = 0.0; k._set_act(A.FAN); await wait(1.6); check("веер бьёт и вбок: %.0f" % own, near(own, 11.0))
 	call_out("marksman"); a = k as Marksman; a.loosed.connect(func(p: Arrow) -> void: out.append(p))
-	await place(8.0); h.shield = true; h.mana = 100.0; await strike("pierce"); await wait(2.2); check("тяжёлая ломает мана-щит", not h.shield)
-	await place(9.0); await strike("pierce"); await wait(1.70); var b := shoot(Projectile.Kind.BOLT); await wait(0.6); check("тяжёлая прошибает мана-снаряд: мне %.0f, ему %.0f" % [own, pain], near(own, 34.0) and pain == 0.0 and not is_instance_valid(b))
-	await place(9.0); await strike("pierce"); await wait(1.70); shoot(Projectile.Kind.FIREBALL, 0.5); await wait(0.8); check("фаербол её останавливает: мне %.0f, ему %.0f" % [own, pain], own == 0.0 and pain > 0.0)
-	await place(5.5); await strike("pierce"); await wait(1.72); h._blow(); await wait(0.6); check("порыв её роняет: мне %.0f, ему %.0f" % [own, pain], own == 0.0 and pain < 5.0)
+	await place(8.0); h.shield = true; h.mana = 100.0; await strike("pierce"); await wait(2.9); check("тяжёлая ломает мана-щит", not h.shield)
+	await place(9.0); await strike("pierce"); await wait(2.30); var b := shoot(Projectile.Kind.BOLT); await wait(0.6); check("тяжёлая прошибает мана-снаряд: мне %.0f, ему %.0f" % [own, pain], near(own, 50.0) and pain == 0.0 and not is_instance_valid(b))
+	await place(9.0); await strike("pierce"); await wait(2.30); shoot(Projectile.Kind.FIREBALL, 0.5); await wait(0.8); check("фаербол её останавливает: мне %.0f, ему %.0f" % [own, pain], own == 0.0 and pain > 0.0)
+	await place(5.5); await strike("pierce"); await wait(2.32); h._blow(); await wait(0.6); check("порыв её роняет: мне %.0f, ему %.0f" % [own, pain], own == 0.0 and pain < 5.0)
+	await place(2.5); await strike("pierce"); await wait(1.0); k.intent.move = Vector2(0, -1); var at := k.global_position; var can := k.can_hop(); k._hop(); await wait(0.6); check("бросил тяжёлую и кувырнулся: %s, на %.1f м" % [can, at.distance_to(k.global_position)], can and at.distance_to(k.global_position) > 3.2)
 	check("снаряд сбивает долгий выстрел", await swing_and("pierce", 1.0, func() -> void: shoot(Projectile.Kind.BOLT), 6.0))
 func _thief() -> void:
 	var n := await bolts("thief"); var m := await bolts("thief_strong"); check("мана-снарядов: вор %d, сильный %d" % [n, m], n == 4 and m == 7)
@@ -75,9 +77,9 @@ func _thief() -> void:
 	check("два рывка подряд, третьего нет, снова через %.1f с" % pause, did == [true, true, false] and pause > 1.5 and pause < 3.0 and t.charges == 2)
 	call_out("thief_strong"); t = k as Thief
 	await place(1.4); await strike("swing"); await wait(0.4); var cut := own; h.set_brain(h.brain); await wait(4.5); check("яд: удар %.0f, потом ещё %.0f" % [cut, own - cut], near(cut, 7.0, 1.2) and own - cut > 6.0 and own - cut < 9.0)
-	await place(5.0); t.smoke_in = 0.0; await strike("smoke"); await wait(0.4); var gone_ := t.unseen(); await wait(1.2); var still := t.unseen(); await wait(0.8); check("дым: пропал %s, через секунду %s, потом виден %s" % [gone_, still, not t.unseen()], gone_ and still and not t.unseen() and not t.can_smoke())
+	await place(5.0); t.smoke_in = 0.0; await strike("smoke"); await wait(0.4); var gone_ := t.unseen(); await wait(3.4); var still := t.unseen(); await wait(1.0); check("дым: пропал %s, через 3,8 с %s, потом виден %s" % [gone_, still, not t.unseen()], gone_ and still and not t.unseen() and not t.can_smoke())
 	await place(1.4); t.smoke_in = 0.0; await strike("smoke"); await wait(0.4); await strike("swing"); check("замахнулся: снова виден", not t.unseen())
-	Balance.SMOKE_TIME = 0.0; await place(5.0); t.smoke_in = 0.0; check("правило «не прячется»", not t.can_smoke()); Balance.SMOKE_TIME = 2.0
+	Balance.SMOKE_TIME = 0.0; await place(5.0); t.smoke_in = 0.0; check("правило «не прячется»", not t.can_smoke()); Balance.SMOKE_TIME = 4.5
 ## Каждый со своей головой против стоящего героя, 14 секунд.
 func _heads() -> void:
 	for x: Knight in [k, q]: if x: x.appear(false); x.queue_free()

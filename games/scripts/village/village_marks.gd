@@ -16,6 +16,7 @@ class Number:
 	var color := Color.WHITE
 	var drips := false
 	var held := false
+	var lift := 0.0                          ## насколько подвинута вверх, чтобы не лечь на новую
 	var who: Dummy
 
 var life: VillageLife
@@ -54,6 +55,7 @@ func hit(h: Hit, dealt: float, who: Dummy) -> void:
 	n.at = who.global_position + Vector3.UP * 1.9
 	n.sum = dealt
 	n.drips = drips
+	for q in _numbers: if q.who == who and q.age < 0.45: q.lift += 34.0
 	n.held = h.held
 	n.side = randf_range(-46.0, 46.0) if not drips else 74.0
 	n.size = 30.0 if drips or h.held else clampf(34.0 + dealt * 0.7, 36.0, 74.0)
@@ -82,7 +84,7 @@ func _draw() -> void:
 	for q in _numbers:
 		var k := q.age / LIFE
 		var pop := 1.0 + 0.5 * maxf(0.0, 1.0 - q.age / 0.12)
-		var p := cam.unproject_position(q.at) + Vector2(q.side, -46.0 - 74.0 * (1.0 - pow(1.0 - k, 2.0)))
+		var p := cam.unproject_position(q.at) + Vector2(q.side, -46.0 - q.lift - 74.0 * (1.0 - pow(1.0 - k, 2.0)))
 		var s := "%d" % roundi(q.sum) if q.sum >= 1.0 else "%.1f" % q.sum if q.sum > 0.04 else "0"
 		_text(Look.BOLD, p, s + (" в щит" if q.held else ""), int(q.size * pop), Color(q.color, 1.0 - smoothstep(0.65, 1.0, k)), 8)
 	if _toast_t < 2.8 and not life.busy():

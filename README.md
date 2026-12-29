@@ -10,6 +10,7 @@ RPG с магией. Пока это прототип боя «Дуэль маг
 
 | Версия | Дата | Что нового | |
 |---|---|---|---|
+| [0.20.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.20.0) | 29.12.2026 | Дорога к деревне с засадами, бой в разрушенной деревне, мана-щит от лекаря и кузнец | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.19.0...v0.20.0) |
 | [0.19.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.19.0) | 29.12.2026 | Древо маны в «Древе навыков» и мана-рывок сквозь урон | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.18.2...v0.19.0) |
 | [0.18.2](https://github.com/timplay75-wq/3d_igruha/tree/v0.18.2) | 29.12.2026 | Шаман помогает гоблинам реже, а они сбегаются к нему в круг | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.18.1...v0.18.2) |
 | [0.18.1](https://github.com/timplay75-wq/3d_igruha/tree/v0.18.1) | 29.12.2026 | Шаман лечит гоблинов и приводит их в ярость | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.18.0...v0.18.1) |

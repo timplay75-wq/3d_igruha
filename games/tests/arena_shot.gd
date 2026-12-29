@@ -2,7 +2,7 @@ extends Node
 ## Снимает арену без боя: сверху целиком и с камеры игры из нескольких мест. Нужен только разработчику.
 ## xvfb-run -a godot --path . --resolution 1280x720 res://tests/arena_shot.tscn -- window map=divide out=/tmp/shots from=hero,-6:2,8:-3 t=1.0
 ## from: откуда смотрит камера игры (hero это место героя, иначе x:z); top=0 не снимать сверху; men=0 без фигур; t: сколько секунд боя прошло (ловушки едут); zoom=0.5 вдвое ближе
-var map := "divide"; var out := "/tmp/shots"; var from := "hero"; var top := true; var men := true; var t := 1.0; var tag := ""; var zoom := 1.0
+var map := "divide"; var out := "/tmp/shots"; var from := "hero"; var top := true; var men := true; var t := 1.0; var tag := ""; var zoom := 1.0; var day := 0.0
 var arena: Place; var cam := Camera3D.new()
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args():
@@ -16,6 +16,7 @@ func _ready() -> void:
 			"t": t = float(kv[1])
 			"tag": tag = kv[1]
 			"zoom": zoom = float(kv[1])
+			"day": day = float(kv[1])          # общая карта: 0 свет пещеры, 1 день
 	DirAccess.make_dir_recursive_absolute(out)
 	# на сборочной машине нет видеокарты: сглаживание и тени попроще
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
@@ -30,6 +31,7 @@ func _ready() -> void:
 	arena = Maps.build(map); add_child(arena)
 	print("построена за %d мс" % (Time.get_ticks_msec() - was))
 	arena.light_up(env.environment, moon)
+	if arena is OpenWorld: (arena as OpenWorld).shine(day, env.environment, moon)
 	var tris := 0
 	for m in arena.find_children("*", "MeshInstance3D", true, false): tris += (m as MeshInstance3D).mesh.get_faces().size() / 3
 	print("треугольников ", tris, ", ламп ", arena.find_children("*", "OmniLight3D", true, false).size())

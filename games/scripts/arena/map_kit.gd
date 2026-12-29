@@ -37,7 +37,7 @@ var floor_mid := Vector2.ZERO         ## середина колец
 var slab := 1.9                       ## размер плиты
 var cracked := 0.2                    ## доля треснувших
 var missing := 0.05                   ## доля выпавших
-var around := "earth"                 ## earth земля с холмами, abyss пропасть, lava море лавы, none
+var around := "earth"                 ## earth земля с холмами, abyss пропасть, lava море лавы, none, own своя
 var hills := 1.0                      ## высота холмов за стеной
 var trees := 14                       ## мёртвых деревьев за стеной
 var rocks := 70                       ## камней на земле за стеной
@@ -646,7 +646,7 @@ func finish() -> void:
 	if not on: return
 	_floor()
 	if around == "earth": _earth(false)
-	else:
+	elif around != "own":                                              # own: землю рисует сама карта
 		_earth(true)
 		cliff(arena.outline, false, 9.0 if around == "abyss" else 2.4, -0.05)
 	for p in arena.pits: cliff(p, true); kerb(p)

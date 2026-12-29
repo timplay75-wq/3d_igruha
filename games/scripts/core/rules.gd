@@ -457,6 +457,14 @@ const TABLE: Array[Array] = [
 		["раз в 2,4 с", {GOBLIN_HOP_EVERY = 2.4}],
 		["раз в 5 с", {GOBLIN_HOP_EVERY = 5.0}],
 		["не умеет", {GOBLIN_HOP_EVERY = 999.0}]], 0],
+	["hb_hp", KNIGHTS, "Мана-снарядов на хобгоблина", [
+		["10", {HOB_HP = 90.0}],
+		["7", {HOB_HP = 63.0}],
+		["14", {HOB_HP = 126.0}]], 0],
+	["hb_spin", KNIGHTS, "Хобгоблин крутится", [
+		["иногда", {HOB_SPINS = 0.28}],
+		["часто", {HOB_SPINS = 0.55}],
+		["никогда", {HOB_SPINS = 0.0}]], 0],
 	["st_shield", STYLE, "Идеальный щит", [
 		["0,15 с", {PERFECT_SHIELD = 0.15}],
 		["0,1 с, трудно", {PERFECT_SHIELD = 0.10}],

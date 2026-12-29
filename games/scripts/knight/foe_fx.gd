@@ -13,6 +13,7 @@ const CHARGED := Color(1.0, 0.76, 0.32)       ## заряженная стрел
 static func warm(at: Vector3) -> void:
 	Fx._add(arrow_model(), at)
 	Fx._add(spear_model(), at)
+	Fx._add(stone_model(), at)
 	smoke(at)
 	for m: Array in [[aim_mesh(), Fx.mat(SH_AIM)], [aim_mesh(), Fx.mat(SH_QUAKE)], [aim_mesh(), Fx.mat(ThiefVisual.SH_GHOST)], [_tail_mesh(), _tail_mat()]]:
 		var n := MeshInstance3D.new()
@@ -151,6 +152,56 @@ static func spear_model() -> Node3D:
 	return root
 
 static func heat_of(p: Arrow) -> int: return 1 if p.lit else -1 if p.iced else 0
+
+## Булыжник, чуть приплюснутый. n: который из трёх.
+static func stone_model(n := 0) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = Fx.shared("goblin_stone", func() -> SphereMesh: var s := SphereMesh.new(); s.radius = 0.12; s.height = 0.21; s.radial_segments = 6; s.rings = 3; return s)
+	m.material_override = Fx.shared("goblin_stone_mat", func() -> StandardMaterial3D: return plain(Color(0.62, 0.64, 0.70), 0.22))
+	m.basis = Basis.from_euler(Vector3(0.7 * n, 1.9 * n, 0.4)) * Basis.from_scale(Vector3(1.15, 0.90, 1.0))
+	return m
+
+## Камень летит дугой и крутится. Рисуется отдельно от стрелы: сам снаряд по-прежнему идёт прямо на высоте груди.
+static func stone(p: Arrow, far: float) -> void:
+	var root := Node3D.new()
+	p.add_child(root)
+	root.add_child(stone_model(randi() % 3))
+	var tail := MeshInstance3D.new()
+	tail.mesh = _tail_mesh()
+	tail.material_override = Fx.shared("stone_tail_mat", func() -> ShaderMaterial: return Fx.mat(Fx.SH_BOLT, {color = Color(0.72, 0.74, 0.80), energy = 0.7}))
+	tail.basis = Basis.looking_at(p.vel.normalized()) * Basis.from_scale(Vector3(1.3, 1.0, 0.45))
+	tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.add_child(tail)
+	var high := 0.08 * far
+	var from := p.global_position
+	var axis := p.vel.normalized().cross(Vector3.UP)
+	var tw := root.create_tween()
+	tw.tween_method(func(k: float) -> void:
+		if not is_instance_valid(p): return
+		var q := clampf(Place.flat(p.global_position - from).length() / maxf(far, 0.1), 0.0, 2.0)
+		# развёрнутый порывом летит назад уже прямо
+		var y := 0.0 if p.source is Mage else maxf(4.0 * high * q * (1.0 - q), 0.12 - Balance.CHEST)
+		root.position.y = y
+		tail.position.y = y
+		root.basis = Basis(axis, -k * 14.0), 0.0, 6.0, 6.0)
+	p.turned.connect(func() -> void: Fx._turned(p))
+	p.burst.connect(func(at: Vector3, normal: Vector3, target: Fighter) -> void:
+		var hit := at + Vector3.UP * root.position.y
+		if target == null and not p.snapped and not p.eaten:
+			# упал и откатился
+			var m := stone_model(1)
+			Fx._add(m, Vector3(hit.x, 0.09, hit.z))
+			m.create_tween().tween_property(m, "position", m.position + Place.flat(normal if normal.y < 0.5 else p.vel).normalized() * 0.5, 0.45).set_ease(Tween.EASE_OUT)
+			Fx._die(m, 4.0)
+			Fx.dust(hit, normal, 5, 2.0, 0.6, 0.4)
+			return
+		Fx.sparks(hit, normal, Color(0.80, 0.80, 0.84), 12, 5.0, 80.0, 1.0, 0.4, 12.0)
+		Fx.dust(hit, normal, 5, 2.2, 0.6, 0.35))
+
+## Дубина раскрученного хобгоблина прошла треть круга серединой в сторону way.
+static func whirl(who: Fighter, way: Vector3, reach: float, time: float) -> void:
+	Fx._steel(who.global_position + Vector3.UP * 1.0 * who.tall(), Basis.looking_at(way) * Basis.from_scale(Vector3(-1.0, 1.0, 1.0)), reach, 62.0, time, 1.3)
+	Fx.dust(who.global_position + way * reach * 0.7 + Vector3.UP * 0.1, way.cross(Vector3.UP), 3, 3.0, 0.8, 0.45)
 
 static func _model_of(p: Arrow) -> Node3D:
 	if p.act == Knight.Act.THROW: return spear_model()

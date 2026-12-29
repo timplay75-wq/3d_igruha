@@ -10,6 +10,7 @@ RPG с магией. Пока это прототип боя «Дуэль маг
 
 | Версия | Дата | Что нового | |
 |---|---|---|---|
+| [0.18.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.18.0) | 29.12.2026 | Гоблины с луком и с кинжалом, гоблин-шаман | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.17.1...v0.18.0) |
 | [0.17.1](https://github.com/timplay75-wq/3d_igruha/tree/v0.17.1) | 29.12.2026 | Новые гоблины в пещере и у телеги | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.17.0...v0.17.1) |
 | [0.17.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.17.0) | 29.12.2026 | Пещера без дыр в стенах, хобгоблин и гоблин с камнями | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.16.0...v0.17.0) |
 | [0.16.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.16.0) | 29.12.2026 | Гоблины в пещере и у телеги, спасённый лекарь даёт первое зелье | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.15.0...v0.16.0) |

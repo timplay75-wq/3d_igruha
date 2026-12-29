@@ -23,14 +23,83 @@ func _walk(duel: Duel) -> void:
 	duel.next()
 	await get_tree().physics_frame
 	ok("начинает у лагеря и без сцены", h.alive() and h.control and not j.busy() and BuiltArena.v2(h.global_position).distance_to(OpenWorld.CHECK) < 0.5)
-	b.to = BuiltArena.v3(OpenWorld.CART + Vector2(-3.0, 1.5))
+	await _raid(duel, b)
+
+func _kill(duel: Duel, list: Array[Fighter]) -> void:
+	for f in list: f.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, duel.hero, f.chest()))
+	await get_tree().physics_frame
+func _calm(duel: Duel) -> bool: return duel.enemies().size() == 8 and duel.enemies().all(func(f: Fighter) -> bool: return f.alive() and duel.journey.bands.calm(f))
+
+## Трое в лагере, засада у телеги, лекарь и первое зелье.
+func _raid(duel: Duel, b: Goer) -> void:
+	var h := duel.hero; var j := duel.journey; var w := duel.arena as OpenWorld; var q := j.bands
+	b.to = h.global_position
+	for i in 150: await get_tree().physics_frame
+	ok("восемь гоблинов, все спокойны", _calm(duel) and not duel.enemies().any(duel.shown))
+	ok("трое сидят у огня", q.camp.foes.size() == 3 and q.camp.foes.all(func(f: Fighter) -> bool: return (f as Goblin).seated == 1.0 and f.global_position.distance_to(BuiltArena.v3(OpenWorld.CAMP)) < 2.4))
+	ok("издалека купол молчит", w.ward._hits.is_empty() and w.ward.up)
+	b.to = BuiltArena.v3(OpenWorld.CAMP + Vector2(-0.5, 4.5))
+	h.endless_hp = true
+	for i in 120 * 6:
+		await get_tree().physics_frame
+		if q.camp.foes.all(func(f: Fighter) -> bool: return q.camp.garrison.mood_of(f) == Garrison.Mood.FIGHT): break
+	ok("заметили и встали", q.camp.garrison.alarm and q.camp.foes.all(func(f: Fighter) -> bool: return q.camp.garrison.mood_of(f) == Garrison.Mood.FIGHT))
+	ok("у телеги о нём не знают", not q.cart.garrison.alarm and q.cart.foes.all(q.calm))
+	var hurt := [0.0]
+	h.hurt.connect(func(_x: Hit, d: float) -> void: hurt[0] += d)
+	for i in 120 * 5: await get_tree().physics_frame
+	ok("дерутся", hurt[0] > 0.0)
+	h.endless_hp = false
+	h.hp = 30.0
+	await _kill(duel, q.camp.foes)
+	ok("победой это не считается", duel.state == Duel.State.FIGHT and h.control)
+	ok("по пять монет", Purse.coins == 15)
+	b.to = BuiltArena.v3(OpenWorld.CAMP + Vector2(-1.0, 1.2))
+	for i in 120 * 6: await get_tree().physics_frame
+	ok("у костра зажило: %d" % h.hp, h.hp == h.hp_max)
+	b.to = BuiltArena.v3(Vector2(46.5, -40.6))
 	var glare := 0.0
 	for i in 120 * 40:
 		await get_tree().physics_frame
 		glare = maxf(glare, j.day - j.eye)
-		if h.global_position.distance_to(b.to) < 0.8: break
-	ok("вышел к телеге", h.global_position.distance_to(b.to) < 0.8)
+		if h.global_position.distance_to(b.to) < 0.8 and j.eye > 0.99: break
 	ok("на выходе слепит, потом проходит", glare > 0.5 and j.eye > 0.99 and j.day > 0.99)
+	var blows := [0]
+	for f in q.cart.foes: (f as Knight).blow_fell.connect(func(_a: Knight.Act) -> void: blows[0] += 1)
+	for i in 120 * 6: await get_tree().physics_frame
+	ok("ломают купол, героя не видят: %d ударов" % blows[0], blows[0] >= 6 and q.cart.foes.all(q.calm) and w.ward.up)
+	ok("у купола стоят на местах", range(3).all(func(i: int) -> bool: return q.cart.foes[i].global_position.distance_to(BuiltArena.v3(OpenWorld.CART_FOES[i])) < 0.9))
+	ok("с лекарем пока не поговорить", duel.village.on and w.folk[0].reach == 0.0)
+	h.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, null, h.chest()))
+	for i in 30: await get_tree().physics_frame
+	b.to = BuiltArena.v3(OpenWorld.CHECK)
+	duel.next()
+	for i in 90: await get_tree().physics_frame
+	ok("погиб: снова перед лагерем, все на местах", _calm(duel) and h.potions == 0 and h.alive() and BuiltArena.v2(h.global_position).distance_to(OpenWorld.CHECK) < 1.0)
+	b.to = BuiltArena.v3(OpenWorld.CART + Vector2(1.9, 3.0))
+	h.global_position = b.to
+	await _kill(duel, q.cart.foes)
+	ok("отбил лекаря, лагерь ещё цел", q.saved and not w.ward.up and q.camp.foes.all(func(f: Fighter) -> bool: return f.alive()))
+	for i in 10: await get_tree().process_frame
+	ok("можно поговорить", duel.village.near == w.folk[0])
+	duel.village.meet(w.folk[0])
+	ok("говорит", duel.village.busy() and duel.village.talk.visible)
+	duel.village._go(0); duel.village._go(0)
+	ok("первое зелье, одно", h.potions == 1 and h.potions_max == 1 and duel.village._line == "given")
+	duel.village._go(1)
+	ok("разговор окончен", not duel.village.busy())
+	duel.village.meet(w.folk[0])
+	ok("второго не даст", duel.village._line == "after" and not str(Talks.line("healer", "after")).contains("flask"))
+	duel.village.stop_talk()
+	h.hp = 20.0
+	Input.action_press("potion")
+	for i in 240: await get_tree().physics_frame
+	Input.action_release("potion")
+	h.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, null, h.chest()))
+	for i in 30: await get_tree().physics_frame
+	duel.next()
+	for i in 5: await get_tree().physics_frame
+	ok("после спасения гоблинов нет, зелье с ним", duel.enemies().is_empty() and h.potions == 1 and h.alive() and h.global_position.distance_to(w.ward.global_position) < 8.0)
 
 class Goer extends Brain:
 	var map: Place; var to := Vector3.ZERO; var way: PackedVector2Array; var i := 0
@@ -45,7 +114,7 @@ class Goer extends Brain:
 func _ready() -> void:
 	ok("обычная игра", Story.on)
 	ok("свои файлы", Story.file("purse") == "user://story_purse.cfg")
-	ok("монет нет", Purse.coins == 0)
+	Purse.keeps = false
 	var roster := FileAccess.get_file_as_bytes(Settings.ROSTER_PATH)
 	var c := ConfigFile.new(); c.load(Settings.PATH); c.set_value("game", "level", 3); c.save(Settings.PATH)
 	Settings.save(); Settings.save_rules(); Settings.save_kit(); Settings.save_roster()
@@ -67,6 +136,7 @@ func _ready() -> void:
 	get_viewport().push_input(key)
 	await get_tree().physics_frame
 	ok("клавиша её пропускает", h.control and not j.busy() and duel.hud.visible and duel.camera.hold == 0.0)
+	ok("монет нет", Purse.coins == 0)
 	ok("маны 100", h.mana_max() == 100.0)
 	ok("зелий нет", h.potions == 0)
 	ok("один скилл", Kit.slots.filter(func(q: String) -> bool: return q != "") == ["bolt"])
@@ -89,5 +159,8 @@ func _ready() -> void:
 	duel.menu._quit_to_title()
 	await get_tree().process_frame
 	ok("снова заставка", duel.state == Duel.State.TITLE and duel.menu.page == "title" and not get_tree().paused)
+	duel.menu._play()
+	for i in 5: await get_tree().physics_frame
+	ok("новая игра забывает прежнюю", Purse.coins == 0 and duel.hero.potions == 0 and not duel.journey.bands.saved and duel.enemies().size() == 8)
 	print("итог: %d из %d" % [n - bad, n])
 	get_tree().quit()

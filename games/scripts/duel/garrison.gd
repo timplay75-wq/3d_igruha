@@ -54,6 +54,9 @@ var guards: Array[Guard] = []
 var alarm := false                    ## о герое знают все
 var awake := false                    ## тренировка: знают с самого начала и на посты не возвращаются
 var clock := 0.0
+var land := Callable()                 ## land(точка героя) -> bool: своя земля этой стражи. Пусто: спрашивает карту
+var sight := 1.0                      ## во сколько раз дальше обычного видит
+var pastime := Callable()             ## pastime(пост, Intent): чем занят, пока спокоен
 var _by := {}                         ## боец -> его пост
 var _heard := {}                      ## чьи сигналы уже слушаем
 var _away := 0.0                      ## сколько герой за пределами охраняемой земли
@@ -122,7 +125,7 @@ static func _yaw(to: Vector3) -> float: return atan2(to.x, to.z)
 func _physics_process(dt: float) -> void:
 	if guards.is_empty() or not hero.alive() or not hero.control: return
 	clock += dt
-	_away = 0.0 if Place.now.guarded(hero.global_position) else _away + dt
+	_away = 0.0 if _on_land() else _away + dt
 	_out = 0.0 if Place.now.at_lair(hero.global_position) else _out + dt
 	for g in guards:
 		if not g.who.alive() or not g.who.control: continue
@@ -144,7 +147,7 @@ func _physics_process(dt: float) -> void:
 ## Присматривается: вблизи узнаёт почти сразу, издалека за секунду.
 func _peer(g: Guard, dt: float) -> void:
 	if not g.sees: g.doubt = maxf(0.0, g.doubt - dt * 0.6); return
-	var far := _off(g).length() / (MAGE_SEES if g.who is Mage else SEES)
+	var far := _off(g).length() / _reach(g)
 	var takes := lerpf(PEERS.x, PEERS.y, clampf(far * 1.3 - 0.3, 0.0, 1.0)) * (0.5 if alarm else 1.0)
 	# маг встаёт, когда и герою его хорошо видно: вставать за краем экрана незачем
 	if g.sits and _unseen(g): takes = 4.0
@@ -154,10 +157,12 @@ func _peer(g: Guard, dt: float) -> void:
 func _sees(g: Guard) -> bool:
 	var off := _off(g)
 	var far := off.length()
-	if far > (MAGE_SEES if g.who is Mage else SEES): return false
+	if far > _reach(g): return false
 	if far > FEELS and rad_to_deg(g.who.facing().angle_to(off)) > CONE and g.mood == Mood.CALM: return false
 	return not Combat.wall_between(hero, g.who.global_position + Vector3.UP * (1.65 - 0.4 * g.seat), hero.global_position + Vector3.UP * 1.6)
 
+func _reach(g: Guard) -> float: return (MAGE_SEES if g.who is Mage else SEES) * sight
+func _on_land() -> bool: return land.call(hero.global_position) if land.is_valid() else Place.now.guarded(hero.global_position)
 func _off(g: Guard) -> Vector3: return Place.flat(hero.global_position - g.who.global_position)
 func _unseen(g: Guard) -> bool:
 	var view: Callable = (g.who.brain as AIBrain).view if g.who.brain is AIBrain else Callable()
@@ -258,7 +263,8 @@ func _order(it: Intent, _dt: float, g: Guard) -> bool:
 	var look := (g.watch - g.home).normalized().rotated(Vector3.UP, sin(clock * 0.7 + g.home.x * 1.7) * 0.10 * (1.0 - g.seat))
 	if g.mood == Mood.CALM and g.doubt > 0.25 and g.seat <= 0.0: look = _off(g).normalized()
 	it.aim = g.who.chest() + look * 5.0
-	if g.who is Knight: _walk(it, g, 0.5)                              # столкнули с места: возвращается
+	if g.who is Knight and _walk(it, g, 0.5): return true               # столкнули с места: возвращается
+	if pastime.is_valid() and g.mood == Mood.CALM: pastime.call(g, it)
 	return true
 
 ## Шаг к своему посту. false: уже на месте, ближе near метров.
@@ -284,7 +290,7 @@ func noise(at: Vector3, loud: float) -> void:
 func _hear(f: Fighter) -> void:
 	if _heard.has(f): return
 	_heard[f] = true
-	f.hurt.connect(func(_h: Hit, _d: float) -> void: _on_hurt(f))
+	f.hurt.connect(func(h: Hit, _d: float) -> void: if not pastime.is_valid() or h.source == null or f.against(h.source): _on_hurt(f))
 	f.died.connect(func(_h: Hit) -> void: _on_died(f))
 	var m := f as Mage
 	if m == null: return

@@ -6,6 +6,8 @@ class_name Story
 ## С чем герой начинает. Пустая строка: на этом месте пока ничего нет. Щит на той же клавише, что в мастерской.
 const START: Array[String] = ["bolt", "", "", "", ""]
 
+static var potions := 0               ## сколько зелий герою уже подарили: столько у него в начале каждой попытки
+
 static var on := OS.get_cmdline_user_args().has("play")
 
 static func file(what: String) -> String: return "user://%s%s.cfg" % ["story_" if on else "", what]

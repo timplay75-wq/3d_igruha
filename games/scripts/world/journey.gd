@@ -17,6 +17,7 @@ var t := 0.0
 var checked := false                  ## дошёл до лагеря: погибнет, начнёт оттуда
 var stumbled := false
 var wet := 0.0
+var bands := Bands.new()              ## гоблины и тот, кого от них спасают
 var day := 0.0                        ## сколько света вокруг
 var eye := 0.0                        ## к какому свету привыкли глаза
 
@@ -34,6 +35,8 @@ var _rubble: Array[Array] = []
 func setup(d: Duel, face: CanvasLayer) -> void:
 	duel = d
 	hero = d.hero
+	add_child(bands)
+	bands.setup(d, face)
 	for r: ColorRect in [_glare, _lids]:
 		r.set_anchors_preset(Control.PRESET_FULL_RECT)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -47,18 +50,29 @@ func setup(d: Duel, face: CanvasLayer) -> void:
 func on() -> bool: return is_instance_valid(world) and world == duel.arena and duel.state != Duel.State.TITLE
 func busy() -> bool: return scene != Scene.NONE
 
+## Игра с самого начала: всё, что герой успел, забыто.
+func forget() -> void:
+	checked = false
+	stumbled = false
+	Story.potions = 0
+	Purse.coins = 0
+	duel.hud._coins = 0                                                # иначе экран покажет, будто их отняли
+	Purse.save()
+	bands.saved = false
+
 ## Герой выходит на карту. fresh: игра с самого начала, иначе ещё одна попытка.
 func begin(fresh: bool) -> void:
 	world = duel.arena as OpenWorld
 	if world == null: return
 	_stop_scene()
 	_listen()
-	if fresh: checked = false; stumbled = false
 	if checked:
-		hero.reset(BuiltArena.v3(OpenWorld.CHECK), BuiltArena.v3(OpenWorld.CAMP))
+		if bands.saved: hero.reset(BuiltArena.v3(OpenWorld.CART + Vector2(-3.4, 1.8)), BuiltArena.v3(OpenWorld.CART_FRIEND))
+		else: hero.reset(BuiltArena.v3(OpenWorld.CHECK), BuiltArena.v3(OpenWorld.CAMP))
 		hero.visual().reset()
 		wet = 0.0
 	else: wet = 1.0
+	bands.begin(world)
 	_shine(0.0)
 	eye = 0.0
 	if fresh: _start(Scene.WAKE)
@@ -66,6 +80,7 @@ func begin(fresh: bool) -> void:
 ## Ушёл на заставку.
 func stop() -> void:
 	_stop_scene()
+	bands.stop()
 	for n: AudioStreamPlayer3D in _loops.values(): if is_instance_valid(n): n.volume_linear = 0.0
 	Sfx.breeze(1.0)
 	_glare.hide()

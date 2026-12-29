@@ -16,10 +16,12 @@ const CHECK := Vector2(15.9, -33.4)    ## отсюда начинаешь зан
 const MOUTH := 30.6                    ## x, где кончается пещера
 const MIDDLE := -41.5                  ## z середины луга: севернее склон вверх, южнее вниз
 const CART := Vector2(60.5, -43.2)     ## разбитая телега
-## Где встанут гоблины: трое в лагере, потом засада у телеги.
-const CAMP_FOES: Array[Vector2] = [Vector2(13.4, -42.6), Vector2(17.6, -44.0), Vector2(19.0, -40.0)]
-const CART_FOES: Array[Vector2] = [Vector2(57.0, -41.4), Vector2(58.6, -45.4), Vector2(63.6, -45.0), Vector2(64.2, -40.6), Vector2(61.4, -39.2)]
-## Кого там надо спасти.
+## Гоблины. В лагере трое сидят на брёвнах у костра.
+const CAMP_FOES: Array[Vector2] = [Vector2(14.6, -40.3), Vector2(17.7, -41.0), Vector2(15.4, -43.4)]
+## У телеги первые трое колотят по куполу, четвёртый сторожит тропу, пятый роется в грузе.
+const CART_FOES: Array[Vector2] = [Vector2(64.15, -42.15), Vector2(62.3, -40.65), Vector2(62.6, -44.15), Vector2(57.0, -41.4), Vector2(58.0, -45.5)]
+const BEATS := 3
+## Кого там надо спасти: лекарь сидит под куполом своего амулета.
 const CART_FRIEND := Vector2(62.4, -42.4)
 
 const STREAM: Array[Vector2] = [Vector2(6.0, -10.2), Vector2(5.4, -7.0), Vector2(3.6, -5.2), Vector2(0.2, -4.35), Vector2(-3.6, -4.1), Vector2(-7.0, -3.0), Vector2(-9.6, -2.3), Vector2(-13.0, -1.8)]
@@ -33,7 +35,14 @@ var veil: ShaderMaterial              ## сияние в устье, пока г
 var gloom: ShaderMaterial             ## и темнота внутри, пока он снаружи
 var _day := 0.0
 
+var ward: Ward                        ## купол над лекарем
+
 func calm(_p: Vector3) -> bool: return false
+## Куда смотрят гоблины: в огонь, на лекаря, на тропу, в груз.
+func watch(p: Vector3) -> Vector3:
+	if p.x < 30.0: return v3(CAMP)
+	if v2(p).distance_to(CART_FOES[3]) < 0.6: return p + Vector3(-5, 0, 1.0)
+	return v3(CART + Vector2(-1.6, -0.9)) if v2(p).distance_to(CART_FOES[4]) < 0.6 else v3(CART_FRIEND)
 
 ## 0 в пещере, 1 под открытым небом.
 func day_at(p: Vector2) -> float: return smoothstep(29.6, 32.4, p.x + 0.8 * kit._noise.get_noise_2d(p.x * 1.4, p.y * 1.4))
@@ -190,8 +199,10 @@ func _fall(top: Vector3, wide: float, side: Vector3, push: Vector3) -> void:
 # ------------------------------------------------------------ лагерь у выхода
 func _camp() -> void:
 	art.trunk(Vector2(10.6, -39.0), 0.5)
-	solid_round(CAMP, 0.55)
-	covers.pop_back()
+	# через костёр не пройти, но видно и снаряды летят
+	var half := Vector2(0.3, 0)
+	lows.append([CAMP - half, CAMP + half, 0.9])
+	_shape(_low_body, Vector3(0.95, TALL, 0.95), CAMP, 0.0)
 	_tent(Vector2(12.0, -45.0), 24.0)
 	for q: Vector2 in [Vector2(19.9, -45.6), Vector2(20.8, -45.0), Vector2(21.3, -44.0)]: _barrel(q)
 	_crate(Vector2(18.6, -46.2), 0.85, 8.0); _crate(Vector2(17.5, -46.5), 0.7, -14.0)
@@ -288,6 +299,10 @@ func _veil(rows: Array, y: float, rise: float, c: Color, energy: float) -> Shade
 # ------------------------------------------------------------ луг на склоне
 func _meadow() -> void:
 	_wreck()
+	_person("healer", CART_FRIEND, -100.0)
+	ward = Ward.new()
+	ward.position = v3(CART_FRIEND)
+	add_child(ward)
 	for q: Array in [[Vector2(43.5, -43.6), 0.8], [Vector2(53.5, -36.6), 0.75], [Vector2(69.0, -47.0), 1.1]]: boulder(q[0], q[1])
 	# дальше тропа завалена: там мир ещё не построен
 	for q: Array in [[Vector2(75.4, -44.4), 1.5], [Vector2(75.2, -42.0), 1.2], [Vector2(75.6, -39.8), 1.4]]: boulder(q[0], q[1])

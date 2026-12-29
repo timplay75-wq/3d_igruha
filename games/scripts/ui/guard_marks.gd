@@ -10,6 +10,7 @@ var garrison: Garrison
 var trophy: Trophy
 var camera: Camera3D
 var hero: Mage
+var cry := ""                         ## чем поднимают тревогу. Пусто: трубят в рог
 var hint := ""                        ## подсказка внизу, пока не уберут
 var dark := 0.0                       ## затемнение всего экрана
 var _flash := {}                      ## боец -> сколько ещё горит знак после крика
@@ -24,7 +25,8 @@ func setup(g: Garrison, t: Trophy, cam: Camera3D, who: Mage) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	g.noticed.connect(func(f: Fighter) -> void: Sfx.play("notice", f.chest(), 2.0))
 	g.alarmed.connect(func(f: Fighter) -> void:
-		Sfx.flat("horn", -2.0)
+		if cry == "": Sfx.flat("horn", -2.0)
+		else: Sfx.play(cry, f.chest(), 5.0, 1.45)
 		Fx.ring(f.global_position, 4.0, RED, 0.7, 2.4)
 		for q in g.guards: if q.who.alive() and not q.housed: _flash[q.who] = 1.1)
 

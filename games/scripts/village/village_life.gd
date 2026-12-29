@@ -1,15 +1,18 @@
 class_name VillageLife
 extends Node
 ## Жизнь в мирном месте (Place.peaceful): магия и кулаки работают только на площадке, рядом с жителем можно поговорить, из разговора попасть в лавку.
-## На картах, где воюют, ничего не делает.
+## Где воюют, но есть жители (общая карта), остаётся только разговор.
 
 const ON_FIGURE := 95.0               ## на столько точек от фигуры жителя щелчок ещё считается щелчком по нему
+
+signal gift(from: Villager)            ## житель отдал зелье
 
 var duel: Duel
 var marks := VillageMarks.new()
 var talk := TalkBox.new()
 var shop := Shop.new()
-var on := false                       ## герой сейчас в мирном месте
+var on := false                       ## здесь есть с кем говорить
+var mild := false                     ## и это мирное место: магия под запретом
 var inside := false                   ## он на площадке: магия действует
 var near: Villager                    ## с кем можно заговорить
 var _with: Villager                   ## с кем разговор
@@ -30,11 +33,12 @@ func setup(d: Duel, screen: Node, under: Node) -> void:
 ## Все расставлены.
 func begin() -> void:
 	stop_talk()
-	on = Place.now.peaceful
+	mild = Place.now.peaceful
+	on = mild or not Place.now.folk.is_empty()
 	marks.visible = on
 	marks.clear()
 	near = null
-	inside = false
+	inside = not mild
 	duel.hero.orders = _order if on else Callable()
 	if not on: return
 	for v in Place.now.folk: v.guest = duel.hero
@@ -43,7 +47,7 @@ func begin() -> void:
 ## Герой занят разговором или лавкой.
 func busy() -> bool: return _with != null
 ## Магия под ним сейчас не действует.
-func quiet() -> bool: return on and not inside
+func quiet() -> bool: return mild and not inside
 
 # ------------------------------------------------------------ что герою можно
 func _order(it: Intent, dt: float) -> bool:
@@ -73,7 +77,7 @@ func _drop_magic() -> void:
 	if h.mode != Mage.Mode.NONE: h.set_mode(Mage.Mode.NONE)
 
 func _physics_process(dt: float) -> void:
-	if not on: return
+	if not mild: return
 	_asked = maxf(0.0, _asked - dt)
 	var now := not Place.now.calm(duel.hero.global_position)
 	if now != inside:
@@ -118,7 +122,7 @@ func _points_at(v: Villager) -> bool:
 func meet(v: Villager) -> void:
 	_with = v
 	duel.hud.say("", "", 0.0)
-	_say("hello")
+	_say(v.greets)
 
 func _say(id: String) -> void:
 	var q := Talks.line(_with.id, id) if _with else {}
@@ -140,6 +144,9 @@ func _go(i: int) -> void:
 			stop_talk()
 			Settings.map = to.get_slice(":", 1)
 			duel.start()
+		"!flask":
+			gift.emit(_with)
+			_say("given")
 		"!map": stop_talk(); duel.pause("map")
 		"!magic": stop_talk(); duel.pause("magic")
 		_: stop_talk()

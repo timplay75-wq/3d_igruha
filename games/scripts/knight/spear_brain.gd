@@ -1,6 +1,6 @@
 class_name SpearBrain
 extends KnightBrain
-## Голова копейщика: держит героя на длине копья, от подошедшего пятится и бьёт щитом.
+## Голова копейщика: держит героя на длине копья, от подошедшего пятится и бьёт щитом. Сильный вместо этого колет серией.
 
 func _spear() -> SpearKnight: return me as SpearKnight
 
@@ -17,7 +17,11 @@ func _strike(it: Intent) -> void:
 		it.throw = true
 		squad.strikes(me, Knight.Act.THROW)
 		return
-	var close: bool = _gap() < float(me.blow(Knight.Act.SWING).near) + 0.15
+	if me.hard_blow() == Knight.Act.FLURRY:
+		_next = Knight.Act.FLURRY
+		super(it)
+		return
+	var close: bool = _gap() < float(me.blow(Knight.Act.SWING).get("near", 0.75)) + 0.15
 	_next = Knight.Act.BASH if close or not _spear().armed else Knight.Act.SWING
 	# вплотную отдыхать некогда
 	if close: _rest = minf(_rest, 0.25)

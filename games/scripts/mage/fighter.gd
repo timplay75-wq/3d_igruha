@@ -132,7 +132,7 @@ func _upkeep(dt: float) -> void:
 	_burn_tick -= dt
 	if _burn_tick > 0.0: return
 	_burn_tick = 0.25
-	var h := Hit.make(Hit.Kind.BURN, Balance.BURN_DPS * 0.25, _burn_src, chest())
+	var h := Hit.make(Hit.Kind.BURN, Balance.BURN_DPS * 0.25, _burn_src if is_instance_valid(_burn_src) else null, chest())
 	h.breaks_cast = false
 	take_hit(h)
 
@@ -142,7 +142,7 @@ func _suffer(dt: float) -> void:
 	_poison_tick -= dt
 	if _poison_tick > 0.0: return
 	_poison_tick = Balance.POISON_TICK
-	var h := Hit.make(Hit.Kind.POISON, Balance.POISON_DPS * Balance.POISON_TICK, _poison_src, chest())
+	var h := Hit.make(Hit.Kind.POISON, Balance.POISON_DPS * Balance.POISON_TICK, _poison_src if is_instance_valid(_poison_src) else null, chest())
 	h.breaks_cast = false
 	take_hit(h)
 

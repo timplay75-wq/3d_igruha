@@ -7,7 +7,7 @@ var _line := AimLine.new()
 
 func _ready() -> void:
 	super()
-	long = 1.42
+	long = 2.05 if (knight as SpearKnight).veteran else 1.42
 	for p in parts: if p.name == "Spear": _pole = p
 	add_child(_line)
 	(knight as SpearKnight).loosed.connect(FoeFx.arrow)
@@ -40,6 +40,20 @@ func _frames(a: Knight.Act) -> Array[Frame_]:
 			Frame_.new(w + b.lasts + 0.18, Vector3(-0.34, 1.06, 0.42), Vector3(0.10, -0.42, 0.90), 0.26, 0.52, Vector3(0.52, 0.92, 0.02), 0.16),
 			Frame_.new(b.time - 0.30, Vector3(-0.34, 1.04, 0.40), Vector3(0.10, -0.42, 0.90), 0.24, 0.50, Vector3(0.52, 0.92, 0.02), 0.16),
 			_home(b.time)]
+		Knight.Act.FLURRY:
+			# каждый укол чуть в свою сторону; после первого рука начинает с вытянутой
+			var n := (knight as SpearKnight).cut
+			var side: float = [-0.10, 0.12, 0.0][n % 3]
+			var out := Frame_.new(w + 0.05, Vector3(-0.14, 1.22 - 0.05 * n, 0.58), Vector3(side, -0.03, 1.0), 0.46, 0.22, Vector3(0.52, 1.00, -0.16), 0.08)
+			var back := Frame_.new(w, Vector3(-0.42, 1.16, -0.18), Vector3(0.09 + side, 0.02, 1.0), -0.55, 0.10, SIDE, 0.07)
+			var from := Frame_.new(w * 0.6, back.hand, back.blade, back.twist, back.bend, back.off, back.low)
+			if n > 0:
+				from = _copy(out)
+				from.t = w - b.gap
+				back.t = w - 0.04
+			var rest := _copy(out)
+			rest.t = w + 0.16
+			return [from, back, out, rest, _home(b.time)]
 		Knight.Act.THROW: return [
 			Frame_.new(w * 0.5, Vector3(-0.38, 1.66, -0.10), Vector3(0.10, 0.05, 1.0), -0.70, -0.10, Vector3(0.30, 1.26, 0.42)),
 			Frame_.new(w, Vector3(-0.36, 1.70, -0.24), Vector3(0.08, 0.05, 1.0), -0.95, -0.20, Vector3(0.32, 1.28, 0.42), 0.05),
@@ -50,7 +64,7 @@ func _frames(a: Knight.Act) -> Array[Frame_]:
 
 func _way() -> Vector3:
 	var after: bool = knight.act == Knight.Act.LUNGE and not (knight as ShieldKnight).guarding()
-	return Vector3(0.90, 0.10, 0.10) if knight.alive() and (after or knight.act == Knight.Act.THROW) else super()
+	return Vector3(0.90, 0.10, 0.10) if knight.alive() and (after or knight.act == Knight.Act.THROW or knight.act == Knight.Act.FLURRY) else super()
 
 func _process(dt: float) -> void:
 	super(dt)
@@ -59,6 +73,6 @@ func _process(dt: float) -> void:
 
 func _on_fell(a: Knight.Act) -> void:
 	match a:
-		Knight.Act.SWING: Fx.thrust(knight, knight.facing(), knight.blow(a).reach, 0.10)
+		Knight.Act.SWING, Knight.Act.FLURRY: Fx.thrust(knight, knight.facing(), knight.blow(a).reach, 0.10)
 		Knight.Act.THROW: pass
 		_: super(a)

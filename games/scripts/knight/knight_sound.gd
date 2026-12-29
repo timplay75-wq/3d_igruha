@@ -54,7 +54,7 @@ func _process(_dt: float) -> void:
 		_rang = true
 		var g: Array = GLINT[knight.act]
 		_here(g[0], g[1], g[2])
-	if knight is Archer and knight.aiming() and not _creaked and knight.act_time > ArcherVisual.NOCK: _creaked = true; _here("bow_draw", 0.0, 0.75 if knight.act == Knight.Act.PIERCE else 1.0)
+	if knight is Archer and knight.aiming() and not _creaked and knight.act_time > ArcherVisual.NOCK: _creaked = true; _here("bow_draw", 2.0 if knight.act == Knight.Act.PIERCE else 0.0, 0.55 if knight.act == Knight.Act.PIERCE else 1.0)
 	var d := knight.global_position.distance_to(_last)
 	_last = knight.global_position
 	if d > 1.0 or not knight.alive(): return

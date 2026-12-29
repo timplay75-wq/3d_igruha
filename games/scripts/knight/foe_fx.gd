@@ -6,7 +6,8 @@ const WOOD := Color(0.95, 0.62, 0.30)
 const ARROW_LONG := 0.86
 const SH_AIM := preload("res://assets/shaders/aim.gdshader")
 const SH_QUAKE := preload("res://assets/shaders/quake_mark.gdshader")
-const SPEAR_LONG := 2.2
+const SPEAR_LONG := 2.6
+const CHARGED := Color(1.0, 0.76, 0.32)       ## заряженная стрела сильного лучника
 
 ## Показать всё по разу, пока экран чёрный: видеокарта соберёт шейдеры заранее, а не посреди боя.
 static func warm(at: Vector3) -> void:
@@ -60,29 +61,30 @@ static func swat(at: Vector3) -> void:
 	Fx.glow(at, IRON, 2.0, 0.16, 3.0)
 	Fx.sparks(at, Vector3.UP, IRON, 18, 8.0, 90.0, 1.1, 0.4)
 
-## Дымовая шашка: серое облако, которое держится пару секунд.
+## Дымовая шашка: большое серое облако, держится почти четыре секунды.
 static func smoke(at: Vector3) -> void:
+	var wide := Balance.SMOKE_WIDE
 	var pm := ParticleProcessMaterial.new()
 	pm.direction = Vector3.UP
 	pm.spread = 180.0
-	pm.initial_velocity_min = 0.8
-	pm.initial_velocity_max = 3.4
-	pm.gravity = Vector3(0, 0.35, 0)
-	pm.damping_min = 2.2
-	pm.damping_max = 3.6
+	pm.initial_velocity_min = wide * 0.5
+	pm.initial_velocity_max = wide * 2.2
+	pm.gravity = Vector3(0, 0.25, 0)
+	pm.damping_min = wide * 1.0
+	pm.damping_max = wide * 1.6
 	pm.angle_min = -180.0
 	pm.angle_max = 180.0
-	pm.scale_min = 1.5
-	pm.scale_max = 2.6
+	pm.scale_min = 2.2
+	pm.scale_max = 3.8
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 	pm.emission_sphere_radius = 0.6
 	pm.scale_curve = Fx.shared("cv_dust", func() -> CurveTexture: return Fx.curve([Vector2(0, 0.35), Vector2(1, 1)])) as CurveTexture
-	var p := Fx.particles(34, 1.9, Fx.quad(Vector2.ONE), Fx.shared("smoke_bomb", func() -> ShaderMaterial: return Fx.mat(Fx.SH_DUST, {color = Color(0.42, 0.42, 0.50), opacity = 0.55})), pm)
+	var p := Fx.particles(80, 3.6, Fx.quad(Vector2.ONE), Fx.shared("smoke_bomb", func() -> ShaderMaterial: return Fx.mat(Fx.SH_DUST, {color = Color(0.42, 0.42, 0.50), opacity = 0.55})), pm)
 	p.one_shot = true
 	p.explosiveness = 0.92
 	Fx._add(p, at + Vector3.UP * 0.7)
 	p.emitting = true
-	Fx._die(p, 2.4)
+	Fx._die(p, 4.2)
 	Fx.glow(at + Vector3.UP * 0.4, Color(0.9, 0.9, 1.0), 1.6, 0.14, 2.0)
 
 # ------------------------------------------------------------ стрела
@@ -118,12 +120,22 @@ static func arrow_model() -> Node3D:
 		root.add_child(m)
 	return root
 
+## Тяжёлая стрела: та же, но вся светится, каждый кусок своим цветом.
+static func heavy_arrow_model() -> Node3D:
+	var root := arrow_model()
+	var hot: Material = Fx.shared("arrow_charged", func() -> StandardMaterial3D: return plain(CHARGED, 2.2))
+	var white: Material = Fx.shared("arrow_charged_tip", func() -> StandardMaterial3D: return plain(Color(1.0, 0.95, 0.80), 4.0))
+	for i in root.get_child_count(): (root.get_child(i) as MeshInstance3D).material_override = white if i == 1 else hot
+	return root
+
 ## Брошенное копьё остриём к -Z.
 static func spear_model() -> Node3D:
 	var root := Node3D.new()
 	var lay := Basis(Vector3.RIGHT, -PI * 0.5)
-	for p: Array in [["spear_pole", func() -> Mesh: return _stick(0.030, 0.030, SPEAR_LONG - 0.3, 6), Color(0.42, 0.28, 0.17), 0.30, Transform3D(lay, Vector3(0, 0, 0.15))],
-		["spear_tip", func() -> Mesh: return _stick(0.075, 0.0, 0.38, 4), Color(0.86, 0.90, 0.98), 0.8, Transform3D(lay, Vector3(0, 0, -SPEAR_LONG * 0.5 + 0.19))]]:
+	for p: Array in [["lance_grip", func() -> Mesh: return _stick(0.045, 0.040, 0.66, 6), Color(0.32, 0.21, 0.14), 0.25, Transform3D(lay, Vector3(0, 0, SPEAR_LONG * 0.5 - 0.33))],
+		["lance_guard", func() -> Mesh: return _stick(0.06, 0.24, 0.10, 10), Color(0.72, 0.50, 0.20), 0.5, Transform3D(lay, Vector3(0, 0, SPEAR_LONG * 0.5 - 0.70))],
+		["lance_cone", func() -> Mesh: return _stick(0.135, 0.030, 1.55, 8), Color(0.16, 0.42, 0.43), 0.45, Transform3D(lay, Vector3(0, 0, -SPEAR_LONG * 0.5 + 1.02))],
+		["lance_tip", func() -> Mesh: return _stick(0.045, 0.0, 0.26, 6), Color(0.86, 0.90, 0.98), 0.9, Transform3D(lay, Vector3(0, 0, -SPEAR_LONG * 0.5 + 0.13))]]:
 		var m := MeshInstance3D.new()
 		m.mesh = Fx.shared(p[0], p[1])
 		m.material_override = Fx.shared(p[0] + "_mat", func() -> StandardMaterial3D: return plain(p[2], p[3]))
@@ -133,8 +145,9 @@ static func spear_model() -> Node3D:
 
 static func _model_of(p: Arrow) -> Node3D:
 	if p.act == Knight.Act.THROW: return spear_model()
-	var m := arrow_model()
-	if p.hard: m.scale = Vector3(2.4, 2.4, 1.5)
+	if not p.hard: return arrow_model()
+	var m := heavy_arrow_model()
+	m.scale = Vector3(3.4, 3.4, 1.7)
 	return m
 
 static func _tail_mesh() -> Mesh: return Fx.shared("arrow_tail", func() -> PlaneMesh: var q := PlaneMesh.new(); q.size = Vector2(0.15, 2.4); q.center_offset = Vector3(0, 0, 1.25); return q)
@@ -153,7 +166,17 @@ static func arrow(p: Arrow) -> void:
 	tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(tail)
 	if p.hard:
-		tail.scale = Vector3(2.6, 1.0, 1.7)
+		tail.scale = Vector3(4.2, 1.0, 2.2)
+		var g := MeshInstance3D.new()
+		g.mesh = Fx.quad(Vector2.ONE * 1.6)
+		g.material_override = Fx.shared("arrow_charged_glow", func() -> ShaderMaterial: return Fx.mat(Fx.SH_GLOW, {color = CHARGED, energy = 2.0}))
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if p.act != Knight.Act.THROW: root.add_child(g)
+		var l := OmniLight3D.new()
+		l.light_color = CHARGED
+		l.light_energy = 3.0
+		l.omni_range = 5.0
+		root.add_child(l)
 	p.turned.connect(func() -> void: Fx._turned(p))
 	p.burst.connect(func(at: Vector3, normal: Vector3, target: Fighter) -> void: _arrow_ends(p, at, normal, target))
 
@@ -169,7 +192,9 @@ static func _arrow_ends(p: Arrow, at: Vector3, normal: Vector3, target: Fighter)
 		Fx.sparks(at, normal, IRON, 9, 6.0, 60.0, 0.9, 0.3)
 		Fx.glow(at, IRON, 1.0, 0.12, 2.0)
 		if p.hard:
-			Fx.sparks(at, way, IRON, 24, 10.0, 50.0, 1.3, 0.45)
+			Fx.sparks(at, way, CHARGED, 40, 12.0, 60.0, 1.5, 0.5)
+			Fx.glow(at, CHARGED, 3.0, 0.2, 3.0)
+			Fx.ring(at, 1.6, CHARGED, 0.3, 2.4)
 			Fx.add_shake(0.35)
 			Fx.hit_stop(0.05)
 	else:

@@ -410,6 +410,14 @@ const TABLE: Array[Array] = [
 		["при 5 % здоровья", {SPEAR_THROW_AT = 0.05}],
 		["при 20 %", {SPEAR_THROW_AT = 0.20}],
 		["никогда", {SPEAR_THROW_AT = 0.0}]], 0],
+	["sp_turn", KNIGHTS, "Сильный копейщик на разбеге", [
+		["чуть доворачивает", {LANCE_TURN = 0.85}],
+		["сильно", {LANCE_TURN = 1.6}],
+		["только прямо", {LANCE_TURN = 0.0}]], 0],
+	["mk_heavy", KNIGHTS, "Тяжёлых стрел у сильного", [
+		["больше половины", {MARKSMAN_HEAVY = 0.60}],
+		["четверть", {MARKSMAN_HEAVY = 0.25}],
+		["почти все", {MARKSMAN_HEAVY = 0.75}]], 0],
 	["hm_hp", KNIGHTS, "Снарядов на молотобойца", [
 		["15", {HAMMER_HP = 135.0}],
 		["11", {HAMMER_HP = 99.0}],
@@ -427,8 +435,8 @@ const TABLE: Array[Array] = [
 		["2 с", {THIEF_REST = 2.0}],
 		["5 с", {THIEF_REST = 5.0}]], 0],
 	["th_smoke", KNIGHTS, "Сильный вор в дыму", [
-		["2 с", {SMOKE_TIME = 2.0}],
-		["3 с", {SMOKE_TIME = 3.0}],
+		["4,5 с", {SMOKE_TIME = 4.5}],
+		["7 с", {SMOKE_TIME = 7.0}],
 		["не прячется", {SMOKE_TIME = 0.0}]], 0],
 	["th_poison", KNIGHTS, "Яд на кинжале", [
 		["8 здоровья за 4 с", {POISON_DPS = 2.0}],

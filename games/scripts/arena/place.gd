@@ -116,6 +116,7 @@ func posts(crew: Array[Dictionary]) -> Array[Vector3]:
 	var rest := ready.slice(mages)
 	rest.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(hero_at) < b.distance_squared_to(hero_at))
 	var out: Array[Vector3] = []
+	var own := crew.filter(func(q: Dictionary) -> bool: return q.at != null).map(func(q: Dictionary) -> Vector3: return q.at)
 	var m := 0                                                        # сколько магов и остальных уже прошли
 	var k := 0
 	for q in crew:
@@ -127,7 +128,14 @@ func posts(crew: Array[Dictionary]) -> Array[Vector3]:
 		else:
 			var p := spot(m - 1, mages, true) if mage else spot(k - 1, crew.size() - mages, false)
 			var away := flat(p - hero_at).normalized()
-			if posted: out.append(p); continue
+			if posted:
+				# на посту уже стоит тот, кого поставили руками: встаём рядом
+				if own.any(func(t: Vector3) -> bool: return t.distance_to(p) < 1.0):
+					var busy := out.duplicate()
+					busy.append_array(own)
+					p = beside(p, busy)
+				out.append(p)
+				continue
 			# маг за спинами рыцарей, лучник за спинами мечников
 			if mage and crew.size() > mages: p += away * 1.4
 			elif q.kind in Foes.SHOOTERS: p += away * 1.8

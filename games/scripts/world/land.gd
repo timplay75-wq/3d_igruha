@@ -57,8 +57,9 @@ func colour(p: Vector2, h: float, o: float) -> Color:
 			c *= lerpf(0.62, 1.0, smoothstep(0.2, 1.8, map.wet_at(p)))   # у воды камень мокрый
 		else:
 			c = pick(ROCK) * 0.95
+			# стена темнеет вверх и вглубь, но остаётся камнем: сплошная чернота начинается далеко за ней
 			var lit := 1.0 - maxf(smoothstep(1.0, HIGH, h), smoothstep(0.9, 3.2, o))
-			c *= lerpf(maxf(0.0, lit), 1.0, smoothstep(26.5, 30.0, p.x))  # у самого выхода скалу видно и снаружи
+			c *= lerpf(maxf(lit, 0.40 * (1.0 - smoothstep(3.0, 9.0, o))), 1.0, smoothstep(26.5, 30.0, p.x))  # у самого выхода скалу видно и снаружи
 			c = c.lerp(pick(CLIFF), smoothstep(26.5, 31.0, p.x))
 	if day > 0.0:
 		var g := MapKit.tint(GREEN[0]).lerp(MapKit.tint(GREEN[1]), clampf(n2(p, 0.5, 5.0) * 1.5 + 0.5, 0.0, 1.0)).lerp(MapKit.tint(GREEN[2]), clampf(n2(p, 1.3, 30.0) * 1.4, 0.0, 0.8))
@@ -69,7 +70,7 @@ func colour(p: Vector2, h: float, o: float) -> Color:
 	return kit._vary(c, 0.07)
 
 func ground() -> void:
-	var box := map._box.grow_individual(3.0, 14.0, 12.0, 7.0)
+	var box := map._box.grow_individual(10.0, 14.0, 12.0, 8.0)
 	var nx := ceili(box.size.x / STEP)
 	var ny := ceili(box.size.y / STEP)
 	var wide := nx + 1
@@ -94,10 +95,8 @@ func ground() -> void:
 		for i in nx:
 			var a := j * wide + i
 			var q: Array[int] = [a, a + 1, a + wide + 1, a + wide]
-			var far := minf(minf(out[q[0]], out[q[1]]), minf(out[q[2]], out[q[3]]))
-			if far > 4.5 and at[a].x < 18.0: continue                       # глубоко в скале всё равно черно
 			var mid := Vector2((at[q[0]].x + at[q[2]].x) * 0.5, (at[q[0]].z + at[q[2]].z) * 0.5)
-			var holes := map.pits.filter(func(w: PackedVector2Array) -> bool: return BuiltArena._to_poly(mid, w) < STEP * 1.5)
+			var holes := map.pits.filter(func(w: PackedVector2Array) -> bool: return BuiltArena._to_poly(mid, w) < STEP * 1.5 and (w != map.river or minf(minf(out[q[0]], out[q[1]]), minf(out[q[2]], out[q[3]])) < 0.05))  # ручей уходит под стену, а не прорезает её
 			if not holes.is_empty(): _torn(q, at, tone, holes); continue
 			var b := kit._at(at[a])
 			for t: Array in ([[0, 1, 2], [0, 2, 3]] if (i + j) % 2 == 0 else [[1, 2, 3], [1, 3, 0]]):
@@ -125,6 +124,31 @@ func _torn(q: Array[int], at: PackedVector3Array, tone: PackedColorArray, holes:
 					v.append(Vector3(p.x, y, p.y))
 				kit._tri(kit._at(v[0]), v[0], v[1], v[2], Vector3.UP, tone[q[t[0]]])
 
+## Отвесная стена от скалы вниз до края ямы: без неё между ними дыра.
+func skirt(shape: PackedVector2Array, deep := 99.0) -> void:
+	for i in shape.size():
+		var a := shape[i]
+		var b := shape[(i + 1) % shape.size()]
+		var n := maxi(1, ceili(a.distance_to(b) / 0.7))
+		var out := (b - a).normalized().orthogonal()
+		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + out * 0.1, shape): out = -out
+		var last: Array = []
+		for k in n + 1:
+			var p := a.lerp(b, float(k) / n)
+			var q := p + out * 0.45
+			var o := BuiltArena._to_poly(q, map.outline)
+			var s := 0.0
+			while s < 9.0 and BuiltArena._to_poly(q - Vector2(0, s), map.outline) > 0.0: s += 0.4
+			var h := height(q, o, s if s < 9.0 else 99.0) + 0.12 if o > 0.0 else -0.05
+			var m := p - out * kit.r(-0.05, 0.14)
+			var row := [Vector3(q.x, h, q.y), Vector3(m.x, maxf(-0.04, h * 0.5), m.y), Vector3(p.x, -0.12, p.y)]
+			if not last.is_empty() and o < deep and (h > 0.0 or (last[0] as Vector3).y > 0.0):
+				var face := BuiltArena.v3(-out, 0.25)
+				for r in 2:
+					var c := kit._vary(pick(ROCK) * (0.50 if r == 0 else 0.62), 0.1)
+					kit._quad(kit._at(row[2]), last[r], row[r], row[r + 1], last[r + 1], face, c)
+			last = row
+
 # ================================================================ камень, выросший сам
 ## Каменный зуб: от основания a до острия b. dark: на какой высоте он уходит в черноту.
 func fang(a: Vector3, b: Vector3, rad: float, dark := 3.4) -> void:
@@ -143,19 +167,22 @@ func fang(a: Vector3, b: Vector3, rad: float, dark := 3.4) -> void:
 		rows.append(row)
 	_skin(rows, c, dark)
 
-## Природная колонна: сталактит встретился со сталагмитом.
-func trunk(at: Vector2, rad: float, tall := 5.2) -> void:
+## Каменный столб: вырос с пола и обломан сверху, поэтому видно, на чём он стоит.
+func trunk(at: Vector2, rad: float, tall := 3.0) -> void:
 	map.solid_round(at, rad * 1.05)
 	if not kit.on: return
 	var c := pick(ROCK) * 1.1
 	var rows: Array = []
-	for k in 10:
-		var t := k / 9.0
+	var lean := Vector3(kit.r(-0.12, 0.12), 0, kit.r(-0.12, 0.12))
+	for k in 9:
+		var t := k / 8.0
 		var row: Array[Vector3] = []
-		var r := rad * (0.50 + 0.95 * pow(clampf(1.0 - t * 1.6, 0.0, 1.0), 1.6) + 0.25 * t) * kit.r(0.92, 1.08)
-		for i in 9: row.append(Vector3(at.x, t * tall - 0.05, at.y) + Vector3.RIGHT.rotated(Vector3.UP, TAU * (i + 0.2 * k) / 9.0) * r * kit.r(0.86, 1.14))
+		var r := rad * (0.50 + 0.95 * pow(clampf(1.0 - t * 1.6, 0.0, 1.0), 1.6) + 0.10 * t) * kit.r(0.92, 1.08) * (0.62 if k == 8 else 1.0)
+		for i in 9: row.append(Vector3(at.x, t * tall - 0.05 + (kit.r(-0.16, 0.16) if k == 8 else 0.0), at.y) + lean * tall * t + Vector3.RIGHT.rotated(Vector3.UP, TAU * (i + 0.2 * k) / 9.0) * r * kit.r(0.86, 1.14))
 		rows.append(row)
-	_skin(rows, c * 1.7, 7.0)
+	var top := Vector3(at.x, tall + 0.12, at.y) + lean * tall
+	rows.append(range(9).map(func(_i: int) -> Vector3: return top))
+	_skin(rows, c * 1.25, 99.0)
 	for i in 7:
 		var d := Vector2.from_angle(TAU * i / 7.0 + kit.r(-0.3, 0.3)) * rad * kit.r(1.3, 1.9)
 		var foot := BuiltArena.v3(at + d, -0.05)
@@ -175,11 +202,21 @@ func _skin(rows: Array, c: Color, dark: float) -> void:
 			kit._tri(tall if fades else kit._at(p), p, rows[k][j], rows[k + 1][j], p - mid, shade.call(p, tint_), shade.call(rows[k][j], tint_), shade.call(rows[k + 1][j], tint_))
 			kit._tri(tall if fades else kit._at(p), p, rows[k + 1][j], rows[k + 1][i], p - mid, shade.call(p, tint_), shade.call(rows[k + 1][j], tint_), shade.call(rows[k + 1][i], tint_))
 
-## Висит с потолка: острие в точке tip, основание теряется в темноте.
-func icicle(tip: Vector3, long: float, rad: float) -> void: fang(tip + Vector3(kit.r(-0.1, 0.1), long, kit.r(-0.1, 0.1)), tip, rad, tip.y + long * 0.95)
+## Козырёк на стене и сталактиты под ним. at: точка на краю пола, out: куда от неё стена.
+func eave(at: Vector2, out: Vector2, k := 1.0) -> void:
+	if not kit.on: return
+	var side := out.orthogonal()
+	var high := kit.r(2.25, 2.75)
+	var mid := at + out * 0.62
+	for q: Array in [[0.0, 0.0, 0.78], [-0.75, -0.12, 0.62], [0.72, 0.08, 0.60], [0.1, 0.35, 0.9]]:
+		kit.rock(BuiltArena.v3(mid + side * float(q[0]) * k + out * maxf(0.0, q[1]) * 1.4, high + q[1]), float(q[2]) * k, pick(ROCK) * 0.82, 0.62)
+	for i in 4:
+		var foot := BuiltArena.v3(mid + side * ((i - 1.5) * 0.46 + kit.r(-0.1, 0.1)) * k - out * kit.r(0.22, 0.48) * k, high - 0.12)
+		fang(foot, foot + Vector3(kit.r(-0.05, 0.05), -kit.r(0.7, 1.55) * k, kit.r(-0.05, 0.05)), kit.r(0.13, 0.22) * k, 99.0)
 
 ## Зубья вдоль стен пещеры: у дальних стен высокие, у ближних к камере по колено.
 func teeth() -> void:
+	var since_eave := Vector2.INF
 	var line := map.outline
 	for i in line.size():
 		var a := line[i]
@@ -188,6 +225,10 @@ func teeth() -> void:
 		var out := way.orthogonal()
 		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + out * 0.2, line): out = -out
 		var x := kit.r(0.0, 0.8)
+		# козырьки только на дальних стенах: ближние видно сверху
+		if out.y < -0.45 and a.distance_to(b) > 1.2:
+			var e := a.lerp(b, kit.r(0.35, 0.65))
+			if e.x < 24.5 and since_eave.distance_to(e) > 3.4 and not map.pits.any(func(w: PackedVector2Array) -> bool: return BuiltArena._to_poly(e, w) < 0.4): eave(e, out, kit.r(0.85, 1.15)); since_eave = e
 		while x < a.distance_to(b):
 			var p := a + way * x + out * kit.r(0.05, 0.75)
 			x += kit.r(0.55, 1.5)
@@ -196,7 +237,6 @@ func teeth() -> void:
 			var tall := kit.r(0.25, 0.6) if near else kit.r(0.6, 2.3)
 			var foot := BuiltArena.v3(p, -0.1)
 			fang(foot, foot + Vector3(-out.x * tall * 0.12 + kit.r(-0.12, 0.12), tall, -out.y * tall * 0.12), clampf(tall * 0.24, 0.13, 0.42))
-			if not near and p.x < 25.0 and kit.rng.randf() < 0.42: icicle(BuiltArena.v3(p + out * kit.r(0.0, 0.5) + way * kit.r(-0.4, 0.4), kit.r(2.6, 3.6)), kit.r(1.4, 2.6), kit.r(0.16, 0.34))
 
 # ================================================================ вода
 ## Лента воды по точкам, ширина в каждой. shades: r сколько воды, g сколько пены.
@@ -218,6 +258,46 @@ func water(line: Array[Vector3], wide: Array[float], shades: Array[Color], param
 			st.add_vertex(rows[q[0]][q[1]])
 	st.generate_normals()
 	return _put(st.commit(), Fx.mat(SH_WATER, params))
+
+## Стоячая вода внутри контура: сетка по метру, у точек падения (x, z, радиус) она вспенена.
+func pool(shape: PackedVector2Array, y: float, falls: Array[Vector3], params: Dictionary) -> void:
+	if not kit.on: return
+	var box := Rect2(shape[0], Vector2.ZERO)
+	for p in shape: box = box.expand(p)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in ceili(box.size.x):
+		for j in ceili(box.size.y):
+			for s in Geometry2D.intersect_polygons(shape, PackedVector2Array([box.position + Vector2(i, j), box.position + Vector2(i + 1, j), box.position + Vector2(i + 1, j + 1), box.position + Vector2(i, j + 1)])):
+				var tris := Geometry2D.triangulate_polygon(s)
+				for k in tris:
+					var p := s[k]
+					var f := 0.03
+					for w in falls: f = maxf(f, 0.75 * (1.0 - smoothstep(w.z * 0.5, w.z * 2.1, p.distance_to(Vector2(w.x, w.y)) + 2.2 * n2(p, 7.0))))
+					st.set_color(Color(1, f, 0))
+					st.set_uv(Vector2(0.5 + (p.x - 24.0) / 40.0, p.y))
+					st.set_normal(Vector3.UP)
+					st.add_vertex(BuiltArena.v3(p, y))
+	_put(st.commit(), Fx.mat(SH_WATER, params))
+
+## Брызги там, где вода бьёт о воду или камень.
+func splash(at: Vector3, wide: float, amount: int, up: float) -> void:
+	if not kit.on: return
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(wide * 0.5, 0.1, 0.35)
+	pm.direction = Vector3(0, 1, 0.25)
+	pm.spread = 38.0
+	pm.initial_velocity_min = up * 0.5
+	pm.initial_velocity_max = up
+	pm.gravity = Vector3(0, -9.0, 0)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.3
+	pm.scale_curve = Fx.curve([Vector2(0, 0.7), Vector2(0.4, 1), Vector2(1, 0)])
+	var p := Fx.particles(amount, up * 0.2, Fx.quad(Vector2(0.10, 0.10)), Fx.spark_mat(Color(0.62, 0.86, 1.0), 1.1), pm)
+	p.preprocess = 2.0
+	p.position = at
+	map.add_child(p)
 
 func _put(mesh: Mesh, m: Material) -> MeshInstance3D:
 	var i := MeshInstance3D.new()

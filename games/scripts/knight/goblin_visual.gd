@@ -20,6 +20,14 @@ func _put_model(scene: PackedScene) -> void:
 func _ready() -> void:
 	super()
 	long = 0.80
+	_carry("Club")
+
+## В модели и дубинка, и мешок с камнями: лишнее прячем.
+func _carry(what: String) -> void:
+	for p in parts: if p.name in ["Club", "Pouch"]: p.visible = p.name == what
+
+## В воздухе ли он, от 0 до 1. Меньше нуля: на земле.
+func _flight() -> float: return (knight as Goblin).flight()
 
 func _skin_mat() -> ShaderMaterial: return Fx.mat(SH_BODY, {rim_color = Color(0.72, 0.86, 0.46), rim = 0.32, lift = 1.40, dissolve_color = Color(0.6, 1.0, 0.45), energy = 0.8})
 func _idle() -> String: return "Idle_Neutral"
@@ -70,14 +78,14 @@ func _leaning(v: Vector3) -> Vector3: return v.normalized() * 0.16 if knight.act
 
 func _process(dt: float) -> void:
 	super(dt)
-	var g := knight as Goblin
-	var k := g.flight()
+	var g = knight                      # без типа: у обоих гоблинов есть то, чего нет у Knight
+	var k := _flight()
 	if k >= 0.0:
 		_flew = true
 		_up = JUMP * 4.0 * k * (1.0 - k)
 	else:
 		if _flew and g.alive():
-			var b := g.blow(Knight.Act.LUNGE)
+			var b := knight.blow(Knight.Act.LUNGE)
 			Fx.dust(g.global_position + Vector3.UP * 0.1, Vector3.UP, 10, 3.0, 1.0, 0.5)
 			if g.act == Knight.Act.LUNGE: Fx.slash(g, b.reach + 0.35, 80.0, 1.0)
 		_flew = false
@@ -88,7 +96,7 @@ func _process(dt: float) -> void:
 	pose.sink = _low
 	# вбок: на замахе в сторону дубинки, на самом ударе в другую
 	var want := 0.0
-	if g.striking() and g.alive():
+	if g.striking() and g.alive() and not g.aiming():
 		var side := -1.0 if g.act == Knight.Act.SWING and g.backhand else 1.0
 		want = LEAN * side if g.winding() or k >= 0.0 else -0.6 * LEAN * side
 		if g.act_time > g._blow.windup + g._blow.lasts + 0.22: want = 0.0

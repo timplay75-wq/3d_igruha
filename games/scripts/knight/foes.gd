@@ -14,11 +14,13 @@ const LIST := {
 	thief = {title = "Вор", words = ["вор", "вора", "воров"], note = "Бьёт кинжалами со спины и сбивает касты. Два рывка подряд, потом три секунды без них", scene = "res://scenes/thief.tscn"},
 	thief_strong = {title = "Сильный вор", words = ["сильный вор", "сильных вора", "сильных воров"], note = "Крепче и быстрее, кинжал отравлен. Надолго прячется в дыму", scene = "res://scenes/thief_strong.tscn"},
 	goblin = {title = "Гоблин", words = ["гоблин", "гоблина", "гоблинов"], note = "Мелкий, юркий и очень слабый. Сбивает касты дубинкой, издалека прыгает. Мана-щит ему не пробить", scene = "res://scenes/goblin.tscn"},
+	goblin_stone = {title = "Гоблин с камнями", words = ["гоблин с камнями", "гоблина с камнями", "гоблинов с камнями"], note = "Кидает камни издалека и сбивает касты. Подойдёшь быстро: убегает и кидает снова", scene = "res://scenes/goblin_stone.tscn"},
+	hobgoblin = {title = "Хобгоблин", words = ["хобгоблин", "хобгоблина", "хобгоблинов"], note = "Ростом с человека, дубина с железом. Раскручивается, а удар на бегу ломает мана-щит", scene = "res://scenes/hobgoblin.tscn"},
 }
 
 ## На что смотреть, когда он выходит.
 ## Кто стреляет издалека: им место в заднем ряду.
-const SHOOTERS := ["archer", "marksman"]
+const SHOOTERS := ["archer", "marksman", "goblin_stone"]
 const HINTS := {
 	sword = "Блеснул меч: уходи вбок",
 	shield = "Щитоносца обходи сбоку",
@@ -31,6 +33,8 @@ const HINTS := {
 	thief = "Вор отпрыгнул дважды: лови его",
 	thief_strong = "В дыму вора выдаёт пыль",
 	goblin = "Присел гоблин: сейчас прыгнет",
+	goblin_stone = "Полез в мешок: сейчас бросит камень",
+	hobgoblin = "Раскрутится хобгоблин: отойди и бей, когда встанет",
 }
 
 ## Готовый враг с мозгом: осталось добавить в сцену и сказать мозгу, где камни (covers) и край экрана (view).
@@ -41,7 +45,9 @@ static func make(id: String) -> Knight:
 
 static func brain_for(k: Knight) -> KnightBrain:
 	if k is Marksman: return MarksmanBrain.new()
+	if k is StoneGoblin: return StoneGoblinBrain.new()
 	if k is Archer: return ArcherBrain.new()
+	if k is Hobgoblin: return HobgoblinBrain.new()
 	if k is SpearKnight: return SpearBrain.new()
 	if k is HammerKnight: return HammerBrain.new()
 	if k is Thief: return ThiefBrain.new()

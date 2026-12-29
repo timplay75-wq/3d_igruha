@@ -807,6 +807,15 @@ static var BLOWS_OF := {
 		swing = {damage = 5.0, windup = 0.32, lasts = 0.10, time = 0.68, reach = 1.20, angle = 75.0, lock = 0.07, turn = 7.5, walk = 0.85, step = 2.6, push = 1.5, stagger = 0.0},
 		lunge = {damage = 11.0, windup = 0.42, lasts = 0.36, time = 1.25, reach = 1.10, angle = 60.0, lock = 0.12, turn = 6.0, walk = 0.35, step = 0.0, push = 4.0, stagger = 0.15, far = 4.6, speed = 12.8},
 	},
+	# гоблин с камнями: камень слабее стрелы и летит медленнее, зато чаще
+	goblin_stone = {stone = {damage = 8.0, windup = 0.80, lasts = 0.0, time = 1.15, reach = 0.0, angle = 0.0, lock = 0.14, turn = 5.0, walk = 0.40, step = 0.0, push = 2.0, stagger = 0.10, flies = 15.0, wide = 0.14, stone = true}},
+	# хобгоблин: удар на бегу ломает мана-щит. Раскрутка: turns оборотов за lasts, каждый задевает заново, drift: так быстро он при этом идёт
+	hobgoblin = {
+		swing = {damage = 18.0, windup = 0.52, lasts = 0.12, time = 1.15, reach = 2.05, angle = 78.0, turn = 4.5, walk = 0.65, push = 5.0, stagger = 0.12},
+		chop = {damage = 32.0, windup = 1.00, time = 1.90, reach = 2.20, angle = 28.0, turn = 2.8, push = 8.0, stagger = 0.40},
+		lunge = {damage = 28.0, windup = 0.58, lasts = 0.70, time = 1.95, reach = 1.60, angle = 55.0, lock = 0.14, turn = 4.5, walk = 0.20, push = 9.0, stagger = 0.35, far = 7.0, speed = 10.5},
+		spin = {damage = 14.0, windup = 0.75, lasts = 1.50, turns = 3, drift = 0.95, time = 3.10, reach = 2.15, angle = 180.0, lock = 0.20, turn = 4.0, walk = 0.45, step = 0.0, push = 6.0, stagger = 0.15},
+	},
 	thief_strong = {swing = {damage = 7.0, windup = 0.22, lasts = 0.07, time = 0.40, reach = 1.15, angle = 55.0, lock = 0.06, turn = 9.0, walk = 0.95, step = 3.0, push = 1.0, stagger = 0.0}},
 }
 
@@ -908,6 +917,20 @@ static var GOBLIN_LEAPS := 2.0           ## прыгает во столько �
 static var GOBLIN_HOP_EVERY := 2.4       ## отскакивает не чаще; 999: не умеет
 const GOBLIN_HOP_FAR := 2.1
 const GOBLIN_HOP_TIME := 0.17
+static var STONE_HP := 18.0              ## гоблин с камнями: столько же
+const STONE_SWIFT := 1.08                ## бежит как герой: догонит его только рывок
+const STONE_HOP_EVERY := 4.0
+const STONE_DROPS := 1.35                ## камень падает, пролетев во столько раз дальше того места, куда метил
+static var HOB_HP := 90.0                ## хобгоблин: десять мана-снарядов
+const HOB_SWIFT := 0.94
+const HOB_TALL := 1.04
+const HOB_RADIUS := 0.44
+const HOB_HEFT := 1.4
+const HOB_OWN := 0.5                     ## своих дубиной задевает вполсилы
+static var HOB_LUNGES := 2.6             ## бьёт на бегу во столько раз реже, чем рыцарь рвётся
+static var HOB_SPINS := 0.28             ## доля раскруток среди ударов вблизи; 0: не крутится
+const HOB_SPIN_FROM := 3.4               ## с такого расстояния до героя раскручивается заранее и идёт на него
+const HOB_SPIN_EVERY := 7.0              ## и так не чаще
 static var GOBLIN_PACK := 1              ## когда гоблинов трое и больше, разом бьют на столько больше
 
 const ARROW_MEETS := 0.30         ## в воздухе снаряд сбивает стрелу, пройдя от неё ближе этого, не считая своего размера

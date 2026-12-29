@@ -4,9 +4,9 @@ class_name Roster
 ## at место на карте или null, тогда место выбирает карта (Place.spot).
 
 const MAGE := "mage"
-const EACH := 8                       ## столько врагов одного вида
-const MAGES := 6
-const MOST := 16                      ## и столько всего разом
+const MOST := 30                      ## столько врагов разом, больше процессор не тянет (tests/horde.gd)
+const MAGES := 12                     ## и столько из них магов
+const CROWD := 16                     ## больше этого уже толпа: шагов в секунду вдвое меньше (Duel._muster)
 const ONE_MAGE: Array[String] = ["маг", "мага", "магов"]
 const RANKS: Array[String] = ["Ученик", "Боевой маг", "Архимаг"]
 
@@ -43,7 +43,7 @@ static func _unplaced(from: Array) -> Array:
 static func count(kind: String, from: Array[Dictionary] = list) -> int: return from.filter(func(q: Dictionary) -> bool: return q.kind == kind).size()
 static func mages() -> Array[Dictionary]: return list.filter(func(q: Dictionary) -> bool: return q.kind == MAGE)
 ## Сколько ещё таких поместится.
-static func room(kind: String, from: Array[Dictionary] = list) -> int: return mini(MOST - from.size(), (MAGES if kind == MAGE else EACH) - count(kind, from))
+static func room(kind: String, from: Array[Dictionary] = list) -> int: return mini(MOST - from.size(), (MAGES if kind == MAGE else MOST) - count(kind, from))
 
 ## Позвать ещё одного. false: больше не помещается.
 static func add(kind: String, level := 1, school := 0, temper := 0, at: Variant = null) -> bool:

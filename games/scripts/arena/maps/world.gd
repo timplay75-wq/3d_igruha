@@ -27,6 +27,7 @@ const CART_FRIEND := Vector2(62.4, -42.4)
 const STREAM: Array[Vector2] = [Vector2(6.0, -10.2), Vector2(5.4, -7.0), Vector2(3.6, -5.2), Vector2(0.2, -4.35), Vector2(-3.6, -4.1), Vector2(-7.0, -3.0), Vector2(-9.6, -2.3), Vector2(-13.0, -1.8)]
 const TRAIL: Array[Vector2] = [Vector2(29, -41.3), Vector2(33.5, -41.0), Vector2(39, -39.2), Vector2(45, -40.0), Vector2(51, -43.0), Vector2(57, -43.0), Vector2(63, -41.0), Vector2(70, -41.6), Vector2(82, -42.5)]
 const DEEP := 13.0
+const LAKE := -12.0                    ## высота воды в пропасти
 
 var art: Land
 var chasm_edge := PackedVector2Array()
@@ -68,6 +69,7 @@ func mood() -> Dictionary:
 func shine(k: float, env: Environment, sun: DirectionalLight3D) -> void:
 	_day = k
 	light_up(env, sun)
+	if kit.sheet: kit.sheet.set_shader_parameter("beyond", 1.0 - k)
 	if veil: veil.set_shader_parameter("power", 1.0 - k); gloom.set_shader_parameter("power", k)
 
 # ------------------------------------------------------------ из чего состоит
@@ -76,7 +78,7 @@ func build() -> void:
 	kit.around = "own"; kit.floor_kind = "none"; kit.rubble = 0.0; kit.tufts = 0.0
 	hero_at = v3(SHORE)
 	foe_at = hero_at + Vector3(0.6, 0, 5)
-	show_at = Vector3(-1.4, 0, 0.6)
+	show_at = Vector3(-1.2, 0, -0.5)
 	art = Land.new(self)
 	river = strip(STREAM, 2.5, 0.16)
 	_shape_of_world()
@@ -115,7 +117,7 @@ func _free(mid: Vector2, r: Vector2, spare := 0.4) -> Vector2:
 func _hall() -> void:
 	art.trunk(Vector2(-5.0, 1.9), 0.62)
 	art.trunk(Vector2(4.7, -1.5), 0.50)
-	art.trunk(Vector2(2.6, 4.2), 0.42, 4.6)
+	art.trunk(Vector2(2.6, 4.2), 0.42, 2.4)
 	for q: Array in [[Vector2(-6.9, -0.4), 0.55], [Vector2(6.6, 3.1), 0.6], [Vector2(-2.9, 4.9), 0.5]]: boulder(q[0], q[1])
 	if not kit.on: return
 	# галька вдоль берега
@@ -129,7 +131,7 @@ func _hall() -> void:
 	# камни в самом ручье
 	for q: Array in [[Vector2(-2.6, -4.5), 0.42], [Vector2(2.0, -4.9), 0.34], [Vector2(-6.0, -3.6), 0.38], [Vector2(-0.4, -5.3), 0.3]]: kit.rock(v3(q[0], -0.52), q[1], MapKit.tint("3d4653"))
 	# дыры, откуда вода приходит и куда уходит: валуны сверху, внутри черно
-	for q: Array in [[Vector2(3.9, -8.0), 1.25, 0.9], [Vector2(5.9, -8.9), 1.5, 2.3], [Vector2(7.2, -7.6), 1.2, 0.8], [Vector2(-10.0, -4.0), 1.2, 0.8], [Vector2(-11.0, -2.3), 1.4, 2.2], [Vector2(-10.2, -0.5), 1.0, 0.5]]: kit.rock(v3(q[0], q[2]), q[1], art.pick(Land.ROCK) * 0.7, 0.8)
+	for q: Array in [[Vector2(3.9, -8.0), 1.25, 0.9], [Vector2(5.9, -8.9), 1.5, 2.3], [Vector2(7.2, -7.6), 1.2, 0.8], [Vector2(-10.0, -4.0), 1.2, 0.8], [Vector2(-11.0, -2.3), 1.4, 2.2], [Vector2(-10.2, -0.5), 1.0, 0.5], [Vector2(-8.4, -4.7), 1.0, 0.5], [Vector2(-9.2, -3.9), 0.9, 0.9]]: kit.rock(v3(q[0], q[2]), q[1], art.pick(Land.ROCK) * 0.7, 0.8)
 	var line: Array[Vector3] = []
 	var wide: Array[float] = []
 	var shade: Array[Color] = []
@@ -144,27 +146,37 @@ func _hall() -> void:
 	for i in 26:
 		var p := _free(Vector2.ZERO, Vector2(8.4, 6.0), 0.15)
 		if p != Vector2.INF and (absf(_to_poly(p, outline)) < 1.4 or wet_at(p) < 0.8): art.fern(p, kit.r(0.6, 1.1))
-	for q: Vector3 in [Vector3(-2.9, 3.7, -5.0), Vector3(0.9, 3.5, -5.6), Vector3(-6.4, 3.6, -3.4), Vector3(2.7, 3.9, -4.6), Vector3(6.8, 3.6, -2.7), Vector3(-7.6, 3.8, 0.2)]: art.icicle(q, kit.r(2.0, 3.2), kit.r(0.32, 0.55))
 
 # ------------------------------------------------------------ карниз над пропастью
 func _ledge() -> void:
 	if not kit.on: return
 	kit.cliff(chasm_edge, true, DEEP, -0.04)
 	kit.cliff(river, true, 1.3, -0.04)
+	art.skirt(river, 1.1)
 	for i in chasm_edge.size() - 5:
 		# обкрошенный край карниза
 		for k in 5:
 			var p := chasm_edge[i].lerp(chasm_edge[(i + 1) % chasm_edge.size()], kit.rng.randf()) + Vector2(kit.r(-0.16, 0.05), 0)
 			var s := kit.r(0.07, 0.2)
 			kit.rock(v3(p, -0.02), s, art.pick(Land.ROCK), 0.6)
-	# озеро внизу
-	var lake: Array[Vector3] = [Vector3(24, -DEEP + 1.0, -34), Vector3(24, -DEEP + 1.0, -22), Vector3(24, -DEEP + 1.0, -10), Vector3(24, -DEEP + 1.0, 4)]
-	art.water(lake, [18.0, 18.0, 18.0, 18.0], [Color(1, 0.5, 0), Color(1, 0.05, 0), Color(1, 0, 0), Color(1, 0, 0)], {speed = 0.35, across = 9.0, glow = 0.35, deep = Color(0.02, 0.13, 0.22)})
-	# водопад на дальней стене и струйка поменьше сбоку
-	_fall(Vector3(22.6, 2.5, -32.2), 3.4, Vector3.RIGHT, Vector3(0, 0, 1.4))
-	_fall(Vector3(31.0, 0.7, -14.5), 1.1, Vector3(0, 0, 1), Vector3(-0.9, 0, 0))
-	art.mist(Vector3(22.6, -DEEP + 1.6, -30.2), Vector3(2.6, 0.6, 1.2), 26, 3.2, Color(0.45, 0.72, 1.0), 0.8)
-	art.mist(Vector3(29.6, -DEEP + 1.4, -14.5), Vector3(0.8, 0.4, 0.8), 10, 2.0, Color(0.45, 0.72, 1.0), 0.6)
+	art.skirt(chasm_edge)
+	_buttress()
+	# озеро внизу: по форме пропасти, под стены не заходит
+	var shore: PackedVector2Array = Geometry2D.offset_polygon(chasm_edge, 0.7)[0]
+	art.pool(shore, LAKE, [Vector3(23.0, -30.0, 1.7), Vector3(29.6, -14.4, 0.8)], {speed = 0.22, across = 9.0, glow = 0.35, deep = Color(0.02, 0.11, 0.19), cover = 1.0})
+	# большой водопад сбегает по уступам дальней стены, второй, тонкий, по правой
+	_fall([Vector3(22.2, 2.6, -32.6), Vector3(22.3, 1.6, -31.4), Vector3(22.6, -3.2, -30.6), Vector3(23.3, -3.6, -30.2), Vector3(23.0, -7.4, -29.9), Vector3(22.7, -7.8, -29.7), Vector3(23.0, LAKE, -29.5)], [2.2, 3.0, 3.0, 4.0, 3.5, 4.4, 4.6], Vector3.RIGHT)
+	_fall([Vector3(22.0, -3.4, -31.1), Vector3(20.9, -3.9, -30.8), Vector3(20.6, -8.6, -30.5), Vector3(20.9, LAKE, -30.2)], [0.9, 1.1, 1.0, 1.5], Vector3.RIGHT)
+	_fall([Vector3(24.0, -7.6, -30.2), Vector3(25.2, -8.1, -29.9), Vector3(25.4, LAKE, -29.6)], [1.0, 1.1, 1.5], Vector3.RIGHT)
+	_fall([Vector3(31.9, 0.6, -14.8), Vector3(31.0, 0.1, -14.6), Vector3(30.6, -4.6, -14.2), Vector3(30.2, -5.0, -14.5), Vector3(29.9, LAKE, -14.3)], [0.6, 0.8, 0.7, 1.1, 1.2], Vector3(0, 0, 1))
+	# уступы, о которые бьётся вода, и камни вокруг истока
+	for q: Array in [[Vector3(23.0, -4.3, -31.6), 1.25], [Vector3(21.2, -4.7, -31.5), 0.9], [Vector3(24.6, -8.7, -30.9), 1.15], [Vector3(22.6, -8.7, -31.1), 1.2], [Vector3(20.6, 1.0, -32.7), 1.15], [Vector3(24.0, 1.1, -32.8), 1.25], [Vector3(22.2, 3.2, -32.7), 1.25], [Vector3(20.9, 2.0, -32.3), 1.0], [Vector3(23.6, 2.1, -32.3), 1.0], [Vector3(30.9, -5.8, -14.4), 0.9], [Vector3(31.8, 0.5, -13.7), 0.8], [Vector3(31.9, 0.6, -15.8), 0.85], [Vector3(32.4, 1.1, -14.7), 0.8]]: kit.rock(q[0], q[1], art.pick(Land.ROCK) * 0.62, 0.7)
+	art.splash(Vector3(23.0, LAKE + 0.1, -29.7), 3.6, 90, 4.2)
+	art.splash(Vector3(23.2, -3.4, -30.7), 2.6, 34, 2.4)
+	art.splash(Vector3(23.0, -7.6, -30.0), 3.0, 34, 2.4)
+	art.splash(Vector3(29.8, LAKE + 0.1, -14.2), 1.2, 30, 3.0)
+	art.mist(Vector3(23.0, LAKE + 0.6, -29.2), Vector3(3.0, 0.5, 1.4), 26, 3.2, Color(0.45, 0.72, 1.0), 0.8)
+	art.mist(Vector3(29.4, LAKE + 0.4, -14.3), Vector3(0.9, 0.4, 0.9), 10, 2.0, Color(0.45, 0.72, 1.0), 0.6)
 	for q: Array in [[Vector3(24, -7.5, -28), 14.0, 3.6], [Vector3(24, -7.0, -14), 14.0, 2.8], [Vector3(24.5, -7.0, -2), 13.0, 2.6]]:
 		var l := OmniLight3D.new()
 		l.light_color = Color(0.25, 0.60, 1.0)
@@ -174,27 +186,54 @@ func _ledge() -> void:
 	for i in 24:
 		var foot := Vector3(kit.r(19.5, 30.0), -DEEP, kit.r(-29, 0))
 		art.fang(foot, foot + Vector3(kit.r(-0.3, 0.3), kit.r(2.0, 7.5), kit.r(-0.3, 0.3)), kit.r(0.5, 1.2), 50.0)
-	# редкие кристаллы маны, до них не добраться
-	for q: Array in [[Vector3(30.2, -3.4, -23.5), 1.15, 1.6], [Vector3(29.9, -6.2, -8.0), 0.9, 1.1], [Vector3(26.9, -4.6, -31.2), 0.85, 1.0]]: kit.crystal(q[0], q[1], Color(0.25, 0.62, 1.0), q[2])
+	# редкие кристаллы маны, до них не добраться: растут из уступов на стене
+	for q: Array in [[Vector3(30.7, -3.4, -23.5), 1.15, 1.6, Vector3.RIGHT], [Vector3(30.6, -6.2, -8.0), 0.9, 1.1, Vector3.RIGHT], [Vector3(27.2, -4.6, -31.4), 0.85, 1.0, Vector3.FORWARD]]:
+		var foot: Vector3 = q[0]
+		var into: Vector3 = q[3]
+		var along := into.cross(Vector3.UP)
+		for r: Array in [[0.0, 0.0, 0.62], [0.55, 0.35, 0.85], [0.35, -0.6, 0.6], [1.0, -0.1, 1.0]]: kit.rock(foot + into * float(r[0]) + along * float(r[1]) + Vector3.DOWN * 0.42, r[2], art.pick(Land.ROCK) * 0.75, 0.75)
+		kit.crystal(foot + Vector3.DOWN * 0.12, q[1], Color(0.25, 0.62, 1.0), q[2])
 	# грибы вдоль карниза у стены, их здесь поменьше
 	for q: Array in [[Vector2(14.3, -4.6), 7, 0.32, 1.1], [Vector2(14.2, -11.3), 5, 0.26, 0.0], [Vector2(14.3, -20.3), 8, 0.34, 1.2], [Vector2(14.6, -27.4), 6, 0.28, 0.9], [Vector2(11.0, 0.35), 5, 0.26, 0.8], [Vector2(17.4, -34.9), 4, 0.22, 0.0]]: art.patch(q[0], q[1], q[2], q[3], 0.4)
 	for q: Vector2 in [Vector2(14.3, -1.6), Vector2(14.5, -9.2), Vector2(14.3, -18.4), Vector2(14.7, -24.6), Vector2(9.2, 2.4)]: art.fern(q, kit.r(0.6, 0.95))
-	# с потолка над пропастью
-	for i in 12: art.icicle(Vector3(kit.r(20.5, 29.5), kit.r(3.6, 4.6), kit.r(-31, -4)), kit.r(1.8, 3.4), kit.r(0.3, 0.6))
 
-## Водопад: из дыры в скале дугой вниз до озера.
-func _fall(top: Vector3, wide: float, side: Vector3, push: Vector3) -> void:
+## Стена за водопадом видна до самой воды: иначе уступы и кристаллы будто висят в темноте.
+func _buttress() -> void:
+	for q: Array in [[Vector2(17.6, -32.0), Vector2(31.0, -31.8), Vector2(0, 1)], [Vector2(31.5, -31.0), Vector2(31.0, 1.5), Vector2(-1, 0)]]:
+		var a: Vector2 = q[0]
+		var b: Vector2 = q[1]
+		var into: Vector2 = q[2]
+		var n := ceili(a.distance_to(b) / 1.5)
+		var last: Array[Vector3] = []
+		for i in n + 1:
+			var row: Array[Vector3] = []
+			var p := a.lerp(b, float(i) / n)
+			for k in 9: row.append(v3(p + into * (0.05 + 0.055 * k + kit.r(-0.05, 0.38)), -0.25 - (k * 1.6 + (kit.r(-0.35, 0.35) if k > 0 else 0.0))))
+			if not last.is_empty():
+				for k in 8:
+					var c := art.pick(Land.ROCK) * lerpf(0.62, 0.34, k / 7.0)
+					var face := v3(into, 0.2)
+					kit._tri(kit._at(row[k]), last[k], row[k], row[k + 1], face, kit._vary(c, 0.12))
+					kit._tri(kit._at(row[k]), last[k], row[k + 1], last[k + 1], face, kit._vary(c, 0.12))
+			last = row
+
+## Струя по точкам: между ними плавно, края рваные, у воды тает в пене.
+func _fall(points: Array, wide: Array, side: Vector3) -> void:
 	var line: Array[Vector3] = []
 	var wides: Array[float] = []
 	var shade: Array[Color] = []
-	for i in 15:
-		var t := i / 14.0
-		line.append(top + push * sqrt(t) * 1.2 + Vector3.DOWN * (top.y + DEEP - 1.0) * pow(t, 1.5))
-		wides.append(wide * lerpf(0.82, 1.25, t))
-		shade.append(Color(lerpf(1.0, 0.85, t), 0.30 + 0.25 * t, 0, 1))
-	art.water(line, wides, shade, {speed = 3.4, across = 2.4 * wide / 3.0, glow = 0.42, deep = Color(0.06, 0.22, 0.36)}, side)
-	for s: float in [-1.0, 1.0]: kit.rock(top + side * s * wide * 0.62 + Vector3(0, -0.1, 0) - push * 0.15, 0.8, art.pick(Land.ROCK) * 0.8)
-	kit.rock(top + Vector3.UP * 0.75 - push * 0.3, wide * 0.42, art.pick(Land.ROCK) * 0.45, 0.6)
+	var n := (points.size() - 1) * 6
+	for i in n + 1:
+		var k := mini(i / 6, points.size() - 2)
+		var t := (i - k * 6) / 6.0
+		var p := (points[k] as Vector3).lerp(points[k + 1], t)
+		p += side * kit.r(-0.10, 0.10)
+		line.append(p)
+		wides.append(lerpf(wide[k], wide[k + 1], t) * kit.r(0.88, 1.12))
+		# на уступах и внизу вода белее
+		var rough := pow(absf(t - 0.5) * 2.0, 3.0) * 0.35
+		shade.append(Color(minf(1.0, minf(i * 0.5, (n - i) * 0.6 + 0.25)), 0.26 + rough + 0.3 * smoothstep(0.7, 1.0, float(i) / n), 0, 1))
+	art.water(line, wides, shade, {speed = 3.4, across = maxf(0.6, wide[0] * 0.8), glow = 0.42, deep = Color(0.06, 0.22, 0.36), ragged = 0.38, cover = 0.94}, side)
 
 # ------------------------------------------------------------ лагерь у выхода
 func _camp() -> void:
@@ -228,7 +267,6 @@ func _camp() -> void:
 	for q: Vector2 in [Vector2(14.0, -44.3), Vector2(18.6, -42.7), Vector2(13.0, -40.4), Vector2(20.6, -42.6)]: _bones(q)
 	_skull(Vector2(17.1, -39.7), 30.0); _skull(Vector2(13.4, -44.0), -40.0)
 	for q: Array in [[Vector2(8.7, -40.2), 6, 0.28, 0.8], [Vector2(22.4, -38.6), 4, 0.22, 0.0], [Vector2(11.7, -36.7), 5, 0.24, 0.6]]: art.patch(q[0], q[1], q[2], q[3])
-	for q: Vector3 in [Vector3(12.4, 3.4, -46.6), Vector3(15.2, 3.7, -47.2), Vector3(20.8, 3.5, -46.4), Vector3(9.0, 3.6, -44.6)]: art.icicle(q, kit.r(1.8, 2.8), kit.r(0.3, 0.5))
 	_mouth()
 
 ## Шатёр из шкур на двух кольях.
@@ -262,9 +300,10 @@ func _skull(at: Vector2, turn: float) -> void:
 
 ## Устье пещеры: каменная арка и сияние снаружи.
 func _mouth() -> void:
-	for q: Array in [[Vector3(29.8, 0.9, -44.0), 1.5], [Vector3(30.4, 2.3, -43.6), 1.35], [Vector3(30.1, 3.3, -42.3), 1.25], [Vector3(30.3, 3.55, -40.9), 1.2], [Vector3(30.1, 0.4, -38.6), 0.95], [Vector3(31.4, 0.6, -45.2), 1.2], [Vector3(31.2, 0.2, -38.0), 0.7]]: kit.rock(q[0], q[1], art.pick(Land.CLIFF) * 0.8, 0.85)
-	# веер света: в проходе едва заметен, снаружи закрывает всё
-	veil = _veil([[23.0, 1.2, 0.0], [25.5, 1.8, 0.10], [28.0, 2.3, 0.36], [30.0, 2.6, 0.80], [31.5, 5.0, 1.0], [33.0, 12.0, 1.0], [54.0, 34.0, 1.0]], 0.12, 0.3, Color(1.0, 0.96, 0.86), 1.25)
+	# плечи прохода: груда камней от земли до верха, ничего не висит
+	for q: Array in [[Vector3(29.6, 0.5, -44.6), 1.5], [Vector3(31.0, 0.4, -44.9), 1.5], [Vector3(30.2, 1.7, -45.2), 1.5], [Vector3(28.6, 1.6, -45.4), 1.3], [Vector3(31.8, 0.2, -46.2), 1.3], [Vector3(30.8, 2.6, -46.0), 1.2], [Vector3(30.1, 0.1, -38.5), 0.95], [Vector3(31.4, 0.0, -38.0), 0.9], [Vector3(29.0, 0.1, -38.2), 0.8]]: kit.rock(q[0], q[1], art.pick(Land.CLIFF) * 0.8, 0.85)
+	# лёгкая дымка света в проходе; сам день снаружи даёт шейдер камня (beyond)
+	veil = _veil([[24.0, 1.3, 0.0], [27.0, 2.0, 0.10], [30.0, 2.6, 0.26], [32.0, 4.5, 0.20], [34.5, 9.0, 0.0]], 0.12, 0.0, Color(1.0, 0.96, 0.86), 1.1)
 	# а со двора внутри темно
 	gloom = _veil([[29.6, 14.0, 0.0], [27.0, 14.0, 0.55], [22.5, 14.0, 0.93], [18.0, 16.0, 1.0], [2.0, 30.0, 1.0]], 3.6, 0.0, Color(0.012, 0.016, 0.026), 1.0)
 	gloom.set_shader_parameter("power", 0.0)

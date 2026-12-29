@@ -46,6 +46,8 @@ var tufts := 0.5                      ## сколько травы, 0..1
 var rubble := 0.6                     ## сколько обломков у стен, 0..1
 var bare: Array[PackedVector2Array] = []   ## тут плиты не класть: там свой пол
 
+var sheet: ShaderMaterial             ## из чего нарисована вся карта
+
 var _batches := {}
 var _noise := FastNoiseLite.new()
 var _skirts: Array = []               ## отрезки, у подножия которых сыплются обломки
@@ -654,6 +656,7 @@ func finish() -> void:
 	_scatter()
 	if around == "lava" or around == "abyss" or not arena.pits.is_empty(): _bottom()
 	var m := Fx.mat(SH_STONE)
+	sheet = m
 	for b: Batch in _batches.values():
 		if b.v.is_empty(): continue
 		var arr := []

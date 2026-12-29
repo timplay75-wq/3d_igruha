@@ -6,6 +6,8 @@ uniform vec3 deep : source_color = vec3(0.03, 0.10, 0.16);
 uniform vec3 foam : source_color = vec3(0.45, 0.78, 1.0);
 uniform float speed = 0.5;
 uniform float glow = 0.22;
+uniform float cover = 0.86;                       // сколько закрывает то, что под водой
+uniform float ragged = 0.0;                       // рваные края: водопад не лента
 uniform float across = 1.0;                       // во сколько раз чаще струи поперёк
 void fragment() {
 	vec2 u = vec2(UV.x * across, UV.y);
@@ -18,5 +20,11 @@ void fragment() {
 	EMISSION = foam * f * glow + deep * 0.35;
 	ROUGHNESS = mix(0.12, 0.6, f);
 	SPECULAR = 0.6;
-	ALPHA = clamp(COLOR.r, 0.0, 1.0) * mix(0.86, 1.0, f);
+	float rim = 1.0;
+	if (ragged > 0.0) {
+		float edge = 0.5 - abs(UV.x - 0.5);
+		float bite = texture(noise_tex, vec2(UV.x * 0.9 + 0.2, UV.y * 0.16 - TIME * speed * 0.16)).r;
+		rim = smoothstep(0.0, 0.10, edge - (bite - 0.28) * ragged);
+	}
+	ALPHA = clamp(COLOR.r, 0.0, 1.0) * mix(cover, 1.0, f) * rim;
 }

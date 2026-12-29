@@ -340,6 +340,23 @@ func _stn_2() -> Dictionary: return _stn_throw(0.44)
 func _stn_3() -> Dictionary: return _stn_throw(0.72)
 func _stn_4() -> Dictionary: return _stn_throw(0.84)
 func _stn_flies() -> Dictionary: _does("goblin_stone", 6.5, "stone", 0.0); _on((men[0] as Archer).loosed, 1); return {after = 0.20, draw = 0.6}.merged(_side(-7.0))
+func _big_near(kind: String, turn: float, far := 3.4) -> Dictionary: _alone(kind); return {at = 0.7, draw = 0.7}.merged(_near(men[0], men[0].yaw, turn, far, 1.35, 0.85))
+func _bow_front() -> Dictionary: return _big_near("goblin_archer", 24.0)
+func _bow_back() -> Dictionary: return _big_near("goblin_archer", 160.0)
+func _bow_aim() -> Dictionary: _alone("goblin_archer", func(it: Intent, _k: Knight) -> void: it.shot = t > 0.05 and t < 0.2); return {at = 0.92, draw = 0.1}.merged(_near(men[0], men[0].yaw, -50.0, 3.8, 1.5, 0.9))
+func _knife_front() -> Dictionary: return _big_near("goblin_dagger", 24.0)
+func _knife_side() -> Dictionary: return _big_near("goblin_dagger", -60.0)
+func _knife_at(what: String, far: float, at: float, dist := -4.0, back := false) -> Dictionary: _does("goblin_dagger", far, what, 0.0); men[0].backhand = not back; return {at = 0.05 + at, draw = 0.1}.merged(_side(dist))
+func _knife_1() -> Dictionary: return _knife_at("swing", 1.4, 0.27)
+func _knife_2() -> Dictionary: return _knife_at("swing", 1.4, 0.36)
+func _knife_3() -> Dictionary: return _knife_at("swing", 1.4, 0.35, -4.0, true)
+func _knife_leap_1() -> Dictionary: return _knife_at("lunge", 4.8, 0.44, -5.6)
+func _knife_leap_2() -> Dictionary: return _knife_at("lunge", 4.8, 0.66, -5.6)
+func _knife_leap_3() -> Dictionary: _does("goblin_dagger", 4.4, "lunge", 0.0); _on(men[0].blow_landed, 2); return {after = 0.08, draw = 0.4}.merged(_side(-5.4))
+func _gob_all() -> Dictionary:
+	_stage(Vector3(0, 0, 16), Vector3.ZERO, Callable(), [["goblin", Vector3(-2.5, 0, 0.3)], ["goblin_stone", Vector3(-1.5, 0, 0.2)], ["goblin_archer", Vector3(-0.4, 0, 0)], ["goblin_dagger", Vector3(0.7, 0, 0.1)], ["hobgoblin", Vector3(2.0, 0, 0)]])
+	hero.visible = false
+	return {at = 0.7, draw = 0.7, eye = Vector3(-0.2, 1.8, 7.2), to = Vector3(-0.2, 0.95, 0), fov = 36.0}
 func _hob_pack() -> Dictionary: return _fight(["hobgoblin", "goblin", "goblin", "goblin_stone", "goblin_stone"], 3.4)
 func _gob_pack() -> Dictionary: return _fight(["goblin", "goblin", "goblin", "goblin", "goblin"], 3.2)
 

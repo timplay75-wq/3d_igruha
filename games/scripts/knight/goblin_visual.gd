@@ -6,6 +6,8 @@ extends KnightVisual
 const LEAN := 0.38                    ## наклон вбок на замахе, радианы
 const JUMP := 0.62                    ## высота прыжка, метры
 
+const ITEMS := ["Club", "Pouch", "Bow", "Dagger"]
+
 var _roll := 0.0
 var _up := 0.0
 var _flew := false
@@ -24,7 +26,7 @@ func _ready() -> void:
 
 ## В модели и дубинка, и мешок с камнями: лишнее прячем.
 func _carry(what: String) -> void:
-	for p in parts: if p.name in ["Club", "Pouch"]: p.visible = p.name == what
+	for p in parts: if p.name in ITEMS: p.visible = p.name == what
 
 ## В воздухе ли он, от 0 до 1. Меньше нуля: на земле.
 func _flight() -> float: return (knight as Goblin).flight()
@@ -74,6 +76,11 @@ func _on_fell(a: Knight.Act) -> void:
 	if a == Knight.Act.LUNGE: Fx.dust(knight.global_position + Vector3.UP * 0.1, -knight.facing(), 9, 3.6, 0.9, 0.5)
 	else: super(a)
 
+## Приземлился и ударил.
+func _dropped(b: Dictionary) -> void: Fx.slash(knight, b.reach + 0.35, 80.0, 1.0)
+## На сколько отклоняется вбок в этом ударе.
+func _tips() -> float: return LEAN
+
 func _leaning(v: Vector3) -> Vector3: return v.normalized() * 0.16 if knight.act == Knight.Act.LUNGE and _darting() else super(v)
 
 func _process(dt: float) -> void:
@@ -87,7 +94,7 @@ func _process(dt: float) -> void:
 		if _flew and g.alive():
 			var b := knight.blow(Knight.Act.LUNGE)
 			Fx.dust(g.global_position + Vector3.UP * 0.1, Vector3.UP, 10, 3.0, 1.0, 0.5)
-			if g.act == Knight.Act.LUNGE: Fx.slash(g, b.reach + 0.35, 80.0, 1.0)
+			if g.act == Knight.Act.LUNGE: _dropped(b)
 		_flew = false
 		_up = move_toward(_up, 0.0, dt * 7.0)
 	# приседает на согнутых ногах, а не уходит в пол
@@ -98,7 +105,7 @@ func _process(dt: float) -> void:
 	var want := 0.0
 	if g.striking() and g.alive() and not g.aiming():
 		var side := -1.0 if g.act == Knight.Act.SWING and g.backhand else 1.0
-		want = LEAN * side if g.winding() or k >= 0.0 else -0.6 * LEAN * side
+		want = _tips() * side if g.winding() or k >= 0.0 else -0.6 * _tips() * side
 		if g.act_time > g._blow.windup + g._blow.lasts + 0.22: want = 0.0
 	_roll = lerpf(_roll, want, _ease(26.0 if not g.winding() else 14.0, dt))
 	tilt.basis = tilt.basis * Basis(Vector3.BACK, _roll)

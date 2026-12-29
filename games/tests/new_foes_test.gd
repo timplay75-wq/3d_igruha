@@ -1,6 +1,6 @@
 extends "res://tests/foes_test.gd"
 ## Копейщики, молотобоец, сильный лучник и воры: чем бьют, что их сбивает, от чего открыты. Без картинки.
-## godot --headless --fixed-fps 120 --path . res://tests/new_foes_test.tscn -- [part=spear|hammer|marksman|thief|goblin|stone|hob|tight|heads]
+## godot --headless --fixed-fps 120 --path . res://tests/new_foes_test.tscn -- [part=spear|hammer|marksman|thief|goblin|stone|hob|bigs|tight|heads]
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("part="): part = s.substr(5)
 	await open(Kit.FIRE)
@@ -11,7 +11,7 @@ func _ready() -> void:
 		if act != "": it.set(act, true)
 	h.set_brain(hh)
 	h.hurt.connect(func(_x: Hit, d: float) -> void: own += d)
-	for p: Array in [["spear", _spear], ["hammer", _hammer], ["marksman", _marksman], ["thief", _thief], ["goblin", _goblin], ["stone", _stones], ["hob", _hob], ["tight", _tight], ["heads", _heads]]: if part in ["", p[0]]: await (p[1] as Callable).call()
+	for p: Array in [["spear", _spear], ["hammer", _hammer], ["marksman", _marksman], ["thief", _thief], ["goblin", _goblin], ["stone", _stones], ["hob", _hob], ["bigs", _bigs], ["tight", _tight], ["heads", _heads]]: if part in ["", p[0]]: await (p[1] as Callable).call()
 	finish()
 ## Сколько мана-снарядов нужно, чтобы его убить.
 func bolts(id: String) -> int:
@@ -133,6 +133,19 @@ func _hob() -> void:
 	check("снаряд сбивает взмах", await swing_and("swing", 0.2, func() -> void: shoot(Projectile.Kind.BOLT), 1.9))
 	for a: String in ["chop", "spin", "lunge"]: var gone: bool = await swing_and(a, 0.3, func() -> void: shoot(Projectile.Kind.BOLT), 3.2); check("%s: слабый снаряд не сбивает" % a, not gone and pain > 1.0)
 	check("полный фаербол сбивает раскрутку", await swing_and("spin", 0.2, func() -> void: shoot(Projectile.Kind.FIREBALL, 1.0), 3.0))
+## Гоблины покрупнее: с луком и с кинжалом.
+func _bigs() -> void:
+	for id: String in ["goblin_archer", "goblin_dagger"]: var n := await bolts(id); check("%s: мана-снарядов %d" % [id, n], n == 4)
+	call_out("goblin_archer"); var out := []; (k as Archer).loosed.connect(func(p: Arrow) -> void: out.append(p))
+	await place(7.0); await strike("shot"); await wait(1.6); check("стрела: %.0f" % own, near(own, 12.0) and out.size() == 1)
+	await place(7.0); h.shield = true; h.mana = 100.0; await strike("shot"); await wait(1.6); check("щит стрелу держит", h.shield and own == 0.0)
+	check("снаряд сбивает выстрел", await swing_and("shot", 0.3, func() -> void: shoot(Projectile.Kind.BOLT), 5.0))
+	call_out("goblin_dagger"); var g := k as Goblin; check("между мелким и хобгоблином: рост %.2f" % g.tall(), g.tall() > Balance.GOBLIN_TALL and g.tall() < Balance.HOB_TALL)
+	for c: Array in [["swing", 1.4, 9.0, 0.8], ["lunge", 5.0, 20.0, 1.5]]:
+		await place(c[1]); await strike(c[0]); await wait(c[3]); check("%s с %.1f м: %.0f" % [c[0], c[1], own], near(own, c[2]))
+		await place(c[1]); h.shield = true; h.mana = 100.0; await strike(c[0]); await wait(c[3]); check("%s щит не пробивает: %s, мне %.0f" % [c[0], h.shield, own], h.shield and own == 0.0 and landed.size() == 1)
+	await place(5.0); await strike("lunge"); await wait(0.50); h.global_position.x += 2.2; await wait(1.0); check("от прыжка можно уйти вбок: %.0f" % own, own == 0.0)
+	check("снаряд сбивает прыжок на замахе", await swing_and("lunge", 0.2, func() -> void: shoot(Projectile.Kind.BOLT), 4.0))
 ## Герой со щитом встал впритык: центр врага внутри щита. Бить он должен всё равно (игрок, 0.17.1: гоблин стоял и не бил).
 func _tight() -> void:
 	for id: String in Foes.LIST:
@@ -150,7 +163,7 @@ func _tight() -> void:
 func _heads() -> void:
 	for x: Knight in [k, q]: if x: x.appear(false); x.queue_free()
 	k = null; q = null; h.set_brain(Brain.new()); h.endless_hp = true; duel.set_process(true)
-	for id: String in ["spear", "spear_strong", "hammer", "marksman", "thief", "thief_strong", "goblin", "goblin_stone", "hobgoblin"]:
+	for id: String in ["spear", "spear_strong", "hammer", "marksman", "thief", "thief_strong", "goblin", "goblin_stone", "goblin_archer", "goblin_dagger", "hobgoblin"]:
 		var x := Foes.make(id); duel.add_child(x); Squad.head(x).covers = duel.arena.covers; Squad.head(x).view = duel.camera.outside
 		var acts := {}; x.act_started.connect(func(a: A) -> void: acts[A.keys()[a]] = acts.get(A.keys()[a], 0) + 1)
 		var sq := Squad.new(); add_child(sq); sq.count(x)

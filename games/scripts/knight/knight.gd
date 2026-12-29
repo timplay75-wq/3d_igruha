@@ -3,7 +3,7 @@ extends Fighter
 ## Рыцарь с мечом. Маны у него нет, каждый удар выдаёт замах: быстрый взмах, тяжёлый сверху и рывок с выпадом издалека.
 ## Быстрый и рывок сбивает любое попадание, тяжёлый только сильное. Картинка и звук отдельно: KnightVisual и KnightSound.
 ## Остальные враги без магии его наследники: сильный рыцарь (HeavyKnight), молотобоец (HammerKnight), рыцарь со щитом (ShieldKnight),
-## копейщик (SpearKnight), лучник (Archer), сильный лучник (Marksman), вор (Thief), гоблин (Goblin), гоблин с камнями (StoneGoblin), хобгоблин (Hobgoblin). Список видов: Foes.
+## копейщик (SpearKnight), лучник (Archer), сильный лучник (Marksman), вор (Thief), гоблин (Goblin), гоблин с камнями (StoneGoblin), с луком (GoblinArcher), с кинжалом (DaggerGoblin), хобгоблин (Hobgoblin). Список видов: Foes.
 
 enum Act { NONE, SWING, CHOP, LUNGE, STAGGER, DEAD, BASH, SHOT, HOP, FAN, PIERCE, THROW, SMOKE, FLURRY, SPIN, STONE }
 

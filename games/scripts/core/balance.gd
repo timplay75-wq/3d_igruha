@@ -809,6 +809,13 @@ static var BLOWS_OF := {
 	},
 	# гоблин с камнями: камень слабее стрелы и летит медленнее, зато чаще
 	goblin_stone = {stone = {damage = 8.0, windup = 0.80, lasts = 0.0, time = 1.15, reach = 0.0, angle = 0.0, lock = 0.14, turn = 5.0, walk = 0.40, step = 0.0, push = 2.0, stagger = 0.10, flies = 15.0, wide = 0.14, stone = true}},
+	# гоблин с луком: как лучник, только стрела чуть слабее
+	goblin_archer = {shot = {damage = 12.0, windup = 0.95, lasts = 0.0, time = 1.35, reach = 0.0, angle = 0.0, lock = 0.18, turn = 3.0, walk = 0.30, step = 0.0, push = 3.0, stagger = 0.10}},
+	# гоблин с кинжалом: бьёт больнее дубинки, в прыжке вонзает кинжал двумя руками
+	goblin_dagger = {
+		swing = {damage = 9.0, windup = 0.28, lasts = 0.09, time = 0.62, reach = 1.25, angle = 60.0, lock = 0.07, turn = 7.5, walk = 0.85, step = 2.8, push = 1.0, stagger = 0.0},
+		lunge = {damage = 20.0, windup = 0.46, lasts = 0.38, time = 1.40, reach = 1.10, angle = 45.0, lock = 0.12, turn = 6.0, walk = 0.30, step = 0.0, push = 3.0, stagger = 0.20, far = 5.2, speed = 13.6},
+	},
 	# хобгоблин: удар на бегу ломает мана-щит. Раскрутка: turns оборотов за lasts, каждый задевает заново, drift: так быстро он при этом идёт
 	hobgoblin = {
 		swing = {damage = 18.0, windup = 0.52, lasts = 0.12, time = 1.15, reach = 2.05, angle = 78.0, turn = 4.5, walk = 0.65, push = 5.0, stagger = 0.12},
@@ -921,6 +928,14 @@ static var STONE_HP := 18.0              ## гоблин с камнями: ст
 const STONE_SWIFT := 1.08                ## бежит как герой: догонит его только рывок
 const STONE_HOP_EVERY := 4.0
 const STONE_DROPS := 1.35                ## камень падает, пролетев во столько раз дальше того места, куда метил
+# гоблины покрупнее, с луком и с кинжалом: между мелким и хобгоблином
+static var BIG_GOBLIN_HP := 36.0         ## четыре мана-снаряда
+const BIG_GOBLIN_TALL := 0.88
+const BIG_GOBLIN_RADIUS := 0.38
+const BIG_GOBLIN_HEFT := 0.9
+const GOBLIN_ARCHER_SWIFT := 1.0
+const GOBLIN_DAGGER_SWIFT := 1.12
+static var GOBLIN_DAGGER_LEAPS := 1.4    ## прыгает чаще мелкого
 static var HOB_HP := 90.0                ## хобгоблин: десять мана-снарядов
 const HOB_SWIFT := 0.94
 const HOB_TALL := 1.04

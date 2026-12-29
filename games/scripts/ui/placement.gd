@@ -337,7 +337,7 @@ func _draw_marks() -> void:
 	if me == null: return
 	_ring(me.global_position, 0.62 * _big_by, Look.MANA, 0.10)
 	_name(me.global_position, "Ты", Look.MANA)
-	for i in dolls.size():
+	for i in mini(dolls.size(), Roster.list.size()):               # карту меняют: кадр куклы ещё от прежней
 		var p := dolls[i].global_position
 		var c := Look.HP if held == i and bad else tint(Roster.list[i])
 		var on := i == picked or i == under

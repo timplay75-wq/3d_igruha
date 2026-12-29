@@ -1,9 +1,9 @@
 class_name OpenWorld
 extends "res://scripts/arena/maps/village.gd"
-## Общая карта обычной игры, один сплошной мир. Пока на ней начало: зал с ручьём, где герой приходит в себя, карниз над пропастью,
-## лагерь гоблинов у выхода и луг на склоне горы. Что здесь происходит с героем (сцены, свет, звуки), ведёт Journey. Картинку делает Land.
+## Общая карта обычной игры, один сплошной мир: зал с ручьём, где герой приходит в себя, карниз над пропастью,
+## лагерь гоблинов у выхода, луг на склоне горы, дорога на восток с двумя засадами и место деревни. Дорогу рисует Road. Что здесь происходит с героем (сцены, свет, звуки), ведёт Journey. Картинку делает Land.
 ##
-##   лагерь ── выход ── луг, тропа, разбитая телега
+##   лагерь ── выход ── луг, тропа, разбитая телега ── засада гоблинов ── костёр солдат ── деревня
 ##     │
 ##   карниз │ пропасть, водопад
 ##     │
@@ -22,6 +22,38 @@ const CAMP_KINDS: Array[String] = ["goblin", "goblin", THROWER, THROWER]
 ## У телеги хобгоблин и гоблин ломают купол, ещё один сторожит тропу.
 const CART_FOES: Array[Vector2] = [Vector2(63.8, -43.9), Vector2(62.3, -40.65), Vector2(57.0, -41.4)]
 const CART_KINDS: Array[String] = [HOB, "goblin", "goblin"]
+## Дорога в деревню. Гоблины сидят в кустах по обе стороны тропы, солдаты греются у костра прямо на ней.
+const AMBUSH := Vector2(105.0, -42.0)
+const AMBUSH_FOES: Array[Vector2] = [Vector2(103.6, -46.7), Vector2(107.2, -46.4), Vector2(105.6, -37.4), Vector2(101.6, -37.6), Vector2(110.6, -45.0), Vector2(110.4, -38.8)]
+const AMBUSH_KINDS: Array[String] = ["goblin", "goblin", "goblin", "goblin_dagger", THROWER, THROWER]
+const FIRE := Vector2(147.0, -44.4)    ## костёр солдат
+const FIRE_FOES: Array[Vector2] = [Vector2(143.4, -41.4), Vector2(147.4, -42.0), Vector2(149.6, -44.0), Vector2(148.2, -46.9)]
+const FIRE_KINDS: Array[String] = ["sword", "sword", "archer", "archer"]
+const GATE := Vector2(182.0, -42.0)    ## западный вход в деревню, сюда ведёт огонёк
+const HOME := Vector2(204.0, -42.0)    ## середина деревни
+const HOME_SIZE := Vector2(40.0, 26.0)
+const TOWN_FOES: Array[Vector2] = [HOME + Vector2(-9, 2), HOME + Vector2(-4, -4), HOME + Vector2(2, 5), HOME + Vector2(5, -3)]
+const TOWN_KINDS: Array[String] = ["sword", "sword", "archer", "archer"]
+const CHIEF_FOES: Array[Vector2] = [HOME + Vector2(9, 0)]
+const CHIEF_KINDS: Array[String] = ["heavy"]
+
+## Все шайки карты по порядку пути. land: на какой земле гонятся за героем. done_by: кого надо перебить за одну жизнь, чтобы эта шайка больше не вернулась.
+const BANDS: Array[Dictionary] = [
+	{id = "camp", kinds = CAMP_KINDS, spots = CAMP_FOES, land = Rect2(0, -60, 29, 33), done_by = ["cart"]},
+	{id = "cart", kinds = CART_KINDS, spots = CART_FOES, land = Rect2(40, -60, 46, 40), done_by = ["cart"]},
+	{id = "ambush", kinds = AMBUSH_KINDS, spots = AMBUSH_FOES, land = Rect2(86, -60, 42, 40), done_by = ["ambush"]},
+	{id = "fire", kinds = FIRE_KINDS, spots = FIRE_FOES, land = Rect2(126, -60, 46, 40), done_by = ["fire"]},
+	{id = "village", kinds = TOWN_KINDS, spots = TOWN_FOES, land = Rect2(176, -62, 60, 44), done_by = ["village", "village_chief"]},
+	{id = "village_chief", kinds = CHIEF_KINDS, spots = CHIEF_FOES, land = Rect2(176, -62, 60, 44), done_by = ["village", "village_chief"]},
+]
+## Откуда герой начинает после гибели: самое дальнее место, до которого он дошёл. stone: где стоит камень с синими прожилками, INF: без камня.
+const RESTS: Array[Dictionary] = [
+	{at = CHECK, look = CAMP, stone = Vector2.INF},
+	{at = Vector2(57.1, -41.4), look = CART_FRIEND, stone = Vector2.INF},   # только когда лекарь спасён
+	{at = Vector2(92.5, -42.0), look = AMBUSH, stone = Vector2(93.2, -45.0)},
+	{at = Vector2(130.0, -41.8), look = FIRE, stone = Vector2(130.6, -44.9)},
+	{at = Vector2(177.0, -42.0), look = HOME, stone = Vector2.INF},
+]
 const THROWER := "goblin_stone"
 const HOB := "hobgoblin"
 const BEATS := 2
@@ -29,11 +61,12 @@ const BEATS := 2
 const CART_FRIEND := Vector2(62.4, -42.4)
 
 const STREAM: Array[Vector2] = [Vector2(6.0, -10.2), Vector2(5.4, -7.0), Vector2(3.6, -5.2), Vector2(0.2, -4.35), Vector2(-3.6, -4.1), Vector2(-7.0, -3.0), Vector2(-9.6, -2.3), Vector2(-13.0, -1.8)]
-const TRAIL: Array[Vector2] = [Vector2(29, -41.3), Vector2(33.5, -41.0), Vector2(39, -39.2), Vector2(45, -40.0), Vector2(51, -43.0), Vector2(57, -43.0), Vector2(63, -41.0), Vector2(70, -41.6), Vector2(82, -42.5)]
+const TRAIL: Array[Vector2] = [Vector2(29, -41.3), Vector2(33.5, -41.0), Vector2(39, -39.2), Vector2(45, -40.0), Vector2(51, -43.0), Vector2(57, -43.0), Vector2(63, -41.0), Vector2(70, -41.6), Vector2(82, -42.5), Vector2(93, -41.8), Vector2(104, -42.6), Vector2(116, -41.6), Vector2(128, -42.4), Vector2(140, -41.4), Vector2(152, -41.8), Vector2(166, -42.6), Vector2(182, -42), Vector2(204, -42)]
 const DEEP := 13.0
 const LAKE := -12.0                    ## высота воды в пропасти
 
 var art: Land
+var road: Road
 var chasm_edge := PackedVector2Array()
 var river := PackedVector2Array()
 var veil: ShaderMaterial              ## сияние в устье, пока герой внутри
@@ -46,6 +79,11 @@ func calm(_p: Vector3) -> bool: return false
 ## Куда смотрят гоблины: в огонь, на лекаря, на тропу.
 func watch(p: Vector3) -> Vector3:
 	if p.x < 30.0: return v3(CAMP)
+	if p.x > 86.0:
+		var at := v2(p)
+		if at in AMBUSH_FOES: return v3(AMBUSH)
+		if at in FIRE_FOES: return p + Vector3(-5, 0, 0) if at == FIRE_FOES[0] else v3(FIRE)
+		return p + Vector3(-5, 0, 0)
 	return p + Vector3(-5, 0, 1.0) if v2(p).distance_to(CART_FOES[2]) < 0.6 else v3(CART_FRIEND)
 
 ## 0 в пещере, 1 под открытым небом.
@@ -91,6 +129,8 @@ func build() -> void:
 	_ledge()
 	_camp()
 	_meadow()
+	road = Road.new(self)
+	road.build()
 
 func _shape_of_world() -> void:
 	var left := PackedVector2Array([Vector2(14.0, 2.6), Vector2(13.9, -3), Vector2(14.5, -8), Vector2(13.8, -12), Vector2(14.55, -15), Vector2(14.45, -16.5), Vector2(13.8, -21), Vector2(14.3, -26), Vector2(13.9, -31), Vector2(14.3, -37)])
@@ -101,7 +141,7 @@ func _shape_of_world() -> void:
 	gallery.append_array(PackedVector2Array([Vector2(17.7, -37), Vector2(17.9, -33.6), Vector2(18.6, -31.4), Vector2(24, -31.7), Vector2(30.6, -31.2), Vector2(30.9, -20), Vector2(30.5, -8), Vector2(30.3, 1.8), Vector2(24, 1.6), Vector2(18.2, 2.9)]))
 	var parts: Array[PackedVector2Array] = [oval(Vector2(0, 0), Vector2(8.8, 6.4), 26, 0.06), strip([Vector2(6.5, 0.9), Vector2(10.5, 1.5), Vector2(15.4, 0.9)], 2.9, 0.18), gallery,
 		oval(CAMP + Vector2(0.2, 0.2), Vector2(8.4, 6.3), 26, 0.06), strip([Vector2(22.5, -41), Vector2(27, -41.5), Vector2(32.5, -41)], 3.2, 0.15),
-		PackedVector2Array([Vector2(31.6, -44.4), Vector2(35, -45.8), Vector2(41, -45.2), Vector2(47, -46.4), Vector2(52, -49.2), Vector2(58, -50.8), Vector2(66, -50.2), Vector2(71, -47.4), Vector2(75.5, -46), Vector2(76, -38), Vector2(71, -35.6), Vector2(65, -33.4), Vector2(56, -33.6), Vector2(50, -36.2), Vector2(43, -34.6), Vector2(36, -35.8), Vector2(31.6, -38.4)])]
+		PackedVector2Array([Vector2(31.6, -44.4), Vector2(35, -45.8), Vector2(41, -45.2), Vector2(47, -46.4), Vector2(52, -49.2), Vector2(58, -50.8), Vector2(66, -50.2), Vector2(71, -47.4), Vector2(76.5, -47.6), Vector2(77, -36.8), Vector2(71, -35.6), Vector2(65, -33.4), Vector2(56, -33.6), Vector2(50, -36.2), Vector2(43, -34.6), Vector2(36, -35.8), Vector2(31.6, -38.4)]), Road.shape(), rect(HOME, HOME_SIZE)]
 	outline = parts[0]
 	for i in range(1, parts.size()):
 		var got := Geometry2D.merge_polygons(outline, parts[i])
@@ -342,16 +382,17 @@ func _veil(rows: Array, y: float, rise: float, c: Color, energy: float) -> Shade
 func _meadow() -> void:
 	_wreck()
 	_person("healer", CART_FRIEND, -100.0)
+	# лекарь потом уйдёт, поэтому стоит не в стенах карты, а сам по себе
+	solids.pop_back()
+	_body.remove_child(_body.get_child(-1))
 	ward = Ward.new()
 	ward.position = v3(CART_FRIEND)
 	add_child(ward)
 	for q: Array in [[Vector2(43.5, -43.6), 0.8], [Vector2(53.5, -36.6), 0.75], [Vector2(69.0, -47.0), 1.1]]: boulder(q[0], q[1])
-	# дальше тропа завалена: там мир ещё не построен
-	for q: Array in [[Vector2(75.4, -44.4), 1.5], [Vector2(75.2, -42.0), 1.2], [Vector2(75.6, -39.8), 1.4]]: boulder(q[0], q[1])
 	for q: Vector2 in [Vector2(49.5, -46.6), Vector2(67.4, -36.4)]: solid_round(q, 0.45); _leafy(v3(q, -0.1), 1.25, true)
 	if not kit.on: return
 	for i in 1500:
-		var p := Vector2(kit.r(32.5, 80.0), kit.r(-60.0, -28.0))
+		var p := Vector2(kit.r(32.5, 78.0), kit.r(-60.0, -28.0))
 		var o := _to_poly(p, outline)
 		if path_at(p) < 1.1 or day_at(p) < 0.9 or o > 7.0: continue
 		var y := art.height(p, o, 99.0) if o > 0.0 else -0.05
@@ -410,3 +451,43 @@ func _fences() -> void:
 func restart() -> void:
 	for id: Variant in _guests.keys(): free_way(id)
 	for t in traps: t.restart()
+
+## Контур только рядом с этим x: на длинной карте до дальних его отрезков незачем мерить расстояние. Верно до 24 метров от края.
+var _near := {}
+func outline_at(x: float) -> PackedVector2Array:
+	var k := floori(x / 16.0)
+	if not _near.has(k):
+		var got := Geometry2D.intersect_polygons(outline, PackedVector2Array([Vector2(k * 16 - 24, -200), Vector2(k * 16 + 40, -200), Vector2(k * 16 + 40, 200), Vector2(k * 16 - 24, 200)]))
+		_near[k] = got[0] if got.size() == 1 else outline
+	return _near[k]
+
+# ------------------------------------------------------------ рисунок для мини-карты
+const MARGIN := 64                     ## сколько клеток вокруг карты: там пустой луг или темнота
+func chart_frame() -> Rect2: return Rect2(_box.position - Vector2.ONE * MARGIN * CELL, Vector2(_wide + MARGIN * 2, _edge.size() / _wide + MARGIN * 2) * CELL)
+
+## Вид сверху, клетка на точку. Берётся из тех же полей, что и столкновения, поэтому новое на карте появится и здесь само.
+func chart() -> Image:
+	var size := Vector2i(_wide, _edge.size() / _wide) + Vector2i.ONE * MARGIN * 2
+	var out := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGB8)
+	var green := Color("4f6a34")
+	var rock := Color("15181f")
+	for y in size.y:
+		for x in size.x:
+			var p := chart_frame().position + Vector2(x, y) * CELL
+			var i := x - MARGIN
+			var j := y - MARGIN
+			var inside := i >= 0 and i < _wide and j >= 0 and j * _wide < _edge.size()
+			var day := day_at(p)
+			var c := rock.lerp(green * (0.94 + 0.16 * kit._noise.get_noise_2d(p.x * 1.5, p.y * 1.5)), day)
+			if inside:
+				var k := j * _wide + i
+				var e := _edge[k]
+				if e > 0.0:
+					c = Color("4a5160").lerp(Color("7c9a4c"), day)
+					if day > 0.5: c = c.lerp(Color("c2a272"), 1.0 - smoothstep(0.9, 1.5, path_at(p)))
+					if _room[k] < 0.0: c = Color("5b5a55") if day > 0.5 else Color("2b303a")
+				elif day < 0.5 and _to_poly(p, river) < 0.0: c = Color("2f6f9c")
+				elif day < 0.5 and _to_poly(p, chasm_edge) < 0.0: c = Color("16324a")
+				elif e > -0.8: c = c.darkened(0.35)
+			out.set_pixel(x, y, c)
+	return out

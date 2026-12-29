@@ -199,8 +199,8 @@ func _brief(f: Fighter) -> void:
 ## Выводит на поле тех, кто в списке, и прячет остальных. bare: на заставке обычной игры врагов нет.
 func _muster(bare := false) -> void:
 	crew.assign([] if visiting or Story.on and bare else journey.bands.crew() if Story.on else Roster.list.duplicate(true))
-	# толпа при полной частоте тормозила бы, а между шагами движок сглаживает сам
-	Engine.physics_ticks_per_second = mini(_rate, 60) if crew.size() > Roster.CROWD else _rate
+	# толпа при полной частоте тормозила бы, а между шагами движок сглаживает сам. На общей карте дальние шайки спят (Bands)
+	Engine.physics_ticks_per_second = mini(_rate, 60) if crew.size() > Roster.CROWD and not Story.on else _rate
 	team.clear()
 	mages.clear()
 	knights.clear()

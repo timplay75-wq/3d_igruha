@@ -57,7 +57,7 @@ func _wait(n: int) -> void:
 	duel.hud.hide()
 	for i in n: await get_tree().process_frame
 	duel.hud.show()
-func _put(p: Vector2) -> void: duel.hero.global_position = BuiltArena.v3(p); duel.hero.reset_physics_interpolation()
+
 func _till(f: Callable) -> void: while not f.call(): await get_tree().process_frame
 func _shot(n: String) -> void:
 	RenderingServer.render_loop_enabled = true

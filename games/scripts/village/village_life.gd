@@ -6,6 +6,7 @@ extends Node
 const ON_FIGURE := 95.0               ## на столько точек от фигуры жителя щелчок ещё считается щелчком по нему
 
 signal gift(from: Villager)            ## житель отдал зелье
+signal left_us(from: Villager)         ## попрощался и уходит совсем
 
 var duel: Duel
 var marks := VillageMarks.new()
@@ -147,6 +148,10 @@ func _go(i: int) -> void:
 		"!flask":
 			gift.emit(_with)
 			_say("given")
+		"!gone":
+			var v := _with
+			stop_talk()
+			left_us.emit(v)
 		"!map": stop_talk(); duel.pause("map")
 		"!magic": stop_talk(); duel.pause("magic")
 		_: stop_talk()

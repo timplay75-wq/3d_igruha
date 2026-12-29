@@ -12,6 +12,7 @@ signal thawed(cracked: bool)            ## оттаял сам или лёд н�
 signal bound(time: float)              ## ноги примёрзли
 signal poisoned                        ## яд подействовал
 signal doused                          ## холод погасил на нём огонь
+signal mended(amount: float)          ## свой маг подлечил
 signal died(hit: Hit)
 
 @export var is_player := false
@@ -265,6 +266,13 @@ func _warm_up(h: Hit) -> void:
 	_burn_src = h.source
 	chill = 0.0
 	bound_left = 0.0
+
+## Свой маг подлечил.
+func mend(amount: float) -> void:
+	if not alive() or hp >= hp_max: return
+	var was := hp
+	hp = minf(hp_max, hp + amount)
+	mended.emit(hp - was)
 
 ## Толчок без урона.
 func shove(v: Vector3) -> void:

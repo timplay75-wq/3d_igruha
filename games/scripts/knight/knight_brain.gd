@@ -99,9 +99,10 @@ func think(it: Intent, dt: float) -> void:
 	_now += dt
 	_dt = dt
 	role_time += dt
-	_rest = maxf(0.0, _rest - dt)
+	var pace := Balance.RAGE_PACE if me.raging() else 1.0          # в ярости и дух переводит быстрее
+	_rest = maxf(0.0, _rest - dt * pace)
 	_aside -= dt
-	_lunge_in -= dt
+	_lunge_in -= dt * pace
 	# герой только что отпрыгнул: сразу снова он не успеет, самое время рвануть второму
 	var m := foe as Mage
 	if m and m.act == Mage.Act.DASH: _open_until = _now + 0.45; _lunge_in = minf(_lunge_in, Balance.LUNGE_EVERY * 0.35 * me.lunge_rest)

@@ -29,15 +29,21 @@ const FILES := {
 	fire_swarm = "fire/fire_swarm",
 	wind_pull = "wind/wind_pull",
 }
+## Чем колдуют только враги: у героя, в меню и в наборах их нет. Номера идут от FOES_FIRST.
+const FOES_FIRST := 200
+const FOES := {
+	goblin_heal = "goblin/goblin_heal",
+	goblin_rage = "goblin/goblin_rage",
+}
 
 ## Стихия скилла по папке, где лежит его файл.
-static func school(id: String) -> School: return {"i": School.ICE, "f": School.FIRE}.get((FILES[id] as String)[0], School.WIND)
-static func has(id: String) -> bool: return FILES.has(id)
-static func number(id: String) -> int: return FIRST + FILES.keys().find(id)
-static func id_of(n: int) -> String: return FILES.keys()[n - FIRST]
+static func school(id: String) -> School: return School.MANA if FOES.has(id) else {"i": School.ICE, "f": School.FIRE}.get((FILES[id] as String)[0], School.WIND)
+static func has(id: String) -> bool: return FILES.has(id) or FOES.has(id)
+static func number(id: String) -> int: return FOES_FIRST + FOES.keys().find(id) if FOES.has(id) else FIRST + FILES.keys().find(id)
+static func id_of(n: int) -> String: return FOES.keys()[n - FOES_FIRST] if n >= FOES_FIRST else FILES.keys()[n - FIRST]
 
 static func make(id: String, who: Mage) -> Spell:
-	var s: Spell = (load("res://scripts/spells/%s.gd" % FILES[id]) as GDScript).new()
+	var s: Spell = (load("res://scripts/spells/%s.gd" % (FOES[id] if FOES.has(id) else FILES[id])) as GDScript).new()
 	s.id = id
 	s.mage = who
 	return s

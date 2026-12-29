@@ -41,6 +41,10 @@ func _ready() -> void:
 	_build_burning()
 	who.hurt.connect(_on_hurt)
 	who.died.connect(_on_died)
+	who.mended.connect(func(_x: float) -> void:
+		_flash = 0.9; _flash_color = Fx.HEAL
+		Fx.sparks(who.global_position + Vector3.UP * 0.3, Vector3.UP, Fx.HEAL, 24, 4.0, 35.0, 1.1, 0.9, -1.5)
+		Fx.light(who.chest(), Fx.HEAL, 2.5, 3.5, 0.5))
 	who.slammed.connect(func(at: Vector3, n: Vector3) -> void: Fx.slam(at, n))
 	who.stood.connect(func(dir: Vector3) -> void: Fx.stand(who.global_position, dir))
 	who.slowed.connect(func() -> void:

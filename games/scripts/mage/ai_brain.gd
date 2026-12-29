@@ -12,7 +12,7 @@ extends Brain
 ##   6. _throw_worth  перед броском фаербола смотрит, где он взорвётся и кого заденет
 
 enum Plan { NONE, BOLTS, FIREBALL, FLAME, PILLAR, MELEE, DRINK, RECOVER, BLADE, GUST, VORTEX, ICICLE, SHACKLES, HAIL, SHATTER, WALL, FROST, BEAM, BREATH, SPIKES,
-	SWARM, FIREWALL, METEOR, RING, PHOENIX, DRILL, SWEEP, RIFT, WAVE, FAN, STEP, PULL, HURRICANE }   ## от сосульки до клыков ведёт IceWits, от роя и дальше MoreWits
+	SWARM, FIREWALL, METEOR, RING, PHOENIX, DRILL, SWEEP, RIFT, WAVE, FAN, STEP, PULL, HURRICANE, HEAL, RAGE }   ## от сосульки до клыков ведёт IceWits, от роя до урагана MoreWits, лечит своих и злит их ShamanBrain
 enum Drill { STAND, SHIELD, DODGE, FIGHT }   ## на тренировке: стоит, стоит под щитом, уворачивается, дерётся
 
 class Seen:

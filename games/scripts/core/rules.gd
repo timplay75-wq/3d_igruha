@@ -468,6 +468,14 @@ const TABLE: Array[Array] = [
 	["sh_guard", KNIGHTS, "Сколько гоблинов прикрывают шамана", [
 		["половина, до 4", {SHAMAN_GUARDS = 4}],
 		["двое", {SHAMAN_GUARDS = 2}]], 0],
+	["sh_heal", KNIGHTS, "Шаман лечит гоблинов вокруг", [
+		["по 20 здоровья", {SHAMAN_HEAL = 20.0}],
+		["по 35", {SHAMAN_HEAL = 35.0}],
+		["не лечит", {SHAMAN_HEAL = 0.0}]], 0],
+	["sh_rage", KNIGHTS, "Гоблины в ярости от шамана", [
+		["8 с", {RAGE_TIME = 8.0}],
+		["14 с", {RAGE_TIME = 14.0}],
+		["не умеет", {RAGE_TIME = 0.0}]], 0],
 	["hb_hp", KNIGHTS, "Мана-снарядов на хобгоблина", [
 		["10", {HOB_HP = 90.0}],
 		["7", {HOB_HP = 63.0}],

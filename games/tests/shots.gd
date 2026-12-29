@@ -369,6 +369,15 @@ func _sham_does(what: String, at: float) -> Dictionary:
 func _sham_ball() -> Dictionary: return _sham_does("fireball", 1.9)
 func _sham_meteor() -> Dictionary: return _sham_does("meteor", 1.2)
 func _sham_flame() -> Dictionary: return _sham_does("flame", 0.9)
+## Шаман и гоблины вокруг: посреди каста, на вспышке и после.
+func _aid(what: String, at: float) -> Dictionary:
+	_stage(Vector3(0, 0, 8.5), Vector3.ZERO, Callable(), [["goblin_shaman", Vector3(0, 0, 2.2), func(it: Intent, k: Fighter) -> void: it.set(what, (k as Mage).act == Mage.Act.NONE and t < 0.6)], ["goblin", Vector3(-3.0, 0, 3.2)], ["goblin_dagger", Vector3(-1.2, 0, 4.0)], ["goblin_archer", Vector3(1.5, 0, 3.4)], ["hobgoblin", Vector3(3.3, 0, 2.4)]])
+	for f: Fighter in duel.team: f.hp = f.hp_max * 0.4
+	return {at = at, draw = 0.6, ui = true, zoom = 0.75}
+func _aid_cast() -> Dictionary: return _aid("goblin_heal", 1.3)
+func _aid_heal() -> Dictionary: return _aid("goblin_heal", 1.85)
+func _aid_mad() -> Dictionary: return _aid("goblin_rage", 1.75)
+func _aid_rage() -> Dictionary: return _aid("goblin_rage", 2.9)
 func _sham_pack() -> Dictionary: return _fight(["goblin_shaman", "goblin", "goblin", "goblin_dagger", "goblin_dagger", "goblin_archer"], 4.2)
 func _hob_pack() -> Dictionary: return _fight(["hobgoblin", "goblin", "goblin", "goblin_stone", "goblin_stone"], 3.4)
 func _gob_pack() -> Dictionary: return _fight(["goblin", "goblin", "goblin", "goblin", "goblin"], 3.2)

@@ -1,6 +1,7 @@
 class_name TreePage
 extends Control
 ## Страница «Древо навыков»: сверху кнопки, слева поле, справа то, что выбрано. Сохраняет само после каждой правки.
+## Древ два: своё собирают сами, готовое (ReadyTree) можно только прокачивать, зато оно действует в бою.
 
 signal done                           ## пора закрывать: «Назад» или Esc
 
@@ -16,9 +17,11 @@ const HELP: Array[Array] = [
 	["Ctrl+D", "копия выбранного вместе с цепями"],
 ]
 
-static var _view := {}                ## где стояло поле, когда страницу закрыли
+static var _view := {}                ## где стояло поле своего древа, когда страницу закрыли
+static var _ready_open := false       ## какое древо смотрели последним
 
-var tree := SkillTree.new()
+var tree := SkillTree.new()           ## своё
+var made: SkillTree                   ## готовое
 var canvas := TreeCanvas.new()
 var duel: Duel
 var _side: VBoxContainer
@@ -28,6 +31,7 @@ var _state: Label
 var _save := Timer.new()
 var _dirty := false
 var _shown := 0                       ## о какой ячейке рассказываем в пробе
+var _pinned := 1                      ## какую выбрали в готовом древе
 
 func setup(d: Duel) -> void: duel = d
 
@@ -35,6 +39,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Look.theme()
 	tree.load_file()
+	made = ReadyTree.build()
 	canvas.tree = tree
 	var back_ := ColorRect.new()
 	back_.color = Look.INK
@@ -71,16 +76,51 @@ func _ready() -> void:
 	add_child(_save)
 	canvas.picked.connect(_fill)
 	canvas.edited.connect(_edited)
-	canvas.pointed.connect(func(id: int) -> void: if canvas.trying and id > 0: _shown = id; _fill())
+	canvas.pointed.connect(func(id: int) -> void:
+		if canvas.ready_made: _show(id if id > 0 else _pinned)
+		elif canvas.trying and id > 0: _show(id))
+	canvas.tapped.connect(_tap)
 	_fill()
 	_refresh()
 	await get_tree().process_frame                                    # размер поля известен только теперь
+	if _ready_open: _switch(true)
+	else: _look()
+
+func _exit_tree() -> void:
+	if not canvas.ready_made: _view = {pan = canvas.pan, zoom = canvas.zoom}
+	if _dirty: _store()
+
+func _look() -> void:
 	if _view.is_empty(): canvas.fit()
 	else: canvas.pan = _view.pan; canvas.zoom = _view.zoom; canvas.queue_redraw()
 
-func _exit_tree() -> void:
-	_view = {pan = canvas.pan, zoom = canvas.zoom}
-	if _dirty: _store()
+## Показать готовое древо или своё.
+func _switch(to_made: bool) -> void:
+	if to_made == canvas.ready_made: return
+	if to_made: _view = {pan = canvas.pan, zoom = canvas.zoom}
+	_ready_open = to_made
+	canvas.ready_made = to_made
+	canvas.trying = to_made
+	canvas.tree = made if to_made else tree
+	canvas.chain = Vector2i.ZERO
+	canvas.chosen = []
+	canvas.check()
+	if to_made: canvas.fit(); _tap(_pinned)
+	else: _shown = 0; _look(); _fill()
+	_refresh()
+
+func _show(id: int) -> void:
+	if id == _shown: return
+	_shown = id
+	_fill()
+
+## Щелчок в готовом древе только выбирает. Берут и отдают кнопкой справа: случайно не потеряешь.
+func _tap(id: int) -> void:
+	_pinned = id
+	_shown = id
+	canvas.chosen = [id]
+	canvas.queue_redraw()
+	_fill()
 
 func _edited() -> void:
 	_dirty = true
@@ -112,9 +152,15 @@ func _top() -> Control:
 	_bar.redo = _small("Вернуть", _redo)
 	_bar.fit = _small("Показать всё", canvas.fit)
 	_bar.wipe = _small("Очистить", _wipe)
-	for k: String in ["build", "test"]: h.add_child(_bar[k])
+	_bar.mine = _small("Моё древо", _switch.bind(false))
+	_bar.made = _small("Древо Claude", _switch.bind(true))
+	_bar.base = _small("Взять за основу", _graft)
+	for k: String in ["mine", "made"]: h.add_child(_bar[k])
 	h.add_child(_space(18))
-	for k: String in ["undo", "redo", "fit", "wipe"]: h.add_child(_bar[k])
+	for k: String in ["build", "test"]: h.add_child(_bar[k])
+	_bar.gap = _space(18)
+	h.add_child(_bar.gap)
+	for k: String in ["undo", "redo", "fit", "wipe", "base"]: h.add_child(_bar[k])
 	_state = Look.label("", 22, null, Look.DIM)
 	_state.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -154,6 +200,12 @@ func _light(b: Button, on: bool, c := Look.MANA, pad := 10) -> void:
 	b.add_theme_color_override("font_color", Color.WHITE if on else Look.DIM)
 
 func _refresh() -> void:
+	var ours := canvas.ready_made
+	_light(_bar.mine, not ours)
+	_light(_bar.made, ours)
+	for k: String in ["build", "test", "gap", "undo", "redo", "wipe"]: _bar[k].visible = not ours
+	_bar.base.visible = ours
+	if ours: _state.text = ""; return
 	_light(_bar.build, not canvas.trying)
 	_light(_bar.test, canvas.trying, Look.HEAL)
 	_bar.undo.disabled = canvas.trying or not tree.can_undo()
@@ -170,6 +222,16 @@ func _try(on: bool) -> void:
 
 func _undo() -> void: _step(tree.undo)
 func _redo() -> void: _step(tree.redo)
+
+## Копия готового древа в своём, рядом с тем, что там уже есть. Отменяется как любая правка.
+func _graft() -> void:
+	_switch(false)
+	_try(false)
+	tree.remember()
+	var got := tree.graft(made)
+	_edited()
+	canvas.fit()
+	canvas.choose(got)
 
 func _step(how: Callable) -> void:
 	how.call()
@@ -193,7 +255,8 @@ func _wipe() -> void:
 func _fill() -> void:
 	for c in _side.get_children(): _side.remove_child(c); c.queue_free()
 	_name = null
-	if canvas.trying: _side_try()
+	if canvas.ready_made: _side_made()
+	elif canvas.trying: _side_try()
 	elif canvas.chain != Vector2i.ZERO: _side_chain()
 	elif canvas.chosen.size() == 1: _side_cell(canvas.chosen[0])
 	elif canvas.chosen.size() > 1: _side_many()
@@ -347,10 +410,43 @@ func _side_chain() -> void:
 		canvas.choose([id])))
 	_side.add_child(_small("Удалить", _remove))
 
+## Готовое древо: что за ячейка, взять или отдать, а у мана-рывка ещё и клавиша.
+func _side_made() -> void:
+	if not made.cells.has(_shown): return
+	var c := made.cells[_shown]
+	var id := ReadyTree.id_of(_shown)
+	_head(c.name, 40)
+	var born: bool = ReadyTree.CELLS[id].get("have", false)
+	var has := made.taken.has(_shown)
+	if c.kind != SkillTree.Kind.ROOT:
+		_text("Есть с самого начала" if born else "Взято" if has else "Цена: %d %s" % [c.cost, "очко" if c.cost == 1 else "очка"], 22, Look.HEAL if has else Look.MANA)
+	_text(c.note, 24, Look.PALE)
+	if born: return
+	if id == "mana_dash": _text("Стоит %d маны и один заряд рывка." % Balance.MANA_DASH_COST, 23, SkillTree.COLORS[c.school])
+	_side.add_child(_gap(6))
+	if has: _side.add_child(_small("Отдать", _own.bind(_shown, false)))
+	elif made.opens(_shown, made.taken): _side.add_child(_small("Взять", _own.bind(_shown, true)))
+	if id == "mana_dash" and has: _side_dash()
+
+func _own(id: int, on: bool) -> void:
+	if on: made.take(id)
+	else: made.give_back(id)
+	ReadyTree.keep(made)
+	_tap(id)
+
+func _side_dash() -> void:
+	_side.add_child(_gap(6))
+	_text("Клавиша", 21)
+	_row(ReadyTree.WAYS, ReadyTree.way, func(i: int) -> void: ReadyTree.set_way(i as ReadyTree.Way); _tap(_shown))
+	_text([
+		"%s: каждый рывок тратит %d маны и проходит сквозь урон. Мало маны, выйдет обычный." % [Settings.hint("dash"), Balance.MANA_DASH_COST],
+		"%s: мана-рывок, %s: обычный. Сменить клавишу можно в «Управлении»." % [Settings.hint("mana_dash"), Settings.hint("dash")],
+		"%s: только обычный рывок, мана не тратится." % Settings.hint("dash")][ReadyTree.way], 22)
+
 func _side_try() -> void:
 	_head("Проба")
 	_text("Взято ячеек %d, потрачено очков: %d из %d." % [tree.taken.size(), tree.spent(), tree.price()], 23, Look.PALE)
-	_text("Щёлкай по ячейкам, как игрок: берутся те, до которых дошла цепь. Ещё один щелчок отдаёт ячейку и всё, что держалось на ней. В бою это пока ничего не меняет.")
+	_text("Щёлкай по ячейкам, как игрок: берутся те, до которых дошла цепь. Ещё один щелчок отдаёт ячейку и всё, что держалось на ней. В бою это ничего не меняет.")
 	if not tree.cells.has(_shown): return
 	_side.add_child(HSeparator.new())
 	var c := tree.cells[_shown]
@@ -397,7 +493,7 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if k.echo: return
 		if typing: canvas.grab_focus()
-		elif not canvas.chosen.is_empty() or canvas.chain != Vector2i.ZERO: canvas.choose([])
+		elif not canvas.ready_made and not canvas.chosen.is_empty() or canvas.chain != Vector2i.ZERO: canvas.choose([])
 		else: done.emit()
 		return
 	if typing: return
@@ -426,6 +522,6 @@ func _input(e: InputEvent) -> void:
 		_name.text_changed.emit(_name.text)
 	else: used = false
 	if used: get_viewport().set_input_as_handled()
-	elif not k.echo and canvas.chosen.is_empty() and e.is_action_pressed("tree"):
+	elif not k.echo and (canvas.ready_made or canvas.chosen.is_empty()) and e.is_action_pressed("tree"):
 		get_viewport().set_input_as_handled()
 		done.emit()

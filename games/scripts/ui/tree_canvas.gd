@@ -5,9 +5,12 @@ extends Control
 signal picked                         ## выбрали другое
 signal edited                         ## дерево поменялось
 signal pointed(id: int)               ## мышь над другой ячейкой, 0 мимо всех
+signal tapped(id: int)                ## щёлкнули по ячейке готового древа
 
 const NEAR := 0.3
 const FAR := 2.0
+const SH_ROOT := preload("res://assets/shaders/mana_root.gdshader")
+const ROOT_FIELD := 1.5               ## во сколько раз картинка начала шире его круга: языки выходят за край
 const SIDES: Array[Vector2] = [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]
 const PLUS := 13.0                    ## радиус плюсика на экране
 const NAME_WIDTH := 150.0
@@ -16,6 +19,7 @@ enum Drag { NONE, PAN, MOVE, LINK, BOX }
 
 var tree: SkillTree
 var trying := false                   ## проба: щелчок берёт ячейку, а не выбирает
+var ready_made := false               ## готовое древо: переставлять нельзя, что делать со щелчком, решает страница
 var chosen: Array[int] = []           ## выбранные ячейки
 var chain := Vector2i.ZERO            ## выбранная цепь
 var pan := Vector2.ZERO
@@ -30,9 +34,16 @@ var _start := {}                      ## где стояли ячейки до �
 var _over := 0
 var _halo: GradientTexture2D
 var _icons := {}
+var _roots := {}                      ## id: живая картинка начала
 
 func _ready() -> void:
 	clip_contents = true
+	var ground := ColorRect.new()                                     # фон и начала лежат под всем, что рисует само поле
+	ground.color = Color(0.028, 0.036, 0.055)
+	ground.show_behind_parent = true
+	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ground.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(ground)
 	focus_mode = Control.FOCUS_CLICK
 	mouse_exited.connect(func() -> void: _hover(0))
 	var g := Gradient.new()
@@ -162,6 +173,7 @@ func _press(e: InputEventMouseButton) -> void:
 	if trying:
 		var id := cell_at(p)
 		if id == 0: _begin(Drag.PAN, p); return
+		if ready_made: tapped.emit(id); return
 		if tree.taken.has(id): tree.give_back(id); Sfx.ui("hover")
 		elif tree.take(id): Sfx.ui("click")
 		else: return
@@ -239,8 +251,8 @@ func _release(e: InputEventMouseButton) -> void:
 
 # ================================================================ рисунок
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.028, 0.036, 0.055))
 	if tree == null: return
+	_place_roots()
 	_draw_dots()
 	if tree.cells.is_empty():
 		draw_string(Look.TITLE, Vector2(0, size.y * 0.5), "Здесь пока пусто", HORIZONTAL_ALIGNMENT_CENTER, size.x, 48, Look.DIM)
@@ -278,7 +290,7 @@ func _draw_chain(l: Vector2i) -> void:
 	if trying: k = 1.0 if tree.taken.has(l.x) and tree.taken.has(l.y) else 0.45 if tree.taken.has(l.x) else 0.18
 	if lit: ca = Color.WHITE; cb = Color.WHITE; k = 1.0
 	var w := clampf(4.0 * zoom, 1.5, 6.0) * (1.5 if lit or trying and k == 1.0 else 1.0)
-	draw_polyline_colors([p, q], [Color(ca, k), Color(cb, k)], w, true)
+	draw_polyline_colors([_edge(l.x, q), _edge(l.y, p)], [Color(ca, k), Color(cb, k)], w, true)
 	# стрелка посередине видимой части: куда ведёт цепь
 	var way := (q - p).normalized()
 	var free := p.distance_to(q) - (radius(l.x) + radius(l.y)) * zoom
@@ -288,12 +300,17 @@ func _draw_chain(l: Vector2i) -> void:
 	var side := Vector2(-way.y, way.x)
 	draw_colored_polygon([m + way * s, m - way * s * 0.7 + side * s * 0.8, m - way * s * 0.7 - side * s * 0.8], Color(ca.lerp(cb, 0.5), minf(1.0, k + 0.25)))
 
+## Откуда рисовать цепь: начало прозрачное, поэтому от его края, а не из середины.
+func _edge(id: int, to: Vector2) -> Vector2:
+	var p := to_screen(tree.cells[id].at)
+	return p.move_toward(to, radius(id) * zoom) if tree.cells[id].kind == SkillTree.Kind.ROOT else p
+
 func _draw_pull() -> void:
 	var c := SkillTree.COLORS[tree.cells[_hand].school]
 	var to := get_local_mouse_position()
 	var target := _over if tree.may_link(_hand, _over) else 0
 	if target > 0: to = to_screen(tree.cells[target].at)
-	draw_line(to_screen(tree.cells[_hand].at), to, Color(c, 0.9), 3.0, true)
+	draw_line(_edge(_hand, to), to, Color(c, 0.9), 3.0, true)
 	if target == 0 and _over == 0: draw_arc(to, SkillTree.RADIUS[0] * zoom, 0, TAU, 40, Color(c, 0.8), 2.0, true)
 
 func _draw_cell(id: int) -> void:
@@ -303,30 +320,55 @@ func _draw_cell(id: int) -> void:
 	var col := SkillTree.COLORS[c.school]
 	var has := tree.taken.has(id)
 	var open := has or not trying or tree.opens(id, tree.taken)
-	var on := chosen.has(id) and not trying
+	var on := chosen.has(id) and (ready_made or not trying)
 	var hot := id == _over
-	if on or hot or trying and has:
+	if c.kind != SkillTree.Kind.ROOT and (on or hot or trying and has):
 		var h := r * (2.5 if on or trying and has else 2.1)
 		draw_texture_rect(_halo, Rect2(p - Vector2.ONE * h, Vector2.ONE * h * 2.0), false, Color(col, 0.9 if on or has and trying else 0.5))
 	var fill := Look.INK.lerp(col, 0.55 if trying and has else 0.20)
 	var edge := col if open else Color(col, 0.35)
 	if on: edge = Color.WHITE
 	var w := clampf((4.0 if on or has and trying else 3.0) * zoom, 1.2, 6.0)
-	_shape(c.kind, p, r, Look.INK.lerp(fill, 1.0 if open else 0.5), edge, w)
+	if c.kind != SkillTree.Kind.ROOT: _shape(SkillTree.Kind.PASSIVE if c.round else c.kind, p, r, Look.INK.lerp(fill, 1.0 if open else 0.5), edge, w)
 	if c.kind == SkillTree.Kind.KNOT: draw_arc(p, r * 0.82, 0, TAU, 56, Color(edge, edge.a * 0.55), w * 0.5, true)
 	var tex := icon(c.icon)
 	if tex:
 		var s := r * (1.25 if c.kind != SkillTree.Kind.PASSIVE else 1.2)
 		draw_texture_rect(tex, Rect2(p - Vector2.ONE * s * 0.5, Vector2.ONE * s), false, Color(1, 1, 1, 1.0 if open else 0.35))
-	else: draw_circle(p, r * 0.16, Color(col, edge.a * 0.8), true, -1.0, true)
-	if int(c.cost) != 1: _badge(p + Vector2(0.75, -0.75) * r, str(int(c.cost)), col, open)
+	elif c.kind != SkillTree.Kind.ROOT: draw_circle(p, r * 0.16, Color(col, edge.a * 0.8), true, -1.0, true)
+	if int(c.cost) != 1 and not (ready_made and int(c.cost) == 0): _badge(p + Vector2(0.75, -0.75) * r, str(int(c.cost)), col, open)
 	if c.all and tree.before(id).size() > 1: _badge(p + Vector2(-0.75, -0.75) * r, "все", col, open)
 	if zoom < 0.45 or c.name == "": return
-	var fs := maxi(11, roundi(20.0 * zoom))
+	var fs := maxi(11, roundi((34.0 if c.kind == SkillTree.Kind.ROOT else 20.0) * zoom))
 	var wide := NAME_WIDTH * zoom
 	var at := p + Vector2(-wide * 0.5, r + fs * 1.15 + (PLUS * 2.0 + 4.0 if _with_plus().has(id) else 0.0))      # нижний плюсик подпись не закрывает
 	draw_multiline_string_outline(Look.BOLD, at, c.name, HORIZONTAL_ALIGNMENT_CENTER, wide, fs, 3, maxi(4, roundi(7 * zoom)), Color(0.028, 0.036, 0.055, 0.9))
 	draw_multiline_string(Look.BOLD, at, c.name, HORIZONTAL_ALIGNMENT_CENTER, wide, fs, 3, Look.PALE if open else Color(Look.DIM, 0.6))
+
+## Начало живое: под ячейкой лежит картинка с шейдером, она шевелится сама и мышь не ловит.
+func _place_roots() -> void:
+	for id: int in _roots.keys():
+		if tree.cells.has(id) and tree.cells[id].kind == SkillTree.Kind.ROOT: continue
+		_roots[id].queue_free()
+		_roots.erase(id)
+	for id in tree.cells:
+		if tree.cells[id].kind != SkillTree.Kind.ROOT: continue
+		if not _roots.has(id):
+			var q := ColorRect.new()
+			q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			q.show_behind_parent = true
+			var m := ShaderMaterial.new()
+			m.shader = SH_ROOT
+			m.set_shader_parameter("noise_tex", preload("res://assets/textures/noise.png"))
+			m.set_shader_parameter("field", ROOT_FIELD)
+			q.material = m
+			add_child(q)
+			_roots[id] = q
+		var r := radius(id) * zoom * ROOT_FIELD
+		_roots[id].position = to_screen(tree.cells[id].at) - Vector2.ONE * r
+		_roots[id].size = Vector2.ONE * r * 2.0
+		_roots[id].material.set_shader_parameter("tint", SkillTree.COLORS[tree.cells[id].school])
+		_roots[id].material.set_shader_parameter("lit", 1.0 if id == _over or chosen.has(id) else 0.0)
 
 ## Пассивка и сходка круглые, скилл ромбом со срезанными углами: видно без подписи.
 func _shape(kind: int, p: Vector2, r: float, fill: Color, edge: Color, w: float) -> void:

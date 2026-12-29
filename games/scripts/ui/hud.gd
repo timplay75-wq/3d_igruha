@@ -19,7 +19,7 @@ var _hp_old := {}                     ## медленный хвост поло�
 var _hp_wait := {}
 var _hurt := 0.0
 var _no_mana := 0.0
-var _no_mana_skill := -1
+var _no_mana_skill := -2               ## какому скиллу не хватило, -1: мана-рывку
 var _press := {}                      ## id скилла: вспышка на нём в момент применения
 var _dash_flash := 0.0
 var _heal := 0.0
@@ -41,7 +41,7 @@ func setup(d: Duel) -> void:
 	hero = d.hero
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for n: String in Kit.SKILLS.keys() + ["potion", "dash", "coin"]: icons[n] = load("res://assets/icons/%s.svg" % n)
+	for n: String in Kit.SKILLS.keys() + ["potion", "dash", "mana_dash", "coin"]: icons[n] = load("res://assets/icons/%s.svg" % n)
 	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vignette.show_behind_parent = true
@@ -64,7 +64,7 @@ func setup(d: Duel) -> void:
 		if h.kind == Hit.Kind.BURN or h.kind == Hit.Kind.POISON: return
 		_hurt = clampf(_hurt + 0.25 + dealt / 45.0, 0.0, 1.0)
 		_hp_wait[hero] = 0.45)
-	hero.no_mana.connect(func(s: Mage.Skill) -> void: _no_mana = 1.0; _no_mana_skill = s)
+	hero.no_mana.connect(func(s: int) -> void: _no_mana = 1.0; _no_mana_skill = s)
 	hero.act_started.connect(func(a: Mage.Act) -> void:
 		if ACTS.has(a): _press[ACTS[a]] = 1.0)
 	hero.spell_cast.connect(func(id: String) -> void: _press[id] = 1.0)
@@ -236,13 +236,26 @@ func _draw_potion(at: Vector2) -> void:
 	_keycap(Vector2(at.x, at.y + SLOT - 8), SLOT, Settings.hint("potion"))
 
 func _draw_dash(at: Vector2) -> void:
+	var way := ReadyTree.dash()
+	var rich := hero.mana >= Balance.MANA_DASH_COST
+	var dash: Texture2D = icons.mana_dash if way == ReadyTree.Way.SAME and rich else icons.dash      # на общей клавише видно, какой рывок выйдет
+	if way == ReadyTree.Way.OWN:
+		var m := Rect2(at + Vector2(hero.dash_max() * 40.0 + 22.0, 14), Vector2(44, 44))
+		layer.draw_texture_rect(icons.mana_dash, m, false, Color.WHITE if rich and hero.dash_charges >= 1.0 else Color(0.38, 0.42, 0.5, 0.75))
+		_dash_cost(m, rich)
+		_keycap(Vector2(m.position.x, at.y + SLOT - 8), 44, Settings.hint("mana_dash"))
+	elif way == ReadyTree.Way.SAME: _dash_cost(Rect2(at + Vector2(0, 14), Vector2(84, 44)), rich)
 	for i in hero.dash_max():
 		var r := Rect2(at + Vector2(i * 40.0, 14), Vector2(44, 44))
 		var k := clampf(hero.dash_charges - i, 0.0, 1.0)
-		layer.draw_texture_rect(icons.dash, r, false, Color(0.32, 0.38, 0.47, 0.6))
-		if k >= 1.0: layer.draw_texture_rect(icons.dash, r, false, Color(0.75, 0.92, 1.0).lerp(Color.WHITE, _dash_flash))
-		elif k > 0.0: layer.draw_texture_rect_region(icons.dash, Rect2(r.position, Vector2(r.size.x * k, r.size.y)), Rect2(0, 0, 128 * k, 128), Color(0.55, 0.72, 0.88, 0.85))
+		layer.draw_texture_rect(dash, r, false, Color(0.32, 0.38, 0.47, 0.6))
+		if k >= 1.0: layer.draw_texture_rect(dash, r, false, Color(0.75, 0.92, 1.0).lerp(Color.WHITE, _dash_flash))
+		elif k > 0.0: layer.draw_texture_rect_region(dash, Rect2(r.position, Vector2(r.size.x * k, r.size.y)), Rect2(0, 0, 128 * k, 128), Color(0.55, 0.72, 0.88, 0.85))
 	_keycap(Vector2(at.x, at.y + SLOT - 8), 84, Settings.hint("dash"))
+
+func _dash_cost(r: Rect2, rich: bool) -> void:
+	var c := Color(1.0, 0.55, 0.5) if not rich or _no_mana > 0.0 and _no_mana_skill == -1 else Color(0.68, 0.86, 1.0)
+	_text(Look.BOLD, r.position - Vector2(0, 4), "%d" % Balance.MANA_DASH_COST, 17, c, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 4)
 
 ## Полоски над врагом: у мага здоровье, мана и зелья, у рыцаря только здоровье. За краем экрана вместо них стрелка.
 func _draw_foe(foe: Fighter) -> void:

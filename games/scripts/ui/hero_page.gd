@@ -172,6 +172,7 @@ func _stats() -> void:
 		["Возврат маны", "%s в секунду" % _num(Balance.MANA_REGEN * (1.0 + g.regen)), hot.call(g.regen > 0.0, Look.MANA)],
 		["Скорость", "%s м/с" % _num(Balance.SPEED * (1.0 + g.speed)), Look.HP if g.speed < 0.0 else hot.call(g.speed > 0.0, Look.PALE)],
 		["Рывок", "%d по %s м" % [duel.hero.dash_max(), _num(duel.hero.dash_far())], hot.call(g.dashes + g.dash_far > 0.0, Look.PALE)],
+		["Мана-рывок", "%d маны, %s" % [Balance.MANA_DASH_COST, Settings.hint("dash" if ReadyTree.dash() == ReadyTree.Way.SAME else "mana_dash")], Look.MANA],
 		["Возврат рывка", "%s с" % _num(Balance.DASH_RECHARGE / (1.0 + g.dash_back)), hot.call(g.dash_back > 0.0, Look.PALE)],
 		["Удары", ", ".join([0, 1, 2].map(func(i: int) -> String: return _num(w.bite(i) * (1.0 + g.hits)))), hot.call(not w.fists() or g.hits > 0.0, Look.PALE)],
 		["Зелья", "%d, лечат по %s" % [duel.hero.potions_max, _num(Balance.POTION_HEAL * (1.0 + g.potion))], Look.HEAL],
@@ -181,6 +182,7 @@ func _stats() -> void:
 	for place: String in Wardrobe.worn:
 		var gives: Dictionary = Wardrobe.THINGS[Wardrobe.worn[place]].get("gives", {})
 		for k: String in gives: if not k in ["hp", "mana", "regen", "speed", "dashes", "dash_far", "dash_back", "hits", "potion", "potions"]: more[k] = g.get(k)
+	if ReadyTree.dash() == ReadyTree.Way.OFF: rows = rows.filter(func(r: Array) -> bool: return r[0] != "Мана-рывок")
 	for r: Array in rows:
 		var h := HBoxContainer.new()
 		var l := Look.label(r[0], 25, null, Look.DIM)

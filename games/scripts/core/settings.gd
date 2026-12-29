@@ -18,6 +18,7 @@ const ACTIONS := {
 	right = ["Идти вправо", KEY_D, KEY_RIGHT],
 	punch = ["Удар", "m1", null],
 	dash = ["Рывок", KEY_SPACE, "m2"],
+	mana_dash = ["Мана-рывок", KEY_SHIFT, null],
 	bolt = ["Скилл 1", KEY_E, null],
 	fireball = ["Скилл 2", KEY_R, null],
 	flame = ["Скилл 3", KEY_F, null],

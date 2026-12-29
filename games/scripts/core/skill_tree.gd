@@ -1,6 +1,6 @@
 class_name SkillTree
 ## Древо навыков, которое собирают в редакторе: ячейки, цепи между ними, отмена правок, файл.
-## На бой пока не влияет. Картинка и мышь в TreeCanvas, страница в TreePage.
+## На бой не влияет: действует только готовое древо, см. ReadyTree. Картинка и мышь в TreeCanvas, страница в TreePage.
 
 const PATH := "user://tree.json"
 const NOTE := "Древо навыков.txt"
@@ -9,14 +9,15 @@ const STEP := 160.0                   ## на столько отстоит но
 const UNDO := 200
 
 ## Вид ячейки
-enum Kind { PASSIVE, SKILL, KNOT }
-const KINDS: Array[String] = ["Пассивка", "Скилл", "Сходка"]
-const RADIUS: Array[float] = [30.0, 38.0, 46.0]
+enum Kind { PASSIVE, SKILL, KNOT, ROOT }
+const KINDS: Array[String] = ["Пассивка", "Скилл", "Сходка", "Начало"]
+const RADIUS: Array[float] = [30.0, 38.0, 46.0, 104.0]
 
 const SCHOOLS: Array[String] = ["мана", "огонь", "ветер", "лёд", "земля", "кровь", "тень", "общая"]
 const COLORS: Array[Color] = [Look.MANA, Look.FIRE, Look.WIND, Color(0.66, 0.86, 1.0), Color(0.80, 0.63, 0.40), Color(0.90, 0.25, 0.32), Color(0.62, 0.46, 0.92), Color(0.74, 0.78, 0.84)]
 
-## id: {at, name, note, school, kind, icon, cost, all}. all: чтобы взять, нужны все ячейки, от которых идут цепи, а не любая из них
+## id: {at, name, note, school, kind, icon, cost, all, round}. all: чтобы взять, нужны все ячейки, от которых идут цепи, а не любая из них.
+## round: скилл рисуется кругом, а не ромбом
 var cells: Dictionary[int, Dictionary] = {}
 var links: Array[Vector2i] = []       ## цепь: из какой ячейки в какую
 var taken: Dictionary[int, bool] = {} ## что взято в пробе
@@ -54,7 +55,7 @@ func _copy() -> Dictionary: return {cells = cells.duplicate(true), links = links
 func add(at: Vector2, like: Dictionary = {}) -> int:
 	var id := _next
 	_next += 1
-	var c := {name = "", note = "", school = 0, kind = Kind.PASSIVE, icon = "", cost = 1, all = false}
+	var c := {name = "", note = "", school = 0, kind = Kind.PASSIVE, icon = "", cost = 1, all = false, round = false}
 	for k: String in like: c[k] = like[k]
 	c.at = at.snapped(Vector2.ONE * GRID)
 	cells[id] = c
@@ -94,6 +95,22 @@ func twin(ids: Array[int], shift: Vector2) -> Array[int]:
 	for id in ids: pair[id] = add(cells[id].at + shift, cells[id])
 	for l: Vector2i in links.duplicate():
 		if pair.has(l.x) and pair.has(l.y): links.append(Vector2i(pair[l.x], pair[l.y]))
+	var out: Array[int] = []
+	out.assign(pair.values())
+	return out
+
+## Приставить чужое дерево справа от своего. Ответ: новые ячейки.
+func graft(from: SkillTree) -> Array[int]:
+	var shift := Vector2.ZERO
+	if not cells.is_empty():
+		var right := -INF
+		var left := INF
+		for id in cells: right = maxf(right, cells[id].at.x)
+		for id in from.cells: left = minf(left, from.cells[id].at.x)
+		shift.x = right - left + STEP * 2.0
+	var pair := {}
+	for id in from.cells: pair[id] = add(from.cells[id].at + shift, from.cells[id])
+	for l in from.links: links.append(Vector2i(pair[l.x], pair[l.y]))
 	var out: Array[int] = []
 	out.assign(pair.values())
 	return out
@@ -182,7 +199,7 @@ func from_json(text: String) -> bool:
 		cells[id] = {
 			at = Vector2(_num(c, "x", 0), _num(c, "y", 0)), name = str(c.get("name", "")), note = str(c.get("note", "")),
 			school = maxi(0, SCHOOLS.find(str(c.get("school", "")))), kind = clampi(int(_num(c, "kind", 0)), 0, KINDS.size() - 1),
-			icon = str(c.get("icon", "")), cost = clampi(int(_num(c, "cost", 1)), 0, 9), all = c.get("all") == true}
+			icon = str(c.get("icon", "")), cost = clampi(int(_num(c, "cost", 1)), 0, 9), all = c.get("all") == true, round = c.get("round") == true}
 		_next = maxi(_next, id + 1)
 	for q: Variant in _list(d, "links"):
 		if q is Array and (q as Array).size() == 2 and q.all(_is_num) and may_link(int(q[0]), int(q[1])): links.append(Vector2i(int(q[0]), int(q[1])))

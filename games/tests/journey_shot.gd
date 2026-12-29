@@ -10,6 +10,7 @@ func _ready() -> void:
 	RenderingServer.directional_shadow_atlas_set_size(2048, true); get_viewport().positional_shadow_atlas_size = 1024
 	DirAccess.make_dir_recursive_absolute(out)
 	Duel.hurry = true
+	Purse.keeps = false
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate(); add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
 	if arg.has("title"): await _shot("title")

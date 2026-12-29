@@ -114,7 +114,7 @@ class Goer extends Brain:
 func _ready() -> void:
 	ok("обычная игра", Story.on)
 	ok("свои файлы", Story.file("purse") == "user://story_purse.cfg")
-	ok("монет нет", Purse.coins == 0)
+	Purse.keeps = false
 	var roster := FileAccess.get_file_as_bytes(Settings.ROSTER_PATH)
 	var c := ConfigFile.new(); c.load(Settings.PATH); c.set_value("game", "level", 3); c.save(Settings.PATH)
 	Settings.save(); Settings.save_rules(); Settings.save_kit(); Settings.save_roster()
@@ -136,6 +136,7 @@ func _ready() -> void:
 	get_viewport().push_input(key)
 	await get_tree().physics_frame
 	ok("клавиша её пропускает", h.control and not j.busy() and duel.hud.visible and duel.camera.hold == 0.0)
+	ok("монет нет", Purse.coins == 0)
 	ok("маны 100", h.mana_max() == 100.0)
 	ok("зелий нет", h.potions == 0)
 	ok("один скилл", Kit.slots.filter(func(q: String) -> bool: return q != "") == ["bolt"])

@@ -56,6 +56,7 @@ func forget() -> void:
 	stumbled = false
 	Story.potions = 0
 	Purse.coins = 0
+	duel.hud._coins = 0                                                # иначе экран покажет, будто их отняли
 	Purse.save()
 	bands.saved = false
 

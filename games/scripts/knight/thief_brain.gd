@@ -34,7 +34,8 @@ func think(it: Intent, dt: float) -> void:
 	if _thief().can_smoke() and near and (_leaves or me.hp < me.hp_max * 0.6):
 		it.swing = false
 		it.smoke = true
-		_done(0.0, 3.0)
+		# в дыму не спешит: отходит, кружит и только потом заходит за спину
+		_done(Balance.SMOKE_TIME * _rng.randf_range(0.22, 0.40), 4.0)
 		return
 	if not _leaves: return
 	it.swing = false

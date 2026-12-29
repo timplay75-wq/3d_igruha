@@ -5,7 +5,7 @@ extends Fighter
 ## Остальные враги без магии его наследники: сильный рыцарь (HeavyKnight), молотобоец (HammerKnight), рыцарь со щитом (ShieldKnight),
 ## копейщик (SpearKnight), лучник (Archer), сильный лучник (Marksman), вор (Thief). Список видов: Foes.
 
-enum Act { NONE, SWING, CHOP, LUNGE, STAGGER, DEAD, BASH, SHOT, HOP, FAN, PIERCE, THROW, SMOKE }
+enum Act { NONE, SWING, CHOP, LUNGE, STAGGER, DEAD, BASH, SHOT, HOP, FAN, PIERCE, THROW, SMOKE, FLURRY }
 
 signal act_started(a: Act)
 signal blow_fell(a: Act)              ## замах кончился, меч пошёл
@@ -22,6 +22,8 @@ var hops := true                      ## умеет ли отскакивать:
 var wits := 0.45                      ## как читает поле: 0 ничего не видит, 1 сразу понимает, что колдуют герой и свой маг (FieldSense)
 var hop_in := 0.0                     ## через сколько снова сможет
 var hop_every := Balance.HOP_EVERY
+var hop_far := Balance.HOP_FAR         ## на сколько метров и за сколько секунд
+var hop_time := Balance.HOP_TIME
 
 var _blow := {}                       ## числа этого удара из Balance.BLOWS
 var _fell := false
@@ -55,7 +57,7 @@ func reset(at: Vector3, look: Vector3) -> void:
 
 # ------------------------------------------------------------ полезное снаружи
 func visual() -> KnightVisual: return get_node_or_null("Visual") as KnightVisual
-const BLOW := {Act.SWING: "swing", Act.CHOP: "chop", Act.LUNGE: "lunge", Act.BASH: "bash", Act.SHOT: "shot", Act.FAN: "fan", Act.PIERCE: "pierce", Act.THROW: "throw"}
+const BLOW := {Act.SWING: "swing", Act.CHOP: "chop", Act.LUNGE: "lunge", Act.BASH: "bash", Act.SHOT: "shot", Act.FAN: "fan", Act.PIERCE: "pierce", Act.THROW: "throw", Act.FLURRY: "flurry"}
 const SHOTS := [Act.SHOT, Act.FAN, Act.PIERCE, Act.THROW]
 ## Числа удара: у каждого вида врагов они свои.
 func blow(a: Act) -> Dictionary: return _blows[BLOW[a]]
@@ -84,8 +86,8 @@ func _live(dt: float) -> void:
 	hop_in = maxf(0.0, hop_in - dt)
 	if control and intent.hop and can_hop(): _hop()
 	match act:
-		Act.SWING, Act.CHOP, Act.LUNGE, Act.BASH, Act.SHOT, Act.FAN, Act.PIERCE, Act.THROW: _strike()
-		Act.HOP: if act_time >= Balance.HOP_TIME + Balance.HOP_RECOVER: _set_act(Act.NONE)
+		Act.SWING, Act.CHOP, Act.LUNGE, Act.BASH, Act.SHOT, Act.FAN, Act.PIERCE, Act.THROW, Act.FLURRY: _strike()
+		Act.HOP: if act_time >= hop_time + Balance.HOP_RECOVER: _set_act(Act.NONE)
 		Act.STAGGER: if act_time >= _stagger: _set_act(Act.NONE)
 	if act == Act.NONE and control: _start()
 
@@ -113,6 +115,7 @@ func _start() -> void:
 	elif intent.fan: _set_act(Act.FAN)
 	elif intent.pierce: _set_act(Act.PIERCE)
 	elif intent.throw: _set_act(Act.THROW)
+	elif intent.flurry: _set_act(Act.FLURRY)
 	elif intent.swing: backhand = not backhand; _set_act(Act.SWING)
 
 func _hop() -> void:
@@ -171,7 +174,7 @@ func _edge(_h: Hit, _m: Fighter) -> void: pass
 func _swept(m: Fighter) -> bool:
 	var done := clampf((act_time - _blow.windup) / _blow.lasts, 0.0, 1.0)
 	if act == Act.CHOP: return done > 0.5
-	if act == Act.LUNGE or act == Act.BASH: return true
+	if act == Act.LUNGE or act == Act.BASH or act == Act.FLURRY: return true
 	var to := m.global_position - global_position
 	to.y = 0
 	# справа налево угол растёт, поэтому обратный взмах считаем с другой стороны
@@ -217,9 +220,9 @@ func move_mult() -> float:
 	elif striking(): k = _blow.walk if not _fell else 0.12
 	return k * super()
 
-func _darting() -> bool: return act == Act.HOP and act_time < Balance.HOP_TIME or act == Act.LUNGE and _fell and _left > 0.0 and act_time < _blow.windup + _blow.lasts
+func _darting() -> bool: return act == Act.HOP and act_time < hop_time or act == Act.LUNGE and _fell and _left > 0.0 and act_time < _blow.windup + _blow.lasts
 func _dart() -> Vector3:
-	if act == Act.HOP: return _way * (Balance.HOP_FAR / Balance.HOP_TIME) * lerpf(1.4, 0.6, act_time / Balance.HOP_TIME)
+	if act == Act.HOP: return _way * (hop_far / hop_time) * lerpf(1.4, 0.6, act_time / hop_time)
 	var v: float = _blow.speed * lerpf(1.25, 0.75, (act_time - _blow.windup) / _blow.lasts)
 	_left -= v * get_physics_process_delta_time()
 	return _way * v

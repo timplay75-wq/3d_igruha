@@ -34,6 +34,7 @@ var fan := false                      ## выстрелить веером
 var pierce := false                   ## тяжёлой стрелой
 var throw := false                    ## бросить копьё
 var smoke := false                    ## разбить дымовую шашку
+var flurry := false                   ## несколько быстрых уколов подряд
 var hop := false                      ## отскочить туда, куда идёт (move)
 
 ## Скиллы из отдельных файлов (Spells): id: держит ли. Читать и писать можно как обычные: intent.set("ice_wall", true).
@@ -54,4 +55,4 @@ func clear() -> void:
 	dash = false; shield = false; potion = false
 	hop = false
 	swing = false; chop = false; lunge = false; bash = false; shot = false
-	fan = false; pierce = false; throw = false; smoke = false
+	fan = false; pierce = false; throw = false; smoke = false; flurry = false

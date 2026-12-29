@@ -184,7 +184,7 @@ static func _places(n: int, first: Array) -> Array[Vector2]:
 	return out
 
 # ------------------------------------------------------------ счёт для итогов боя
-const NAMES := {Knight.Act.SWING: "взмах", Knight.Act.CHOP: "сверху", Knight.Act.LUNGE: "рывок", Knight.Act.BASH: "щитом", Knight.Act.SHOT: "стрела", Knight.Act.FAN: "веер", Knight.Act.PIERCE: "тяжёлая стрела", Knight.Act.THROW: "бросок"}
+const NAMES := {Knight.Act.SWING: "взмах", Knight.Act.CHOP: "сверху", Knight.Act.LUNGE: "рывок", Knight.Act.BASH: "щитом", Knight.Act.SHOT: "стрела", Knight.Act.FAN: "веер", Knight.Act.PIERCE: "тяжёлая стрела", Knight.Act.THROW: "бросок", Knight.Act.FLURRY: "серия"}
 
 func count(k: Knight) -> void:
 	k.act_started.connect(func(a: Knight.Act) -> void: if NAMES.has(a): _add(NAMES[a]))

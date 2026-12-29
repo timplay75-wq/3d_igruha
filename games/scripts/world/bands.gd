@@ -1,8 +1,8 @@
 class_name Bands
 extends Node
 ## Шайки гоблинов на общей карте. Каждая сама по себе: свой пост, своя тревога, свой отряд, другая о ней не знает.
-## Лагерь: трое у костра. Перебил их, у огня можно отогреться и залечить раны.
-## Телега: пятеро, трое из них ломают купол, под которым сидит лекарь. Их слышно с тропы. Отбил его, и он отдаст первое зелье.
+## Лагерь: двое с дубинками и двое с камнями у костра. Перебил их, у огня можно отогреться и залечить раны.
+## Телега: хобгоблин и двое обычных, купол, под которым сидит лекарь, ломают двое. Их слышно с тропы. Отбил его, и он отдаст первое зелье.
 
 const SIGHT := 0.75                   ## гоблины видят ближе рыцарей
 const HEARD_FROM := 37.0              ## с этого места тропы (x) слышен бой
@@ -54,7 +54,10 @@ func setup(d: Duel, face: CanvasLayer) -> void:
 ## Кого вывести на карту: строки, как в Roster.
 func crew() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if not saved: for p: Vector2 in OpenWorld.CAMP_FOES + OpenWorld.CART_FOES: out.append(Roster.one("goblin", 1, 0, 0, BuiltArena.v3(p)))
+	if saved: return out
+	var kinds := OpenWorld.CAMP_KINDS + OpenWorld.CART_KINDS
+	var spots := OpenWorld.CAMP_FOES + OpenWorld.CART_FOES
+	for i in kinds.size(): out.append(Roster.one(kinds[i], 1, 0, 0, BuiltArena.v3(spots[i])))
 	return out
 
 ## Все расставлены и ждут.
@@ -75,7 +78,7 @@ func begin(map: OpenWorld) -> void:
 		b.beat.clear()
 	for f in all: if not f.died.is_connected(_fell): f.died.connect(_fell)
 	for f in cart.foes: (f as Knight).blow_fell.connect(_struck.bind(f))
-	for f in camp.foes: (f as Goblin).seated = 1.0
+	for f in camp.foes: f.set("seated", 1.0)
 	# на светлой траве бледный гоблин теряется: там он темнее, чем у костра
 	for f in all: f.visual()._paint_all("lift", 0.62 if f in cart.foes else 1.40); f.visual()._paint_all("rim", 0.05 if f in cart.foes else 0.32)
 	_friend().greets = "hello" if Story.potions == 0 else "after"
@@ -89,7 +92,7 @@ func stop() -> void:
 		b.garrison.stop()
 		b.marks.hide()
 		for f in b.foes:
-			(f as Goblin).seated = 0.0
+			f.set("seated", 0.0)
 			if (f as Knight).blow_fell.is_connected(_struck): (f as Knight).blow_fell.disconnect(_struck)
 		b.foes.clear()
 
@@ -130,7 +133,7 @@ func _fell(_h: Hit) -> void:
 			_free(true)
 			duel.said.emit("Отбились", "Поговори с лекарем", 4.0)
 
-## Пока героя не видят, трое по очереди бьют по куполу.
+## Пока героя не видят, двое по очереди бьют по куполу.
 func _beat(g: Garrison.Guard, it: Intent) -> void:
 	if cart.foes.find(g.who) >= OpenWorld.BEATS or hero.global_position.x < HEARD_FROM: return
 	var t := cart.garrison.clock
@@ -157,8 +160,7 @@ func _heard(at: Vector3) -> Vector3:
 func _physics_process(dt: float) -> void:
 	if not on or not hero.alive(): return
 	for f in camp.foes:
-		var g := f as Goblin
-		g.seated = move_toward(g.seated, 1.0 if camp.garrison.guards.size() > 0 and camp.garrison.mood_of(f) == Garrison.Mood.CALM else 0.0, dt / 0.45)
+		f.set("seated", move_toward(f.get("seated"), 1.0 if camp.garrison.guards.size() > 0 and camp.garrison.mood_of(f) == Garrison.Mood.CALM else 0.0, dt / 0.45))
 	_call(dt)
 	var was := warm
 	warm = _won.has(camp) and hero.global_position.distance_to(BuiltArena.v3(OpenWorld.CAMP)) < WARM and hero.hp < hero.hp_max

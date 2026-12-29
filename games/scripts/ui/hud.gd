@@ -139,6 +139,7 @@ func _bar(r: Rect2, k: float, c: Color, old := -1.0, back := Color(0.03, 0.04, 0
 	var s := r.size.y * 0.45
 	_slab(r.grow(2.0), s + 1.0, Color(0.01, 0.015, 0.02, 0.75))
 	_slab(r, s, back)
+	old = minf(old, 1.0)
 	if old > k: _slab(Rect2(r.position, Vector2(maxf(r.size.x * old, s * 2.0), r.size.y)), s, Look.HP_OLD)
 	if k > 0.004:
 		var w := maxf(r.size.x * k, s * 2.0)

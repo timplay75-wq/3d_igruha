@@ -1,33 +1,46 @@
 class_name MarksmanBrain
 extends ArcherBrain
-## Голова сильного лучника: чаще всего копит тяжёлую стрелу, а от подошедшего уходит кувырком и стреляет с места. Зажат в угол: деться некуда.
+## Голова сильного лучника. Стреляет быстрой стрелой и веером, каждый четвёртый выстрел тяжёлый. По тому, кто уворачивается, чаще веер,
+## по тому, кто стоит, тяжёлая вне очереди, сквозь огонь тоже она. От подошедшего уходит кувырком и стреляет с места. Зажат в угол: деться некуда.
 
-var _want := Knight.Act.SHOT
+var _dice := 0.5                      ## жребий на следующий выстрел
+var _since := 0                       ## сколько выстрелов прошло после тяжёлой
+var _lively := 1.0                    ## как герой двигался последние пару секунд: 0 стоит, 1 бегает
 var _breaks := false                  ## увидит щит: возьмёт тяжёлую стрелу
 var _snap := false                    ## только что отскочил: стреляет быстрой и сразу
 
 func join(s: Squad) -> void:
 	super(s)
 	_snap = false
+	_since = 0
+	_lively = 1.0
 	_choose()
 
 func _choose() -> void:
-	var k := _rng.randf()
-	_want = Knight.Act.PIERCE if k < Balance.MARKSMAN_HEAVY else Knight.Act.FAN if k < Balance.MARKSMAN_HEAVY + 0.25 else Knight.Act.SHOT
-	_breaks = _rng.randf() < 0.7
+	_dice = _rng.randf()
+	_breaks = _rng.randf() < 0.4
 
 func _shot() -> Knight.Act:
 	if _snap: return Knight.Act.SHOT
-	return Knight.Act.PIERCE if _breaks and foe.shielded() else _want
+	if _since + 1 >= Balance.MARKSMAN_EVERY or _breaks and foe.shielded() or _burning(): return Knight.Act.PIERCE
+	if _lively < Balance.MARKSMAN_STILL: return Knight.Act.PIERCE if _dice < Balance.MARKSMAN_PUNISHES else Knight.Act.SHOT
+	return Knight.Act.FAN if _dice < lerpf(0.35, 0.65, minf(_lively, 1.0)) else Knight.Act.SHOT
+
+## Между ними горит земля: обычная стрела сгорит, а тяжёлая пролетит и загорится.
+func _burning() -> bool: return Combat.fire_on_way(me, me.global_position, foe.global_position) >= Balance.ARROW_BURNS
+
+func _sees() -> bool: return not Combat.wall_between(me, me.chest(), foe.chest())
 
 func _loose(it: Intent, a: Knight.Act) -> void:
 	it.shot = a == Knight.Act.SHOT
 	it.fan = a == Knight.Act.FAN
 	it.pierce = a == Knight.Act.PIERCE
+	_since = 0 if it.pierce else _since + 1
 	_snap = false
 	_choose()
 
 func think(it: Intent, dt: float) -> void:
+	if foe: _lively = lerpf(_lively, _flat(foe.velocity).length() / Balance.SPEED, minf(1.0, dt / 0.8))
 	super(it, dt)
 	if foe == null or squad == null or not foe.alive() or mood != Mood.FIGHT or errand != Vector3.INF or _now < _wake: return
 	if it.hop or _off().length() > Balance.ARCHER_NEAR or not me.can_hop(): return

@@ -290,6 +290,28 @@ func _hammer_walk() -> Dictionary: _walks("hammer"); return {at = 0.45, draw = 0
 func _hammer_game() -> Dictionary: _walks("hammer"); return {at = 1.0, draw = 0.2, zoom = 1.0}
 func _walks(kind: String) -> void: _duel_with(kind, 8.0, Callable(), func(it: Intent, _k: Knight) -> void: it.move = Vector2(0, 0.55))
 func _strong_flies() -> Dictionary: _does("marksman", 7.0, "pierce", 0.09); return {after = 0.09, draw = 1.2}.merged(_over())
+# ------------------------------------------------------------ гоблин
+func _gob_near(turn: float, far := 3.0) -> Dictionary: _alone("goblin"); return {at = 0.7, draw = 0.7}.merged(_near(men[0], men[0].yaw, turn, far, 1.1, 0.68))
+func _gob_front() -> Dictionary: return _gob_near(24.0)
+func _gob_side() -> Dictionary: return _gob_near(-78.0)
+func _gob_back() -> Dictionary: return _gob_near(160.0)
+func _gob_row() -> Dictionary:
+	_stage(Vector3(0, 0, 16), Vector3.ZERO, Callable(), [["goblin", Vector3(-2.2, 0, 0.3)], ["sword", Vector3(-1.0, 0, 0)], ["goblin", Vector3(0.1, 0, 0.4)], ["thief", Vector3(1.2, 0, 0)], ["heavy", Vector3(2.6, 0, 0)]])
+	hero.visible = false
+	return {at = 0.7, draw = 0.7, eye = Vector3(0.2, 1.8, 7.4), to = Vector3(0.2, 1.0, 0), fov = 36.0}
+func _gob_at(what: String, far: float, at: float, dist := -3.8) -> Dictionary: _does("goblin", far, what, 0.0); return {at = 0.05 + at, draw = 0.1}.merged(_side(dist))
+func _gob_wind() -> Dictionary: return _gob_at("swing", 1.4, 0.30)
+func _gob_hit() -> Dictionary: return _gob_at("swing", 1.4, 0.40)
+func _gob_leap_1() -> Dictionary: return _gob_at("lunge", 4.4, 0.38, -5.4)
+func _gob_leap_2() -> Dictionary: return _gob_at("lunge", 4.4, 0.55, -5.4)
+func _gob_leap_3() -> Dictionary: _does("goblin", 4.4, "lunge", 0.0); _on(men[0].blow_landed, 2); return {after = 0.05, draw = 0.4}.merged(_side(-5.4))
+## Удар наотмашь без героя перед камерой: замах вбок и сам взмах.
+func _gob_swing(at: float) -> Dictionary: _alone("goblin", func(it: Intent, _k: Knight) -> void: it.swing = t > 0.05 and t < 0.2); men[0].backhand = true; return {at = at, draw = 0.1}.merged(_near(men[0], men[0].yaw, 14.0, 3.6, 1.2, 0.62))
+func _gob_lean_1() -> Dictionary: return _gob_swing(0.29)
+func _gob_lean_2() -> Dictionary: return _gob_swing(0.44)
+func _gob_run() -> Dictionary: _walks("goblin"); return {at = 0.55, draw = 0.2}.merged(_near(men[0], 0.0, 40.0, 4.6, 1.3, 0.6))
+func _gob_pack() -> Dictionary: return _fight(["goblin", "goblin", "goblin", "goblin", "goblin"], 3.2)
+
 func _thief_stab() -> Dictionary: return _does("thief", 1.3, "swing", 0.05, -3.6)
 func _thief_smoke() -> Dictionary:
 	_does("thief_strong", 3.4, "smoke", 0.0)

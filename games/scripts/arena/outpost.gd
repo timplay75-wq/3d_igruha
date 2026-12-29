@@ -263,6 +263,9 @@ func _pull(field: PackedFloat32Array, near: PackedInt32Array, p: Vector3, need: 
 		q = to
 	return q
 
+## Вещи тоже мешают: поставленного на стол вытолкнуло бы в сторону.
+func fits(p: Vector3) -> bool: return super(p) and _reachable(p) and _read(_free, p) >= BODY - 0.05
+
 func over(p: Vector3, margin := 0.0) -> float:
 	var c := _index(_id(p))
 	var out := maxf(0.0, BODY + margin - _read(_walls, p))
@@ -365,6 +368,7 @@ func hidden(p: Vector3) -> bool: return not inside and roofed(p)
 func bounds() -> Rect2: return Rect2(CORNER, Vector2(WIDE, LONG) * CELL)
 func open_up(on: bool) -> void:
 	_bare = on
+	for l in _fires: l.distance_fade_enabled = not on       # издалека огни гаснут, а тут без них не видно, куда ставишь
 	_roofs(INF)                        # сразу: на паузе карта стоит, и крыши сами не уйдут
 func in_sight(from: Vector3, to: Vector3) -> Vector3:
 	if not hidden(to): return to

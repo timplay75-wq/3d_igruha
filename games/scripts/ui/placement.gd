@@ -48,9 +48,10 @@ var _school := 0                      ## стихия для следующег�
 func setup(d: Duel) -> void:
 	duel = d
 	_school = Settings.school
-	set_anchors_preset(PRESET_FULL_RECT)
+	# вместе с отступами: страница уже на экране, и одни якоря оставили бы её размером в ноль, а такую мышь не видит
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
-	board.set_anchors_preset(PRESET_FULL_RECT)
+	board.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	board.gui_input.connect(_mouse)
 	board.draw.connect(_draw_marks)
 	board.mouse_exited.connect(func() -> void: under = -1)
@@ -110,6 +111,7 @@ func _bring() -> void:
 	var env := (duel.get_node("WorldEnvironment") as WorldEnvironment).environment.duplicate() as Environment
 	map.light_up(env, duel.get_node("Moon") as DirectionalLight3D)
 	env.fog_enabled = false
+	env.ambient_light_energy *= 2.0        # и темнее, чем вблизи
 	cam.environment = env
 
 func _send_off() -> void:

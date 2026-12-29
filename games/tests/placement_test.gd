@@ -76,6 +76,28 @@ func _ready() -> void:
 	check("закрыли, и бой стоит, где стоял", Place.now == duel.arena and duel.arena.visible and duel.enemies().all(func(f: Fighter) -> bool: return f.visible) and range(stood.size()).all(func(i: int) -> bool: return duel.enemies()[i].global_position.distance_to(stood[i]) < 0.01))
 	duel.menu._fight(); await _wait(3)
 	check("новый бой уже на выбранной карте и с новым врагом: %s, %s" % [duel.arena.title, duel.against()], duel.arena.id == Settings.map and duel.enemies().size() == Roster.list.size() and duel.knights.filter(func(k: Knight) -> bool: return k is HeavyKnight).size() == heavies + 1)
+	print("аванпост, мышь по-настоящему, через окно")
+	duel.menu.close(); duel.state = Duel.State.TITLE; Roster.all = {}; Settings.map = "outpost"; duel.parade()
+	await _open(); await _wait(40)
+	check("страница и карта на ней во весь экран", page.size == duel.menu.size and page.board.size == duel.menu.size and page.size.x > 100)
+	for i in 2: page.add("sword", 0); page.add("archer", 0)
+	await _wait(3)
+	var want: Array[Vector3] = []
+	for i in Roster.list.size():
+		var from := page.posts[i]; var to := page.nearest(from + Vector3(1.6, 0, 1.4), i)
+		await _real_drag(i, to); want.append(to)
+		if page.posts[i].distance_to(to) > 0.2 or page.posts[i].distance_to(from) < 0.5: check("враг %d не сдвинулся: %s, а надо %s" % [i, page.posts[i], to], false)
+	check("каждого из %d перетащили" % want.size(), range(want.size()).all(func(i: int) -> bool: return page.posts[i].distance_to(want[i]) < 0.2))
+	Settings.save_roster(); Roster.all = {}; Settings._load_roster()
+	check("места записаны в файл", Roster.list.size() == want.size() and range(want.size()).all(func(i: int) -> bool: return Roster.list[i].at != null and Roster.list[i].at.distance_to(want[i]) < 0.2))
+	page.fight.emit(); await _wait(3)
+	var there_ := func() -> bool: return range(want.size()).all(func(i: int) -> bool: return duel.team[i].global_position.distance_to(want[i]) < 0.3)
+	check("бой начался, и все стоят, куда поставили", duel.state == Duel.State.FIGHT and there_.call())
+	duel.again(); await _wait(3)
+	check("погиб и начал снова: все опять там же", there_.call())
+	# с руки занято стандартное место, а нового добавили на странице «Противники»
+	Roster.list = []; Roster.add("sword"); Roster.list[0].at = Place.now.spot(1, 2, false); Roster.add("sword")
+	spots = Place.now.posts(Roster.list); check("новый не встаёт на занятое место", _apart())
 	print("места по умолчанию на всех картах")
 	duel.state = Duel.State.TITLE
 	for id: String in Maps.LIST:
@@ -126,3 +148,18 @@ func _move(p: Vector3) -> void:
 	_last = to
 func _release() -> void: _button(MOUSE_BUTTON_LEFT, _last, false)
 func _drag(i: int, p: Vector3) -> void: _press(i); _move(p); _release()
+
+## То же мышью через окно: событие само должно дойти до карты.
+func _real_drag(i: int, p: Vector3) -> void:
+	var a := page.screen(page.dolls[i].global_position + Vector3.UP * 0.8); var b := a + page.screen(p) - page.screen(page.posts[i])
+	_real(a, 0); await get_tree().process_frame
+	_real(a, 1)
+	b = page.screen(p - page._grip) if page.held == i else b
+	for k in 6: _real(a.lerp(b, (k + 1) / 6.0), 0, (b - a) / 6.0); await get_tree().process_frame
+	_real(b, -1); await _wait(2)
+func _real(at: Vector2, press: int, by := Vector2.ZERO) -> void:
+	var e: InputEventMouse = InputEventMouseMotion.new() if press == 0 else InputEventMouseButton.new()
+	e.position = at; e.global_position = at
+	if press == 0: (e as InputEventMouseMotion).relative = by
+	else: (e as InputEventMouseButton).button_index = MOUSE_BUTTON_LEFT; (e as InputEventMouseButton).pressed = press > 0
+	get_viewport().push_input(e, true)

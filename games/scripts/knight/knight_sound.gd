@@ -18,6 +18,11 @@ func _ready() -> void:
 	knight.act_started.connect(func(a: Knight.Act) -> void:
 		_rang = false
 		_creaked = false
+		if knight is Goblin:
+			# взвизгивает перед прыжком
+			if a == Knight.Act.LUNGE: _here("hurt", -5.0, 1.75)
+			elif a == Knight.Act.HOP: _here("dash", -8.0, 1.3)
+			return
 		if a == Knight.Act.CHOP: _here("armor", 0.0, 0.85)
 		elif a == Knight.Act.HOP: _here("dash", -5.0, 0.9)
 		elif a == Knight.Act.LUNGE or a == Knight.Act.BASH: _here("armor", -2.0, 1.1))
@@ -25,16 +30,18 @@ func _ready() -> void:
 		if a == Knight.Act.THROW: _here("throw", 2.0, 0.7); return
 		if a in Knight.SHOTS: return
 		if knight is Thief: _here("swing", -2.0, 1.25); return
+		if knight is Goblin: _here("swing_strong", -2.0, 1.1 if a == Knight.Act.SWING else 0.9); return
 		if a == Knight.Act.BASH: _here("sword_heavy", -4.0, 0.8); return
 		_here("sword_heavy" if a == Knight.Act.CHOP else "sword", 0.0, 1.12 if a == Knight.Act.LUNGE else 1.0)
 		if a == Knight.Act.CHOP: get_tree().create_timer(knight.blow(a).lasts, false).timeout.connect(func() -> void: Sfx.play("sword_ground", global_position + knight.facing() * 1.6)))
 	knight.blow_landed.connect(func(m: Fighter, a: Knight.Act) -> void:
 		if a == Knight.Act.BASH: Sfx.play("bash", m.chest()); return
+		if knight is Goblin: Sfx.play("punch" if a == Knight.Act.SWING else "punch_strong", m.chest(), 0.0, 1.1 if a == Knight.Act.SWING else 1.0); return
 		Sfx.play("sword_hit", m.chest(), 3.0 if a == Knight.Act.CHOP else -1.0, 0.85 if a == Knight.Act.CHOP else 1.0))
-	knight.blow_broken.connect(func(_a: Knight.Act) -> void: _here("sword_broken"))
-	knight.hurt.connect(func(h: Hit, _d: float) -> void: if not h.held and not h.drips(): _here("armor_hit"))
+	knight.blow_broken.connect(func(_a: Knight.Act) -> void: _here("fizzle" if knight is Goblin else "sword_broken"))
+	knight.hurt.connect(func(h: Hit, _d: float) -> void: if not h.held and not h.drips(): _here("hurt" if knight is Goblin else "armor_hit", 0.0, 1.6 if knight is Goblin else 1.0))
 	knight.slammed.connect(func(at: Vector3, _n: Vector3) -> void: Sfx.play("punch_strong", at, 1.0, 0.8))
-	knight.died.connect(func(_h: Hit) -> void: _here("knight_death"))
+	knight.died.connect(func(_h: Hit) -> void: _here("death" if knight is Goblin else "knight_death", 0.0, 1.55 if knight is Goblin else 1.0))
 	if knight is ShieldKnight:
 		(knight as ShieldKnight).blocked.connect(func(h: Hit) -> void: if h.kind != Hit.Kind.FLAME: _here("guard"))
 		(knight as ShieldKnight).opened.connect(func(_h: Hit) -> void: _here("guard_open"))
@@ -62,4 +69,5 @@ func _process(_dt: float) -> void:
 	_walked += d
 	if _walked > 1.55 and not knight._darting():
 		_walked = 0.0
-		_here("knight_step", -2.0)
+		if knight is Goblin: _here("step", -3.0, 1.25)
+		else: _here("knight_step", -2.0)

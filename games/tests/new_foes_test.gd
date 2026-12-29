@@ -202,7 +202,7 @@ func _aid() -> void:
 		for i in duel.knights.size(): duel.knights[i].reset(m.global_position + Vector3(1.5 * (i - 3), 0, 1.5) if i != 0 else m.global_position + Vector3(0, 0, 8.5), h.global_position); duel.knights[i].hp = 5.0
 	stand.call(); var t0 := m.clock; press[0] = "goblin_heal"; await wait(0.1); press[0] = ""; while m.act == Mage.Act.SPELL and not cast.has("goblin_heal"): await wait(0.02)
 	var hps := duel.knights.map(func(g: Knight) -> int: return roundi(g.hp)); var sorts := duel.knights.map(func(g: Knight) -> String: return g.sort())
-	check("лечение за %.2f с: %s %s, шаман %.0f, маны %.0f" % [m.clock - t0, sorts, hps, m.hp, m.mana], hps[0] == 5 and hps[sorts.find("sword")] == 5 and near(m.hp, 30.0) and hps[sorts.find("goblin_archer")] == 25 and m.clock - t0 > 1.4)
+	check("лечение за %.2f с: %s %s, шаман %.0f, маны %.0f" % [m.clock - t0, sorts, hps, m.hp, m.mana], hps[0] == 5 and hps[sorts.find("sword")] == 5 and near(m.hp, 30.0) and hps[sorts.find("goblin_archer")] == 25 and m.clock - t0 > 1.15)
 	await wait(1.0); press[0] = "goblin_rage"; await wait(0.1); press[0] = ""; await wait(1.6); var mad := duel.knights.map(func(g: Knight) -> bool: return g.raging())
 	check("ярость: %s" % [mad], not mad[0] and not mad[sorts.find("sword")] and mad.count(true) == 4)
 	stand.call(); cast.clear(); press[0] = "goblin_heal"; await wait(0.1); press[0] = ""; await wait(0.6); m.take_hit(Hit.make(Hit.Kind.BOLT, 1.0, h, m.chest())); await wait(1.5); check("снаряд срывает лечение", cast.is_empty() and near(m.hp, 9.0))

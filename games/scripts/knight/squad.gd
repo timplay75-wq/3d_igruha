@@ -77,7 +77,7 @@ func _share() -> void:
 			head(k).ward = m
 			head(k).take_role(KnightBrain.Role.GUARD, i)
 	# бьют двое: кто уже ударил или слишком долго не может, уступает место тому, кто дольше ждал
-	var most := mini(Balance.KNIGHTS_AT_ONCE, rest.size())
+	var most := mini(at_once(), rest.size())
 	var waiting := rest.size() > most
 	rest.sort_custom(func(a: Knight, b: Knight) -> bool: return _eager(a, waiting) > _eager(b, waiting))
 	for i in most: head(rest.pop_front()).take_role(KnightBrain.Role.PRESS, i)
@@ -244,6 +244,11 @@ func guard_post(m: Mage, i: int) -> Vector3:
 	elif m.charge < 0.8: step = 0.15 if _guards(m) < 2 else 0.6 if i < 2 else 1.4
 	return m.global_position + way * minf(1.7, to.length() * 0.5) + side * step
 
+## Сколько бьют разом. Гоблины слабые и берут числом: стаей лезут на одного больше.
+func at_once() -> int:
+	var pack := members.filter(func(k: Knight) -> bool: return k.alive() and k is Goblin).size()
+	return Balance.KNIGHTS_AT_ONCE + (Balance.GOBLIN_PACK if pack >= 3 else 0)
+
 ## Можно ли сейчас начать удар: не вместе с чужим и не третьим.
 func may_strike(k: Knight, a: Knight.Act) -> bool:
 	var at := _lands_at(k, a)
@@ -253,7 +258,7 @@ func may_strike(k: Knight, a: Knight.Act) -> bool:
 		# мечи считаем отдельно, луки отдельно, но прилетать вместе не должно ничего
 		if q is Archer == k is Archer: busy += 1
 		if absf(float(_lands.get(q, -9.0)) - at) < GAP: return false
-	return busy < (Balance.ARCHERS_AT_ONCE if k is Archer else Balance.KNIGHTS_AT_ONCE)
+	return busy < (Balance.ARCHERS_AT_ONCE if k is Archer else at_once())
 
 func strikes(k: Knight, a: Knight.Act) -> void: _lands[k] = _lands_at(k, a)
 

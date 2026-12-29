@@ -1,4 +1,4 @@
-"""Собирает остальных врагов без магии: рыцарей со щитом и копьём, сильного рыцаря, молотобойца, лучников и воров.
+"""Собирает остальных врагов без магии: рыцарей со щитом и копьём, сильного рыцаря, молотобойца, лучников, воров и гоблина.
 Тела, копьё, молот и кинжал Quaternius (CC0), щиты, шлемы, рога, лук и колчан строятся здесь.
 python3 tools/build_foes.py tools/source/hooded.glb tools/source/monarch.glb assets/models [имена моделей]"""
 import sys,math,os
@@ -7,7 +7,7 @@ from rig import Src,write_glb
 from glbinfo import G
 import build_knight as bk
 from build_knight import one,sword,helmet,pauldron
-from build_mage import hexc,part,flat,merge,skirt,belt,collar,blob,ring_part,grid,mantle
+from build_mage import hexc,part,flat,merge,skirt,belt,collar,blob,ring_part,grid,mantle,W4,ss
 
 ANIMS={'Idle_Neutral','Idle_Sword','Run','Run_Back','Run_Left','Run_Right','Walk','Sword_Slash','HitRecieve','HitRecieve_2','Death'}
 
@@ -233,9 +233,75 @@ def hammerer(src,out):
     ps.append(weapon(src,'hammer','R',(1.75,1.50,2.1)))
     write_glb(out,src,[merge('hammerer',ps,True)],ANIMS)
 
+def goblin(src,out):
+    """гоблин: тощий, зелёный и лысый, голова велика для тела, уши торчком в стороны, нос крючком. Из одежды тряпка на верёвке, в кулаке дубинка"""
+    green,dark,pale=hexc('#668f38'),hexc('#466628'),hexc('#8aa950'); rag,rag_d,rope=hexc('#7d5a36'),hexc('#45301d'),hexc('#b39a68'); wood,wood_d=hexc('#8a5f36'),hexc('#553a22'); bone=hexc('#e6dcb8')
+    def loop(y,rx,rz,zc,n=12,back=1.0): return [[rx*math.sin(2*math.pi*u/n),y,zc+rz*math.cos(2*math.pi*u/n)*(back if math.cos(2*math.pi*u/n)<0 else 1.0)] for u in range(n)]
+    def spine(V):
+        w=W4(src,len(V)); y=V[:,1]; left=np.ones(len(V))
+        for b,at in(('Hips',1.09),('Abdomen',1.20),('Torso',1.33)): k=ss(at-0.05,at+0.05,y); w.add(b,left*(1-k)); left=left*k
+        return w.add('Chest',left).out()
+    # впалая грудь и круглый живот
+    ps=[ring_part(src,[loop(*r) for r in[(1.545,.050,.050,.045),(1.500,.095,.070,.042),(1.450,.158,.092,.045),(1.370,.150,.105,.055),(1.270,.124,.108,.074),(1.170,.140,.140,.092),(1.090,.138,.126,.080),(1.010,.118,.098,.060),(0.955,.055,.055,.055)]],spine,green)]
+    for q,s in((1,'L'),(-1,'R')):
+        A=lambda n:src.pos(n+'.'+s); u,l,w=A('UpperArm'),A('LowerArm'),A('Wrist'); arm=[]
+        for t,r in((-0.25,.050),(0.05,.056),(0.45,.044),(0.92,.036),(1.08,.040),(1.35,.048),(1.85,.032),(2.02,.034)):
+            c=u+(l-u)*t if t<=1 else l+(w-l)*(t-1); arm.append([[c[0],c[1]+r*math.cos(2*math.pi*k/7),c[2]+r*math.sin(2*math.pi*k/7)] for k in range(7)])
+        def aw(V,s=s,a=abs(l[0]),b=abs(w[0])):
+            x=np.abs(V[:,0]); k=ss(a-0.03,a+0.03,x); m=ss(b-0.02,b+0.02,x); return W4(src,len(V)).add('UpperArm.'+s,1-k).add('LowerArm.'+s,k*(1-m)).add('Wrist.'+s,k*m).out()
+        ps.append(ring_part(src,arm,aw,green,True,0.0,q<0)); ps.append(blob(src,u+[0,0.005,0],0.062,'UpperArm.'+s,green,0.0,7))
+        # тряпица на запястье
+        ps.append(tube(src,[l+(w-l)*0.74,l+(w-l)*0.96],[.043,.041],'LowerArm.'+s,rag,7))
+        hip,knee=A('UpperLeg'),A('LowerLeg'); ank=np.array([knee[0],0.085,0.045]); leg=[]
+        for t,r in((-0.02,.040),(0.05,.066),(0.14,.078),(0.55,.060),(0.93,.045),(1.03,.054),(1.20,.050),(1.45,.052),(1.85,.031),(2.03,.036)):
+            c=hip+(knee-hip)*t if t<=1 else knee+(ank-knee)*(t-1); leg.append([[c[0]+r*math.sin(2*math.pi*k/7),c[1],c[2]+r*math.cos(2*math.pi*k/7)] for k in range(7)])
+        def lw(V,s=s,a=knee[1]): k=1-ss(a-0.05,a+0.05,V[:,1]); return W4(src,len(V)).add('UpperLeg.'+s,1-k).add('LowerLeg.'+s,k).out()
+        ps.append(ring_part(src,leg,lw,green))
+        # большие босые ступни, три пальца
+        f=one(src,'Foot.'+s); x=ank[0]; foot=lambda z,wd,h:[[x+wd*math.sin(2*math.pi*k/8),max(0.0,h*0.5+h*0.62*math.cos(2*math.pi*k/8)),z] for k in range(8)]
+        ps.append(ring_part(src,[foot(-0.035,.012,.05),foot(-0.02,.042,.09),foot(0.05,.050,.125),foot(0.14,.064,.075),foot(0.20,.066,.055),foot(0.215,.030,.030)],f,dark,True,0.0,True))
+        for d in(-0.045,0,0.045): ps.append(blob(src,[x+d,0.026,0.222-abs(d)*0.3],0.027,'Foot.'+s,green,0.0,6,(0.85,0.95,1.5)))
+    # кисти от прежнего тела, крупнее
+    h=part(src,('Medieval_Body','Skin'),green,grad=(0,1,1,1)); m=np.abs(h['V'][:,0])>0.50
+    keep=m.reshape(-1,3).all(1); pick=np.repeat(keep,3); h={k:(v[pick] if k!='F' else np.arange(pick.sum()).reshape(-1,3)) for k,v in h.items()}
+    for q,s in((1,'L'),(-1,'R')): w=src.pos('Wrist.'+s); i=h['V'][:,0]*q>0; h['V'][i]=(h['V'][i]-w)*[1.10,1.35,1.22]+w
+    ps.append(h)
+    # голова: широкий плоский череп, тяжёлые брови, острый подбородок
+    H=one(src,'Head'); skull=[(1.909,.001,.001,.045),(1.905,.030,.035,.045),(1.880,.098,.105,.045),(1.820,.152,.150,.048),(1.750,.168,.162,.055),(1.690,.158,.158,.068),(1.625,.128,.138,.082),(1.570,.082,.102,.095),(1.540,.035,.050,.110)]
+    ps.append(ring_part(src,[loop(*r) for r in skull],H,green)); ps.append(tube(src,[[0,1.49,0.040],[0,1.62,0.055]],[.056,.056],'Neck',dark,7))
+    for q in(-1,1):
+        ps.append(tube(src,[[q*0.010,1.755,0.232],[q*0.070,1.772,0.222],[q*0.140,1.800,0.150]],[.020,.028,.012],'Head',dark,5))              # бровь
+        ps.append(blob(src,[q*0.066,1.727,0.193],0.034,'Head',hexc('#ffd23a'),0.85,8,(1.15,0.80,0.75))); ps.append(blob(src,[q*0.062,1.724,0.217],0.012,'Head',hexc('#1a1408'),0.0,6,(0.8,1.5,0.6)))
+        # ухо: лист от виска вбок и чуть назад, внутри светлее
+        def ear(k,z,c,q=q):
+            top=[[.140,1.790],[.235,1.855],[.345,1.905],[.500,1.935]]; low=[[.150,1.690],[.240,1.725],[.350,1.810],[.500,1.930]]; back=[0.0,-.030,-.065,-.120]; A=[]; B=[]
+            for a,b,d in zip(top,low,back):
+                mid=[(a[0]+b[0])/2,(a[1]+b[1])/2]; A.append([q*(mid[0]+(a[0]-mid[0])*k),mid[1]+(a[1]-mid[1])*k,.050+d+z]); B.append([q*(mid[0]+(b[0]-mid[0])*k),mid[1]+(b[1]-mid[1])*k,.050+d+z])
+            M=[[(a[0]+b[0])/2,(a[1]+b[1])/2,a[2]-0.022] for a,b in zip(A,B)]
+            return ring_part(src,[A,M,B],H,c,False,0.0,q<0)
+        ps+=[ear(1.0,0.0,green),ear(0.62,0.012,hexc('#b08a55'))]
+        ps.append(tube(src,[[q*0.052,1.588,0.190],[q*0.056,1.622,0.203],[q*0.058,1.650,0.206]],[.013,.011,.001],'Head',bone,4))             # клык торчит снизу
+    # длинный нос крючком и щель рта
+    ps.append(tube(src,[[0,1.752,0.190],[0,1.728,0.262],[0,1.690,0.335],[0,1.640,0.378],[0,1.612,0.372]],[.026,.036,.034,.024,.004],'Head',pale,7))
+    for q in(-1,1): ps.append(blob(src,[q*0.026,1.690,0.258],0.022,'Head',pale,0.0,6))
+    ps.append(tube(src,[[-0.088,1.622,0.176],[-0.045,1.606,0.204],[0,1.602,0.214],[0.045,1.606,0.204],[0.088,1.622,0.176]],[.003,.012,.013,.012,.003],'Head',hexc('#2b1a16'),4,squash=0.8))
+    # верёвка и тряпка: спереди длинный лоскут, сзади короткий
+    ps+=belt(src,1.045,0.035,0.140,0.118,0.070,rope,n=12); ps.append(blob(src,[0.075,1.045,0.182],0.028,'Hips',rope,0.0,6))
+    ps+=skirt(src,1.045,0.66,0.138,0.215,0,0,7,5,rag,rag_d,folds=5,amp=0.07,rag=0.035,front=(0.62,0.50),zoff=0.075)
+    b=skirt(src,1.045,0.74,0.138,0.205,0,0,7,4,rag_d,rag_d*0.7,folds=5,amp=0.07,rag=0.035,front=(0.80,0.62),zoff=-0.066)
+    for p in b: p['V'][:,2]*=-1; p['N'][:,2]*=-1; p['F']=p['F'][:,::-1]
+    ps+=b
+    for q in(-1,1): ps.append(ring_part(src,[[[q*0.105,1.055,0.128],[q*0.140,1.055,0.080]],[[q*0.128,0.955,0.135],[q*0.166,0.965,0.075]],[[q*0.150,0.875,0.110],[q*0.158,0.880,0.090]]],one(src,'Hips'),rag,False))
+    # дубинка: корявый сук, толще к концу, с наростами
+    k=src.pos('Middle2.R'); f=np.array([k[0]+0.024,k[1]-0.033,(src.pos('Index2.R')[2]+src.pos('Pinky2.R')[2])/2]); at=lambda z,x=0.0,y=0.0:f+[x,y,z]; B='Wrist.R'
+    ps.append(tube(src,[at(-0.15),at(-0.13),at(0.12),at(0.32,.012),at(0.52,-.006,.010),at(0.74,.010),at(0.86,.004),at(0.90)],[.018,.034,.030,.044,.066,.092,.082,.030],B,wood,7))
+    ps.append(tube(src,[at(-0.075),at(0.075)],[.037,.037],B,rag,7))
+    for z,a in((0.50,0.6),(0.62,2.7),(0.72,4.4),(0.80,1.4),(0.66,5.6)): d=np.array([math.cos(a),math.sin(a),0.25]); ps.append(tube(src,[at(z)+d*0.045,at(z)+d*0.092,at(z)+d*0.118],[.036,.026,.006],B,wood_d,5))
+    write_glb(out,src,[merge('goblin',ps,True)],ANIMS)
+
 if __name__=='__main__':
     king=lambda:Src(sys.argv[2]); hood=lambda:Src(sys.argv[1]); out=sys.argv[3]
     made=dict(knight_shield=lambda f:shieldman(king(),hood(),f),knight_heavy=lambda f:heavy(king(),hood(),f),archer=lambda f:archer(hood(),f),
         knight_spear=lambda f:spearman(king(),f),knight_spear_strong=lambda f:spearman(king(),f,True),knight_hammer=lambda f:hammerer(king(),f),
-        marksman=lambda f:marksman(hood(),f),thief=lambda f:thief(hood(),f),thief_strong=lambda f:thief(hood(),f,True))
+        marksman=lambda f:marksman(hood(),f),thief=lambda f:thief(hood(),f),thief_strong=lambda f:thief(hood(),f,True),goblin=lambda f:goblin(hood(),f))
     for n in sys.argv[4:] or made: made[n](out+'/%s.glb'%n)

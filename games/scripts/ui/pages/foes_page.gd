@@ -163,7 +163,7 @@ func _one(text: String, on: Callable) -> Button:
 
 # ------------------------------------------------------------ рыцари, лучники и все, у кого нет магии
 func _men(v: Control) -> void:
-	v.add_child(Ui.head("Рыцари, лучники и воры"))
+	v.add_child(Ui.head("Рыцари, лучники, воры и гоблины"))
 	for id: String in Foes.LIST:
 		var set_ := func(n: int) -> void: Roster.set_count(id, n); _changed()
 		var row := choice(Foes.LIST[id].title, QUICK.map(func(n: int) -> String: return str(n)), func() -> int: return QUICK.find(Roster.count(id)),

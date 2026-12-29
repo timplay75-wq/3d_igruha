@@ -445,6 +445,18 @@ const TABLE: Array[Array] = [
 		["8 здоровья за 4 с", {POISON_DPS = 2.0}],
 		["16 здоровья", {POISON_DPS = 4.0}],
 		["нет", {POISON_DPS = 0.0}]], 0],
+	["gb_hp", KNIGHTS, "Мана-снарядов на гоблина", [
+		["2", {GOBLIN_HP = 18.0}],
+		["1", {GOBLIN_HP = 9.0}],
+		["3", {GOBLIN_HP = 27.0}]], 0],
+	["gb_leap", KNIGHTS, "Гоблин прыгает", [
+		["иногда", {GOBLIN_LEAPS = 2.0}],
+		["часто", {GOBLIN_LEAPS = 0.7}],
+		["никогда", {GOBLIN_LEAPS = 9999.0}]], 0],
+	["gb_hop", KNIGHTS, "Гоблин отскакивает", [
+		["раз в 2,4 с", {GOBLIN_HOP_EVERY = 2.4}],
+		["раз в 5 с", {GOBLIN_HOP_EVERY = 5.0}],
+		["не умеет", {GOBLIN_HOP_EVERY = 999.0}]], 0],
 	["st_shield", STYLE, "Идеальный щит", [
 		["0,15 с", {PERFECT_SHIELD = 0.15}],
 		["0,1 с, трудно", {PERFECT_SHIELD = 0.10}],

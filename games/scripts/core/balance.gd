@@ -802,6 +802,11 @@ static var BLOWS_OF := {
 		pierce = {damage = 50.0, windup = 2.30, lasts = 0.0, time = 2.90, reach = 0.0, angle = 0.0, lock = 0.24, turn = 2.0, walk = 0.10, step = 0.0, push = 14.0, stagger = 0.50, flies = 38.0, wide = 0.20, hard = true},
 	},
 	thief = {swing = {damage = 6.0, windup = 0.24, lasts = 0.07, time = 0.44, reach = 1.10, angle = 55.0, lock = 0.06, turn = 9.0, walk = 0.95, step = 3.0, push = 1.0, stagger = 0.0}},
+	# гоблин: удар наотмашь слабый, в прыжке вдвое сильнее. Щит не ломает ни один
+	goblin = {
+		swing = {damage = 5.0, windup = 0.32, lasts = 0.10, time = 0.68, reach = 1.20, angle = 75.0, lock = 0.07, turn = 7.5, walk = 0.85, step = 2.6, push = 1.5, stagger = 0.0},
+		lunge = {damage = 11.0, windup = 0.42, lasts = 0.36, time = 1.25, reach = 1.10, angle = 60.0, lock = 0.12, turn = 6.0, walk = 0.35, step = 0.0, push = 4.0, stagger = 0.15, far = 4.6, speed = 12.8},
+	},
 	thief_strong = {swing = {damage = 7.0, windup = 0.22, lasts = 0.07, time = 0.40, reach = 1.15, angle = 55.0, lock = 0.06, turn = 9.0, walk = 0.95, step = 3.0, push = 1.0, stagger = 0.0}},
 }
 
@@ -892,6 +897,18 @@ static var SMOKE_TIME := 4.5             ## столько его не видн�
 const SMOKE_EVERY := 11.0
 const SMOKE_WIDE := 3.2                  ## радиус облака
 const SMOKE_THROW := 0.30                ## бросок шашки под ноги
+
+# гоблин с дубинкой: мелкий, быстрый и совсем слабый
+static var GOBLIN_HP := 18.0             ## два мана-снаряда
+static var GOBLIN_SWIFT := 1.16          ## от скорости рыцаря: чуть быстрее героя
+const GOBLIN_TALL := 0.72
+const GOBLIN_RADIUS := 0.34
+const GOBLIN_HEFT := 0.7                 ## лёгкий: ветер и толчки кидают его дальше
+static var GOBLIN_LEAPS := 2.0           ## прыгает во столько раз реже, чем рыцарь рвётся
+static var GOBLIN_HOP_EVERY := 2.4       ## отскакивает не чаще; 999: не умеет
+const GOBLIN_HOP_FAR := 2.1
+const GOBLIN_HOP_TIME := 0.17
+static var GOBLIN_PACK := 1              ## когда гоблинов трое и больше, разом бьют на столько больше
 
 const ARROW_MEETS := 0.30         ## в воздухе снаряд сбивает стрелу, пройдя от неё ближе этого, не считая своего размера
 

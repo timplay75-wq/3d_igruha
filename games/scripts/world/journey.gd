@@ -14,10 +14,16 @@ var hero: Mage
 var world: OpenWorld
 var scene := Scene.NONE
 var t := 0.0
-var checked := false                  ## дошёл до лагеря: погибнет, начнёт оттуда
+var rest := -1                        ## самое дальнее место из OpenWorld.RESTS, до которого дошёл: погибнет, начнёт оттуда. -1: ещё нигде
+var home_at := Vector2.INF             ## точка возрождения в отстроенной деревне, ставит сама деревня
+var home_look := OpenWorld.HOME        ## и куда герой там смотрит
+var checked: bool:                    ## дошёл до лагеря
+	get: return rest >= 0
 var stumbled := false
 var wet := 0.0
-var bands := Bands.new()              ## гоблины и тот, кого от них спасают
+var bands := Bands.new()              ## все шайки пути и тот, кого от них спасают
+var guide := Guide.new()              ## огонёк, который ведёт в деревню
+var map_ := MiniMap.new()
 var day := 0.0                        ## сколько света вокруг
 var eye := 0.0                        ## к какому свету привыкли глаза
 
@@ -37,6 +43,11 @@ func setup(d: Duel, face: CanvasLayer) -> void:
 	hero = d.hero
 	add_child(bands)
 	bands.setup(d, face)
+	bands.saved_him.connect(func() -> void: _lead(BuiltArena.v3(OpenWorld.CART_FRIEND, 1.4)))
+	add_child(guide)
+	map_.setup(d)
+	face.add_child(map_)
+	face.move_child(map_, d.menu.get_index())
 	for r: ColorRect in [_glare, _lids]:
 		r.set_anchors_preset(Control.PRESET_FULL_RECT)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -52,13 +63,15 @@ func busy() -> bool: return scene != Scene.NONE
 
 ## Игра с самого начала: всё, что герой успел, забыто.
 func forget() -> void:
-	checked = false
+	rest = -1
+	home_at = Vector2.INF
+	Story.stage = Story.Stage.CAVE
 	stumbled = false
 	Story.potions = 0
 	Purse.coins = 0
 	duel.hud._coins = 0                                                # иначе экран покажет, будто их отняли
 	Purse.save()
-	bands.saved = false
+	bands.forget()
 
 ## Герой выходит на карту. fresh: игра с самого начала, иначе ещё одна попытка.
 func begin(fresh: bool) -> void:
@@ -66,27 +79,63 @@ func begin(fresh: bool) -> void:
 	if world == null: return
 	_stop_scene()
 	_listen()
-	if checked:
-		if bands.saved: hero.reset(BuiltArena.v3(OpenWorld.CART + Vector2(-3.4, 1.8)), BuiltArena.v3(OpenWorld.CART_FRIEND))
-		else: hero.reset(BuiltArena.v3(OpenWorld.CHECK), BuiltArena.v3(OpenWorld.CAMP))
+	for i: int in world.road.stones: (world.road.stones[i] as Road.Waystone).light(rest >= i)
+	if home_at != Vector2.INF:
+		hero.reset(BuiltArena.v3(home_at), BuiltArena.v3(home_look))
+		hero.visual().reset()
+		wet = 0.0
+	elif checked:
+		var r: Dictionary = OpenWorld.RESTS[rest]
+		hero.reset(BuiltArena.v3(r.at), BuiltArena.v3(r.look))
 		hero.visual().reset()
 		wet = 0.0
 	else: wet = 1.0
 	bands.begin(world)
-	_shine(0.0)
-	eye = 0.0
+	_shine(_light_at(hero.global_position))
+	eye = day
+	guide.rest()
+	guide.hide()
+	if Story.stage == Story.Stage.ROAD: _lead(hero.global_position + Vector3(1.0, 1.5, 0))
 	if fresh: _start(Scene.WAKE)
 
 ## Ушёл на заставку.
 func stop() -> void:
 	_stop_scene()
 	bands.stop()
+	guide.rest()
+	guide.hide()
 	for n: AudioStreamPlayer3D in _loops.values(): if is_instance_valid(n): n.volume_linear = 0.0
 	Sfx.breeze(1.0)
 	_glare.hide()
 	if is_instance_valid(world): _shine(0.0)
 	wet = 0.0
 	_soak()
+
+## Огонёк ведёт героя к воротам деревни.
+func _lead(from: Vector3) -> void:
+	var way: Array[Vector2] = []
+	for p in OpenWorld.TRAIL:
+		if p.x > OpenWorld.GATE.x: break
+		way.append(p)
+	guide.lead(hero, way, from)
+
+## Дошёл до следующего места, откуда можно начать заново.
+func _reach() -> void:
+	for i in range(OpenWorld.RESTS.size() - 1, rest, -1):
+		var at: Vector2 = OpenWorld.RESTS[i].at
+		var p := hero.global_position
+		var here := p.z < at.y + 1.0 and p.x < 20.0 if i == 0 else bands.saved if i == 1 else p.x > at.x - 0.5
+		if not here: continue
+		rest = i
+		for k: int in world.road.stones:
+			var s: Road.Waystone = world.road.stones[k]
+			if k > i or s.lit: continue
+			s.light(true)
+			if k < i: continue
+			Sfx.play("mana_wake", s.global_position + Vector3.UP, 1.0, 0.8, 0.0)
+			Fx.ring(s.global_position + Vector3.UP * 0.05, 2.6, Road.VEIN, 0.8, 1.6)
+			Fx.sparks(s.global_position + Vector3.UP * 1.2, Vector3.UP, Road.VEIN, 16, 2.4, 60.0, 0.8, 0.9, 1.0)
+		return
 
 func _shine(k: float) -> void:
 	day = k
@@ -102,16 +151,25 @@ func _process(dt: float) -> void:
 		q[1] += Vector3.DOWN * 9.0 * dt
 		(q[0] as Node3D).position += q[1] * dt
 		(q[0] as Node3D).rotate_x(dt * 5.0)
-	if hero.global_position.z < OpenWorld.CHECK.y + 1.0 and hero.global_position.x < 20.0: checked = true
+	if hero.alive(): _reach()
+	if Story.stage == Story.Stage.HOME: guide.rest()
+	guide.shy = bands.fighting()
+	if guide.shy:
+		var n := 0
+		var sum := Vector3.ZERO
+		for f in duel.enemies(): if f.alive() and bands.awake(f): sum += f.global_position; n += 1
+		if n > 0: guide.foes_at = sum / n
 	match scene:
 		Scene.WAKE: t += dt; _wake()
 		Scene.STUMBLE: t += dt; _stumble()
 		_: if not stumbled and hero.control and hero.alive() and BuiltArena.v2(hero.global_position).distance_to(OpenWorld.STUMBLE) < 1.35: _start(Scene.STUMBLE)
 
+func _light_at(p: Vector3) -> float: return smoothstep(25.5, 31.5, p.x) if p.z < -34.0 or p.x > 33.0 else 0.0
+
 ## Свет меняется по пути к выходу, а глаза привыкают не сразу: сначала слепит, потом видно луг.
 func _look_around(dt: float) -> void:
 	var p := hero.global_position
-	var k := smoothstep(25.5, 31.5, p.x) if p.z < -34.0 else 0.0
+	var k := _light_at(p)
 	if absf(k - day) > 0.002: _shine(k)
 	eye = move_toward(eye, k, dt * 0.30)
 	var over := k - eye

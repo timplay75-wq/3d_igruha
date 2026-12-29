@@ -37,6 +37,8 @@ var tries := 0
 var visiting := false                 ## герой в деревне: врагов нет
 var village := VillageLife.new()
 var journey := Journey.new()          ## общая карта: сцены, свет, звуки
+var raid := Raid.new()                ## солдаты в деревне
+var homecoming := Homecoming.new()    ## и что бывает, когда её отбили
 var training := false
 var drill := AIBrain.Drill.DODGE      ## что делает маг на тренировке
 var endless_hp := true
@@ -86,7 +88,11 @@ func _ready() -> void:
 	add_child(village)
 	village.setup(self, $Interface, menu)
 	add_child(journey)
+	add_child(raid)
+	raid.setup(self)
 	journey.setup(self, $Interface)
+	add_child(homecoming)
+	homecoming.setup(self, $Interface)
 	menu.setup(self)
 	menu.closed.connect(_resume)
 	get_window().focus_exited.connect(func() -> void: if state == State.FIGHT or state == State.INTRO: pause())
@@ -199,8 +205,8 @@ func _brief(f: Fighter) -> void:
 ## Выводит на поле тех, кто в списке, и прячет остальных. bare: на заставке обычной игры врагов нет.
 func _muster(bare := false) -> void:
 	crew.assign([] if visiting or Story.on and bare else journey.bands.crew() if Story.on else Roster.list.duplicate(true))
-	# толпа при полной частоте тормозила бы, а между шагами движок сглаживает сам
-	Engine.physics_ticks_per_second = mini(_rate, 60) if crew.size() > Roster.CROWD else _rate
+	# толпа при полной частоте тормозила бы, а между шагами движок сглаживает сам. На общей карте дальние шайки спят (Bands)
+	Engine.physics_ticks_per_second = mini(_rate, 60) if crew.size() > Roster.CROWD and not Story.on else _rate
 	team.clear()
 	mages.clear()
 	knights.clear()
@@ -332,13 +338,17 @@ func _warm_up() -> void:
 	menu.open("title")
 	Sfx.music(0.5)
 
+## Убирает с карты всё, что осталось от боя.
+func clean_up() -> void:
+	Fx.clear()
+	# до конца кадра они ещё живы: останавливаем, чтобы напоследок ничего не оставили на земле
+	for g in LITTER: for n in get_tree().get_nodes_in_group(g): n.process_mode = Node.PROCESS_MODE_DISABLED; n.queue_free()
+
 ## Расставляет всех заново.
 func _place() -> void:
 	said.emit("", "", 0.0)
 	Engine.time_scale = 1.0
-	Fx.clear()
-	# до конца кадра они ещё живы: останавливаем, чтобы напоследок ничего не оставили на земле
-	for g in LITTER: for n in get_tree().get_nodes_in_group(g): n.process_mode = Node.PROCESS_MODE_DISABLED; n.queue_free()
+	clean_up()
 	hero.control = false
 	for f in team: f.control = false
 	if arena.id != where(): _lift(_curtain(Maps.title_of(where())), 0.4)
@@ -471,15 +481,19 @@ func visit() -> void:
 func play(fresh := true) -> void:
 	training = false
 	visiting = false
-	if fresh: journey.forget()
+	homecoming.stop()
+	if fresh: journey.forget(); homecoming.forget()
 	_begin()
 	_go()
 	journey.begin(fresh)
+	raid.begin()
+	homecoming.begin()
 	Sfx.music(0.12)
 
 ## Из игры на заставку.
 func leave() -> void:
 	get_tree().paused = false
+	homecoming.stop()
 	journey.stop()
 	_set_state(State.TITLE)
 	hero.control = false

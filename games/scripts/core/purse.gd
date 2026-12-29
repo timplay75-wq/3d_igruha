@@ -7,14 +7,13 @@ const PAY := {sword = 10, shield = 14, heavy = 22, spear = 16, spear_strong = 28
 const MAGE_PAY: Array[int] = [40, 70, 120]   ## с мага по его силе
 const PRICE := 60                     ## цена вещи, у которой своей нет
 const SELLS := 0.5                    ## за столько от цены торговец берёт обратно
-const FLASK := 120                    ## первая лишняя склянка, следующая вдвое дороже
-const FLASKS := 2                     ## больше не продаёт
+const FLASKS := 2                     ## лишних склянок бывает не больше
 const COIN: Array[String] = ["монета", "монеты", "монет"]
 
 static var keeps := true              ## проверки выключают запись, чтобы не трогать кошелёк игрока
 static var coins := 0 if Story.on else START
 static var owned := {}                ## id вещи: куплена
-static var flasks := 0                ## сколько зелий сверх обычных даётся на бой
+static var flasks := 0                ## сколько зелий сверх обычных даётся на бой. Раньше их продавали, теперь это награда
 static var strict := false            ## на странице «Персонаж» надевать только купленное
 
 static func _static_init() -> void: _load()
@@ -54,13 +53,6 @@ static func sell(id: String) -> bool:
 	if not owned.has(id): return false
 	owned.erase(id)
 	earn(back(id))
-	return true
-
-static func flask_price() -> int: return FLASK * (flasks + 1)
-static func buy_flask() -> bool:
-	if flasks >= FLASKS or not spend(flask_price()): return false
-	flasks += 1
-	save()
 	return true
 
 ## Что из этих вещей можно надеть на странице «Персонаж».

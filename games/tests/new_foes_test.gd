@@ -1,6 +1,6 @@
 extends "res://tests/foes_test.gd"
 ## Копейщики, молотобоец, сильный лучник и воры: чем бьют, что их сбивает, от чего открыты. Без картинки.
-## godot --headless --fixed-fps 120 --path . res://tests/new_foes_test.tscn -- [part=spear|hammer|marksman|thief|heads]
+## godot --headless --fixed-fps 120 --path . res://tests/new_foes_test.tscn -- [part=spear|hammer|marksman|thief|goblin|heads]
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("part="): part = s.substr(5)
 	await open(Kit.FIRE)
@@ -11,7 +11,7 @@ func _ready() -> void:
 		if act != "": it.set(act, true)
 	h.set_brain(hh)
 	h.hurt.connect(func(_x: Hit, d: float) -> void: own += d)
-	for p: Array in [["spear", _spear], ["hammer", _hammer], ["marksman", _marksman], ["thief", _thief], ["heads", _heads]]: if part in ["", p[0]]: await (p[1] as Callable).call()
+	for p: Array in [["spear", _spear], ["hammer", _hammer], ["marksman", _marksman], ["thief", _thief], ["goblin", _goblin], ["heads", _heads]]: if part in ["", p[0]]: await (p[1] as Callable).call()
 	finish()
 ## Сколько мана-снарядов нужно, чтобы его убить.
 func bolts(id: String) -> int:
@@ -89,11 +89,25 @@ func _thief() -> void:
 	await place(5.0); t.smoke_in = 0.0; await strike("smoke"); await wait(0.4); var gone_ := t.unseen(); await wait(3.4); var still := t.unseen(); await wait(1.0); check("дым: пропал %s, через 3,8 с %s, потом виден %s" % [gone_, still, not t.unseen()], gone_ and still and not t.unseen() and not t.can_smoke())
 	await place(1.4); t.smoke_in = 0.0; await strike("smoke"); await wait(0.4); await strike("swing"); check("замахнулся: снова виден", not t.unseen())
 	Balance.SMOKE_TIME = 0.0; await place(5.0); t.smoke_in = 0.0; check("правило «не прячется»", not t.can_smoke()); Balance.SMOKE_TIME = 4.5
+func _goblin() -> void:
+	var n := await bolts("goblin"); check("гоблин: мана-снарядов %d" % n, n == 2)
+	call_out("goblin"); var g := k as Goblin
+	check("ниже всех и быстрее героя: рост %.2f, скорость %.2f" % [g.tall(), g.swift], g.tall() < 0.8 and g.swift > 1.0)
+	for c: Array in [["swing", 1.4, 5.0, 0.8], ["lunge", 4.4, 11.0, 1.3]]:
+		await place(c[1]); await strike(c[0]); await wait(c[3]); check("%s с %.1f м: %.0f" % [c[0], c[1], own], near(own, c[2]))
+		await place(c[1]); act = "fireball"; await wait(0.25); var charged := h.act == Mage.Act.CHARGE; await strike(c[0]); await wait(0.9 if c[0] == "lunge" else 0.45); var gone := h.act != Mage.Act.CHARGE or h.act_time < 0.3; act = ""; check("%s сбивает каст: %s, %s" % [c[0], charged, gone], charged and gone)
+		await place(c[1]); h.shield = true; h.mana = 100.0; await strike(c[0]); await wait(c[3]); check("%s щит не пробивает: щит %s, маны %.0f, мне %.0f" % [c[0], h.shield, h.mana, own], h.shield and own == 0.0 and landed.size() == 1)
+	await place(4.4); await strike("lunge"); await wait(0.60); var up := g.flight(); await wait(1.0); check("в прыжке в воздухе %.2f, потом на земле" % up, up > 0.2 and up < 0.8 and g.flight() < 0.0)
+	await place(4.4); await strike("lunge"); await wait(0.46); h.global_position.x += 2.2; await wait(1.0); check("от прыжка можно уйти вбок: %.0f" % own, own == 0.0)
+	check("снаряд сбивает замах", await swing_and("swing", 0.15, func() -> void: shoot(Projectile.Kind.BOLT), 1.8))
+	# едва живой всё равно лезет в драку
+	await place(5.0); k.set_brain(Foes.brain_for(k)); Squad.head(k).covers = duel.arena.covers; var sq := Squad.new(); add_child(sq); sq.gather([k], h, []); k.hp = 1.0; h.set_brain(Brain.new()); await wait(4.0)
+	check("еле живой не отступает: %.1f м, мне %.0f" % [k.global_position.distance_to(h.global_position), own], own > 0.0); sq.queue_free()
 ## Каждый со своей головой против стоящего героя, 14 секунд.
 func _heads() -> void:
 	for x: Knight in [k, q]: if x: x.appear(false); x.queue_free()
 	k = null; q = null; h.set_brain(Brain.new()); h.endless_hp = true; duel.set_process(true)
-	for id: String in ["spear", "spear_strong", "hammer", "marksman", "thief", "thief_strong"]:
+	for id: String in ["spear", "spear_strong", "hammer", "marksman", "thief", "thief_strong", "goblin"]:
 		var x := Foes.make(id); duel.add_child(x); Squad.head(x).covers = duel.arena.covers; Squad.head(x).view = duel.camera.outside
 		var acts := {}; x.act_started.connect(func(a: A) -> void: acts[A.keys()[a]] = acts.get(A.keys()[a], 0) + 1)
 		var sq := Squad.new(); add_child(sq); sq.count(x)
@@ -109,6 +123,7 @@ func _heads() -> void:
 			h.set_brain(runs); await wait(2.0); acts.clear(); await wait(26.0); var heavy: int = acts.get("PIERCE", 0); var light: int = acts.get("SHOT", 0) + acts.get("FAN", 0); h.set_brain(Brain.new()); h.global_position = Vector3(0, 0, 3)
 			check("по бегущему: %s" % acts, acts.get("FAN", 0) >= 2 and heavy >= 1 and light >= heavy * 2)
 			x.reset(h.global_position + Vector3(0, 0, -2.0), h.global_position); x.control = true; acts.clear(); await wait(1.0); check("вплотную отскочил и стреляет: %s" % acts, acts.get("HOP", 0) >= 1 and acts.get("SHOT", 0) >= 1)
+		if id == "goblin": check("лезет без передышки", acts.get("SWING", 0) + acts.get("LUNGE", 0) >= 8)
 		if id.begins_with("thief"): check("бьёт и отскакивает", acts.get("SWING", 0) >= 4 and acts.get("HOP", 0) >= 2)
 		for p in get_tree().get_nodes_in_group("projectiles"): p.remove_from_group("projectiles"); p.queue_free()
 		x.appear(false); x.queue_free(); sq.queue_free(); await wait(0.1)

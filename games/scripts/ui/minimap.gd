@@ -21,7 +21,7 @@ func setup(d: Duel) -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
-	visible = Story.on and duel.journey.on() and duel.hud.visible and not duel.village.busy()
+	visible = Story.on and duel.journey.on() and duel.journey.world != null and duel.hud.visible and not duel.village.busy()
 	if visible: queue_redraw()
 
 func _mid() -> Vector2: return Vector2(size.x - 40.0 - R, 96.0 + R)
@@ -39,6 +39,7 @@ func retake() -> void:
 	_pic = ImageTexture.create_from_image((_of as OpenWorld).chart())
 
 func _draw() -> void:
+	if duel.journey.world == null: return
 	var w := duel.journey.world
 	if w == null: return
 	if _of != w: retake()

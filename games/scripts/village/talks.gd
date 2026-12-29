@@ -6,7 +6,7 @@ class_name Talks
 const PEOPLE := {
 	trader = {title = "Торговец", model = "mage_wind", tint = Vector3(1.5, 1.05, 0.62), shows = ["Hat"], hat = Vector3(1.0, 0.92, 0.8)},
 	smith = {title = "Кузнец", model = "hero", tint = Vector3(0.95, 0.72, 0.55), shows = ["Hair", "Bracers"]},
-	elder = {title = "Староста", model = "mage_hero", tint = Vector3(1.0, 0.92, 0.82)},
+	elder = {title = "Староста", model = "mage_wind", tint = Vector3(1.25, 0.95, 0.75)},
 	guard = {title = "Стражник", model = "knight", tint = Vector3.ONE},
 	mentor = {title = "Наставник", model = "hero", tint = Vector3(1.0, 0.95, 0.88), shows = ["Hat", "Hair", "Bracers"]},
 	healer = {title = "Лекарь", model = "mage_hero", tint = Vector3(1.0, 0.62, 0.36)},

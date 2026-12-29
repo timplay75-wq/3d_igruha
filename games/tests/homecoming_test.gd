@@ -34,6 +34,20 @@ func _raid(duel: Duel) -> void:
 	for f: Fighter in four.foes + boss.foes: f.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, h, h.chest()))
 	ok("победа считается", q.done.has("village") and q.done.has("village_chief"))
 
+## Поле «сколько до края» считают квадратами, пропуская далёкое. Сверяем с честным подсчётом.
+func _field(w: OpenWorld) -> void:
+	var t := Time.get_ticks_msec(); w._measure(); print("поле за %d мс" % (Time.get_ticks_msec() - t))
+	var off := 0
+	for i in range(0, w._edge.size(), 13):
+		var p := w._box.position + Vector2(i % w._wide, i / w._wide) * BuiltArena.CELL
+		var d := INF
+		for k in w.outline.size(): d = minf(d, BuiltArena._to_line(p, w.outline[k], w.outline[(k + 1) % w.outline.size()]))
+		if not Geometry2D.is_point_in_polygon(p, w.outline): d = -d
+		for q: PackedVector2Array in w.pits: d = minf(d, BuiltArena._to_poly(p, q))
+		for q: Array in w.lows: d = minf(d, BuiltArena._to_line(p, q[0], q[1]) - q[2] * 0.5)
+		if absf(d - w._edge[i]) > 0.001: off += 1
+	ok("поле сходится: мимо %d" % off, off == 0)
+
 func _ready() -> void:
 	var duel: Duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
@@ -45,6 +59,7 @@ func _ready() -> void:
 	ok("сначала разрушена и пуста", not w.hamlet.whole and folk == 1 and w.dummies.is_empty())
 	ok("щита нет", not Kit.slots.has("shield"))
 	ok("внутрь можно войти", w.reaches(BuiltArena.v3(OpenWorld.GATE), home + Vector3(-3, 0, 2)))
+	_field(w)
 	await _raid(duel)
 	await sec(2.0)
 	ok("пока темнеет, герой стоит", duel.homecoming.busy and not h.control)

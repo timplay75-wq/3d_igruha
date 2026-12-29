@@ -46,6 +46,7 @@ var warm := false
 var _won := {}
 var _called := false
 var _cry := 0.0
+var _rustle := 1.0
 
 func setup(d: Duel, face: CanvasLayer) -> void:
 	duel = d
@@ -69,6 +70,7 @@ func setup(d: Duel, face: CanvasLayer) -> void:
 		b.garrison.land = func(p: Vector3) -> bool: return land.has_point(BuiltArena.v2(p))
 	camp = band("camp"); cart = band("cart"); ambush = band("ambush"); fire = band("fire")
 	cart.garrison.pastime = _beat
+	ambush.garrison.sight = 0.25                                         # из куста видно плохо, их поднимает _spring
 	d.village.gift.connect(func(_v: Villager) -> void: _give())
 	d.village.left_us.connect(func(_v: Villager) -> void: _depart())
 
@@ -110,6 +112,8 @@ func begin(map: OpenWorld) -> void:
 		b.marks.show()
 	for f in team: if not f.died.is_connected(_fell): f.died.connect(_fell)
 	for f in cart.foes: (f as Knight).blow_fell.connect(_struck.bind(f))
+	for f in team: f.show()
+	for f in ambush.foes: f.hide()
 	for f in camp.foes + ambush.foes: f.set("seated", 1.0)
 	# на светлой траве бледный гоблин теряется: там он темнее, чем у костра
 	for f in team: if not f in camp.foes: f.visual()._paint_all("lift", 0.62); f.visual()._paint_all("rim", 0.05)
@@ -240,6 +244,7 @@ func _physics_process(dt: float) -> void:
 		if b.asleep: continue
 		for f in b.foes: f.set("seated", move_toward(f.get("seated"), 1.0 if b.garrison.guards.size() > 0 and b.garrison.mood_of(f) == Garrison.Mood.CALM else 0.0, dt / (0.45 if b == camp else 0.22)))
 	_spring()
+	_lurk(dt)
 	_call(dt)
 	if saved and Story.stage < Story.Stage.ROAD and hero.global_position.x > PAST: _depart()
 	var was := warm
@@ -257,10 +262,33 @@ func _rest_near() -> Vector3:
 	for r in OpenWorld.RESTS: if here.distance_to(r.stone) < WARM: return BuiltArena.v3(r.stone)
 	return Vector3.INF
 
+## Пока гоблин сидит в кусте, его не видно, только листья иногда шевелятся. Выскочил: листья в стороны.
+func _lurk(dt: float) -> void:
+	if ambush.asleep: return
+	_rustle -= dt
+	for f in ambush.foes:
+		var sits := f.alive() and not ambush.garrison.guards.is_empty() and ambush.garrison.mood_of(f) == Garrison.Mood.CALM
+		if f.visible == not sits: continue
+		f.visible = not sits
+		if sits: continue
+		_leaves(f.global_position, 16, 4.5)
+		Sfx.play("sweep", f.global_position, -4.0, 1.5)
+	ambush.marks.visible = ambush.garrison.alarm
+	if _rustle > 0.0: return
+	_rustle = randf_range(0.9, 2.4)
+	var f: Fighter = ambush.foes.pick_random() if not ambush.foes.is_empty() else null
+	if f == null or f.visible: return
+	_leaves(f.global_position, 4, 1.6)
+	Sfx.play("sweep", f.global_position, -20.0, 1.9)
+
+func _leaves(at: Vector3, n: int, speed: float) -> void: Fx.sparks(at + Vector3.UP * 0.8, Vector3.UP, Color(0.30, 0.48, 0.18), n, speed, 80.0, 1.6, 0.7, 5.0)
+
 ## Герой зашёл между кустами: гоблины выскакивают разом.
 func _spring() -> void:
 	var g := ambush.garrison
-	if ambush.asleep or g.guards.is_empty() or g.alarm or hero.global_position.x < SPRING or not g._on_land(): return
+	if ambush.asleep or g.guards.is_empty() or g.alarm or not g._on_land(): return
+	# зашёл между кустами или задел одного выстрелом
+	if hero.global_position.x < SPRING and ambush.foes.all(func(f: Fighter) -> bool: return g.mood_of(f) == Garrison.Mood.CALM): return
 	for q in g.guards: if q.who.alive(): g._notice(q)
 	for q in g.guards:
 		if not q.who.alive(): continue

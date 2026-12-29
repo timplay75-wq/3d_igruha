@@ -297,6 +297,9 @@ func _survey(part: Rect2i) -> void:
 			var cells := Rect2i(bx, by, BLOCK, BLOCK).intersection(part)
 			var mid := _box.position + (Vector2(cells.position) + Vector2(cells.size - Vector2i.ONE) * 0.5) * CELL
 			var rim := _nearest(range(outline.size()), func(i: int) -> float: return _to_line(mid, outline[i], outline[(i + 1) % outline.size()]), far)
+			# край далеко от всего квадрата: внутри он или снаружи, хватит спросить один раз
+			var deep := rim.is_empty() or rim.all(func(i: int) -> bool: return _to_line(mid, outline[i], outline[(i + 1) % outline.size()]) > far)
+			var whole_in := deep and Geometry2D.is_point_in_polygon(mid, outline)
 			var holes := _nearest(pits, func(q: PackedVector2Array) -> float: return _to_poly(mid, q), far)
 			var bars := _nearest(lows, func(q: Array) -> float: return _to_line(mid, q[0], q[1]) - q[2] * 0.5, far)
 			var things := _nearest(solids, func(q: Array) -> float: return _to_solid(mid, q), far)
@@ -306,7 +309,7 @@ func _survey(part: Rect2i) -> void:
 					var p := _box.position + Vector2(c) * CELL
 					var e := INF
 					for i: int in rim: e = minf(e, _to_line(p, outline[i], outline[(i + 1) % outline.size()]))
-					if not Geometry2D.is_point_in_polygon(p, outline): e = -e
+					if not (whole_in if deep else Geometry2D.is_point_in_polygon(p, outline)): e = -e
 					for q: PackedVector2Array in holes: e = minf(e, _to_poly(p, q))
 					for q: Array in bars: e = minf(e, _to_line(p, q[0], q[1]) - q[2] * 0.5)
 					var r := e

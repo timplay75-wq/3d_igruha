@@ -324,7 +324,7 @@ func _hearth(at: Vector3, size := 0.7, reach := 5.0, energy := 1.6) -> void:
 	var n := Node3D.new()
 	n.position = at
 	add_child(n)
-	_fire(n, size, reach, energy, false)
+	_fire(n, size, reach, energy, false, 0.55)
 
 ## Браслет стоймя.
 func _ring(at: Vector3, color: String) -> void:

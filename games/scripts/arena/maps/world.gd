@@ -24,7 +24,7 @@ const CART_FOES: Array[Vector2] = [Vector2(63.8, -43.9), Vector2(62.3, -40.65), 
 const CART_KINDS: Array[String] = [HOB, "goblin", "goblin"]
 ## Дорога в деревню. Гоблины сидят в кустах по обе стороны тропы, солдаты греются у костра прямо на ней.
 const AMBUSH := Vector2(105.0, -42.0)
-const AMBUSH_FOES: Array[Vector2] = [Vector2(103.6, -46.7), Vector2(107.2, -46.4), Vector2(105.6, -37.4), Vector2(101.6, -37.6), Vector2(110.6, -45.0), Vector2(110.4, -38.8)]
+const AMBUSH_FOES: Array[Vector2] = [Vector2(103.4, -46.0), Vector2(107.4, -45.8), Vector2(105.8, -37.6), Vector2(101.8, -38.0), Vector2(110.8, -45.2), Vector2(110.2, -38.4)]
 const AMBUSH_KINDS: Array[String] = ["goblin", "goblin", "goblin", "goblin_dagger", THROWER, THROWER]
 const FIRE := Vector2(147.0, -44.4)    ## костёр солдат
 const FIRE_FOES: Array[Vector2] = [Vector2(143.4, -41.4), Vector2(147.4, -42.0), Vector2(149.6, -44.0), Vector2(148.2, -46.9)]

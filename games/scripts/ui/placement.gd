@@ -371,7 +371,7 @@ func _fill() -> void:
 	v.add_child(_gap(4))
 	var left := Roster.MOST - Roster.list.size()
 	var list := VBoxContainer.new()                                 # видов много, строки стоят плотно
-	list.add_theme_constant_override("separation", 3)
+	list.add_theme_constant_override("separation", 1)
 	for r: Array in ROWS: list.add_child(_count_row(r[0], r[1], left))
 	v.add_child(list)
 	v.add_child(Look.label("Всего %d из %d" % [Roster.list.size(), Roster.MOST], 21, null, Look.FIRE if left <= 0 else Look.DIM))
@@ -424,12 +424,12 @@ func _count_row(kind: String, rank: int, left: int) -> Control:
 	var l := Look.label(title(q), 23, Look.BOLD if many > 0 else null, Look.PALE if many > 0 else Look.DIM)
 	l.size_flags_horizontal = SIZE_EXPAND_FILL
 	h.add_child(l)
-	h.add_child(_step("−", less.bind(kind, rank), many > 0, 32))
+	h.add_child(_step("−", less.bind(kind, rank), many > 0, 29))
 	var n := Look.label(str(many), 23, Look.BOLD, Color.WHITE if many > 0 else Look.DIM)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	n.custom_minimum_size.x = 40
 	h.add_child(n)
-	h.add_child(_step("+", add.bind(kind, rank), left > 0 and Roster.room(kind) > 0, 32))
+	h.add_child(_step("+", add.bind(kind, rank), left > 0 and Roster.room(kind) > 0, 29))
 	return h
 
 ## Что можно поменять у выбранного врага.

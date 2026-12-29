@@ -6,6 +6,8 @@ extends Node
 const ON_FIGURE := 95.0               ## на столько точек от фигуры жителя щелчок ещё считается щелчком по нему
 
 signal gift(from: Villager)            ## житель отдал зелье
+signal spoke(who: Villager, id: String) ## прозвучала эта реплика
+signal parted(who: Villager)           ## разговор кончился
 
 var duel: Duel
 var marks := VillageMarks.new()
@@ -14,6 +16,7 @@ var shop := Shop.new()
 var on := false                       ## здесь есть с кем говорить
 var mild := false                     ## и это мирное место: магия под запретом
 var inside := false                   ## он на площадке: магия действует
+var away := false                     ## он вообще за пределами мирного места
 var near: Villager                    ## с кем можно заговорить
 var _with: Villager                   ## с кем разговор
 var _asked := 0.0                     ## чтобы подсказка не мелькала на каждое нажатие
@@ -33,12 +36,13 @@ func setup(d: Duel, screen: Node, under: Node) -> void:
 ## Все расставлены.
 func begin() -> void:
 	stop_talk()
-	mild = Place.now.peaceful
+	mild = Place.now.peaceful or Place.now.hushed
 	on = mild or not Place.now.folk.is_empty()
 	marks.visible = on
 	marks.clear()
 	near = null
-	inside = not mild
+	inside = mild and not Place.now.peaceful and not Place.now.calm(duel.hero.global_position)
+	away = inside
 	duel.hero.orders = _order if on else Callable()
 	if not on: return
 	for v in Place.now.folk: v.guest = duel.hero
@@ -82,8 +86,11 @@ func _physics_process(dt: float) -> void:
 	var now := not Place.now.calm(duel.hero.global_position)
 	if now != inside:
 		inside = now
-		if now: marks.toast("Здесь магия действует. Манекенам всё нипочём")
-		else: _drop_magic(); marks.toast("Магия снова спит")
+		var yard := now and Place.now.dummies.any(func(d: Dummy) -> bool: return d.global_position.distance_to(duel.hero.global_position) < 14.0)
+		if yard: marks.toast("Здесь магия действует. Манекенам всё нипочём")
+		elif now: marks.toast("За воротами магия снова действует")
+		else: _drop_magic(); marks.toast("Здесь мирно: магия действует только на площадке" if away else "Магия снова спит")
+		away = now and not yard
 	# всё, что вылетело с площадки, гаснет у ограды
 	for g in Duel.LITTER:
 		for n: Node3D in get_tree().get_nodes_in_group(g):
@@ -129,6 +136,7 @@ func _say(id: String) -> void:
 	if q.is_empty(): stop_talk(); return
 	talk.show_line(_with.title, Talks.fill(q.text), q.say.map(func(s: Array) -> String: return Talks.fill(s[0])))
 	_line = id
+	spoke.emit(_with, id)
 
 var _line := ""
 
@@ -139,7 +147,7 @@ func _go(i: int) -> void:
 	match to.get_slice(":", 0):
 		"!shop":
 			talk.close()
-			shop.open()
+			shop.open(_with.id)
 		"!road":
 			stop_talk()
 			Settings.map = to.get_slice(":", 1)
@@ -155,4 +163,6 @@ func stop_talk() -> void:
 	talk.close()
 	shop.close()
 	if _with and not duel.menu.is_open(): Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
+	var who := _with
 	_with = null
+	if who: parted.emit(who)

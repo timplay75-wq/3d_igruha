@@ -17,6 +17,7 @@ var foe_at := Vector3.ZERO            ## и куда он при этом смо
 var show_at := Vector3.ZERO           ## где все стоят на заставке и вокруг чего летает камера
 var maze := false                     ## прямой дорогой тут пройдёшь не везде: маг заранее ищет обход
 var peaceful := false                 ## мирное место: врагов нет, есть жители
+var hushed := false                   ## мирное только одно место на карте, где именно, говорит calm
 var folk: Array[Villager] = []
 var dummies: Array[Dummy] = []        ## манекены на площадке
 var _fires: Array[OmniLight3D] = []

@@ -32,7 +32,7 @@ func _ready() -> void:
 		duel.start(); await quick(230); var f := duel.enemies()[0]; look = f.global_position; f.take_hit(Hit.make(Hit.Kind.SLAM, 999.0, h, f.chest())); await quick(14); await snap("kill")
 	duel.visit(); await quick(80)
 	if "walk" in on:
-		await quick(300); put(0, 8.6, Vector3(3, 0, 5)); go = Vector2(0, -1); await quick(10); await snap("walk1"); go = Vector2.ZERO
+		await quick(300); put(0, 5.6, Vector3(3, 0, 5)); go = Vector2(0, -1); await quick(10); await snap("walk1"); go = Vector2.ZERO
 		put(-3.2, -5.6, Vector3(3, 0, -5)); await quick(20); await snap("walk2")
 	if "yard" in on:
 		put(11.0, -1.6, Vector3(15.2, 0, -2.9)); act = "bolt"; await quick(70); act = "fireball"; await quick(110); act = ""; await quick(30); await snap("yard1"); await quick(25); await snap("yard2")

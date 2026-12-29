@@ -282,22 +282,54 @@ func _measure() -> void:
 	_grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	_grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	_grid.update()
-	for y in size.y:
-		for x in size.x:
-			var p := _box.position + Vector2(x, y) * CELL
-			var e := -_to_poly(p, outline)
-			for q in pits: e = minf(e, _to_poly(p, q))
-			for q: Array in lows: e = minf(e, _to_line(p, q[0], q[1]) - q[2] * 0.5)
-			_edge.append(e)
-			var r := e
-			for q: Array in solids: r = minf(r, p.distance_to(q[1]) - q[2] if q[0] == "круг" else _to_bar(p, q[1], q[2], q[3]))
-			_room.append(r)
-			var hot := INF
-			for q in pools: hot = minf(hot, _to_poly(p, q))
-			if not pools.is_empty(): _hot.append(hot)
-			var c := Vector2i(x, y)
-			if r < BODY + 0.05: _grid.set_point_solid(c)
-			else: _grid.set_point_weight_scale(c, (1.5 if r < 0.9 else 1.0) * (14.0 if hot < 0.35 else _dear(p)))
+	_edge.resize(size.x * size.y)
+	_room.resize(_edge.size())
+	if not pools.is_empty(): _hot.resize(_edge.size())
+	_survey(_grid.region)
+
+const BLOCK := 10                     ## поле считаем квадратами по столько клеток
+
+## Заполняет поле в этих клетках. Для каждого квадрата сначала отбираем то, что вообще может оказаться ближайшим: на длинной карте препятствий сотни.
+func _survey(part: Rect2i) -> void:
+	var far := BLOCK * CELL * 0.75                                      # от середины квадрата до любой его клетки
+	for by in range(part.position.y, part.end.y, BLOCK):
+		for bx in range(part.position.x, part.end.x, BLOCK):
+			var cells := Rect2i(bx, by, BLOCK, BLOCK).intersection(part)
+			var mid := _box.position + (Vector2(cells.position) + Vector2(cells.size - Vector2i.ONE) * 0.5) * CELL
+			var rim := _nearest(range(outline.size()), func(i: int) -> float: return _to_line(mid, outline[i], outline[(i + 1) % outline.size()]), far)
+			var holes := _nearest(pits, func(q: PackedVector2Array) -> float: return _to_poly(mid, q), far)
+			var bars := _nearest(lows, func(q: Array) -> float: return _to_line(mid, q[0], q[1]) - q[2] * 0.5, far)
+			var things := _nearest(solids, func(q: Array) -> float: return _to_solid(mid, q), far)
+			for y in range(cells.position.y, cells.end.y):
+				for x in range(cells.position.x, cells.end.x):
+					var c := Vector2i(x, y)
+					var p := _box.position + Vector2(c) * CELL
+					var e := INF
+					for i: int in rim: e = minf(e, _to_line(p, outline[i], outline[(i + 1) % outline.size()]))
+					if not Geometry2D.is_point_in_polygon(p, outline): e = -e
+					for q: PackedVector2Array in holes: e = minf(e, _to_poly(p, q))
+					for q: Array in bars: e = minf(e, _to_line(p, q[0], q[1]) - q[2] * 0.5)
+					var r := e
+					for q: Array in things: r = minf(r, _to_solid(p, q))
+					var k := y * _wide + x
+					_edge[k] = e
+					_room[k] = r
+					var hot := INF
+					for q in pools: hot = minf(hot, _to_poly(p, q))
+					if not pools.is_empty(): _hot[k] = hot
+					_grid.set_point_solid(c, r < BODY + 0.05)
+					_grid.set_point_weight_scale(c, 1.0 if r < BODY + 0.05 else (1.5 if r < 0.9 else 1.0) * (14.0 if hot < 0.35 else _dear(p)))
+
+static func _to_solid(p: Vector2, q: Array) -> float: return p.distance_to(q[1]) - q[2] if q[0] == "круг" else _to_bar(p, q[1], q[2], q[3])
+
+## Кто из списка может быть ближайшим к какой-нибудь точке не дальше far от той, до которой меряет dist.
+static func _nearest(all: Array, dist: Callable, far: float) -> Array:
+	var d := all.map(dist)
+	var best := INF
+	for x: float in d: best = minf(best, x)
+	var out := []
+	for i in all.size(): if d[i] <= best + far * 2.0: out.append(all[i])
+	return out
 
 ## Во сколько раз неохотнее враги выбирают путь через эту точку.
 func _dear(p: Vector2) -> float:

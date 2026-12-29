@@ -17,6 +17,7 @@ var foe_at := Vector3.ZERO            ## и куда он при этом смо
 var show_at := Vector3.ZERO           ## где все стоят на заставке и вокруг чего летает камера
 var maze := false                     ## прямой дорогой тут пройдёшь не везде: маг заранее ищет обход
 var peaceful := false                 ## мирное место: врагов нет, есть жители
+var hushed := false                   ## мирное только одно место на карте, где именно, говорит calm
 var folk: Array[Villager] = []
 var dummies: Array[Dummy] = []        ## манекены на площадке
 var _fires: Array[OmniLight3D] = []
@@ -165,7 +166,7 @@ func light_up(env: Environment, moon: DirectionalLight3D) -> void:
 	moon.rotation_degrees = Vector3(m.moon_from.x, m.moon_from.y, 0)
 
 # ------------------------------------------------------------ огонь в жаровнях
-func _fire(at: Node3D, size := 1.0, reach := 7.5, energy := 3.0, shadow := true) -> void:
+func _fire(at: Node3D, size := 1.0, reach := 7.5, energy := 3.0, shadow := true, glow := 1.4) -> void:
 	var pm := ParticleProcessMaterial.new()
 	pm.direction = Vector3.UP
 	pm.spread = 10.0
@@ -179,7 +180,7 @@ func _fire(at: Node3D, size := 1.0, reach := 7.5, energy := 3.0, shadow := true)
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 	pm.emission_sphere_radius = 0.16 * size
 	pm.scale_curve = Fx.curve([Vector2(0, 0.7), Vector2(0.25, 1), Vector2(1, 0.25)])
-	var p := Fx.particles(22, 0.7, Fx.quad(Vector2.ONE), Fx.fire_mat(1.4, 0.15), pm)
+	var p := Fx.particles(22, 0.7, Fx.quad(Vector2.ONE), Fx.fire_mat(glow, 0.15), pm)
 	p.position.y = 0.12 * size
 	p.preprocess = 1.0
 	at.add_child(p)

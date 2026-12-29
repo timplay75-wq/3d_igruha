@@ -1,18 +1,28 @@
 class_name Bands
 extends Node
-## Шайки гоблинов на общей карте. Каждая сама по себе: свой пост, своя тревога, свой отряд, другая о ней не знает.
+## Шайки на общей карте, список в OpenWorld.BANDS. Каждая сама по себе: свой пост, своя тревога, свой отряд, другая о ней не знает.
 ## Лагерь: двое с дубинками и двое с камнями у костра. Перебил их, у огня можно отогреться и залечить раны.
 ## Телега: хобгоблин и двое обычных, купол, под которым сидит лекарь, ломают двое. Их слышно с тропы. Отбил его, и он отдаст первое зелье.
+## Дорога: гоблины сидят в кустах, пока герой не зайдёт между ними, и выскакивают все разом. Дальше солдаты у костра. Шайки деревни ведёт сама деревня.
 
 const SIGHT := 0.75                   ## гоблины видят ближе рыцарей
 const HEARD_FROM := 37.0              ## с этого места тропы (x) слышен бой
 const EARSHOT := 11.0                 ## дальше этого шум приходит с той стороны, но не глохнет совсем
 const CALLS := 26.0                   ## ближе этого слышно, как зовут на помощь
 const WARM := 2.6                     ## столько от костра греет
+const SPRING := 101.0                 ## герой дошёл до этого x: засада выскакивает
+const SLEEPS := 46.0                  ## шайка дальше этого от героя замирает целиком, чтобы не тратить процессор
+const PAST := 85.0                    ## ушёл сюда, не поговорив: лекарь шлёт огонёк вдогонку
 const HEALS := 22.0                   ## здоровья в секунду
 
+signal won(id: String)                 ## перебита целиком
+signal saved_him                       ## лекарь отдал огонёк и исчез
+
 class Band:
-	var name := ""
+	var id := ""
+	var plan := {}                    ## строка из OpenWorld.BANDS
+	var mid := Vector3.ZERO
+	var asleep := false
 	var foes: Array[Fighter] = []
 	var garrison := Garrison.new()
 	var squad := Squad.new()
@@ -23,41 +33,63 @@ class Band:
 var duel: Duel
 var hero: Mage
 var world: OpenWorld
-var camp := Band.new()
-var cart := Band.new()
-var saved := false                    ## лекарь спасён: дальше гоблинов нет ни там, ни тут
+var all: Array[Band] = []
+var camp: Band
+var cart: Band
+var ambush: Band
+var fire: Band
+var done := {}                        ## шайки, которых больше не будет, даже если герой погибнет
+var saved: bool:                      ## лекарь спасён: дальше гоблинов нет ни там, ни тут
+	get: return done.has("cart")
 var on := false
 var warm := false
 var _won := {}
 var _called := false
 var _cry := 0.0
+var _rustle := 1.0
 
 func setup(d: Duel, face: CanvasLayer) -> void:
 	duel = d
 	hero = d.hero
-	for b: Band in [camp, cart]:
+	for plan in OpenWorld.BANDS:
+		var b := Band.new()
+		b.id = plan.id
+		b.plan = plan
+		for p: Vector2 in plan.spots: b.mid += BuiltArena.v3(p) / plan.spots.size()
+		all.append(b)
 		add_child(b.garrison)
 		add_child(b.squad)
-		b.garrison.sight = SIGHT
-		b.marks.cry = "hurt"
+		if not b.plan.kinds.has("sword") and not b.plan.kinds.has("heavy"): b.garrison.sight = SIGHT; b.marks.cry = "hurt"
 		b.marks.setup(b.garrison, d.siege.trophy, d.camera, hero)
 		b.marks.hide()
 		face.add_child(b.marks)
 		face.move_child(b.marks, d.menu.get_index())
 		b.garrison.noticed.connect(func(_f: Fighter) -> void: Sfx.music(1.0))
 		b.garrison.calmed.connect(func() -> void: Sfx.music(0.12))
-	camp.garrison.land = func(p: Vector3) -> bool: return p.x < 29.0 and p.z < -27.0
-	cart.garrison.land = func(p: Vector3) -> bool: return p.x > 40.0
+		var land: Rect2 = plan.land
+		b.garrison.land = func(p: Vector3) -> bool: return land.has_point(BuiltArena.v2(p))
+	camp = band("camp"); cart = band("cart"); ambush = band("ambush"); fire = band("fire")
 	cart.garrison.pastime = _beat
+	ambush.garrison.sight = 0.25                                         # из куста видно плохо, их поднимает _spring
 	d.village.gift.connect(func(_v: Villager) -> void: _give())
+	d.village.left_us.connect(func(_v: Villager) -> void: _depart())
+
+func band(id: String) -> Band:
+	for b in all: if b.id == id: return b
+	return null
+func of(f: Fighter) -> Band:
+	for b in all: if f in b.foes: return b
+	return null
+
+## Новая игра: все снова на местах.
+func forget() -> void: done.clear()
 
 ## Кого вывести на карту: строки, как в Roster.
 func crew() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if saved: return out
-	var kinds := OpenWorld.CAMP_KINDS + OpenWorld.CART_KINDS
-	var spots := OpenWorld.CAMP_FOES + OpenWorld.CART_FOES
-	for i in kinds.size(): out.append(Roster.one(kinds[i], 1, 0, 0, BuiltArena.v3(spots[i])))
+	for b in all:
+		if done.has(b.id): continue
+		for i in b.plan.kinds.size(): out.append(Roster.one(b.plan.kinds[i], 1, 0, 0, BuiltArena.v3(b.plan.spots[i])))
 	return out
 
 ## Все расставлены и ждут.
@@ -68,27 +100,34 @@ func begin(map: OpenWorld) -> void:
 	_won = {}
 	_called = false
 	_cry = 0.0
-	var all := duel.enemies()
-	camp.foes.assign(all.slice(0, OpenWorld.CAMP_FOES.size()))
-	cart.foes.assign(all.slice(OpenWorld.CAMP_FOES.size()))
-	for b: Band in [camp, cart]:
+	var team := duel.enemies()
+	var from := 0
+	for b in all:
+		b.beat.clear()
+		if done.has(b.id): continue
+		b.foes.assign(team.slice(from, from + b.plan.kinds.size()))
+		from += b.foes.size()
 		b.squad.gather([] as Array[Knight], hero, [] as Array[Mage])
 		b.garrison.post(hero, b.foes, b.squad)
 		b.marks.show()
-		b.beat.clear()
-	for f in all: if not f.died.is_connected(_fell): f.died.connect(_fell)
+	for f in team: if not f.died.is_connected(_fell): f.died.connect(_fell)
 	for f in cart.foes: (f as Knight).blow_fell.connect(_struck.bind(f))
-	for f in camp.foes: f.set("seated", 1.0)
+	for f in team: f.show()
+	for f in ambush.foes: f.hide()
+	for f in camp.foes + ambush.foes: f.set("seated", 1.0)
 	# на светлой траве бледный гоблин теряется: там он темнее, чем у костра
-	for f in all: f.visual()._paint_all("lift", 0.62 if f in cart.foes else 1.40); f.visual()._paint_all("rim", 0.05 if f in cart.foes else 0.32)
+	for f in team: if not f in camp.foes: f.visual()._paint_all("lift", 0.62); f.visual()._paint_all("rim", 0.05)
+	for f in camp.foes: f.visual()._paint_all("lift", 1.40); f.visual()._paint_all("rim", 0.32)
 	_friend().greets = "hello" if Story.potions == 0 else "after"
-	_free(saved)
+	if Story.stage >= Story.Stage.ROAD: _vanish()
+	else: _friend().show(); _free(saved)
 
 func stop() -> void:
 	if not on: return
 	on = false
 	warm = false
-	for b: Band in [camp, cart]:
+	for b in all:
+		_sleep(b, false)
 		b.garrison.stop()
 		b.marks.hide()
 		for f in b.foes:
@@ -99,7 +138,22 @@ func stop() -> void:
 ## Спокоен и цел: полоску над ним показывать незачем.
 func calm(f: Fighter) -> bool:
 	if not on: return false
-	return (camp if f in camp.foes else cart).garrison.calm(f)
+	var b := of(f)
+	return b != null and b.garrison.calm(f)
+
+## Заметил героя и дерётся: такого видно на мини-карте.
+func awake(f: Fighter) -> bool:
+	var b := of(f)
+	return b != null and b.garrison.mood_of(f) in [Garrison.Mood.NOTICED, Garrison.Mood.FIGHT]
+
+## Бой идёт сейчас.
+func fighting() -> bool: return on and all.any(func(b: Band) -> bool: return not b.asleep and b.garrison.fighting())
+
+## Далёкая шайка замирает: ни шагов, ни мыслей, ни движений тела.
+func _sleep(b: Band, yes: bool) -> void:
+	if b.asleep == yes: return
+	b.asleep = yes
+	for f in b.foes: f.process_mode = Node.PROCESS_MODE_DISABLED if yes else Node.PROCESS_MODE_INHERIT
 
 func _friend() -> Villager: return world.folk[0]
 
@@ -108,6 +162,27 @@ func _free(yes: bool) -> void:
 	world.ward.raise(not yes)
 	_friend().reach = 2.6 if yes else 0.0
 	_friend().says = ""
+
+## Лекарь переносится к себе в деревню, вместо него остаётся огонёк.
+func _depart() -> void:
+	if Story.stage >= Story.Stage.ROAD: return
+	Story.stage = Story.Stage.ROAD
+	if Story.potions == 0: _give()
+	var at := _friend().global_position
+	Fx.light(at + Vector3.UP, Ward.COLOR, 3.0, 8.0, 0.9)
+	Fx.glow(at + Vector3.UP, Ward.COLOR, 3.4, 0.55, 1.6)
+	Fx.ring(at + Vector3.UP * 0.05, 2.2, Ward.COLOR, 0.6, 2.0)
+	Fx.sparks(at + Vector3.UP * 0.4, Vector3.UP, Ward.COLOR, 34, 6.0, 30.0, 1.1, 0.9, -1.0)
+	Sfx.play("wind_step", at, 0.0, 0.8)
+	Sfx.play("mana_wake", at, 0.0, 1.2, 0.0)
+	_vanish()
+	saved_him.emit()
+
+func _vanish() -> void:
+	_friend().hide()
+	_friend().reach = 0.0
+	_friend().says = ""
+	world.ward.leave()
 
 func _give() -> void:
 	Story.potions = 1
@@ -120,18 +195,23 @@ func _give() -> void:
 ## Упал гоблин. Последний в шайке: место свободно.
 func _fell(_h: Hit) -> void:
 	if not on: return
-	for b: Band in [camp, cart]:
-		if _won.has(b) or b.foes.is_empty() or not b.over(): continue
-		_won[b] = true
+	for b in all:
+		if _won.has(b.id) or b.foes.is_empty() or not b.over(): continue
+		_won[b.id] = true
 		b.garrison.stop()
+		for q in all: if q.plan.done_by.all(func(id: String) -> bool: return _won.has(id)): done[q.id] = true
 		Fx.moment(hero.global_position, 0.10, 0.8, true)
 		Sfx.music(0.12)
-		if not hero.alive(): continue
-		if b == camp: duel.said.emit("Лагерь пуст", "У костра можно залечить раны", 4.0)
-		else:
-			saved = true
-			_free(true)
-			duel.said.emit("Отбились", "Поговори с лекарем", 4.0)
+		if hero.alive():
+			match b.id:
+				"camp": duel.said.emit("Лагерь пуст", "У костра можно залечить раны", 4.0)
+				"cart": duel.said.emit("Отбились", "Поговори с лекарем", 4.0)
+				"ambush": duel.said.emit("Засада отбита", "", 3.0)
+				"fire": duel.said.emit("Костёр твой", "У огня можно залечить раны", 4.0)
+		if b == cart:
+			Story.stage = maxi(Story.stage, Story.Stage.CART) as Story.Stage
+			if Story.stage < Story.Stage.ROAD: _free(true)
+		won.emit(b.id)
 
 ## Пока героя не видят, двое по очереди бьют по куполу.
 func _beat(g: Garrison.Guard, it: Intent) -> void:
@@ -159,14 +239,61 @@ func _heard(at: Vector3) -> Vector3:
 # ------------------------------------------------------------ каждый кадр
 func _physics_process(dt: float) -> void:
 	if not on or not hero.alive(): return
-	for f in camp.foes:
-		f.set("seated", move_toward(f.get("seated"), 1.0 if camp.garrison.guards.size() > 0 and camp.garrison.mood_of(f) == Garrison.Mood.CALM else 0.0, dt / 0.45))
+	for b in all: if not b.foes.is_empty(): _sleep(b, b.mid.distance_to(hero.global_position) > SLEEPS and not b.garrison.fighting())
+	for b: Band in [camp, ambush]:
+		if b.asleep: continue
+		for f in b.foes: f.set("seated", move_toward(f.get("seated"), 1.0 if b.garrison.guards.size() > 0 and b.garrison.mood_of(f) == Garrison.Mood.CALM else 0.0, dt / (0.45 if b == camp else 0.22)))
+	_spring()
+	_lurk(dt)
 	_call(dt)
+	if saved and Story.stage < Story.Stage.ROAD and hero.global_position.x > PAST: _depart()
 	var was := warm
-	warm = _won.has(camp) and hero.global_position.distance_to(BuiltArena.v3(OpenWorld.CAMP)) < WARM and hero.hp < hero.hp_max
+	var hot := _rest_near()
+	warm = hot != Vector3.INF and hero.hp < hero.hp_max
 	if not warm: return
-	if not was: Sfx.play("rest", BuiltArena.v3(OpenWorld.CAMP) + Vector3.UP)
+	if not was: Sfx.play("rest", hot + Vector3.UP)
 	hero.hp = minf(hero.hp_max, hero.hp + HEALS * dt)
+
+## Где тут можно залечить раны: костры перебитых шаек и камни с прожилками. INF: негде.
+func _rest_near() -> Vector3:
+	if fighting(): return Vector3.INF
+	var here := BuiltArena.v2(hero.global_position)
+	for q: Array in [[camp, OpenWorld.CAMP], [fire, OpenWorld.FIRE]]: if (_won.has(q[0].id) or done.has(q[0].id)) and here.distance_to(q[1]) < WARM: return BuiltArena.v3(q[1])
+	for r in OpenWorld.RESTS: if here.distance_to(r.stone) < WARM: return BuiltArena.v3(r.stone)
+	return Vector3.INF
+
+## Пока гоблин сидит в кусте, его не видно, только листья иногда шевелятся. Выскочил: листья в стороны.
+func _lurk(dt: float) -> void:
+	if ambush.asleep: return
+	_rustle -= dt
+	for f in ambush.foes:
+		var sits := f.alive() and not ambush.garrison.guards.is_empty() and ambush.garrison.mood_of(f) == Garrison.Mood.CALM
+		if f.visible == not sits: continue
+		f.visible = not sits
+		if sits: continue
+		_leaves(f.global_position, 16, 4.5)
+		Sfx.play("sweep", f.global_position, -4.0, 1.5)
+	ambush.marks.visible = ambush.garrison.alarm
+	if _rustle > 0.0: return
+	_rustle = randf_range(0.9, 2.4)
+	var f: Fighter = ambush.foes.pick_random() if not ambush.foes.is_empty() else null
+	if f == null or f.visible: return
+	_leaves(f.global_position, 4, 1.6)
+	Sfx.play("sweep", f.global_position, -20.0, 1.9)
+
+func _leaves(at: Vector3, n: int, speed: float) -> void: Fx.sparks(at + Vector3.UP * 0.8, Vector3.UP, Color(0.30, 0.48, 0.18), n, speed, 80.0, 1.6, 0.7, 5.0)
+
+## Герой зашёл между кустами: гоблины выскакивают разом.
+func _spring() -> void:
+	var g := ambush.garrison
+	if ambush.asleep or g.guards.is_empty() or g.alarm or not g._on_land(): return
+	# зашёл между кустами или задел одного выстрелом
+	if hero.global_position.x < SPRING and ambush.foes.all(func(f: Fighter) -> bool: return g.mood_of(f) == Garrison.Mood.CALM): return
+	for q in g.guards: if q.who.alive(): g._notice(q)
+	for q in g.guards:
+		if not q.who.alive(): continue
+		g._raise(q)
+		break
 
 ## Лекарь зовёт на помощь: сначала слышно с тропы, потом слова видны над ним самим.
 func _call(dt: float) -> void:

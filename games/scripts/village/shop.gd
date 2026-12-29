@@ -1,15 +1,20 @@
 class_name Shop
 extends Control
-## Лавка: слева полки, посередине вещи с ценой, справа герой, на котором выбранную вещь сразу видно, и кнопки купить, надеть, продать.
+## Лавка и кузница: слева полки, посередине вещи с ценой, справа герой, на котором выбранную вещь сразу видно, и кнопки купить, надеть, продать.
 ## Список вещей общий с гардеробом (Wardrobe.THINGS), деньги и купленное хранит Purse.
 
 signal left
 
-const FLASK := "flask"                ## единственный товар не из гардероба
+## Кто чем торгует. title: вывеска, shelves: полки, of: какие вещи с полки его, если не все.
+const KEEPERS := {
+	smith = {title = "Кузница", shelves = {right = "Оружие", left = "Щиты", head = "Шлемы", body = "Кирасы", shoulders = "Наплечники"}, of = {head = ["helmet", "helmet_gold"]}},
+	trader = {title = "Лавка", shelves = {wrists = "Браслеты", back = "Плащи", head = "Шляпы"}, of = {head = ["hat", "hat_blue", "hat_green", "hat_red", "hat_sky", "hat_white"]}},
+}
 const GOLD := Color(1.0, 0.82, 0.42)
 
 var duel: Duel
-var _shelf := "potions"
+var keeper := "trader"
+var _shelf := "wrists"
 var _pick := ""                       ## выбранный товар
 var _stage: HeroStage
 var _tabs := Ui.column(250, 8)
@@ -57,15 +62,17 @@ func setup(d: Duel) -> void:
 	p.add_child(_info)
 	side.add_child(p)
 
-func open() -> void:
+func open(who := "trader") -> void:
 	visible = true
-	_title.text = "Лавка"
+	keeper = who
+	_title.text = KEEPERS[who].title
+	if not (KEEPERS[who].shelves as Dictionary).has(_shelf): _shelf = KEEPERS[who].shelves.keys()[0]
 	# герой на подставке живёт, только пока лавка открыта
 	_stage = HeroStage.new()
 	var side := find_child("Side", true, false)
 	side.add_child(_stage)
 	side.move_child(_stage, 0)
-	_choose(_shelf, FLASK if _shelf == "potions" else "")
+	_choose(_shelf)
 
 func close() -> void:
 	visible = false
@@ -87,17 +94,16 @@ func _choose(shelf: String, pick := "") -> void:
 	refresh()
 
 func _wares() -> Array:
-	if _shelf == "potions": return [FLASK]
-	return Wardrobe.of(_shelf)
+	return wares(keeper, _shelf)
+
+static func wares(who: String, shelf: String) -> Array: return (KEEPERS[who].of as Dictionary).get(shelf, Wardrobe.of(shelf))
 
 func refresh() -> void:
 	_coins.text = str(Purse.coins)
 	for box: Control in [_tabs, _list, _info]: for c in box.get_children(): box.remove_child(c); c.queue_free()
-	var shelves := {potions = "Зелья"}
-	shelves.merge(Wardrobe.PLACES)
-	shelves.erase("look")
+	var shelves: Dictionary = KEEPERS[keeper].shelves
 	for id: String in shelves:
-		var b := Ui.button(shelves[id], _choose.bind(id, FLASK if id == "potions" else ""), Vector2(250, 62))
+		var b := Ui.button(shelves[id], _choose.bind(id, ""), Vector2(250, 62))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
 		Ui.paint(b, id == _shelf)
@@ -110,22 +116,21 @@ func refresh() -> void:
 ## Что вещь даёт в бою. Ничего не даёт: её описание.
 static func perk(id: String) -> String: return Wardrobe.perk(id) if Wardrobe.perk(id) != "" else str(Wardrobe.THINGS[id].note)
 
-func _name(id: String) -> String: return "Лишняя склянка" if id == FLASK else Wardrobe.THINGS[id].title
-func _price(id: String) -> int: return Purse.flask_price() if id == FLASK else Purse.price(id)
-func _worn(id: String) -> bool: return id != FLASK and Wardrobe.worn.get(_shelf, "") == id
-func _full(id: String) -> bool: return Purse.flasks >= Purse.FLASKS if id == FLASK else Purse.has(id)
+func _name(id: String) -> String: return Wardrobe.THINGS[id].title
+func _price(id: String) -> int: return Purse.price(id)
+func _worn(id: String) -> bool: return Wardrobe.worn.get(_shelf, "") == id
+func _full(id: String) -> bool: return Purse.has(id)
 
 func _ware(id: String) -> Button:
 	var h := Ui.line(16)
-	if id == FLASK: h.add_child(Ui.icon("potion", 54))
 	var v := Ui.column(0, 0)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(v)
 	v.add_child(Look.label(_name(id), 27, Look.BOLD))
-	var note := Ui.note("Ещё одно зелье на каждый бой" if id == FLASK else perk(id), 21)
+	var note := Ui.note(perk(id), 21)
 	v.add_child(note)
-	if _full(id): h.add_child(Look.label("Больше нет" if id == FLASK else "Надето" if _worn(id) else "Куплено", 24, Look.BOLD, Look.HEAL if _worn(id) else Look.DIM))
+	if _full(id): h.add_child(Look.label("Надето" if _worn(id) else "Куплено", 24, Look.BOLD, Look.HEAL if _worn(id) else Look.DIM))
 	else:
 		h.add_child(Look.label(str(_price(id)), 30, Look.BOLD, GOLD if _price(id) <= Purse.coins else Color(1.0, 0.5, 0.45)))
 		h.add_child(Ui.icon("coin", 30))
@@ -143,12 +148,10 @@ func _details() -> void:
 		_info.add_child(Ui.note("Она сразу появится на герое, купить можно после примерки. Героя можно крутить мышью.", 24))
 		return
 	_info.add_child(Look.label(_name(_pick), 34, Look.BOLD))
-	if _pick == FLASK: _info.add_child(Ui.note("Навсегда добавляет одно зелье на бой. Сейчас их %d, у торговца осталось %d." % [duel.hero.potions_max, Purse.FLASKS - Purse.flasks], 24))
-	else:
-		var text := Ui.note(perk(_pick), 24)
-		text.add_theme_color_override("font_color", Look.HEAL if Wardrobe.perk(_pick) != "" else Look.DIM)
-		_info.add_child(text)
-		if Wardrobe.perk(_pick) != "": _info.add_child(Ui.note(Wardrobe.THINGS[_pick].note, 21))
+	var text := Ui.note(perk(_pick), 24)
+	text.add_theme_color_override("font_color", Look.HEAL if Wardrobe.perk(_pick) != "" else Look.DIM)
+	_info.add_child(text)
+	if Wardrobe.perk(_pick) != "": _info.add_child(Ui.note(Wardrobe.THINGS[_pick].note, 21))
 	_info.add_child(Ui.rest())
 	var row := Ui.line(12)
 	_info.add_child(row)
@@ -157,21 +160,15 @@ func _details() -> void:
 		var b := Ui.button("Купить за %d" % _price(_pick) if lack <= 0 else "Не хватает: " + Purse.words(lack), _buy, Vector2(340, 58))
 		b.disabled = lack > 0
 		row.add_child(b)
-	elif _pick != FLASK:
+	else:
 		row.add_child(Ui.button("Снять" if _worn(_pick) else "Надеть", _put_on.bind(not _worn(_pick)), Vector2(220, 58)))
 		row.add_child(Ui.button("Продать за %d" % Purse.back(_pick), _sell, Vector2(260, 58)))
 	for b in row.get_children(): (b as Button).focus_mode = Control.FOCUS_NONE
 
 func _buy() -> void:
-	if _pick == FLASK:
-		if not Purse.buy_flask(): return
-		duel.hero.suit_up()
-		duel.hero.potions = duel.hero.potions_max
-		Sfx.flat("coins")
-		refresh()
-	elif Purse.buy(_pick):
-		Sfx.flat("coins")
-		_put_on(true)
+	if not Purse.buy(_pick): return
+	Sfx.flat("coins")
+	_put_on(true)
 
 func _sell() -> void:
 	var was := _worn(_pick)
@@ -191,6 +188,6 @@ func _try_on() -> void:
 	if _stage == null or _stage.hero.visual() == null: return
 	var was := Wardrobe.worn
 	Wardrobe.worn = was.duplicate()
-	if _pick != "" and _pick != FLASK: Wardrobe.worn[_shelf] = _pick
+	if _pick != "": Wardrobe.worn[_shelf] = _pick
 	_stage.hero.visual().wear()
 	Wardrobe.worn = was

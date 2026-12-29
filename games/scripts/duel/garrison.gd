@@ -56,6 +56,7 @@ var awake := false                    ## тренировка: знают с с�
 var clock := 0.0
 var land := Callable()                 ## land(точка героя) -> bool: своя земля этой стражи. Пусто: спрашивает карту
 var sight := 1.0                      ## во сколько раз дальше обычного видит
+var deaf := false                     ## занят своим: на шум и крики не отвлекается, только на удар по себе
 var pastime := Callable()             ## pastime(пост, Intent): чем занят, пока спокоен
 var _by := {}                         ## боец -> его пост
 var _heard := {}                      ## чьи сигналы уже слушаем
@@ -279,6 +280,7 @@ func _walk(it: Intent, g: Guard, near := 0.12) -> bool:
 # ------------------------------------------------------------ слух
 ## Удар или взрыв рядом тоже будит. loud: на сколько метров слышно без стен.
 func noise(at: Vector3, loud: float) -> void:
+	if deaf: return
 	if alarm and not guards.any(func(g: Guard) -> bool: return g.mood == Mood.CALM): return
 	for g in guards:
 		if g.mood != Mood.CALM or not g.who.alive() or not g.who.control: continue
@@ -301,6 +303,7 @@ func _listen(n: Node) -> void:
 	if guards.is_empty(): return
 	if n is Projectile:
 		var p := n as Projectile
+		if _by.has(p.source) and (_by[p.source] as Guard).mood == Mood.CALM: return   # свой стреляет от скуки
 		p.burst.connect(func(at: Vector3, _n: Vector3, _t: Fighter) -> void: noise(at, 4.0 if p.kind == Projectile.Kind.BOLT or p.kind == Projectile.Kind.BLADE else 7.0 + 3.0 * p.charge))
 	elif n is FirePillar: (n as FirePillar).erupted.connect(func() -> void: noise((n as Node3D).global_position, 8.0))
 	elif n is Vortex: (n as Vortex).boomed.connect(func(at: Vector3, _r: float) -> void: noise(at, 12.0))

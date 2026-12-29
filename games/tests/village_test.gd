@@ -21,7 +21,7 @@ func _ready() -> void:
 	duel.menu._visit(); await wait(0.3); h.set_brain(hands)
 	var a := duel.arena as BuiltArena
 	check("деревня стоит, врагов нет", a.id == "village" and life.on and duel.team.is_empty() and duel.state == Duel.State.FIGHT and Settings.map == "arena")
-	check("жителей %d, манекенов %d, кругом %d бойцов" % [a.folk.size(), a.dummies.size(), get_tree().get_nodes_in_group("fighters").size()], a.folk.size() == 4 and a.dummies.size() == 2 and get_tree().get_nodes_in_group("fighters").size() == 3)
+	check("жителей %d, манекенов %d, кругом %d бойцов" % [a.folk.size(), a.dummies.size(), get_tree().get_nodes_in_group("fighters").size()], a.folk.size() == 5 and a.dummies.size() == 2 and get_tree().get_nodes_in_group("fighters").size() == 3)
 	# до каждого можно дойти и заговорить
 	for v in a.folk:
 		var spot := v.global_position + Vector3(sin(v.home), 0, cos(v.home)) * (v.reach - 0.5)
@@ -68,20 +68,21 @@ func _ready() -> void:
 	check("в ответе деньги: %s" % Talks.fill("{coins}"), Talks.fill("{coins}") == "150 монет")
 	await tap(KEY_2); check("второй ответ ведёт дальше", life._line == "from" and life.talk.visible)
 	await tap(KEY_1); check("лавка открылась из разговора", life.shop.visible and not life.talk.visible and life.busy())
-	var shop := life.shop; shop._choose("head", "helmet"); check("примерка не надевает", not Wardrobe.worn.has("head") and shop._stage != null)
+	var shop := life.shop; shop.open("smith"); shop._choose("head", "helmet"); check("примерка не надевает", not Wardrobe.worn.has("head") and shop._stage != null)
 	Purse.coins = Purse.price("helmet") - 1; shop.refresh(); shop._buy(); check("не хватает денег: не продал", not Purse.has("helmet"))
 	Purse.coins = 1000; shop._buy(); check("купил и надел", Purse.has("helmet") and Wardrobe.worn.get("head") == "helmet" and Purse.coins == 1000 - Purse.price("helmet"))
 	check("шлем даёт здоровье: %.0f" % h.hp_max, h.hp_max == Balance.HP + Wardrobe.THINGS.helmet.gives.hp)
 	shop._sell(); check("продал за полцены и снял", not Purse.has("helmet") and not Wardrobe.worn.has("head") and Purse.coins == 1000 - Purse.price("helmet") + Purse.back("helmet"))
-	shop._choose("potions", Shop.FLASK); shop._buy(); shop._buy(); shop._buy()
-	check("склянок только две: %d" % Purse.flasks, Purse.flasks == Purse.FLASKS and h.potions_max == Balance.POTIONS + 2 and h.potions == h.potions_max)
+	check("торговец: %s, шляп %d" % [Shop.KEEPERS.trader.shelves.keys(), Shop.wares("trader", "head").size()], not Shop.KEEPERS.trader.shelves.has("potions") and Shop.KEEPERS.trader.shelves.size() == 3 and Shop.wares("trader", "head").size() == 6)
+	var sold := []; for q: String in Shop.KEEPERS: for sh: String in Shop.KEEPERS[q].shelves: sold.append_array(Shop.wares(q, sh))
+	check("каждая вещь у кого-то одного: %d" % sold.size(), Wardrobe.THINGS.keys().all(func(id: String) -> bool: return sold.count(id) == (1 if Purse.sold(id) else 0)))
 	await tap(KEY_ESCAPE); check("из лавки обратно в разговор", not shop.visible and life._line == "after" and life.talk.visible)
 	await tap(KEY_ESCAPE); check("Esc закончил разговор, меню не выскочило", not life.busy() and not duel.menu.visible)
 	Purse.owned = {hat = true}; Purse.strict = true; check("только купленное: %s" % [Purse.allowed(Wardrobe.of("head"))], str(Purse.allowed(Wardrobe.of("head"))[0]) == "hat" and Purse.allowed(Wardrobe.of("head")).size() == 1 and Purse.allowed(Wardrobe.of("look")).size() == 2); Purse.strict = false
 	# стражник ведёт на бой, за врагов платят
-	put(1.4, 10.6, Vector3(3, 0, 11)); await wait(0.1); await tap(KEY_G); check("говорит %s" % (life._with.id if life._with else "никто"), life._with != null and life._with.id == "guard")
+	put(-17.0, 2.0, Vector3(-15.6, 0, 2.6)); await wait(0.1); await tap(KEY_G); check("говорит %s" % (life._with.id if life._with else "никто"), life._with != null and life._with.id == "guard")
 	Roster.all["arena"] = Roster.clean([{kind = "mage", level = 2}, {kind = "sword"}])
-	await tap(KEY_2); await wait(2.0); check("дорога на арену: там бой", duel.arena.id == "arena" and not duel.visiting and not life.on and duel.team.size() == 2 and not h.orders.is_valid() and h.potions == Balance.POTIONS + 2)
+	await tap(KEY_2); await wait(2.0); check("дорога на арену: там бой", duel.arena.id == "arena" and not duel.visiting and not life.on and duel.team.size() == 2 and not h.orders.is_valid() and h.potions == Balance.POTIONS)
 	var c := Purse.coins; for f_ in duel.enemies(): f_.control = true; f_.take_hit(Hit.make(Hit.Kind.SLAM, 9999.0, h, f_.chest()))
 	check("за мага и рыцаря %d" % (Purse.coins - c), Purse.coins - c == Purse.MAGE_PAY[1] + Purse.PAY.sword and duel.state == Duel.State.WON)
 	duel.train(); await wait(0.2); c = Purse.coins; h.endless_hp = true; for f_ in duel.enemies(): f_.endless_hp = false; f_.take_hit(Hit.make(Hit.Kind.SLAM, 9999.0, h, f_.chest()))

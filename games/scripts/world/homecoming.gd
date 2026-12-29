@@ -34,6 +34,7 @@ func setup(d: Duel, face: CanvasLayer) -> void:
 	_black.hide()
 	face.add_child(_black)
 	face.move_child(_black, d.menu.get_index())
+	d.journey.bands.won.connect(func(_id: String) -> void: begin())
 	d.village.spoke.connect(_spoke)
 	d.village.parted.connect(_parted)
 
@@ -43,8 +44,7 @@ func _well() -> Vector3: return world().hamlet.global_position
 ## Новая игра: щита снова нет.
 func forget() -> void:
 	given.clear()
-	Story.rebuilt = false
-	if world(): world().settle(false)
+	if world(): _build(false)
 	Kit.slots.assign(Story.START)
 
 ## Ушёл на заставку или начинает заново.
@@ -55,6 +55,15 @@ func stop() -> void:
 	_want = 0.0
 	if _hold > 0.0: _hold = 0.0; duel.camera.hold = 0.0
 
+## Герой снова на карте. Деревню он отбил, но до затемнения не дожил или вышел: оно начинается сразу.
+func begin() -> void:
+	if duel.journey.bands.done.has("village") and Story.stage != Story.Stage.HOME: start()
+
+func _build(whole: bool) -> void:
+	if world().hamlet.whole == whole: return
+	world().settle(whole)
+	duel.journey.map_.retake()
+
 ## Последний солдат упал.
 func start() -> void:
 	if busy or not hero.alive(): return
@@ -62,13 +71,16 @@ func start() -> void:
 	_run += 1
 	var mine := _run
 	if not await _wait(BREATH, mine): return
+	if not hero.alive(): busy = false; return                           # добили напоследок: начнём, когда он вернётся
 	hero.control = false
 	hero.intent.clear()
 	_black.show()
 	if not await _fade(1.0, 1.0, mine): return
 	duel.clean_up()
-	world().settle(true)
-	Story.rebuilt = true
+	_build(true)
+	Story.stage = Story.Stage.HOME
+	duel.journey.home_at = OpenWorld.HOME + Hamlet.GUEST
+	duel.journey.home_look = OpenWorld.HOME + Hamlet.HEALER
 	hero.reset(_well() + BuiltArena.v3(Hamlet.GUEST), _well() + BuiltArena.v3(Hamlet.HEALER))
 	hero.visual().reset()
 	duel.village.begin()

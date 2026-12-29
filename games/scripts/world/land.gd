@@ -4,6 +4,7 @@ extends RefCounted
 ## Земля и стены это одна сетка высот. Скала над стенами уходит в черноту, поэтому потолка не видно, но понятно, что он есть.
 
 const STEP := 0.66
+const OPEN := Rect2(88, -74, 200, 58)   ## восточнее пещеры землю кладём только в этой полосе: дальше камера не достаёт
 const HIGH := 3.6                     ## на такой высоте скала уже чёрная
 
 const SH_WATER := preload("res://assets/shaders/stream.gdshader")
@@ -44,6 +45,9 @@ func height(p: Vector2, o: float, s: float) -> float:
 		var north := clampf((map.MIDDLE - p.y) / 7.0, -1.0, 1.0)
 		if north > 0.0: hill = lerpf(0.05, 0.62, north) * o + maxf(0.0, n2(p, 0.9, 20.0)) * minf(o, 3.0) * 0.8
 		else: hill = lerpf(0.05, -0.34, -north) * o + 0.3 * n2(p, 1.0, 20.0) * minf(o, 1.5)
+		# к дороге гора отступает, дальше ровный луг с кочками
+		var away := smoothstep(74.0, 92.0, p.x)
+		if away > 0.0: hill = lerpf(hill, (0.35 + 0.9 * n2(p, 0.45, 20.0)) * minf(o * 0.35, 1.0), away)
 	return flat_ + lerpf(cave, hill, day)
 
 func colour(p: Vector2, h: float, o: float) -> Color:
@@ -63,14 +67,14 @@ func colour(p: Vector2, h: float, o: float) -> Color:
 			c = c.lerp(pick(CLIFF), smoothstep(26.5, 31.0, p.x))
 	if day > 0.0:
 		var g := MapKit.tint(GREEN[0]).lerp(MapKit.tint(GREEN[1]), clampf(n2(p, 0.5, 5.0) * 1.5 + 0.5, 0.0, 1.0)).lerp(MapKit.tint(GREEN[2]), clampf(n2(p, 1.3, 30.0) * 1.4, 0.0, 0.8))
-		if o > 1.5 and p.y < map.MIDDLE: g = g.lerp(pick(CLIFF), smoothstep(0.02, 0.3, n2(p, 0.8, 77.0) + (o - 6.0) * 0.05))
+		if o > 1.5 and p.y < map.MIDDLE and p.x < 86.0: g = g.lerp(pick(CLIFF), smoothstep(0.02, 0.3, n2(p, 0.8, 77.0) + (o - 6.0) * 0.05))
 		var way := map.path_at(p) + 0.35 * n2(p, 2.3, 11.0)
 		g = MapKit.tint(PATH).lerp(g, smoothstep(0.75, 1.25, way))
 		c = c.lerp(g, day)
 	return kit._vary(c, 0.07)
 
 func ground() -> void:
-	var box := map._box.grow_individual(10.0, 14.0, 12.0, 8.0)
+	var box := map._box.grow_individual(10.0, 14.0, 14.0, 8.0)
 	var nx := ceili(box.size.x / STEP)
 	var ny := ceili(box.size.y / STEP)
 	var wide := nx + 1
@@ -84,7 +88,8 @@ func ground() -> void:
 	for j in ny + 1:
 		for i in wide:
 			var p := box.position + Vector2(i + kit.r(-0.3, 0.3), j + kit.r(-0.3, 0.3)) * STEP
-			var o := BuiltArena._to_poly(p, map.outline)
+			if p.x > OPEN.position.x + 2.0 and (p.y < OPEN.position.y or p.y > OPEN.end.y): out[j * wide + i] = INF; continue
+			var o := BuiltArena._to_poly(p, map.outline_at(p.x))
 			since[i] = 0.0 if o <= 0.0 else since[i] + STEP
 			var k := j * wide + i
 			var h := height(p, o, since[i])
@@ -95,8 +100,9 @@ func ground() -> void:
 		for i in nx:
 			var a := j * wide + i
 			var q: Array[int] = [a, a + 1, a + wide + 1, a + wide]
+			if is_inf(maxf(maxf(out[q[0]], out[q[1]]), maxf(out[q[2]], out[q[3]]))): continue
 			var mid := Vector2((at[q[0]].x + at[q[2]].x) * 0.5, (at[q[0]].z + at[q[2]].z) * 0.5)
-			var holes := map.pits.filter(func(w: PackedVector2Array) -> bool: return BuiltArena._to_poly(mid, w) < STEP * 1.5 and (w != map.river or minf(minf(out[q[0]], out[q[1]]), minf(out[q[2]], out[q[3]])) < 0.05))  # ручей уходит под стену, а не прорезает её
+			var holes := [] if mid.x > 34.0 else map.pits.filter(func(w: PackedVector2Array) -> bool: return BuiltArena._to_poly(mid, w) < STEP * 1.5 and (w != map.river or minf(minf(out[q[0]], out[q[1]]), minf(out[q[2]], out[q[3]])) < 0.05))  # ручей уходит под стену, а не прорезает её
 			if not holes.is_empty(): _torn(q, at, tone, holes); continue
 			var b := kit._at(at[a])
 			for t: Array in ([[0, 1, 2], [0, 2, 3]] if (i + j) % 2 == 0 else [[1, 2, 3], [1, 3, 0]]):

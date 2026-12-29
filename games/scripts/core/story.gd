@@ -6,6 +6,10 @@ class_name Story
 ## С чем герой начинает. Пустая строка: на этом месте пока ничего нет. Щит на той же клавише, что в мастерской.
 const START: Array[String] = ["bolt", "", "", "", ""]
 
+## Как далеко зашла игра: очнулся, спас лекаря у телеги, получил огонёк и идёт в деревню, деревня отстроена.
+enum Stage { CAVE, CART, ROAD, HOME }
+static var stage := Stage.CAVE
+
 static var potions := 0               ## сколько зелий герою уже подарили: столько у него в начале каждой попытки
 
 static var on := OS.get_cmdline_user_args().has("play")

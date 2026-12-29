@@ -303,6 +303,7 @@ func _listen(n: Node) -> void:
 	if guards.is_empty(): return
 	if n is Projectile:
 		var p := n as Projectile
+		if _by.has(p.source) and (_by[p.source] as Guard).mood == Mood.CALM: return   # свой стреляет от скуки
 		p.burst.connect(func(at: Vector3, _n: Vector3, _t: Fighter) -> void: noise(at, 4.0 if p.kind == Projectile.Kind.BOLT or p.kind == Projectile.Kind.BLADE else 7.0 + 3.0 * p.charge))
 	elif n is FirePillar: (n as FirePillar).erupted.connect(func() -> void: noise((n as Node3D).global_position, 8.0))
 	elif n is Vortex: (n as Vortex).boomed.connect(func(at: Vector3, _r: float) -> void: noise(at, 12.0))

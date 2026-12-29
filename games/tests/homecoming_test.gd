@@ -6,6 +6,34 @@ func ok(what: String, yes: bool) -> void:
 	if not yes: bad += 1; print("НЕТ  ", what)
 func sec(s: float) -> void: for i in int(s * Engine.physics_ticks_per_second): await get_tree().physics_frame
 
+## Солдаты громят деревню, рыцарь вступает последним, гибель героя возвращает всех.
+func _raid(duel: Duel) -> void:
+	var h := duel.hero; var q := duel.journey.bands; var home := BuiltArena.v3(OpenWorld.HOME)
+	var four := q.band("village"); var boss := q.band("village_chief")
+	ok("все пятеро внутри", four.foes.size() == 4 and boss.foes.size() == 1 and (four.foes + boss.foes).all(func(f: Fighter) -> bool: return duel.arena.fits(f.global_position)))
+	var blows := {}
+	for f in four.foes + boss.foes: (f as Knight).blow_fell.connect(func(_a: Knight.Act) -> void: blows[f] = true)
+	h.reset(home + Vector3(-24, 0, 0), home); h.control = true
+	await sec(7.0)
+	ok("громят, героя не видят: %d" % blows.size(), blows.size() == 4 and (four.foes + boss.foes).all(q.calm))
+	ok("стоят на местах и целы", (four.foes + boss.foes).all(func(f: Fighter) -> bool: return f.hp == f.hp_max) and four.foes[0].global_position.distance_to(home + Vector3(-9, 0, -1.35)) < 0.9)
+	h.endless_hp = true
+	h.reset(home + Vector3(-13, 0, 1), home); h.control = true
+	four.foes[2].take_hit(Hit.make(Hit.Kind.BOLT, 1.0, h, h.chest()))
+	await sec(4.0)
+	ok("тревога у четверых, рыцарь занят своим", four.garrison.alarm and four.foes.all(q.awake) and q.calm(boss.foes[0]))
+	for i in 2: four.foes[i].take_hit(Hit.make(Hit.Kind.BOLT, 999.0, h, h.chest()))
+	await sec(0.3)
+	ok("осталось двое: рыцарь заметил", boss.garrison.mood_of(boss.foes[0]) != Garrison.Mood.CALM)
+	await sec(2.0)
+	ok("и дерётся в одном строю", boss.garrison.mood_of(boss.foes[0]) == Garrison.Mood.FIGHT and four.squad.members.has(boss.foes[0]))
+	h.endless_hp = false
+	h.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, null, h.chest())); await sec(0.3); duel.next(); await sec(0.3)
+	ok("погиб: у ворот, все пятеро снова громят", h.global_position.distance_to(home + Vector3(-27, 0, 0)) < 1.0 and (four.foes + boss.foes).size() == 5 and (four.foes + boss.foes).all(q.calm))
+	h.reset(home + Vector3(-6, 0, 3), home); h.control = true
+	for f: Fighter in four.foes + boss.foes: f.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, h, h.chest()))
+	ok("победа считается", q.done.has("village") and q.done.has("village_chief"))
+
 func _ready() -> void:
 	var duel: Duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
@@ -17,13 +45,11 @@ func _ready() -> void:
 	ok("сначала разрушена и пуста", not w.hamlet.whole and folk == 1 and w.dummies.is_empty())
 	ok("щита нет", not Kit.slots.has("shield"))
 	ok("внутрь можно войти", w.reaches(BuiltArena.v3(OpenWorld.GATE), home + Vector3(-3, 0, 2)))
-	h.reset(home + Vector3(-6, 0, 3), home)
-	h.control = true
-	duel.homecoming.start()
+	await _raid(duel)
 	await sec(2.0)
 	ok("пока темнеет, герой стоит", duel.homecoming.busy and not h.control)
 	await sec(4.5)
-	ok("отстроена", w.hamlet.whole and Story.rebuilt and w.folk.size() == 7 and w.dummies.size() == 2 and w.hushed)
+	ok("отстроена", w.hamlet.whole and Story.stage == Story.Stage.HOME and w.folk.size() == 7 and w.dummies.size() == 2 and w.hushed)
 	ok("лекарь у телеги остался первым", w.folk[0].id == "healer")
 	ok("герой перед лекарем", h.global_position.distance_to(duel.homecoming.healer().global_position) < 2.4 and h.control)
 	ok("поле пересчитано", w.space(home + BuiltArena.v3(Hamlet.GUEST)) > 0.5 and w.space(home + Vector3(-13, 0, -10.9)) < 0.0)
@@ -53,8 +79,10 @@ func _ready() -> void:
 	ok("а на площадке нет", not life.quiet())
 	h.global_position = BuiltArena.v3(OpenWorld.GATE) + Vector3(-8, 0, 0); await sec(0.2)
 	ok("и за воротами нет", not life.quiet())
+	h.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, null, h.chest())); await sec(0.3); duel.next(); await sec(0.3)
+	ok("погиб после победы: у лекаря, деревня цела, щит с ним", h.global_position.distance_to(home + BuiltArena.v3(Hamlet.GUEST)) < 0.6 and w.hamlet.whole and Kit.slots.has("shield") and duel.journey.bands.band("village").foes.is_empty() and not duel.homecoming.busy)
 	duel.leave(); duel.play(true); duel.journey._finish()
-	ok("новая игра: снова разрушена, щита нет", not w.hamlet.whole and not Story.rebuilt and not Kit.slots.has("shield") and w.folk.size() == folk and w.solids.size() == walls)
+	ok("новая игра: снова разрушена, щита нет", not w.hamlet.whole and Story.stage != Story.Stage.HOME and not Kit.slots.has("shield") and w.folk.size() == folk and w.solids.size() == walls)
 	# вышел на заставку посреди темноты
 	h.reset(home + Vector3(-6, 0, 3), home); h.control = true
 	duel.homecoming.start(); await sec(2.2); duel.leave(); await sec(4.0)

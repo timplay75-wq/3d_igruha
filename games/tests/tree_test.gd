@@ -59,11 +59,11 @@ func _ready() -> void:
 	while not duel.menu.visible: await get_tree().process_frame
 	while duel.get_node("Interface").get_children().any(func(n: Node) -> bool: return n is ColorRect and (n as ColorRect).visible): await get_tree().process_frame     # занавес перехватывает мышь
 	await frames()                                                     # меню раскладывает кнопки только к следующему кадру
-	await shot("title")
-	if out != "": duel.menu.open("keys"); await shot("keys"); duel.menu.open("title"); await frames()
-	get_viewport().disable_3d = true                                  # страницы непрозрачные, а поле боя под ними рисуется долго
 	var only := ""
 	for a in OS.get_cmdline_user_args(): if a.begins_with("only="): only = a.substr(5)
+	if only == "": await shot("title")
+	if out != "" and only == "": duel.menu.open("keys"); await shot("keys"); duel.menu.open("title"); await frames()
+	get_viewport().disable_3d = true                                  # страницы непрозрачные, а поле боя под ними рисуется долго
 	_data()
 	for part: String in ["build", "made", "hero", "fight"]: if only in ["", part]: await call("_" + part)
 	DirAccess.remove_absolute(SkillTree.PATH)

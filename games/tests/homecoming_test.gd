@@ -94,6 +94,21 @@ func _menu(duel: Duel) -> void:
 		ok("рывок %s" % str(q), (h.dash_charges < 2.0) == q[2])
 	Kit.slots[1] = "dash"
 
+## Окно разговора у всех стоит на одном месте, сколько ни говори и ни заходи в лавку.
+func _box(duel: Duel, w: OpenWorld) -> void:
+	var life := duel.village; var box := life.talk; var off := PackedStringArray()
+	for round_ in 2:
+		for v: Villager in w.folk:
+			if not v.visible: continue
+			life.meet(v)
+			for id: String in Talks.LINES[v.id]:
+				life._say(id)
+				for i in 3: await get_tree().process_frame
+				var r := box._panel.get_global_rect()
+				if absf(r.end.y - (box.size.y - 48.0)) > 1.0 or r.position.y < box.size.y * 0.4 or r.size.y > box._panel.get_combined_minimum_size().y + 1.0: off.append("%s/%s низ %d, высота %d" % [v.id, id, r.end.y, r.size.y])
+			life.stop_talk()
+	ok("окно разговора на месте: сбилось %d, %s" % [off.size(), ", ".join(off.slice(-4))], off.is_empty())
+
 func _ready() -> void:
 	var duel: Duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
@@ -132,6 +147,7 @@ func _ready() -> void:
 	life.meet(duel.homecoming.healer())
 	ok("второй раз не дарит", Purse.coins == was + Homecoming.COINS and life._line == "after")
 	life.stop_talk()
+	await _box(duel, w)
 	for id: String in ["trader", "smith"]:
 		life.meet(w.folk.filter(func(v: Villager) -> bool: return v.id == id)[0]); life._go(0)
 		ok("лавка: " + id, life.shop.visible)

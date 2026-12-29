@@ -46,5 +46,11 @@ func _ready() -> void:
 			duel.village.talk.chose.emit(0); await quick(10); await snap("shop1"); duel.village.shop._choose("right", "greatsword"); await quick(20); await snap("shop2")
 			duel.village.shop._choose("back", "cape_red"); await quick(5); await snap("shop3"); duel.village.shop.left_now()
 		duel.village.stop_talk()
+	if "smith" in on:                                                    # долгий разговор и лавка: окно должно остаться внизу
+		for v: Villager in Place.now.folk:
+			duel.village.meet(v)
+			for id: String in Talks.LINES[v.id]: duel.village._say(id); await quick(3)
+			duel.village.stop_talk()
+		put(3.8, -8.0, Vector3(3.8, 0, -10)); await quick(20); await snap("smith1"); duel.village.meet(duel.village.near); await quick(100); await snap("smith2")
 	if "menu" in on: duel.pause(); await quick(5); await snap("pause"); duel.menu.open("keys"); await quick(5); await snap("keys")
 	Settings.leave()

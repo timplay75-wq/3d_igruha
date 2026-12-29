@@ -22,6 +22,7 @@ func setup() -> void:
 	_panel.add_theme_stylebox_override("panel", Look.box(Color(0.045, 0.06, 0.09, 0.94), Look.LINE, 1, 10, 26))
 	_panel.anchor_left = 0.5; _panel.anchor_right = 0.5; _panel.anchor_top = 1.0; _panel.anchor_bottom = 1.0
 	_panel.offset_left = -WIDE * 0.5; _panel.offset_right = WIDE * 0.5; _panel.offset_top = -48; _panel.offset_bottom = -48
+	# высота ноль: рамка всегда ровно по тексту и растёт вверх. reset_size тут нельзя, он сдвигает низ, и окно с каждой репликой ползёт к небу
 	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(_panel)
 	var v := Ui.column(0, 8)
@@ -51,8 +52,6 @@ func show_line(who: String, text: String, says: Array) -> void:
 		Ui.tint(b, Look.MANA, false, 0.0)
 		_says.add_child(b)
 	visible = true
-	# прежняя реплика могла быть длиннее: рамка сжимается под новую
-	_panel.reset_size.call_deferred()
 
 func close() -> void: visible = false
 

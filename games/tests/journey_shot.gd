@@ -1,6 +1,6 @@
 extends Node
 ## Снимает общую карту из настоящей игры. xvfb-run -a godot --fixed-fps 60 --path . --resolution 960x540 res://tests/journey_shot.tscn -- play wake=3,6 fall=1.2 at=4:0,16:-20 out=/tmp/shots
-## wake, fall: секунды сцен пробуждения и у обрыва; at: поставить героя в точку x:z и снять; walk=1 снять выход на свет по дороге; title=1 заставку
+## wake, fall: секунды сцен пробуждения и у обрыва; at: поставить героя в точку x:z и снять; talk=1 отбить лекаря и поговорить; walk=1 снять выход на свет по дороге; title=1 заставку
 var arg := {}; var duel: Duel; var out := "/tmp/shots"
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.contains("="): arg[s.get_slice("=", 0)] = s.get_slice("=", 1)
@@ -31,6 +31,18 @@ func _ready() -> void:
 			await get_tree().process_frame
 		duel.hud.show()
 		await _shot("at_" + q.replace(":", "_"))
+	if arg.has("talk"):
+		var q := j.bands
+		_put(OpenWorld.CART + Vector2(1.2, 3.4)); duel.hero.yaw = PI
+		for f in q.cart.foes: f.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, duel.hero, f.chest()))
+		await _wait(200)
+		await _shot("talk_near")
+		duel.village.meet(duel.arena.folk[0])
+		await _wait(150)
+		await _shot("talk_hello")
+		duel.village._go(0); duel.village._go(0); duel.village.stop_talk()
+		await _wait(40)
+		await _shot("talk_potion")
 	if arg.has("walk"):
 		_put(Vector2(24.0, -41.2)); duel.hero.orders = func(it: Intent, _dt: float) -> bool: it.move = Vector2(1, 0.03); it.aim = duel.hero.global_position + Vector3(9, 1, 0); return true
 		for i in 6:
@@ -39,6 +51,11 @@ func _ready() -> void:
 			duel.hud.show()
 			await _shot("walk_%d" % i)
 	Settings.leave()
+## Ждёт с убранным экраном: без кадров он рисуется очень долго.
+func _wait(n: int) -> void:
+	duel.hud.hide()
+	for i in n: await get_tree().process_frame
+	duel.hud.show()
 func _put(p: Vector2) -> void: duel.hero.global_position = BuiltArena.v3(p); duel.hero.reset_physics_interpolation()
 func _till(f: Callable) -> void: while not f.call(): await get_tree().process_frame
 func _shot(n: String) -> void:

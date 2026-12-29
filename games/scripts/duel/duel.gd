@@ -399,6 +399,11 @@ func pause(page := "pause") -> void:
 	menu.open(page)
 	Sfx.music(0.3)
 
+## Идёт бой: вещи, скиллы и пассивки пока не меняют.
+func fighting() -> bool:
+	if state != State.INTRO and state != State.FIGHT or training or visiting: return false
+	return journey.bands.fighting() if Story.on else siege.garrison.fighting() if siege.on else true
+
 func _resume() -> void:
 	get_tree().paused = false
 	if state != State.TITLE: _new_rules()
@@ -410,12 +415,12 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and (e as InputEventKey).keycode == KEY_ESCAPE:
 		pause()
 		get_viewport().set_input_as_handled()
-	elif Story.on and (e.is_action("rules") or e.is_action("tree") or e.is_action("hero")): return   # этих страниц здесь ещё нет
+	elif Story.on and e.is_action("rules"): return                       # этой страницы здесь нет
 	elif e.is_action("rules") and not (e is InputEventKey and (e as InputEventKey).alt_pressed):
 		pause(menu.last)
 		get_viewport().set_input_as_handled()
-	elif e.is_action("tree") or e.is_action("hero"):
-		pause("tree" if e.is_action("tree") else "hero")
+	elif BookTabs.asked(e) != "":
+		if not homecoming.busy and not village.busy() and not journey.busy(): pause(BookTabs.asked(e))
 		get_viewport().set_input_as_handled()
 	elif _asks_next(e): next()
 
@@ -551,7 +556,7 @@ func summary(how: String) -> String:
 	if mages.size() > 1: who += " (%s)" % ", ".join(range(mages.size()).map(func(i: int) -> String: return ai(mages[i]).lvl.title.to_lower()))
 	var out := PackedStringArray([Time.get_datetime_string_from_system(false, true), who, how, "%d с" % fight_time, "правила %s" % _rules_were])
 	if arena.id != "arena": out.insert(1, arena.title)
-	out.append("набор: " + ", ".join(Kit.slots.filter(func(id: String) -> bool: return id != "").map(func(id: String) -> String: return (Kit.SKILLS[id][Kit.TITLE] as String).to_lower())))
+	out.append("набор: " + ", ".join(Kit.slots.filter(func(id: String) -> bool: return id != "").map(func(id: String) -> String: return Kit.name_of(id).to_lower())))
 	out.append("ты: " + score.line())
 	var left := "осталось: ты %d и зелий %d" % [hero.hp, hero.potions]
 	for i in mages.size():

@@ -3,7 +3,8 @@ extends Control
 ## Страница «Древо навыков»: сверху кнопки, слева поле, справа то, что выбрано. Сохраняет само после каждой правки.
 ## Древ два: своё собирают сами, готовое (ReadyTree) можно только прокачивать, зато оно действует в бою.
 
-signal done                           ## пора закрывать: «Назад» или Esc
+signal done                           ## пора закрывать: «Закрыть» или Esc
+signal turned(id: String)             ## открыть другую вкладку
 
 const SIDE := 400.0
 const HELP: Array[Array] = [
@@ -49,6 +50,7 @@ func _ready() -> void:
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.add_theme_constant_override("separation", 0)
 	add_child(v)
+	v.add_child(BookTabs.new().setup("tree", turned.emit, done.emit))
 	v.add_child(_top())
 	var h := HBoxContainer.new()
 	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -83,7 +85,7 @@ func _ready() -> void:
 	_fill()
 	_refresh()
 	await get_tree().process_frame                                    # размер поля известен только теперь
-	if _ready_open: _switch(true)
+	if _ready_open or Story.on: _switch(true)
 	else: _look()
 
 func _exit_tree() -> void:
@@ -144,8 +146,7 @@ func _top() -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	p.add_child(h)
-	h.add_child(Look.label("Древо навыков", 46, Look.TITLE))
-	h.add_child(_space(18))
+	p.visible = not Story.on                                          # редактор живёт в мастерской
 	_bar.build = _small("Собираю", _try.bind(false))
 	_bar.test = _small("Пробую", _try.bind(true))
 	_bar.undo = _small("Отменить", _undo)
@@ -165,8 +166,6 @@ func _top() -> Control:
 	_state.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	h.add_child(_state)
-	h.add_child(_space(8))
-	h.add_child(_small("Назад", done.emit))
 	return p
 
 func _space(w: float) -> Control:
@@ -415,8 +414,10 @@ func _side_made() -> void:
 	if not made.cells.has(_shown): return
 	var c := made.cells[_shown]
 	var id := ReadyTree.id_of(_shown)
+	if Story.on: _text("Очков навыков: %d" % ReadyTree.points, 24, Look.PALE if ReadyTree.points > 0 else Look.DIM)
 	_head(c.name, 40)
-	var born: bool = ReadyTree.CELLS[id].get("have", false)
+	var born := ReadyTree.born(id)
+	var lacks := ReadyTree.lacks(id)
 	var has := made.taken.has(_shown)
 	if c.kind != SkillTree.Kind.ROOT:
 		_text("Есть с самого начала" if born else "Взято" if has else "Цена: %d %s" % [c.cost, "очко" if c.cost == 1 else "очка"], 22, Look.HEAL if has else Look.MANA)
@@ -424,8 +425,10 @@ func _side_made() -> void:
 	if born: return
 	if id == "mana_dash": _text("Стоит %d маны и один заряд рывка." % Balance.MANA_DASH_COST, 23, SkillTree.COLORS[c.school])
 	_side.add_child(_gap(6))
-	if has: _side.add_child(_small("Отдать", _own.bind(_shown, false)))
-	elif made.opens(_shown, made.taken): _side.add_child(_small("Взять", _own.bind(_shown, true)))
+	if has and Story.on: pass                                         # выученное в игре остаётся с героем
+	elif has: _side.add_child(_small("Отдать", _own.bind(_shown, false)))
+	elif lacks != "": _text(lacks, 23, Look.PALE)
+	elif made.opens(_shown, made.taken): _side.add_child(_small("Выучить" if Story.on else "Взять", _own.bind(_shown, true)))
 	if id == "mana_dash" and has: _side_dash()
 
 func _own(id: int, on: bool) -> void:
@@ -436,12 +439,14 @@ func _own(id: int, on: bool) -> void:
 
 func _side_dash() -> void:
 	_side.add_child(_gap(6))
+	if not ReadyTree.passives.has("mana_dash"): _text("Сейчас не действует: поставь его на место пассивки во вкладке «Персонаж».", 23, Look.PALE); return
+	_text("Это пассивка: стоит на одном из десяти мест во вкладке «Персонаж».", 22)
 	_text("Клавиша", 21)
 	_row(ReadyTree.WAYS, ReadyTree.way, func(i: int) -> void: ReadyTree.set_way(i as ReadyTree.Way); _tap(_shown))
 	_text([
 		"%s: каждый рывок тратит %d маны и проходит сквозь урон. Мало маны, выйдет обычный." % [Settings.hint("dash"), Balance.MANA_DASH_COST],
 		"%s: мана-рывок, %s: обычный. Сменить клавишу можно в «Управлении»." % [Settings.hint("mana_dash"), Settings.hint("dash")],
-		"%s: только обычный рывок, мана не тратится." % Settings.hint("dash")][ReadyTree.way], 22)
+		][ReadyTree.way], 22)
 
 func _side_try() -> void:
 	_head("Проба")
@@ -497,6 +502,11 @@ func _input(e: InputEvent) -> void:
 		else: done.emit()
 		return
 	if typing: return
+	var other := BookTabs.asked(e)
+	if other != "" and other != "tree" and not k.echo and (canvas.ready_made or canvas.chosen.is_empty()):
+		get_viewport().set_input_as_handled()
+		turned.emit(other)
+		return
 	# по месту на клавиатуре: с русской раскладкой Ctrl+Z тоже работает
 	var code := k.physical_keycode if k.physical_keycode != 0 else k.keycode
 	var used := true

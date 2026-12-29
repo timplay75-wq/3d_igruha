@@ -1,6 +1,6 @@
 class_name Homecoming
 extends Node
-## Деревня отбита: темнеет, и вот она уже отстроена. Лекарь благодарит, даёт монеты, показывает площадку и лавки, отдаёт мана-щит.
+## Деревня отбита: темнеет, и вот она уже отстроена. Лекарь благодарит, даёт монеты, показывает площадку и лавки, даёт очко навыков на мана-щит.
 ## Слова лежат в Talks (healer_home), сама деревня в Hamlet.
 
 const COINS := 40                     ## сколько собрали жители
@@ -17,7 +17,7 @@ const VIEWS := {
 var duel: Duel
 var hero: Mage
 var busy := false                     ## темнота: герой не ходит и меню боя не нужно
-var given := {}                       ## что лекарь уже отдал: coins, shield
+var given := {}                       ## что лекарь уже отдал: coins, point
 var _run := 0                         ## вышли из игры посреди сцены: прежний прогон это заметит и замолчит
 var _black := ColorRect.new()
 var _hold := 0.0
@@ -46,6 +46,7 @@ func forget() -> void:
 	given.clear()
 	if world(): _build(false)
 	Kit.slots.assign(Story.START)
+	ReadyTree.forget()
 
 ## Ушёл на заставку или начинает заново.
 func stop() -> void:
@@ -114,7 +115,7 @@ func _spoke(who: Villager, id: String) -> void:
 	if who.id != "healer_home": return
 	match id:
 		"coins": _coins()
-		"shield": _shield()
+		"shield": _wake_mana()
 		"after": _heal()
 	_want = 1.0 if VIEWS.has(id) and not (id == "shield" and who.greets == "after") else 0.0
 	if _want == 0.0: return
@@ -132,8 +133,8 @@ func _parted(who: Villager) -> void:
 	if who.greets == "after": return
 	who.greets = "after"
 	_coins()
-	_shield()
-	duel.said.emit("Мана-щит", "%s: поднять и погасить. Удары по нему забирают ману" % Settings.hint("shield"), 5.0)
+	_wake_mana()
+	if not ReadyTree.has("shield"): duel.said.emit("Очко навыков", "%s: открыть древо и выучить мана-щит" % Settings.hint("tree"), 6.0)
 
 func _coins() -> void:
 	if given.has("coins"): return
@@ -141,10 +142,10 @@ func _coins() -> void:
 	Purse.earn(COINS)
 	Sfx.flat("coins", -2.0)
 
-func _shield() -> void:
-	if given.has("shield"): return
-	given.shield = true
-	Kit.slots[Kit.KEYS.find("shield")] = "shield"
+func _wake_mana() -> void:
+	if given.has("point"): return
+	given.point = true
+	ReadyTree.points += 1
 	var at := hero.chest()
 	Sfx.play("mana_wake", at, 1.0)
 	Sfx.play("shield_up", at, -4.0)

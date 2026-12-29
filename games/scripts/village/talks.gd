@@ -107,9 +107,9 @@ const LINES := {
 			["А купить тут что-нибудь можно?", "shops"]]},
 		shops = {text = "Можно. Торговец держит браслеты и плащи, у кузнеца оружие и доспех.", say = [
 			["Зайду к ним", "shield"]]},
-		shield = {text = "И последнее. Видел я, как ты дерёшься: без защиты. Дай руку. Это мана-щит, он примет удар вместо тебя, пока есть мана.", say = [
-			["Как его поднять?", "how"]]},
-		how = {text = "Клавиша {shield}: нажал, и он вокруг тебя, нажал ещё раз, и погас. Каждый удар по нему забирает ману. Попробуй на площадке.", say = [
+		shield = {text = "И последнее. Видел я, как ты дерёшься: без защиты. А мана в тебе спит, и немало. Дай руку, я её разбужу. Чему её научить, решать тебе.", say = [
+			["С чего начать?", "how"]]},
+		how = {text = "Я бы начал с мана-щита. Клавиша {tree} открывает древо навыков, там ему и научишься. Поднимешь, и каждый удар заберёт ману, а не здоровье. Попробуй на площадке.", say = [
 			["Попробую", "!bye"]]},
 		after = {text = "Дай-ка гляну. Вот так, теперь как новый.", say = [
 			["Напомни про щит", "how"],
@@ -141,4 +141,4 @@ const LINES := {
 static func line(who: String, id: String) -> Dictionary:
 	var all: Dictionary = LINES[who]
 	return all[id + "_story"] if Story.on and all.has(id + "_story") else all.get(id, {})
-static func fill(text: String) -> String: return text.replace("{coins}", Purse.words(Purse.coins)).replace("{potion}", Settings.hint("potion")).replace("{shield}", Settings.hint("shield"))
+static func fill(text: String) -> String: return text.replace("{coins}", Purse.words(Purse.coins)).replace("{potion}", Settings.hint("potion")).replace("{tree}", Settings.hint("tree"))

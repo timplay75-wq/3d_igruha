@@ -56,7 +56,7 @@ static func sell(id: String) -> bool:
 	return true
 
 ## Что из этих вещей можно надеть на странице «Персонаж».
-static func allowed(ids: Array) -> Array: return ids.filter(has) if strict else ids
+static func allowed(ids: Array) -> Array: return ids.filter(has) if strict or Story.on else ids
 
 # ------------------------------------------------------------ файл
 static func save() -> void:
@@ -76,4 +76,7 @@ static func _load() -> void:
 	flasks = clampi(int(c.get_value("purse", "flasks", 0)), 0, FLASKS)
 	strict = bool(c.get_value("purse", "strict", false))
 	owned.clear()
-	for id: Variant in c.get_value("purse", "owned", []): if Wardrobe.THINGS.has(str(id)): owned[str(id)] = true
+	for id: Variant in c.get_value("purse", "owned", []): 
+		if not Wardrobe.THINGS.has(str(id)): continue
+		if Wardrobe.THINGS[str(id)].place == "left": coins += price(str(id))   # щитов в продаже больше нет: деньги за них назад
+		else: owned[str(id)] = true

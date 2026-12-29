@@ -7,7 +7,7 @@ signal left
 
 ## Кто чем торгует. title: вывеска, shelves: полки, of: какие вещи с полки его, если не все.
 const KEEPERS := {
-	smith = {title = "Кузница", shelves = {right = "Оружие", left = "Щиты", head = "Шлемы", body = "Кирасы", shoulders = "Наплечники"}, of = {head = ["helmet", "helmet_gold"]}},
+	smith = {title = "Кузница", shelves = {right = "Оружие", head = "Шлемы", body = "Кирасы", shoulders = "Наплечники"}, of = {head = ["helmet", "helmet_gold"]}},
 	trader = {title = "Лавка", shelves = {wrists = "Браслеты", back = "Плащи", head = "Шляпы"}, of = {head = ["hat", "hat_blue", "hat_green", "hat_red", "hat_sky", "hat_white"]}},
 }
 const GOLD := Color(1.0, 0.82, 0.42)

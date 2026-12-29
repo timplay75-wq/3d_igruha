@@ -48,6 +48,52 @@ func _field(w: OpenWorld) -> void:
 		if absf(d - w._edge[i]) > 0.001: off += 1
 	ok("поле сходится: мимо %d" % off, off == 0)
 
+func tap(k: Key) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = down
+		Input.parse_input_event(e); await get_tree().process_frame; await get_tree().process_frame
+
+## Меню персонажа в обычной игре: выучить щит, поставить, вкладки, пустые кружки.
+func _menu(duel: Duel) -> void:
+	var h := duel.hero; var m := duel.menu
+	if m.is_open(): m.close()                                             # заставка, с которой тест не начинал
+	ReadyTree.points = 2
+	await tap(KEY_K)
+	var t := m._root as TreePage
+	ok("древо на K, видно только готовое", t != null and get_tree().paused and t.canvas.ready_made and not t._bar.mine.is_visible_in_tree())
+	ok("мана-рывок только после щита", ReadyTree.lacks("mana_dash").contains("мана-щит") and ReadyTree.lacks("shield") == "")
+	t._own(3, true)
+	ok("щит выучен и стоит на своём месте", ReadyTree.has("shield") and ReadyTree.points == 1 and Kit.slots == (["bolt", "dash", "", "", "shield"] as Array[String]))
+	t._own(4, true)
+	ok("мана-рывок выучен и стоит в пассивках", ReadyTree.points == 0 and ReadyTree.passives[0] == "mana_dash" and ReadyTree.dash() == ReadyTree.Way.SAME and not Kit.slots.has("mana_dash"))
+	await tap(KEY_N)
+	var p := m._root as HeroPage
+	ok("N листает на персонажа", p != null and m.page == "hero")
+	ok("скиллы только открытые", p._cards.keys() == ["bolt", "dash", "shield"])
+	p._open("feet")
+	ok("ботинок нет: пусто", (p._body.get_child(0) as Label).text == "Пусто")
+	p._open("feet")
+	ok("второй щелчок закрывает", p._place == "")
+	HeroPage._slot = 0; p._put("shield")
+	ok("щит и снаряд поменялись", Kit.slots == (["shield", "dash", "", "", "bolt"] as Array[String]))
+	HeroPage._part = "passives"; p._refresh()
+	ReadyTree.set_passive(3, "mana_dash")
+	ok("пассивка переехала", ReadyTree.passives[0] == "" and ReadyTree.passives[3] == "mana_dash")
+	ReadyTree.set_passive(3, "mana_dash")
+	ok("и снялась", ReadyTree.dash() == ReadyTree.Way.OFF)
+	p.locked = true; p._refresh(); HeroPage._slot = 0; p._put("bolt"); p._open("right"); p._wear("sword")
+	ok("в бою не меняется", Kit.slots[0] == "shield" and not Wardrobe.worn.has("right"))
+	p.locked = false; p._open("right"); HeroPage._part = "skills"
+	HeroPage._slot = 0; p._put("bolt")
+	await tap(KEY_M); ok("карта", m.page == "chart")
+	await tap(KEY_ESCAPE); ok("Esc закрывает всё сразу", not m.is_open() and not get_tree().paused)
+	# рывок: своя клавиша и клавиша места, без него среди пяти молчит
+	for q: Array in [[KEY_SPACE, true, true], [KEY_R, true, true], [KEY_SPACE, false, false]]:
+		if not q[1]: Kit.slots[1] = ""
+		h.dash_charges = 2.0; await tap(q[0]); await sec(0.3)
+		ok("рывок %s" % str(q), (h.dash_charges < 2.0) == q[2])
+	Kit.slots[1] = "dash"
+
 ## Окно разговора у всех стоит на одном месте, сколько ни говори и ни заходи в лавку.
 func _box(duel: Duel, w: OpenWorld) -> void:
 	var life := duel.village; var box := life.talk; var off := PackedStringArray()
@@ -93,10 +139,11 @@ func _ready() -> void:
 	await sec(1.5)
 	ok("камера у манекенов", duel.camera.hold > 0.9 and life._line == "yard")
 	life._go(0); life._go(0)
-	ok("щит выдан", Kit.slots.has("shield") and life._line == "shield")
+	ok("очко выдано, щита ещё нет", ReadyTree.points == 1 and not Kit.slots.has("shield") and life._line == "shield")
 	life._go(0); life._go(0)
 	await sec(1.5)
 	ok("камера вернулась, разговор окончен", duel.camera.hold == 0.0 and not life.busy())
+	await _menu(duel)
 	life.meet(duel.homecoming.healer())
 	ok("второй раз не дарит", Purse.coins == was + Homecoming.COINS and life._line == "after")
 	life.stop_talk()
@@ -113,7 +160,7 @@ func _ready() -> void:
 	h.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, null, h.chest())); await sec(0.3); duel.next(); await sec(0.3)
 	ok("погиб после победы: у лекаря, деревня цела, щит с ним", h.global_position.distance_to(home + BuiltArena.v3(Hamlet.GUEST)) < 0.6 and w.hamlet.whole and Kit.slots.has("shield") and duel.journey.bands.band("village").foes.is_empty() and not duel.homecoming.busy)
 	duel.leave(); duel.play(true); duel.journey._finish()
-	ok("новая игра: снова разрушена, щита нет", not w.hamlet.whole and Story.stage != Story.Stage.HOME and not Kit.slots.has("shield") and w.folk.size() == folk and w.solids.size() == walls)
+	ok("новая игра: снова разрушена, щита нет", not w.hamlet.whole and Story.stage != Story.Stage.HOME and not Kit.slots.has("shield") and not ReadyTree.has("shield") and ReadyTree.points == 0 and w.folk.size() == folk and w.solids.size() == walls)
 	# вышел на заставку посреди темноты
 	h.reset(home + Vector3(-6, 0, 3), home); h.control = true
 	duel.homecoming.start(); await sec(2.2); duel.leave(); await sec(4.0)

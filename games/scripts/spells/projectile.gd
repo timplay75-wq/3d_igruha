@@ -271,7 +271,10 @@ func _clash(from: Vector3, dir: Vector3, far: float) -> bool:
 		var ball := p.form() == Laws.Form.BALL
 		if p == self or p.dead or p.cuts() or _met.has(p) or ball and not Laws.mixes(1) or not ball and p.source == source or not _reaches(from, dir, far, p.global_position, p.radius + 0.25): continue
 		_met.append(p)
-		if p.flimsy(): p.shatter(); continue
+		if p.flimsy():
+			if not (p as Arrow).breaks(self): p.shatter()
+			if dead: return true
+			continue
 		proof = true
 		var spent := Laws.meet(self, p, global_position)
 		proof = false

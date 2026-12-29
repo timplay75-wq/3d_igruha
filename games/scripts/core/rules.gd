@@ -415,9 +415,12 @@ const TABLE: Array[Array] = [
 		["сильно", {LANCE_TURN = 1.6}],
 		["только прямо", {LANCE_TURN = 0.0}]], 0],
 	["mk_heavy", KNIGHTS, "Тяжёлых стрел у сильного", [
-		["больше половины", {MARKSMAN_HEAVY = 0.60}],
-		["четверть", {MARKSMAN_HEAVY = 0.25}],
-		["почти все", {MARKSMAN_HEAVY = 0.75}]], 0],
+		["каждая 4-я", {MARKSMAN_EVERY = 4}],
+		["каждая 2-я", {MARKSMAN_EVERY = 2}],
+		["каждая 7-я", {MARKSMAN_EVERY = 7}]], 0],
+	["mk_takes", KNIGHTS, "Тяжёлая стрела в огне и льду", [
+		["берёт стихию", {CHARGED_TAKES = true}],
+		["остаётся прежней", {CHARGED_TAKES = false}]], 0],
 	["hm_hp", KNIGHTS, "Снарядов на молотобойца", [
 		["15", {HAMMER_HP = 135.0}],
 		["11", {HAMMER_HP = 99.0}],

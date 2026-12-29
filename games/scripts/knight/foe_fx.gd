@@ -121,12 +121,19 @@ static func arrow_model() -> Node3D:
 	return root
 
 ## Тяжёлая стрела: та же, но вся светится, каждый кусок своим цветом.
-static func heavy_arrow_model() -> Node3D:
+static func heavy_arrow_model(heat := 0) -> Node3D:
 	var root := arrow_model()
-	var hot: Material = Fx.shared("arrow_charged", func() -> StandardMaterial3D: return plain(CHARGED, 2.2))
-	var white: Material = Fx.shared("arrow_charged_tip", func() -> StandardMaterial3D: return plain(Color(1.0, 0.95, 0.80), 4.0))
-	for i in root.get_child_count(): (root.get_child(i) as MeshInstance3D).material_override = white if i == 1 else hot
+	_paint(root, heat)
 	return root
+
+## Цвет заряда: золотой, огненный (1) или ледяной (-1).
+static func charge_color(heat: int) -> Color: return Color(1.0, 0.30, 0.05) if heat > 0 else Color(0.35, 0.75, 1.0) if heat < 0 else CHARGED
+
+static func _paint(root: Node3D, heat: int) -> void:
+	var c := charge_color(heat)
+	var hot: Material = Fx.shared("arrow_charged%d" % heat, func() -> StandardMaterial3D: return plain(c, 2.2))
+	var white: Material = Fx.shared("arrow_charged_tip%d" % heat, func() -> StandardMaterial3D: return plain(c.lerp(Color.WHITE, 0.7), 4.0))
+	for i in root.get_child_count(): (root.get_child(i) as MeshInstance3D).material_override = white if i == 1 else hot
 
 ## Брошенное копьё остриём к -Z.
 static func spear_model() -> Node3D:
@@ -143,10 +150,12 @@ static func spear_model() -> Node3D:
 		root.add_child(m)
 	return root
 
+static func heat_of(p: Arrow) -> int: return 1 if p.lit else -1 if p.iced else 0
+
 static func _model_of(p: Arrow) -> Node3D:
 	if p.act == Knight.Act.THROW: return spear_model()
 	if not p.hard: return arrow_model()
-	var m := heavy_arrow_model()
+	var m := heavy_arrow_model(heat_of(p))
 	m.scale = Vector3(3.4, 3.4, 1.7)
 	return m
 
@@ -159,7 +168,8 @@ static func arrow(p: Arrow) -> void:
 	var root := Node3D.new()
 	root.basis = Basis.looking_at(p.vel.normalized())
 	p.add_child(root)
-	root.add_child(_model_of(p))
+	var body := _model_of(p)
+	root.add_child(body)
 	var tail := MeshInstance3D.new()
 	tail.mesh = _tail_mesh()
 	tail.material_override = _tail_mat()
@@ -177,6 +187,21 @@ static func arrow(p: Arrow) -> void:
 		l.light_energy = 3.0
 		l.omni_range = 5.0
 		root.add_child(l)
+		if p.charged:
+			var glow := func(heat: int) -> Material: return Fx.shared("arrow_charged_glow%d" % heat, func() -> ShaderMaterial: return Fx.mat(Fx.SH_GLOW, {color = charge_color(heat), energy = 2.0}))
+			# взяла стихию или погасла: перекрашивается вся и вспыхивает
+			var dress := func() -> void:
+				var heat := heat_of(p)
+				_paint(body, heat)
+				g.material_override = glow.call(heat)
+				tail.material_override = Fx.shared("arrow_tail%d" % heat, func() -> ShaderMaterial: return Fx.mat(Fx.SH_BOLT, {color = charge_color(heat), energy = 1.8}))
+				l.light_color = charge_color(heat)
+				Fx.glow(p.global_position, charge_color(heat), 2.6, 0.18, 2.6)
+				if heat > 0: Fx.fire_burst(p.global_position, 0.35, 10, 2.4, 0.45)
+				elif heat < 0: IceFx.shards(p.global_position, p.vel.normalized(), Fx.ICE, 12, 5.0)
+			p.caught_fire.connect(dress)
+			p.iced_over.connect(dress)
+			p.went_out.connect(dress)
 	p.turned.connect(func() -> void: Fx._turned(p))
 	p.burst.connect(func(at: Vector3, normal: Vector3, target: Fighter) -> void: _arrow_ends(p, at, normal, target))
 
@@ -192,9 +217,12 @@ static func _arrow_ends(p: Arrow, at: Vector3, normal: Vector3, target: Fighter)
 		Fx.sparks(at, normal, IRON, 9, 6.0, 60.0, 0.9, 0.3)
 		Fx.glow(at, IRON, 1.0, 0.12, 2.0)
 		if p.hard:
-			Fx.sparks(at, way, CHARGED, 40, 12.0, 60.0, 1.5, 0.5)
-			Fx.glow(at, CHARGED, 3.0, 0.2, 3.0)
-			Fx.ring(at, 1.6, CHARGED, 0.3, 2.4)
+			var c := charge_color(heat_of(p))
+			Fx.sparks(at, way, c, 40, 12.0, 60.0, 1.5, 0.5)
+			Fx.glow(at, c, 3.0, 0.2, 3.0)
+			Fx.ring(at, 1.6, c, 0.3, 2.4)
+			if p.lit: Fx.fire_burst(at, 0.5, 16, 3.4, 0.5)
+			if p.iced: IceFx.shards(at, way, Fx.ICE, 18)
 			Fx.add_shake(0.35)
 			Fx.hit_stop(0.05)
 	else:

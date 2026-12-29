@@ -44,7 +44,7 @@ func _ready() -> void:
 		Story.stage = Story.Stage.ROAD
 		for f in q.fire.foes + q.ambush.foes + q.cart.foes + q.camp.foes: f.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, duel.hero, f.chest()))
 		j.eye = 1.0
-		if arg.home != "after": for p: Array in [["gate", Vector2(-24, 1)], ["in", Vector2(-13.5, 2.0)]]: _put(o + p[1]); j.eye = 1.0; await _wait(100); await _shot("home_" + p[0])
+		if arg.home != "after": for p: Array in [["gate", Vector2(-24, 1)], ["in", Vector2(-10.5, 2.0)]]: _put(o + p[1]); j.eye = 1.0; await _wait(100); await _shot("home_" + p[0])
 		duel.hero.endless_hp = true
 		q.band("village").foes[0].take_hit(Hit.make(Hit.Kind.BOLT, 1.0, duel.hero, duel.hero.chest()))
 		if arg.home != "after":

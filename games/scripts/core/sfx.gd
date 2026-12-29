@@ -111,6 +111,9 @@ func hush(k: float) -> void:
 		AudioServer.set_bus_effect_enabled(i, 0, k > 0.0)
 		(AudioServer.get_bus_effect(i, 0) as AudioEffectLowPassFilter).cutoff_hz = 20000.0 * pow(0.035, k)
 
+## Ветер, который слышно везде: в пещере его почти нет.
+func breeze(k: float) -> void: _wind.volume_linear = k
+
 func ui(n: String) -> void: flat("ui_" + n)
 func music(k: float) -> void: _music_want = k
 

@@ -7,7 +7,6 @@ class_name Wardrobe
 ## gives: прибавки в бою. price: сколько стоит у торговца. Новая вещь может взять чужую модель и другой цвет.
 ## cloth: плащ из ткани, цвета снаружи, изнутри и у каймы.
 
-const PATH := "user://wardrobe.cfg"
 const PLACES := {look = "Облик", head = "Голова", shoulders = "Плечи", body = "Тело", back = "Спина", wrists = "Запястья", right = "Правая рука", left = "Левая рука"}
 const THINGS := {
 	guy = {title = "Парень", place = "look", note = "Всё надевается отдельно", model = "res://assets/models/hero.glb"},
@@ -102,12 +101,12 @@ static func thing(id: String) -> PackedScene: return load("res://assets/models/t
 static func _save() -> void:
 	var c := ConfigFile.new()
 	for place: String in worn: c.set_value("worn", place, worn[place])
-	c.save(PATH)
+	c.save(Story.file("wardrobe"))
 
 static func _load() -> Dictionary:
 	var out := {look = "guy"}
 	var c := ConfigFile.new()
-	if c.load(PATH) != OK or not c.has_section("worn"): return out
+	if c.load(Story.file("wardrobe")) != OK or not c.has_section("worn"): return out
 	for place in c.get_section_keys("worn"):
 		var id := str(c.get_value("worn", place))
 		if THINGS.has(id) and THINGS[id].place == place: out[place] = id

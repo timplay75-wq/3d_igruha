@@ -20,8 +20,10 @@ const LIST := {
 
 ## Мирная деревня. Боя в ней нет, поэтому среди карт её не показываем, туда ведёт своя кнопка.
 const VILLAGE := "village"
+## Общая карта обычной игры. В мастерской её пока нет.
+const WORLD := "world"
 
-static func title_of(id: String) -> String: return LIST[id].title if has(id) else "Деревня" if id == VILLAGE else id
+static func title_of(id: String) -> String: return LIST[id].title if has(id) else "Деревня" if id == VILLAGE else "" if id == WORLD else id
 static func has(id: String) -> bool: return LIST.has(id)
 
 ## Собирает карту: осталось добавить её в сцену. У арены и аванпоста есть нарисованная модель, остальные строит их скрипт.

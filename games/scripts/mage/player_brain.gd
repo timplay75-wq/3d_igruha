@@ -17,7 +17,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func think(it: Intent, _dt: float) -> void:
 	it.move = Input.get_vector("left", "right", "up", "down")
 	for i in Kit.KEYS.size():
-		if Kit.slots[i] != "shield": it.set(Kit.slots[i], Input.is_action_pressed(Kit.KEYS[i]))
+		if not Kit.slots[i] in ["", "shield"]: it.set(Kit.slots[i], Input.is_action_pressed(Kit.KEYS[i]))
 	it.punch = Input.is_action_pressed("punch")
 	it.dash = _dash; it.shield = _shield; it.potion = _potion
 	_dash = false; _shield = false; _potion = false

@@ -43,6 +43,7 @@ func _ready() -> void:
 		(knight as HammerKnight).swatted.connect(func(at: Vector3) -> void: Sfx.play("guard", at, 2.0, 0.8))
 	if knight is Thief: (knight as Thief).vanished.connect(func() -> void: _here("boom_small", -8.0, 1.5); _here("ice_steam", -4.0, 0.8))
 	if knight.has_signal("loosed"): knight.connect("loosed", func(p: Arrow) -> void:
+		p.caught_fire.connect(func() -> void: Sfx.play("flame_start", p.global_position, -2.0, 1.2))
 		if knight is Archer: _here("bow_shot", 2.0 if p.hard else 0.0, 0.75 if p.hard else 1.0)
 		p.burst.connect(func(at: Vector3, _n: Vector3, m: Fighter) -> void: Sfx.play("fizzle" if p.burnt else "arrow_snap" if p.snapped or p.eaten else "arrow_hit" if m else "arrow_wall", at, 4.0 if p.hard else 0.0, 0.75 if p.hard else 1.0)))
 

@@ -10,6 +10,7 @@ RPG с магией. Пока это прототип боя «Дуэль маг
 
 | Версия | Дата | Что нового | |
 |---|---|---|---|
+| [0.15.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.15.0) | 29.12.2026 | Начало игры в пещере, прежняя игра под кнопкой «Мастерская» | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.14.0...v0.15.0) |
 | [0.14.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.14.0) | 29.12.2026 | Новый враг: гоблин с дубинкой | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.13.1...v0.14.0) |
 | [0.13.1](https://github.com/timplay75-wq/3d_igruha/tree/v0.13.1) | 29.12.2026 | Тяжёлая стрела сильного лучника гасит магию и берёт огонь или лёд | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.13.0...v0.13.1) |
 | [0.13.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.13.0) | 29.12.2026 | До 30 врагов, правки лучника, молотобойца, вора и копейщика | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.12.1...v0.13.0) |

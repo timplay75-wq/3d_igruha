@@ -56,6 +56,7 @@ var awake := false                    ## тренировка: знают с с�
 var clock := 0.0
 var land := Callable()                 ## land(точка героя) -> bool: своя земля этой стражи. Пусто: спрашивает карту
 var sight := 1.0                      ## во сколько раз дальше обычного видит
+var deaf := false                     ## занят своим: на шум и крики не отвлекается, только на удар по себе
 var pastime := Callable()             ## pastime(пост, Intent): чем занят, пока спокоен
 var _by := {}                         ## боец -> его пост
 var _heard := {}                      ## чьи сигналы уже слушаем
@@ -279,6 +280,7 @@ func _walk(it: Intent, g: Guard, near := 0.12) -> bool:
 # ------------------------------------------------------------ слух
 ## Удар или взрыв рядом тоже будит. loud: на сколько метров слышно без стен.
 func noise(at: Vector3, loud: float) -> void:
+	if deaf: return
 	if alarm and not guards.any(func(g: Guard) -> bool: return g.mood == Mood.CALM): return
 	for g in guards:
 		if g.mood != Mood.CALM or not g.who.alive() or not g.who.control: continue

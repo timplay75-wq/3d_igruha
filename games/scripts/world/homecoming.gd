@@ -43,6 +43,8 @@ func _well() -> Vector3: return world().hamlet.global_position
 ## Новая игра: щита снова нет.
 func forget() -> void:
 	given.clear()
+	Story.rebuilt = false
+	if world(): world().settle(false)
 	Kit.slots.assign(Story.START)
 
 ## Ушёл на заставку или начинает заново.

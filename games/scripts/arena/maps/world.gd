@@ -42,7 +42,31 @@ var _day := 0.0
 
 var ward: Ward                        ## купол над лекарем
 
-func calm(_p: Vector3) -> bool: return false
+var hamlet: Hamlet                    ## деревня, разрушенная или отстроенная
+var _own: Array[int] = []             ## сколько препятствий и жителей на карте без деревни
+
+## Ставит деревню: whole отстроенную, иначе разрушенную. Прежняя уходит вместе со своими стенами и жителями.
+func settle(whole: bool) -> void:
+	var lists: Array[Array] = [solids, lows, covers, folk, dummies]
+	if hamlet:
+		if hamlet.whole == whole: return
+		for i in lists.size(): lists[i].resize(_own[i])
+		hamlet.free()
+	else: _own.assign(lists.map(func(q: Array) -> int: return q.size()))
+	hamlet = Hamlet.new()
+	hamlet.whole = whole
+	hamlet.position = v3(HOME)
+	add_child(hamlet)
+	hamlet.lend(self)
+	if _wide == 0: return                                               # карта ещё строится, поле посчитает сама
+	var box := Rect2(Hamlet.BOX.position + HOME, Hamlet.BOX.size).grow(3.0)
+	_survey(Rect2i(Vector2i(((box.position - _box.position) / CELL).floor()), Vector2i((box.size / CELL).ceil())).intersection(_grid.region))
+
+func restart() -> void:
+	super()
+	hamlet.restart()
+
+func calm(p: Vector3) -> bool: return hamlet.calm(p)
 ## Куда смотрят гоблины: в огонь, на лекаря, на тропу.
 func watch(p: Vector3) -> Vector3:
 	if p.x < 30.0: return v3(CAMP)

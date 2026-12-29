@@ -18,6 +18,7 @@ func _measure() -> void:
 	lunge_rest = Balance.HOB_LUNGES
 	heft = Balance.HOB_HEFT
 	hard_share = 0.32
+	mercy = Balance.HOB_OWN
 	wits = 0.6
 
 func hit_radius() -> float: return Balance.HOB_RADIUS

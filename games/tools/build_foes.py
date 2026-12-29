@@ -329,7 +329,7 @@ def goblin(src,out):
 
 def hobgoblin(src,out):
     """хобгоблин: ростом и сложением с человека, кожа темнее, уши и нос короче. Штаны и сапоги, меховая юбка, ремень и наплечник, на макушке чёрный хвост волос, в кулаке дубина с железом"""
-    green,dark,pale=hexc('#4a6236'),hexc('#2f4126'),hexc('#5f7843'); fur,fur_d=hexc('#6d5a48'),hexc('#3a2e26'); hide,hide_d=hexc('#5c3f2c'),hexc('#33231a'); hair=hexc('#1c1a1e'); iron=hexc('#8b9099'); bone=hexc('#e0d5b0')
+    green,dark,pale=hexc('#435530'),hexc('#2b3a22'),hexc('#56693c'); fur,fur_d=hexc('#6d5a48'),hexc('#3a2e26'); hide,hide_d=hexc('#5c3f2c'),hexc('#33231a'); hair=hexc('#1c1a1e'); iron=hexc('#8b9099'); bone=hexc('#e0d5b0')
     ps=[part(src,('Medieval_Legs','Black'),hexc('#3b332f')),part(src,('Medieval_Feet','LightBrown'),hide_d),part(src,('Medieval_Feet','DarkBrown'),hide)]
     def spine(V):
         w=W4(src,len(V)); y=V[:,1]; left=np.ones(len(V))

@@ -926,6 +926,7 @@ const HOB_SWIFT := 0.94
 const HOB_TALL := 1.04
 const HOB_RADIUS := 0.44
 const HOB_HEFT := 1.4
+const HOB_OWN := 0.5                     ## своих дубиной задевает вполсилы
 static var HOB_LUNGES := 2.6             ## бьёт на бегу во столько раз реже, чем рыцарь рвётся
 static var HOB_SPINS := 0.28             ## доля раскруток среди ударов вблизи; 0: не крутится
 const HOB_SPIN_FROM := 3.4               ## с такого расстояния до героя раскручивается заранее и идёт на него

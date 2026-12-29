@@ -165,7 +165,7 @@ func _build() -> void:
 	await press("Точно всё?"); check("второе стирает", tree.cells.is_empty())
 	await press("Отменить"); check("и это отменяется", tree.cells.size() == 5)
 	if out != "": await _show()
-	await press("Назад")
+	await press("Закрыть")
 
 ## Готовое древо: выбрать, взять, отдать, скопировать к себе.
 func _made() -> void:
@@ -184,8 +184,8 @@ func _made() -> void:
 	await shot("made_taken")
 	ReadyTree._read = false; ReadyTree._taken.clear(); ReadyTree.way = ReadyTree.Way.SAME
 	check("после перезапуска помнится", ReadyTree.has("mana_dash") and ReadyTree.dash() == ReadyTree.Way.OWN)
-	await press("выключен"); check("выключен, но не потерян", ReadyTree.has("mana_dash") and ReadyTree.dash() == ReadyTree.Way.OFF)
-	await press("Отдать"); check("отдан", not ReadyTree.has("mana_dash"))
+	ReadyTree.set_passive(0, "mana_dash"); check("снят с места пассивки: не действует, но не потерян", ReadyTree.has("mana_dash") and ReadyTree.dash() == ReadyTree.Way.OFF)
+	await press("Отдать"); check("отдан", not ReadyTree.has("mana_dash") and not ReadyTree.passives.has("mana_dash"))
 	check("своё древо не тронуто", tree.to_json() == mine)
 	await press("Взять за основу"); await frames()
 	check("копия встала рядом со своим", cv.tree == tree and tree.cells.size() == many + 4 and cv.chosen.size() == 4 and not cv.trying)
@@ -193,7 +193,7 @@ func _made() -> void:
 	await press("Отменить"); check("и отменяется", tree.cells.size() == many)
 	await press("Древо Claude"); await key(KEY_ESCAPE); check("Esc закрывает", duel.menu.page == "title")
 	await press("Древо навыков"); await frames(); check("открывается то древо, что смотрел", cv.ready_made)
-	await press("Моё древо"); await press("Назад")
+	await press("Моё древо"); await press("Закрыть")
 func at_made(id: int) -> Vector2: return on_field(cv.to_screen(page.made.cells[id].at))
 
 ## Дерево побольше, только чтобы посмотреть, как оно выглядит.
@@ -247,7 +247,7 @@ func _hero() -> void:
 func _fight() -> void:
 	duel.menu.close(); duel.start(); await get_tree().create_timer(1.8).timeout
 	check("бой идёт", duel.state == Duel.State.FIGHT)
-	for q: Array in [[KEY_K, "tree"], [KEY_I, "hero"]]:
+	for q: Array in [[KEY_K, "tree"], [KEY_N, "hero"], [KEY_I, "hero"], [KEY_M, "chart"]]:
 		await key(q[0]); await frames()
 		check("%s: страница открылась, бой стоит" % q[1], duel.menu.page == q[1] and get_tree().paused)
 		await key(q[0]); await frames()

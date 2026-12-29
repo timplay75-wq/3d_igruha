@@ -28,7 +28,8 @@ const ACTIONS := {
 	use = ["Поговорить", KEY_G, null],
 	rules = ["Настройки боя", KEY_TAB, null],
 	tree = ["Древо навыков", KEY_K, null],
-	hero = ["Персонаж", KEY_I, null],
+	hero = ["Персонаж", KEY_N, KEY_I],
+	chart = ["Карта", KEY_M, null],
 }
 
 var volume := {master = 0.8, sfx = 0.9, music = 0.35}
@@ -172,6 +173,7 @@ func _load() -> void:
 			if ACTIONS[a][1] in _taken_keys(c): set_codes(a, [null, null])
 			continue
 		var v: Variant = c.get_value("keys", a)
+		if a == "hero" and v == [KEY_I, null] and not KEY_N in _taken_keys(c): v = [KEY_N, KEY_I]     # так было до меню на N
 		if v is Array and (v as Array).size() == 2: set_codes(a, v)
 	for b: String in volume: volume[b] = clampf(float(c.get_value("sound", b, volume[b])), 0.0, 1.0)
 	shake = clampf(float(c.get_value("game", "shake", shake)), 0.0, 1.0)

@@ -208,8 +208,8 @@ func _ready() -> void:
 	ok("монет нет", Purse.coins == 0)
 	ok("маны 100", h.mana_max() == 100.0)
 	ok("зелий нет", h.potions == 0)
-	ok("один скилл", Kit.slots.filter(func(q: String) -> bool: return q != "") == ["bolt"])
-	for a: String in ["fireball", "flame", "pillar"]:
+	ok("мана-снаряд и рывок", Kit.slots.filter(func(q: String) -> bool: return q != "") == ["bolt", "dash"])
+	for a: String in ["flame", "pillar", "shield"]:
 		Input.action_press(a)
 		for i in 20: await get_tree().physics_frame
 		Input.action_release(a)
@@ -219,10 +219,11 @@ func _ready() -> void:
 	Input.action_release("bolt")
 	ok("мана-снаряд", h.mana < 100.0)
 	await _walk(duel)
-	for a: String in ["tree", "hero", "rules"]:
+	for a: String in ["tree", "hero", "chart", "rules"]:
 		var e := InputEventAction.new(); e.action = a; e.pressed = true
 		duel._unhandled_input(e)
-	ok("лишние страницы закрыты", not duel.menu.is_open())
+		ok("страница " + a, duel.menu.is_open() == (a != "rules") and duel.menu.page == ("" if a == "rules" else a) and get_tree().paused == duel.menu.is_open())
+		if duel.menu.is_open(): duel.menu.back()
 	duel.pause()
 	ok("пауза", duel.menu.page == "pause")
 	duel.menu._quit_to_title()

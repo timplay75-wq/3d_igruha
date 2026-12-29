@@ -103,11 +103,12 @@ static func _save() -> void:
 	for place: String in worn: c.set_value("worn", place, worn[place])
 	c.save(Story.file("wardrobe"))
 
+## Вторая рука пустует: щитов у героя больше нет, снять старый было бы негде.
 static func _load() -> Dictionary:
 	var out := {look = "guy"}
 	var c := ConfigFile.new()
 	if c.load(Story.file("wardrobe")) != OK or not c.has_section("worn"): return out
 	for place in c.get_section_keys("worn"):
 		var id := str(c.get_value("worn", place))
-		if THINGS.has(id) and THINGS[id].place == place: out[place] = id
+		if THINGS.has(id) and THINGS[id].place == place and place != "left": out[place] = id
 	return out

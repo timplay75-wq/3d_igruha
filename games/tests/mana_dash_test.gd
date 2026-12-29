@@ -4,7 +4,7 @@ extends "res://tests/bench.gd"
 const K := Projectile.Kind
 var way := Vector2(0, -1); var ghosts := 0; var lacks := 0
 func _ready() -> void:
-	ReadyTree._read = true; ReadyTree._taken = ["mana_dash"]; ReadyTree.way = ReadyTree.Way.SAME      # файл игрока не читаем и не трогаем
+	ReadyTree._read = true; ReadyTree._taken = ["mana_dash"]; ReadyTree.passives[0] = "mana_dash"; ReadyTree.way = ReadyTree.Way.SAME      # файл игрока не читаем и не трогаем
 	await open(Kit.FIRE)
 	h.mana_dashed.connect(func() -> void: ghosts += 1); h.no_mana.connect(func(s: int) -> void: if s == -1: lacks += 1)
 	take_hands()
@@ -36,8 +36,8 @@ func _keys() -> void:
 	var b := PlayerBrain.new(); b.camera = duel.camera; h.set_brain(b); await wait(0.1)
 	for q: Array in [["та же клавиша", ReadyTree.Way.SAME, KEY_SPACE, 60.0, 1, true], ["та же, но маны мало: обычный", ReadyTree.Way.SAME, KEY_SPACE, 4.0, 0, true],
 		["своя клавиша, Shift", ReadyTree.Way.OWN, KEY_SHIFT, 60.0, 1, true], ["своя клавиша, а пробел обычный", ReadyTree.Way.OWN, KEY_SPACE, 60.0, 0, true],
-		["та же клавиша, Shift молчит", ReadyTree.Way.SAME, KEY_SHIFT, 60.0, 0, false], ["выключен", ReadyTree.Way.OFF, KEY_SPACE, 60.0, 0, true]]:
-		ReadyTree.way = q[1]; await clean(); h.mana = q[3]
+		["та же клавиша, Shift молчит", ReadyTree.Way.SAME, KEY_SHIFT, 60.0, 0, false], ["снят с места", ReadyTree.Way.SAME, KEY_SPACE, 60.0, 0, true]]:
+		ReadyTree.way = q[1]; ReadyTree.passives[0] = "" if q[0] == "снят с места" else "mana_dash"; await clean(); h.mana = q[3]
 		key(q[2], true); await wait(0.1); key(q[2], false); await wait(0.1)
 		check(q[0], ghosts == q[4] and (h.dash_charges < 2.0) == q[5])
 	ReadyTree.way = ReadyTree.Way.SAME; ReadyTree._taken = []; await clean(); key(KEY_SPACE, true); await wait(0.1); key(KEY_SPACE, false)

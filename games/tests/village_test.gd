@@ -75,7 +75,7 @@ func _ready() -> void:
 	shop._sell(); check("продал за полцены и снял", not Purse.has("helmet") and not Wardrobe.worn.has("head") and Purse.coins == 1000 - Purse.price("helmet") + Purse.back("helmet"))
 	check("торговец: %s, шляп %d" % [Shop.KEEPERS.trader.shelves.keys(), Shop.wares("trader", "head").size()], not Shop.KEEPERS.trader.shelves.has("potions") and Shop.KEEPERS.trader.shelves.size() == 3 and Shop.wares("trader", "head").size() == 6)
 	var sold := []; for q: String in Shop.KEEPERS: for sh: String in Shop.KEEPERS[q].shelves: sold.append_array(Shop.wares(q, sh))
-	check("каждая вещь у кого-то одного: %d" % sold.size(), Wardrobe.THINGS.keys().all(func(id: String) -> bool: return sold.count(id) == (1 if Purse.sold(id) else 0)))
+	check("каждая вещь у кого-то одного, щитов нет: %d" % sold.size(), Wardrobe.THINGS.keys().all(func(id: String) -> bool: return sold.count(id) == (1 if Purse.sold(id) and Wardrobe.THINGS[id].place != "left" else 0)))
 	await tap(KEY_ESCAPE); check("из лавки обратно в разговор", not shop.visible and life._line == "after" and life.talk.visible)
 	await tap(KEY_ESCAPE); check("Esc закончил разговор, меню не выскочило", not life.busy() and not duel.menu.visible)
 	Purse.owned = {hat = true}; Purse.strict = true; check("только купленное: %s" % [Purse.allowed(Wardrobe.of("head"))], str(Purse.allowed(Wardrobe.of("head"))[0]) == "hat" and Purse.allowed(Wardrobe.of("head")).size() == 1 and Purse.allowed(Wardrobe.of("look")).size() == 2); Purse.strict = false

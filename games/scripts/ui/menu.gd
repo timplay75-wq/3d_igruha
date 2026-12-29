@@ -13,6 +13,7 @@ const SCREENS := {
 	magic = ["Магия", "res://scripts/ui/pages/magic_page.gd"],
 	practice = ["Тренировка", "res://scripts/ui/pages/practice_page.gd"],
 	hero = ["Персонаж", "res://scripts/ui/hero_page.gd"],
+	chart = ["Карта", "res://scripts/ui/chart_page.gd"],
 	tree = ["Древо навыков", "res://scripts/ui/tree_page.gd"],
 	rules = ["Правила магии", "res://scripts/ui/pages/rules_page.gd"],
 	place = ["Расстановка", "res://scripts/ui/placement.gd"],
@@ -59,7 +60,8 @@ func _is_prep(id: String) -> bool: return id in TABS or id == "rules"
 func open(id: String) -> void:
 	if id in ["title", "pause"]: _home = id
 	elif not visible: _home = ""
-	if page != id: _before = page if visible else ""
+	# вкладки персонажа листают друг друга, и закрывается сразу всё
+	if page != id and not (visible and page in BookTabs.ALL and id in BookTabs.ALL): _before = page if visible else ""
 	visible = true
 	_wait = {}
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -142,6 +144,7 @@ func _show_whole(own: Control) -> void:
 	own.call("setup", duel)
 	var from := _before
 	for s: String in ["done", "leave"]: if own.has_signal(s): own.connect(s, func() -> void: _return(from))
+	if own.has_signal("turned"): own.connect("turned", open)
 	if own.has_signal("fight"): own.connect("fight", _fight)
 
 func _return(to: String) -> void:
@@ -295,7 +298,7 @@ func _keys() -> void:
 		var l := Look.label(Settings.ACTIONS[a][0], 26, Look.BOLD)
 		l.custom_minimum_size.x = 380
 		g.add_child(l)
-		if a in Kit.KEYS and Kit.slots[Kit.KEYS.find(a)] != "": l.text += ": " + (Kit.SKILLS[Kit.slots[Kit.KEYS.find(a)]][Kit.TITLE] as String).to_lower()
+		if a in Kit.KEYS and Kit.slots[Kit.KEYS.find(a)] != "": l.text += ": " + Kit.name_of(Kit.slots[Kit.KEYS.find(a)]).to_lower()
 		var c := Settings.codes(a)
 		for i in 2:
 			var b := Button.new()
@@ -326,7 +329,7 @@ func _keys() -> void:
 	v.add_child(h)
 
 ## Клавиша того, чего в обычной игре ещё нет. Откроется, вернётся в список.
-func _later(a: String) -> bool: return a in ["rules", "tree", "hero", "use", "mana_dash"] or a == "potion" and duel.hero.potions_max == 0 or a in Kit.KEYS and Kit.slots[Kit.KEYS.find(a)] == ""
+func _later(a: String) -> bool: return a in ["rules"] or a == "mana_dash" and not ReadyTree.has("mana_dash") or a == "potion" and duel.hero.potions_max == 0 or a in Kit.KEYS and Kit.slots[Kit.KEYS.find(a)] == ""
 
 func _options() -> void:
 	var v := Ui.column(760, 16)

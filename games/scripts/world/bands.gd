@@ -112,6 +112,7 @@ func begin(map: OpenWorld) -> void:
 		b.marks.show()
 	for f in team: if not f.died.is_connected(_fell): f.died.connect(_fell)
 	for f in cart.foes: (f as Knight).blow_fell.connect(_struck.bind(f))
+	for f in team: f.show()
 	for f in ambush.foes: f.hide()
 	for f in camp.foes + ambush.foes: f.set("seated", 1.0)
 	# на светлой траве бледный гоблин теряется: там он темнее, чем у костра
@@ -131,7 +132,6 @@ func stop() -> void:
 		b.marks.hide()
 		for f in b.foes:
 			f.set("seated", 0.0)
-			f.show()
 			if (f as Knight).blow_fell.is_connected(_struck): (f as Knight).blow_fell.disconnect(_struck)
 		b.foes.clear()
 

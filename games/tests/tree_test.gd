@@ -1,6 +1,6 @@
 extends Node
 ## Проверка древа и экрана персонажа: мышь и клавиши, как у человека. godot --headless --path . res://tests/tree_test.tscn
-## С экраном и shots=/куда снимает страницы. Настоящее дерево игрока на время проверки откладывается.
+## С экраном и shots=/куда снимает страницы, only=build, made, hero или fight: только эта часть. Настоящее дерево игрока на время проверки откладывается.
 
 var duel: Duel; var ok := 0; var bad := 0; var out := ""; var _at := Vector2.ZERO; var _held := 0
 var page: TreePage:
@@ -51,6 +51,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("shots="): out = a.substr(6)
 	var mine := FileAccess.get_file_as_string(SkillTree.PATH) if FileAccess.file_exists(SkillTree.PATH) else ""
 	DirAccess.remove_absolute(SkillTree.PATH)
+	var got := FileAccess.get_file_as_string(ReadyTree.PATH) if FileAccess.file_exists(ReadyTree.PATH) else ""
+	DirAccess.remove_absolute(ReadyTree.PATH)
 	Settings.reset_keys(false); Settings.map = "arena"
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
@@ -60,12 +62,14 @@ func _ready() -> void:
 	await shot("title")
 	if out != "": duel.menu.open("keys"); await shot("keys"); duel.menu.open("title"); await frames()
 	get_viewport().disable_3d = true                                  # страницы непрозрачные, а поле боя под ними рисуется долго
+	var only := ""
+	for a in OS.get_cmdline_user_args(): if a.begins_with("only="): only = a.substr(5)
 	_data()
-	await _build()
-	await _hero()
-	await _fight()
+	for part: String in ["build", "made", "hero", "fight"]: if only in ["", part]: await call("_" + part)
 	DirAccess.remove_absolute(SkillTree.PATH)
 	if mine != "": FileAccess.open(SkillTree.PATH, FileAccess.WRITE).store_string(mine)
+	DirAccess.remove_absolute(ReadyTree.PATH)
+	if got != "": FileAccess.open(ReadyTree.PATH, FileAccess.WRITE).store_string(got)
 	print("итог: да %d, нет %d" % [ok, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -162,6 +166,35 @@ func _build() -> void:
 	await press("Отменить"); check("и это отменяется", tree.cells.size() == 5)
 	if out != "": await _show()
 	await press("Назад")
+
+## Готовое древо: выбрать, взять, отдать, скопировать к себе.
+func _made() -> void:
+	await press("Древо навыков"); await frames()
+	var mine := tree.to_json(); var many := tree.cells.size()
+	await press("Древо Claude"); await frames()
+	check("открылось готовое: мана и три ветки от неё", cv.tree == page.made and page.made.links == [Vector2i(1, 2), Vector2i(1, 3), Vector2i(1, 4)] and page._shown == 1)
+	await shot("made_root")
+	await click(at_made(2)); check("щелчок выбирает, а не отдаёт", page._shown == 2 and page.made.taken.has(2))
+	await drag(at_made(2), at_made(2) + Vector2(90, 0)); await key(KEY_DELETE); await key(KEY_Z, true)
+	check("переставить и удалить нельзя", page.made.cells.size() == 4 and page.made.cells[2].at == ReadyTree.CELLS.bolt.at * SkillTree.GRID)
+	cv.fit(); await click(at_made(4)); check("мана-рывок ещё не взят", not ReadyTree.has("mana_dash") and ReadyTree.dash() == ReadyTree.Way.OFF)
+	await shot("made_dash")
+	await press("Взять"); check("взят, и действует сразу", ReadyTree.has("mana_dash") and ReadyTree.dash() == ReadyTree.Way.SAME)
+	await press("своя"); check("своя клавиша", ReadyTree.dash() == ReadyTree.Way.OWN)
+	await shot("made_taken")
+	ReadyTree._read = false; ReadyTree._taken.clear(); ReadyTree.way = ReadyTree.Way.SAME
+	check("после перезапуска помнится", ReadyTree.has("mana_dash") and ReadyTree.dash() == ReadyTree.Way.OWN)
+	await press("выключен"); check("выключен, но не потерян", ReadyTree.has("mana_dash") and ReadyTree.dash() == ReadyTree.Way.OFF)
+	await press("Отдать"); check("отдан", not ReadyTree.has("mana_dash"))
+	check("своё древо не тронуто", tree.to_json() == mine)
+	await press("Взять за основу"); await frames()
+	check("копия встала рядом со своим", cv.tree == tree and tree.cells.size() == many + 4 and cv.chosen.size() == 4 and not cv.trying)
+	await shot("made_copy")
+	await press("Отменить"); check("и отменяется", tree.cells.size() == many)
+	await press("Древо Claude"); await key(KEY_ESCAPE); check("Esc закрывает", duel.menu.page == "title")
+	await press("Древо навыков"); await frames(); check("открывается то древо, что смотрел", cv.ready_made)
+	await press("Моё древо"); await press("Назад")
+func at_made(id: int) -> Vector2: return on_field(cv.to_screen(page.made.cells[id].at))
 
 ## Дерево побольше, только чтобы посмотреть, как оно выглядит.
 func _show() -> void:

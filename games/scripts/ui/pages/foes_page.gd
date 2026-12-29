@@ -2,6 +2,7 @@ extends Page
 ## Противники: кто выйдет, сколько их, как они себя ведут. Всё меняется сразу, на заставке враги тут же перестраиваются.
 
 const COLORS: Array[Color] = [Look.FIRE, Look.WIND, Look.MANA_FOE, Look.ICE, Color(0.45, 0.78, 0.95)]      ## цвет мага по его стихии
+const QUICK := [0, 1, 2, 3, 5, 10, 20]        ## сколько позвать одним нажатием
 static var _at := 0                   ## какого из магов сейчас настраиваем
 
 func build() -> void:
@@ -47,7 +48,9 @@ func _changed() -> void:
 # ------------------------------------------------------------ маги
 func _mages(v: Control) -> void:
 	v.add_child(Ui.head("Маги"))
-	var h := Ui.line(8)
+	var h := GridContainer.new()
+	h.columns = 6
+	for d: String in ["h", "v"]: h.add_theme_constant_override(d + "_separation", 8)
 	v.add_child(h)
 	for i in Roster.MAGES: h.add_child(_mage(i))
 	v.add_child(Ui.gap(2))
@@ -135,14 +138,37 @@ func _mage(i: int) -> Control:
 		Ui.tint(plate, COLORS[q.school % COLORS.size()], i == _at, 0.30 if i == _at else 0.10))
 	return plate
 
+## Точное число: меньше, сколько сейчас, больше.
+func _exact(id: String, set_: Callable) -> Control:
+	var h := Ui.line(4)
+	var less := _one("−", func() -> void: set_.call(Roster.count(id) - 1))
+	var n := Look.label("", 23, Look.BOLD, Color.WHITE)
+	n.custom_minimum_size.x = 40
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var more := _one("+", func() -> void: set_.call(Roster.count(id) + 1))
+	for c: Control in [Ui.gap(0), less, n, more]: h.add_child(c)
+	watch(func() -> void:
+		n.text = str(Roster.count(id))
+		less.disabled = Roster.count(id) == 0
+		more.disabled = Roster.room(id) <= 0)
+	return h
+
+func _one(text: String, on: Callable) -> Button:
+	var b := Ui.button(text, on, Vector2(44, 40))
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 21)
+	Ui.paint(b, false)
+	return b
+
 # ------------------------------------------------------------ рыцари, лучники и все, у кого нет магии
 func _men(v: Control) -> void:
 	v.add_child(Ui.head("Рыцари, лучники и воры"))
-	var cells: Array = range(Roster.EACH + 1).map(func(n: int) -> String: return str(n))
 	for id: String in Foes.LIST:
-		var row := choice(Foes.LIST[id].title, cells, func() -> int: return Roster.count(id), func(n: int) -> void:
-			Roster.set_count(id, n)
-			_changed(), -1, 230, func() -> int: return Roster.count(id) + Roster.room(id))
+		var set_ := func(n: int) -> void: Roster.set_count(id, n); _changed()
+		var row := choice(Foes.LIST[id].title, QUICK.map(func(n: int) -> String: return str(n)), func() -> int: return QUICK.find(Roster.count(id)),
+			func(i: int) -> void: set_.call(QUICK[i]), -1, 230, func() -> int: return QUICK.filter(func(n: int) -> bool: return n <= Roster.count(id) + Roster.room(id)).size() - 1)
+		row.add_child(_exact(id, set_))
 		row.tooltip_text = Foes.LIST[id].note
 		row.mouse_filter = Control.MOUSE_FILTER_PASS
 		v.add_child(row)

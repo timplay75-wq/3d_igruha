@@ -1,6 +1,6 @@
 class_name MarksmanBrain
 extends ArcherBrain
-## Голова сильного лучника: выбирает выстрел, а вплотную отскакивает назад и стреляет с места. К стене прижат: отскочить некуда.
+## Голова сильного лучника: чаще всего копит тяжёлую стрелу, а от подошедшего уходит кувырком и стреляет с места. Зажат в угол: деться некуда.
 
 var _want := Knight.Act.SHOT
 var _breaks := false                  ## увидит щит: возьмёт тяжёлую стрелу
@@ -13,7 +13,7 @@ func join(s: Squad) -> void:
 
 func _choose() -> void:
 	var k := _rng.randf()
-	_want = Knight.Act.SHOT if k < 0.45 else Knight.Act.FAN if k < 0.75 else Knight.Act.PIERCE
+	_want = Knight.Act.PIERCE if k < Balance.MARKSMAN_HEAVY else Knight.Act.FAN if k < Balance.MARKSMAN_HEAVY + 0.25 else Knight.Act.SHOT
 	_breaks = _rng.randf() < 0.7
 
 func _shot() -> Knight.Act:
@@ -45,9 +45,9 @@ func think(it: Intent, dt: float) -> void:
 ## Куда отскочить: прямо от героя или чуть вбок. Ноль: сзади стена или обрыв.
 func _back() -> Vector3:
 	var away := -_off().normalized()
-	for a: float in [0.0, 0.45, -0.45, 0.9, -0.9]:
+	for a: float in [0.0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35]:
 		var dir := away.rotated(Vector3.UP, a * _side)
-		if Place.now.room(me, dir, Balance.HOP_FAR + 0.4) >= Balance.HOP_FAR + 0.2 and Place.now.over(_flat(me.global_position) + dir * Balance.HOP_FAR, 0.4) <= 0.0 and not FieldSense.bad(me, _flat(me.global_position) + dir * Balance.HOP_FAR, 0.2): return dir
+		if Place.now.room(me, dir, me.hop_far + 0.4) >= me.hop_far + 0.2 and Place.now.over(_flat(me.global_position) + dir * me.hop_far, 0.4) <= 0.0 and not FieldSense.bad(me, _flat(me.global_position) + dir * me.hop_far, 0.2): return dir
 	return Vector3.ZERO
 
 ## Веер шире одной стрелы: своих проверяет на всех трёх путях.

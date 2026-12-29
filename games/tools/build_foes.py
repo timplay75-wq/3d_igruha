@@ -178,8 +178,19 @@ def kettle(src,brim,rim):
     ring=lambda y,r:[[r*math.sin(t),y-0.012*math.cos(2*t),0.050+r*1.04*math.cos(t)] for t in np.linspace(0,2*math.pi,18,endpoint=False)]
     return [ring_part(src,[ring(1.800,.128),ring(1.758,.262)],one(src,'Head'),brim),ring_part(src,[ring(1.758,.262),ring(1.744,.250)],one(src,'Head'),rim),ring_part(src,[ring(1.744,.250),ring(1.770,.128)],one(src,'Head'),bk.IRON)]
 
+def lance(src,main,gold,light):
+    """турнирное копьё в правом кулаке: толстый конус в косую полоску, чашка перед рукой, противовес сзади"""
+    k=src.pos('Middle2.R'); f=np.array([k[0]+0.024,k[1]-0.033,(src.pos('Index2.R')[2]+src.pos('Pinky2.R')[2])/2]); at=lambda z:f+[0,0,z]; B='Wrist.R'
+    ps=[tube(src,[at(-0.62),at(-0.58),at(-0.20),at(-0.12)],[.020,.060,.056,.030],B,bk.LEATHER,8),tube(src,[at(-0.13),at(0.13)],[.026,.026],B,bk.IRON,6)]
+    ps+=[tube(src,[at(0.10),at(0.13),at(0.20)],[.050,.215,.235],B,gold,12),tube(src,[at(0.20),at(0.185),at(0.19)],[.235,.200,.080],B,bk.STEEL_D,12)]
+    n=9; r=lambda z:0.120-0.095*((z-0.19)/1.76)
+    for i in range(n):
+        a,b=0.19+1.76*i/n,0.19+1.76*(i+1)/n; ps.append(tube(src,[at(a),at(b)],[r(a),r(b)],B,main if i%2==0 else light,9))
+    ps+=[tube(src,[at(1.93),at(1.97)],[.040,.040],B,gold,8),tube(src,[at(1.96),at(2.00),at(2.20)],[.030,.036,.003],B,bk.BLADE,6)]
+    return ps
+
 def spearman(src,out,strong=False):
-    """копейщик: зелёно-синяя накидка, шлем с полями, щит того же цвета. Сильный: чернёная сталь с золотом, султан на шлеме, вымпел на копье"""
+    """копейщик: зелёно-синяя накидка, шлем с полями, щит того же цвета. Сильный: чернёная сталь с золотом, султан на шлеме, турнирное копьё"""
     if strong: bk.STEEL,bk.STEEL_D,bk.IRON=hexc('#565c68'),hexc('#343943'),hexc('#262a31')
     else: bk.STEEL,bk.STEEL_D,bk.IRON=hexc('#8f97a0'),hexc('#565d67'),hexc('#3b4049')
     teal,teal_d=(hexc('#1f5a5c'),hexc('#0f2f33')) if strong else (hexc('#3d8280'),hexc('#1f4648')); gold=hexc('#a07432'); white=hexc('#d8d2c0'); mark=gold if strong else white
@@ -194,10 +205,8 @@ def spearman(src,out,strong=False):
     if strong:
         for a in(-0.35,0,0.35): ps.append(tube(src,[[0.02*a,1.89,0.02],[0.10*a,2.02,-0.04],[0.26*a,2.04,-0.17],[0.34*a,1.93,-0.30]],[.014,.036,.040,.003],'Head',teal if a else white,5,squash=0.5))
     ps+=shield(src,teal,gold if strong else bk.STEEL,mark)
-    pole=[weapon(src,'spear','R',(1.55,1.06,1.55))]
-    if strong:                                                                     # вымпел под наконечником
-        c=src.pos('Wrist.R'); k=src.pos('Middle2.R'); f=np.array([k[0]+0.024,k[1]-0.033,(src.pos('Index2.R')[2]+src.pos('Pinky2.R')[2])/2])
-        pole.append(ring_part(src,[[f+[0.0,0.0,1.17],f+[0.0,0.0,1.00]],[f+[0.03,-0.14,1.15],f+[0.03,-0.13,1.00]],[f+[0.0,-0.30,1.09],f+[0.0,-0.29,1.05]]],one(src,'Wrist.R'),hexc('#c23a2c'),False))
+    if not strong: pole=[weapon(src,'spear','R',(1.55,1.06,1.55))]
+    else: pole=lance(src,teal,gold,white)
     write_glb(out,src,[merge('spearman',ps,True)],ANIMS,[merge('Spear',pole,True)])
 
 def hammerer(src,out):

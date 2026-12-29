@@ -56,7 +56,7 @@ func open_up(_on: bool) -> void: pass
 
 ## Ближайшее к p место, где можно стоять и никто из уже расставленных не мешает. Не у самого края: соседи чуть толкаются.
 func beside(p: Vector3, taken: Array[Vector3] = []) -> Vector3:
-	for ring in 22:
+	for ring in 60:                                                   # толпа на маленькой карте расходится далеко
 		for i in maxi(1, ring * 6):
 			var q := flat(p) + Vector3.BACK.rotated(Vector3.UP, TAU * i / maxi(1, ring * 6)) * 0.45 * ring
 			if fits(q) and over(q, 0.2) <= 0.0 and taken.all(func(t: Vector3) -> bool: return t.distance_to(q) > 1.0): return q
@@ -129,11 +129,10 @@ func posts(crew: Array[Dictionary]) -> Array[Vector3]:
 			var p := spot(m - 1, mages, true) if mage else spot(k - 1, crew.size() - mages, false)
 			var away := flat(p - hero_at).normalized()
 			if posted:
-				# на посту уже стоит тот, кого поставили руками: встаём рядом
-				if own.any(func(t: Vector3) -> bool: return t.distance_to(p) < 1.0):
-					var busy := out.duplicate()
-					busy.append_array(own)
-					p = beside(p, busy)
+				# место занято, своими или тем, кого поставили руками: встаём рядом
+				var busy := out.duplicate()
+				busy.append_array(own)
+				if not fits(p) or busy.any(func(t: Vector3) -> bool: return t.distance_to(p) < 0.9): p = beside(p, busy)
 				out.append(p)
 				continue
 			# маг за спинами рыцарей, лучник за спинами мечников

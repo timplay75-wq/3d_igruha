@@ -1,8 +1,10 @@
 class_name HammerVisual
 extends HeavyVisual
-## Молотобоец: молот на плече, широкий размах с двух рук. Перед ударом в землю под ним заполняется круг: отсюда и пойдёт волна.
+## Молотобоец: молот несёт двумя руками перед собой, широкий размах тоже с двух рук. Перед ударом в землю под ним заполняется круг: отсюда и пойдёт волна.
 
 const MARK_AT := 0.25                 ## с этого мига замаха виден круг
+
+const CARRY := 0.46                   ## на столько выше правой держит левая рука, когда не бьёт
 
 var _mark := MeshInstance3D.new()
 var _mark_mat: ShaderMaterial
@@ -35,3 +37,18 @@ func _process(dt: float) -> void:
 func _on_fell(a: Knight.Act) -> void:
 	if a == Knight.Act.CHOP: Fx.chop(knight, Balance.QUAKE_AHEAD + 0.35, knight.blow(a).lasts * 0.5)
 	else: super(a)
+
+## Идёт или стоит: молот наискось перед грудью, правая у конца рукояти, левая ближе к бойку.
+func _ready_pose() -> Frame_:
+	var go := clampf(who.velocity.length() / Balance.SPEED, 0.0, 1.0) if who and who.alive() else 0.0
+	var hand := Vector3(-0.25, 0.94 + 0.012 * sin(_t * 1.8), 0.27)
+	var shaft := Vector3(0.62, 0.70, 0.24 - 0.10 * go).normalized()
+	return Frame_.new(0.0, hand, shaft, -0.06, 0.06 + 0.06 * go, hand + shaft * CARRY)
+
+func _arms(dt: float) -> void:
+	super(dt)
+	if knight.striking() or knight.act == Knight.Act.STAGGER or not knight.alive(): return
+	var l := pose.left
+	l.pos = _now.hand + _now.blade * CARRY
+	_hold(l, _now.blade, l.pos - Vector3(0.153, 1.43, 0.06).rotated(Vector3.UP, pose.twist))
+	l.curl = 0.92

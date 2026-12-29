@@ -21,6 +21,7 @@ static var hurry := false             ## съёмка для проверок: �
 @onready var hud: Hud = $Interface/Hud
 @onready var menu: Menu = $Interface/Menu
 
+var _rate := Engine.physics_ticks_per_second   ## шагов в секунду в обычном бою
 var arena: Place
 var state := State.TITLE
 var crew: Array[Dictionary] = []      ## список врагов этого боя, выбранный на следующий лежит в Roster.list
@@ -193,6 +194,8 @@ func _brief(f: Fighter) -> void:
 ## Выводит на поле тех, кто в списке, и прячет остальных.
 func _muster() -> void:
 	crew.assign([] if visiting else Roster.list.duplicate(true))
+	# толпа при полной частоте тормозила бы, а между шагами движок сглаживает сам
+	Engine.physics_ticks_per_second = mini(_rate, 60) if crew.size() > Roster.CROWD else _rate
 	team.clear()
 	mages.clear()
 	knights.clear()
@@ -249,7 +252,7 @@ func parade() -> void:
 		# маги в середине, рыцари вокруг них, дальние ряды левее и правее
 		var at := Vector3(0.1, 0, -2.3)
 		if team[i] is Mage:
-			if m > 0: at = Vector3([0, -2.2, 2.4, -4.4, 4.7, -6.4][m], 0, -2.7 - 0.5 * m)
+			if m > 0: at = Vector3([0, -2.2, 2.4, -4.4, 4.7, -6.4][m % 6], 0, -2.7 - 0.5 * m)
 			m += 1
 		else:
 			var side := 1.0 if k % 2 == 0 else -1.0

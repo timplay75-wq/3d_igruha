@@ -170,6 +170,7 @@ func _go(it: Intent, a: Knight.Act) -> void:
 	it.chop = a == Knight.Act.CHOP
 	it.bash = a == Knight.Act.BASH
 	it.lunge = a == Knight.Act.LUNGE
+	it.flurry = a == Knight.Act.FLURRY
 	squad.strikes(me, a)
 	_ready_at = INF
 	blows += 1
@@ -412,8 +413,8 @@ func _hop(it: Intent) -> bool:
 	var out := Vector3.ZERO
 	for i in DIRS:
 		var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / DIRS)
-		var to := at + dir * Balance.HOP_FAR
-		if Place.now.room(me, dir, Balance.HOP_FAR + 0.4) < Balance.HOP_FAR + 0.2 or Place.now.over(to, 0.4) > 0.0: continue
+		var to := at + dir * me.hop_far
+		if Place.now.room(me, dir, me.hop_far + 0.4) < me.hop_far + 0.2 or Place.now.over(to, 0.4) > 0.0: continue
 		var s := _danger(Vector3.ZERO, to) + (0.3 if _off().dot(dir) > 0.0 and me is Archer else 0.0)
 		for q in Combat.fighters(me): if q != me and q.alive() and _flat(q.global_position).distance_to(to) < 0.9: s += 1.0
 		if s < best: best = s; out = dir

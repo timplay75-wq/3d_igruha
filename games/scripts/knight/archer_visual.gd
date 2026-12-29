@@ -9,6 +9,7 @@ const LINE_AT := 0.34                 ## а с этого видна линия
 var _string: Array[MeshInstance3D] = []
 var _arrow: Node3D
 var _lines: Array[AimLine] = []       ## обычно видна одна, на веере три
+var _nock_at := Vector3.ZERO          ## где пальцы держат стрелу
 var _twang := 9.0                     ## сколько прошло с выстрела: тетива дрожит
 
 func _ready() -> void:
@@ -51,6 +52,9 @@ func _frames(a: Knight.Act) -> Array[Frame_]:
 		Frame_.new(w + 0.22, Vector3(-0.28, 1.46, -0.10), Vector3.BACK, -0.95, -0.04, Vector3(0.08, 1.40, 0.62)),
 		_home(b.time)]
 
+## Стрелу на тетиве рисует он сам, а не наследник.
+func _lays_arrow() -> bool: return true
+
 func _aiming() -> bool: return knight.aiming() and knight.winding()
 
 func _arms(dt: float) -> void:
@@ -88,11 +92,12 @@ func _bow() -> void:
 		var way: Vector3 = ends[i] - at
 		_string[i].visible = live
 		_string[i].transform = Transform3D(CastPose._frame(way, Vector3.UP) * Basis(Vector3.BACK, -PI * 0.5) * Basis.from_scale(Vector3(1, way.length(), 1)), at + way * 0.5)
-	_arrow.visible = live and _aiming() and t > 0.20
+	_arrow.visible = live and _aiming() and t > 0.20 and _lays_arrow()
+	_nock_at = nock
 	if _arrow.visible:
 		var grip: Vector3 = l.turned.origin + l.dir.normalized() * 0.105 + Vector3.UP * 0.03
 		var way := (grip - nock).normalized() if held else Vector3(0.25, 0.45, 0.85).normalized()
-		_arrow.transform = Transform3D(Basis.looking_at(way) * Basis.from_scale(Vector3(2.2, 2.2, 1.0) if knight.act == Knight.Act.PIERCE else Vector3.ONE), nock + way * FoeFx.ARROW_LONG * 0.5)
+		_arrow.transform = Transform3D(Basis.looking_at(way), nock + way * FoeFx.ARROW_LONG * 0.5)
 	for i in 3:
 		if i == 0 or knight.act == Knight.Act.FAN: _lines[i].aim(knight, LINE_AT, [0, -1, 1][i] * knight.blow(knight.act).spread if knight.act == Knight.Act.FAN else 0.0, 2.2 if knight.act == Knight.Act.PIERCE else 1.0)
 		else: _lines[i].visible = false

@@ -254,14 +254,33 @@ func _hammer_swat() -> Dictionary:
 	_on((men[0] as HammerKnight).swatted, 1)
 	return {after = 0.03, draw = 0.6}.merged(_side(5.6))
 func _strong_fan() -> Dictionary: _does("marksman", 7.0, "fan", 0.12); return {after = 0.12, draw = 0.5}.merged(_over())
-func _strong_heavy() -> Dictionary: _does("marksman", 7.0, "pierce", 0.0); return {at = 1.55, draw = 0.9}.merged(_over())
+func _strong_heavy() -> Dictionary: _does("marksman", 7.0, "pierce", 0.0); return {at = 2.25, draw = 0.9}.merged(_over())
+## Тяжёлая стрела вблизи: только начал тянуть, половина, вот-вот выстрелит.
+func _charge_at(at: float) -> Dictionary: _does("marksman", 7.0, "pierce", 0.0); return {at = at, draw = 0.5}.merged(_near(men[0], men[0].yaw, 50.0, 4.0, 1.8, 1.15))
+func _charge_1() -> Dictionary: return _charge_at(0.80)
+func _charge_2() -> Dictionary: return _charge_at(1.45)
+func _charge_3() -> Dictionary: return _charge_at(2.25)
+func _roll_at(at: float) -> Dictionary:
+	_duel_with("marksman", 2.4, Callable(), func(it: Intent, _k: Knight) -> void: it.hop = t > 0.30 and t < 0.42; it.shot = t > 0.45 and t < 1.0; it.move = Vector2(0, -1))
+	return {at = at, draw = 0.2, eye = Vector3(-7.6, 2.4, 1.5), to = Vector3(0, 0.9, -0.2), fov = 40.0}
+func _roll_1() -> Dictionary: return _roll_at(0.40)
+func _roll_2() -> Dictionary: return _roll_at(0.52)
+func _roll_3() -> Dictionary: return _roll_at(0.62)
+func _roll_4() -> Dictionary: return _roll_at(1.24)
+func _lance_1() -> Dictionary: return _does("spear_strong", 2.8, "flurry", 0.05, -5.2)
+func _lance_2() -> Dictionary: _does("spear_strong", 2.8, "flurry", 0.0); return {at = 0.05 + 0.36 + 0.10, draw = 0.2}.merged(_side(-5.2))
+func _lance_run() -> Dictionary: return _does("spear_strong", 8.0, "lunge", 0.20, 7.4)
+func _lance_walk() -> Dictionary: _walks("spear_strong"); return {at = 0.45, draw = 0.2}.merged(_near(men[0], 0.0, -50.0, 5.4, 1.8))
+func _hammer_walk() -> Dictionary: _walks("hammer"); return {at = 0.45, draw = 0.2}.merged(_near(men[0], 0.0, 40.0, 5.6, 2.0))
+func _hammer_game() -> Dictionary: _walks("hammer"); return {at = 1.0, draw = 0.2, zoom = 1.0}
+func _walks(kind: String) -> void: _duel_with(kind, 8.0, Callable(), func(it: Intent, _k: Knight) -> void: it.move = Vector2(0, 0.55))
 func _strong_flies() -> Dictionary: _does("marksman", 7.0, "pierce", 0.09); return {after = 0.09, draw = 1.2}.merged(_over())
 func _thief_stab() -> Dictionary: return _does("thief", 1.3, "swing", 0.05, -3.6)
 func _thief_smoke() -> Dictionary:
 	_does("thief_strong", 3.4, "smoke", 0.0)
 	(men[0] as Thief).smoke_in = 0.0
 	_on((men[0] as Thief).vanished)
-	return {after = 0.45, draw = 0.1}.merged(_side(5.0))
+	return {after = 0.9, draw = 0.1}.merged(_side(-6.0, 2.2))
 func _thief_ghost() -> Dictionary:
 	_duel_with("thief_strong", 5.0, Callable(), func(it: Intent, k: Knight) -> void: it.smoke = t > 0.05 and t < 0.2; it.move = Vector2(1, 0.4) if (k as Thief).unseen() else Vector2.ZERO)
 	(men[0] as Thief).smoke_in = 0.0

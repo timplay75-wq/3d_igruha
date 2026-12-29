@@ -165,7 +165,7 @@ func _recruit(kind: String) -> Fighter:
 		squad.count(f as Knight)
 	_brief(f)
 	score.watch(f)
-	f.died.connect(func(_h: Hit) -> void: if team.all(func(q: Fighter) -> bool: return not q.alive()): Fx.moment(f.global_position, 0.10, 0.8, true); _finish(State.WON))
+	f.died.connect(func(_h: Hit) -> void: if not Story.on and team.all(func(q: Fighter) -> bool: return not q.alive()): Fx.moment(f.global_position, 0.10, 0.8, true); _finish(State.WON))
 	f.died.connect(func(_h: Hit) -> void: _pay(f))
 	f.hurt.connect(func(h: Hit, _d: float) -> void: if h.full and h.source == hero: Fx.full_hit(f.global_position))
 	# раскол разбил лёд на враге, а удар героя сломал чужой щит
@@ -194,9 +194,9 @@ func _brief(f: Fighter) -> void:
 		(f.brain as KnightBrain).covers = arena.covers
 		(f.brain as KnightBrain).view = _unseen
 
-## Выводит на поле тех, кто в списке, и прячет остальных.
-func _muster() -> void:
-	crew.assign([] if visiting or Story.on else Roster.list.duplicate(true))
+## Выводит на поле тех, кто в списке, и прячет остальных. bare: на заставке обычной игры врагов нет.
+func _muster(bare := false) -> void:
+	crew.assign([] if visiting or Story.on and bare else journey.bands.crew() if Story.on else Roster.list.duplicate(true))
 	# толпа при полной частоте тормозила бы, а между шагами движок сглаживает сам
 	Engine.physics_ticks_per_second = mini(_rate, 60) if crew.size() > Roster.CROWD else _rate
 	team.clear()
@@ -217,7 +217,7 @@ func _muster() -> void:
 
 ## На сколько метров точка за краем экрана. Кого не видно под крышей, тот тоже за краем.
 func _unseen(p: Vector3) -> float: return maxf(camera.outside(p), 3.0 if arena.hidden(p) else 0.0)
-func shown(m: Fighter) -> bool: return not arena.hidden(m.global_position) and not (siege.on and siege.garrison.calm(m))
+func shown(m: Fighter) -> bool: return not arena.hidden(m.global_position) and not (siege.on and siege.garrison.calm(m)) and not journey.bands.calm(m)
 
 func ai(m: Mage = foe) -> AIBrain: return m.brain as AIBrain
 ## Каким выбран i-й враг и какие у него в этом бою скиллы.
@@ -244,7 +244,7 @@ func parade() -> void:
 	if state != State.TITLE: return
 	_build_map()
 	siege.garrison.stop()
-	_muster()
+	_muster(true)
 	var o := arena.show_at
 	hero.reset(o + Vector3(0.3, 0, 2.2), o + Vector3(0, 0, -5))
 	var m := 0
@@ -355,7 +355,7 @@ func _place() -> void:
 		if not m.brain is AIBrain: continue
 		ai(m).restart()
 		if training: m.set_mode(foe_mode)                              # reset режим погасил
-	squad.gather(knights.duplicate(), hero, mages)
+	if not Story.on: squad.gather(knights.duplicate(), hero, mages)
 	siege.begin()
 	village.begin()
 
@@ -468,6 +468,7 @@ func visit() -> void:
 func play(fresh := true) -> void:
 	training = false
 	visiting = false
+	if fresh: journey.forget()
 	_begin()
 	_go()
 	journey.begin(fresh)

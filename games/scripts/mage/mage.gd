@@ -103,7 +103,7 @@ func equip() -> void:
 func suit_up() -> void:
 	gear = Gear.of(Wardrobe.worn) if Balance.GEAR else Gear.new()
 	hp_max = Balance.HP + gear.hp
-	potions_max = (0 if Story.on and is_player else Balance.POTIONS) + int(gear.potions) + Purse.flasks
+	potions_max = (Story.potions if Story.on and is_player else Balance.POTIONS) + int(gear.potions) + Purse.flasks
 	hp = minf(hp, hp_max); mana = minf(mana, mana_max()); potions = mini(potions, potions_max); dash_charges = minf(dash_charges, dash_max())
 
 func mana_max() -> float: return Balance.MANA + gear.mana

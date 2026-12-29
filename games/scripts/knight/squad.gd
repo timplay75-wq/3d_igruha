@@ -208,11 +208,9 @@ func _off(k: Knight) -> Vector3:
 	return Vector3(v.x, 0, v.z)
 
 ## Кто уже стоит на посту, того не меняют на соседа, который на шаг ближе. А со щитом прикрывать лучше всего.
-## К шаману на пост охотнее идут раненые: там он их и подлечит. А кто в ярости, того с поста отпускают первым.
+## Кто в ярости, того с поста у шамана отпускают первым.
 func _cost(k: Knight, post: Vector3, m: Mage) -> float:
-	var kin := 0.0
-	if m is GoblinShaman: kin = (2.0 if k.raging() else 0.0) - (5.0 if k.hp < k.hp_max * 0.6 and (m as GoblinShaman).can_heal() else 0.0)
-	return kin + k.global_position.distance_to(post) - (2.0 if head(k).role == KnightBrain.Role.GUARD else 0.0) - (4.0 if k is ShieldKnight else 0.0)
+	return (2.0 if m is GoblinShaman and k.raging() else 0.0) + k.global_position.distance_to(post) - (2.0 if head(k).role == KnightBrain.Role.GUARD else 0.0) - (4.0 if k is ShieldKnight else 0.0)
 
 func _eager(k: Knight, waiting: bool) -> float:
 	var h := head(k)
@@ -220,6 +218,7 @@ func _eager(k: Knight, waiting: bool) -> float:
 	if k.striking(): return 99.0                                      # начатый удар не отбирают
 	# раненого подменяет тот, кто целее
 	if waiting and Balance.KNIGHT_TEAM and k.hp < k.hp_max * 0.35: e -= 3.0
+	if h.called != Vector3.INF: e -= 8.0                              # ушёл лечиться: его место в драке займёт другой
 	if h.ready_to_hit(): e += 2.5
 	if k.raging(): e += 3.0
 	if h.role != KnightBrain.Role.PRESS: return e + minf(h.role_time, 6.0) * 0.5
@@ -249,6 +248,15 @@ func guard_post(m: Mage, i: int) -> Vector3:
 	if not _charges(m): step = 1.15
 	elif m.charge < 0.8: step = 0.15 if _guards(m) < 2 else 0.6 if i < 2 else 1.4
 	return m.global_position + way * minf(1.7, to.length() * 0.5) + side * step
+
+## Шаман собирает круг и ждёт в него этого гоблина: куда встать. INF: не зовёт. Кто уже внутри, стоит где стоял.
+func call_of(k: Knight) -> Vector3:
+	if k.striking() or head(k).role == KnightBrain.Role.GUARD and head(k).ward is GoblinShaman: return Vector3.INF
+	for m in mages:
+		if not m is GoblinShaman or not m.alive() or not (m as GoblinShaman).calls(k, head(k).role == KnightBrain.Role.PRESS and not k is Archer): continue
+		var off := Place.flat(k.global_position - m.global_position)
+		return Place.now.hold(Place.flat(m.global_position) + off.limit_length(Balance.SHAMAN_CIRCLE * 0.65))
+	return Vector3.INF
 
 ## Гоблины вокруг шамана стоят плотно, плечом к плечу между ним и героем. Огонь вот-вот вылетит: расступаются, но не убегают.
 func _close_in(m: GoblinShaman, i: int, way: Vector3, side: Vector3, far: float) -> Vector3:

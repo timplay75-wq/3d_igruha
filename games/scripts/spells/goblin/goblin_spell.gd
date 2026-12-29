@@ -11,7 +11,8 @@ func lifts() -> float: return 1.0     ## сколько поднимает па�
 func voice() -> void: pass
 func touch(_f: Fighter) -> void: pass
 
-func walk() -> float: return 0.45
+func done() -> bool: return _done   ## вспышка уже была: собираться поздно
+func walk() -> float: return 0.25
 
 func begin() -> void:
 	_done = false

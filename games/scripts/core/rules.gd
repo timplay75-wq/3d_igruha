@@ -472,6 +472,10 @@ const TABLE: Array[Array] = [
 		["по 20 здоровья", {SHAMAN_HEAL = 20.0}],
 		["по 35", {SHAMAN_HEAL = 35.0}],
 		["не лечит", {SHAMAN_HEAL = 0.0}]], 0],
+	["sh_often", KNIGHTS, "Как часто шаман лечит и злит", [
+		["редко", {SHAMAN_HELPS = 5, SHAMAN_HELP_REST = 1.0}],
+		["ещё реже", {SHAMAN_HELPS = 8, SHAMAN_HELP_REST = 1.6}],
+		["часто", {SHAMAN_HELPS = 2, SHAMAN_HELP_REST = 0.4}]], 0],
 	["sh_rage", KNIGHTS, "Гоблины в ярости от шамана", [
 		["8 с", {RAGE_TIME = 8.0}],
 		["14 с", {RAGE_TIME = 14.0}],

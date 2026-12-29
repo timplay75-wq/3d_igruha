@@ -203,23 +203,44 @@ func _aid() -> void:
 	stand.call(); var t0 := m.clock; press[0] = "goblin_heal"; await wait(0.1); press[0] = ""; while m.act == Mage.Act.SPELL and not cast.has("goblin_heal"): await wait(0.02)
 	var hps := duel.knights.map(func(g: Knight) -> int: return roundi(g.hp)); var sorts := duel.knights.map(func(g: Knight) -> String: return g.sort())
 	check("лечение за %.2f с: %s %s, шаман %.0f, маны %.0f" % [m.clock - t0, sorts, hps, m.hp, m.mana], hps[0] == 5 and hps[sorts.find("sword")] == 5 and near(m.hp, 30.0) and hps[sorts.find("goblin_archer")] == 25 and m.clock - t0 > 1.15)
-	await wait(1.0); press[0] = "goblin_rage"; await wait(0.1); press[0] = ""; await wait(1.6); var mad := duel.knights.map(func(g: Knight) -> bool: return g.raging())
+	await wait(1.0); press[0] = "goblin_rage"; await wait(0.1); press[0] = ""; await wait(2.4); var mad := duel.knights.map(func(g: Knight) -> bool: return g.raging())
 	check("ярость: %s" % [mad], not mad[0] and not mad[sorts.find("sword")] and mad.count(true) == 4)
 	stand.call(); cast.clear(); press[0] = "goblin_heal"; await wait(0.1); press[0] = ""; await wait(0.6); m.take_hit(Hit.make(Hit.Kind.BOLT, 1.0, h, m.chest())); await wait(1.5); check("снаряд срывает лечение", cast.is_empty() and near(m.hp, 9.0))
-	# и своей головой: сколько лезет в драку в ярости и без неё
+	# когда помогает, а когда незачем: спрашиваем голову прямо
+	var sb := ShamanBrain.new(); m.set_brain(sb); duel.ai(m).fight(h, ShamanBrain.level()); sb.restart(); sb._now = 100.0; sb._heal_at = 0.0; sb._rage_at = 0.0; sb._fires = 99; sb._own.assign(duel.knights); m.control = false
+	var ask := func(own_: float, hurt: int, mad_n: int) -> int:
+		m.hp = m.hp_max * own_; var n := 0
+		for g: Knight in duel.knights:
+			g.reset(m.global_position + Vector3(n - 3, 0, 1.5), h.global_position); if not Foes.goblin(g): continue
+			if n < hurt: g.hp = g.hp_max * 0.5
+			if n < mad_n: g.enrage(8.0)
+			n += 1
+		return sb._help()
+	var P := AIBrain.Plan; var said := [ask.call(1.0, 0, 0), ask.call(0.5, 0, 5), ask.call(1.0, 2, 5), ask.call(1.0, 0, 5), ask.call(1.0, 0, 3), ask.call(1.0, 0, 2)]
+	check("все целы: злит; ранен сам: лечит; ранены другие: лечит; все или трое из пяти в ярости: ничего; двое из пяти: злит %s" % [said], said == [P.RAGE, P.HEAL, P.HEAL, P.NONE, P.NONE, P.RAGE])
+	# и своей головой: как часто помогает, кто приходит в круг, сколько лезет в драку в ярости и без неё
 	m.set_brain(ShamanBrain.new()); duel.squad.set_physics_process(true); duel.start(); await wait(1.7); m = duel.mages[0] as GoblinShaman; cast.clear()
-	var most := [0, 0]; var near_ := [0.0, 0.0]; var ticks := [0, 0]
-	for i in 400:
-		await wait(0.1); m.endless_hp = true; h.endless_hp = true; h.hp = maxf(h.hp, 60.0); for g: Knight in duel.knights: g.hp = maxf(g.hp, g.hp_max * 0.35); g.burn_left = 0.0
-		if i < 20: continue
-		if i % 10 == 0 and "trace" in OS.get_cmdline_user_args(): var b_ := m.brain as ShamanBrain; print("   %.0f план %s маны %.0f круг %d ярость через %.1f лечение через %.1f потерян %.1f до героя %.1f роли %s" % [i * 0.1, AIBrain.Plan.keys()[b_.plan], m.mana, m.kin().size(), b_._rage_at - b_._now, b_._heal_at - b_._now, b_._lost, b_._foe_dist(), duel.knights.map(func(g: Knight) -> String: return KnightBrain.Role.keys()[Squad.head(g).role][0] + ("+" if g.raging() else "") + ("x" if not g.alive() else ""))])
-		if i % 60 == 30: for g: Knight in duel.knights: if g.alive(): g.hp = g.hp_max * 0.4
+	var near_ := [0.0, 0.0]; var ticks := [0, 0]; var fires := [0]; m.fireball_thrown.connect(func(_p: Projectile) -> void: fires[0] += 1); m.pillar_placed.connect(func(_p: FirePillar) -> void: fires[0] += 1)
+	var came := {goblin_heal = [0, 0], goblin_rage = [0, 0]}; var want := []; var log_ := []; var had := ""; var c0 := m.clock
+	m.spell_cast.connect(func(id: String) -> void:
+		if not id.begins_with("goblin_"): fires[0] += 1; return
+		log_.append("%s %.0f с" % [id, m.clock - c0])
+		for g: Knight in want: if g.alive(): came[id][1] += 1; came[id][0] += int(g.global_position.distance_to(m.global_position) < Balance.SHAMAN_CIRCLE))
+	for i in 900:
+		await wait(0.1); m.endless_hp = true; h.endless_hp = true; h.hp = maxf(h.hp, 60.0); for g: Knight in duel.knights: g.endless_hp = true; g.hp = g.hp_max * (0.4 if i % 300 < 150 else 1.0); g.burn_left = 0.0   # по 15 с то раненые, то целые, и никто не гибнет
+		var now_: String = m.casting.id if m.casting else ""
+		if now_ != had and now_.begins_with("goblin_"): want.assign(duel.knights.filter(func(g: Knight) -> bool: return m.calls(g, not g is Archer and Squad.head(g).role == KnightBrain.Role.PRESS) and g.global_position.distance_to(m.global_position) > Balance.SHAMAN_CIRCLE))
+		had = now_
+		if now_.begins_with("goblin_") and i % 3 == 0 and "trace" in OS.get_cmdline_user_args(): print("   %s %.1f: %s" % [now_, m.act_time, want.map(func(g: Knight) -> String: return "%s %.1f м %s%s зов %s скор %.1f отдых %s" % [g.sort(), g.global_position.distance_to(m.global_position), KnightBrain.Role.keys()[Squad.head(g).role][0], A.keys()[g.act], Squad.head(g).called != Vector3.INF, g.velocity.length(), Squad.head(g)._waited])])
+		if i < 20 or now_.begins_with("goblin_"): continue
 		var mad_ := int(duel.knights.any(func(g: Knight) -> bool: return g.raging() and not g is Archer)); ticks[mad_] += 1
-		var press_ := duel.knights.filter(func(g: Knight) -> bool: return g.alive() and not g is Archer and Squad.head(g).role == KnightBrain.Role.PRESS).size(); most[mad_] = maxi(most[mad_], press_); near_[mad_] += press_
-	print("  нападают: без ярости в среднем %.1f (до %d), в ярости %.1f (до %d); долей времени в ярости %.2f" % [near_[0] / maxf(1, ticks[0]), most[0], near_[1] / maxf(1, ticks[1]), most[1], ticks[1] / 400.0])
-	check("за 40 с сам: %s" % cast, cast.get("goblin_heal", 0) >= 2 and cast.get("goblin_rage", 0) >= 2 and cast.size() >= 3)
+		near_[mad_] += duel.knights.filter(func(g: Knight) -> bool: return g.alive() and not g is Archer and Squad.head(g).role == KnightBrain.Role.PRESS).size()
+	print("  нападают: без ярости в среднем %.1f, в ярости %.1f; долей времени в ярости %.2f" % [near_[0] / maxf(1, ticks[0]), near_[1] / maxf(1, ticks[1]), ticks[1] / 900.0])
+	var helps: int = cast.get("goblin_heal", 0) + cast.get("goblin_rage", 0)
+	check("за 90 с помогал %d раз на %d огненных: %s" % [helps, fires[0], log_], cast.has("goblin_heal") and cast.has("goblin_rage") and helps <= 8 and fires[0] >= helps * 4)
+	check("были снаружи и успели в круг: %s" % came, came.goblin_heal[0] + came.goblin_rage[0] >= 1 and came.goblin_heal[0] + came.goblin_rage[0] >= (came.goblin_heal[1] + came.goblin_rage[1]) * 0.5)
 	check("в ярости нападает на одного больше", near_[1] / maxf(1, ticks[1]) > near_[0] / maxf(1, ticks[0]) + 0.6)
-	h.endless_hp = false
+	h.endless_hp = false; for g: Knight in duel.knights: g.endless_hp = false
 ## Герой со щитом встал впритык: центр врага внутри щита. Бить он должен всё равно (игрок, 0.17.1: гоблин стоял и не бил).
 func _tight() -> void:
 	for id: String in Foes.LIST:

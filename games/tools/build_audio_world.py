@@ -1,6 +1,6 @@
 """Звуки общей карты: капли, ручей, водопад, луг, птицы, кашель, осыпь, пробуждение маны. Чистый синтез, чужих записей нет.
 Запуск: python3 tools/build_audio_world.py [assets/audio]"""
-import sys
+import os, subprocess, sys
 import synth
 from synth import *
 out(sys.argv[1] if len(sys.argv) > 1 else 'assets/audio', 91)
@@ -9,6 +9,9 @@ R = synth.rng
 def save(name, x, level, ogg=False):
     if not ogg: n = min(len(x), int(0.03 * SR)); x = x.copy(); x[-n:] *= np.linspace(1, 0, n)
     synth.save(name, x, level, ogg)
+    if ogg: return
+    p = os.path.join(synth._dir, name + '.wav')          # выше 11 кГц тут ничего нет, поэтому пишем вдвое короче
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', p, '-ar', '22050', p + '.tmp.wav'], check=True); os.replace(p + '.tmp.wav', p)
 
 def waver(d, n, lo): return lo + (1 - lo) * np.interp(time(d), np.linspace(0, d, n), R.uniform(0, 1, n))
 def hall(x, long=1.6, wet=0.35, hi=4200):

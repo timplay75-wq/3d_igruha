@@ -54,7 +54,9 @@ var _books := {}                      ## набор скиллов каждог�
 var foe: Mage:
 	get: return mages[0] if not mages.is_empty() else _fighter(Roster.MAGE, 0) as Mage
 var level: int:
-	get: return crew.filter(func(q: Dictionary) -> bool: return q.kind == Roster.MAGE)[0].level if not mages.is_empty() else 0
+	get:
+		var of := crew.filter(func(q: Dictionary) -> bool: return q.kind == Roster.MAGE)
+		return of[0].level if not of.is_empty() else 0
 var band: int:
 	get: return knights.size()
 var pick: int:
@@ -153,10 +155,10 @@ func _fighter(kind: String, n: int) -> Fighter:
 
 func _recruit(kind: String) -> Fighter:
 	var f: Fighter
-	if kind == Roster.MAGE:
-		f = MAGE.instantiate() as Mage
+	if kind == Roster.MAGE or kind in Foes.MAGIC:
+		f = Foes.caster(kind) if kind in Foes.MAGIC else MAGE.instantiate() as Mage
 		add_child(f)
-		f.set_brain(AIBrain.new())
+		if f.brain == null: f.set_brain(AIBrain.new())
 		foe_scores[f] = Score.new(f as Mage)
 		(foe_scores[f] as Score).watch(hero)
 	else:
@@ -222,6 +224,7 @@ func shown(m: Fighter) -> bool: return not arena.hidden(m.global_position) and n
 func ai(m: Mage = foe) -> AIBrain: return m.brain as AIBrain
 ## Каким выбран i-й враг и какие у него в этом бою скиллы.
 func level_of(i: int) -> AILevel:
+	if crew[i].kind in Foes.MAGIC: return Foes.level(crew[i].kind)
 	var l := AILevel.get_level(crew[i].level, crew[i].school, crew[i].temper)
 	l.kit = _book(i)
 	return l
@@ -366,7 +369,7 @@ func _set_up() -> void:
 		f.endless_hp = training and endless_hp
 		if f is Mage:
 			(f as Mage).endless_mana = training and (endless_mana or foe_skill != "")
-			f.mercy = Balance.FOE_MATES if mages.size() > 1 else 1.0
+			f.mercy = Balance.SHAMAN_MERCY if f is GoblinShaman else Balance.FOE_MATES if mages.size() > 1 else 1.0
 			f.visual().dress(level_of(i))
 			if not f.brain is AIBrain: continue
 			ai(f as Mage).fight(hero, level_of(i))

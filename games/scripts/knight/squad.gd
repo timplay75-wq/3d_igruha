@@ -222,9 +222,10 @@ func _eager(k: Knight, waiting: bool) -> float:
 	if waiting and (h.blows >= h.turn_blows or h.role_time > TURN): return e - 4.0
 	return e + 3.0
 
-## Сколько рыцарей нужно этому магу сейчас: пока заряжает сильное, а осторожному двое всегда.
+## Сколько рыцарей нужно этому магу сейчас: пока заряжает сильное, а осторожному двое всегда. Шамана закрывает половина отряда.
 func _guards(m: Mage) -> int:
 	if not m.alive() or Balance.KNIGHT_GUARDS == 0: return 0
+	if m is GoblinShaman: return clampi((living().filter(func(k: Knight) -> bool: return not k is Archer).size() + 1) / 2, 1, Balance.SHAMAN_GUARDS)
 	if _careful(m): return maxi(2, Balance.KNIGHT_GUARDS)
 	return Balance.KNIGHT_GUARDS if _charges(m) else 0
 
@@ -238,11 +239,17 @@ func guard_post(m: Mage, i: int) -> Vector3:
 	var way := to.normalized()
 	var side := way.cross(Vector3.UP) * (1.0 if i % 2 == 0 else -1.0)
 	var step := 1.5
+	if m is GoblinShaman: return _close_in(m as GoblinShaman, i, way, side, to.length())
 	# у мага вокруг свой холод: охрана стоит за его краем
 	if m.chilling(): return m.global_position + way * minf(Balance.CHILL_RADIUS + 0.9, to.length() * 0.6) + side * step
 	if not _charges(m): step = 1.15
 	elif m.charge < 0.8: step = 0.15 if _guards(m) < 2 else 0.6 if i < 2 else 1.4
 	return m.global_position + way * minf(1.7, to.length() * 0.5) + side * step
+
+## Гоблины вокруг шамана стоят плотно, плечом к плечу между ним и героем. Огонь вот-вот вылетит: расступаются, но не убегают.
+func _close_in(m: GoblinShaman, i: int, way: Vector3, side: Vector3, far: float) -> Vector3:
+	var off := (0.45 + 0.9 * (i / 2)) + (1.15 if m.about_to_fire() else 0.0)
+	return m.global_position + way * minf(1.6 - 0.25 * (i / 2), far * 0.5) + side * off
 
 ## Сколько бьют разом. Гоблины слабые и берут числом: стаей лезут на одного больше.
 func at_once() -> int:

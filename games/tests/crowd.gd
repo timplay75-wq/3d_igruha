@@ -39,9 +39,9 @@ func _ready() -> void:
 	hero = _body(Mage.new()) as Mage; hero.is_player = true; hero.set_brain(bot); bot.sips = sips; bot.react = react; bot.alert = alert; bot.covers = cov
 	hero.hurt.connect(func(h: Hit, d: float) -> void: var k: String = Hit.Kind.keys()[h.kind]; got[k] = got.get(k, 0.0) + d; if h.source == foe and foe: from_mage += d)
 	if lv > 0:
-		foe = _body(Mage.new()) as Mage
-		var ab := AIBrain.new(); foe.set_brain(ab); ab.covers = cov; ab.view = func(p: Vector3) -> float: return CameraRig.beyond(hero.global_position, p)
-		ab.fight(hero, AILevel.get_level(lv, school as AILevel.School))
+		foe = _body(GoblinShaman.new() if lv == 9 else Mage.new()) as Mage          # mage=9: гоблин-шаман
+		var ab := ShamanBrain.new() if lv == 9 else AIBrain.new(); foe.set_brain(ab); ab.covers = cov; ab.view = func(p: Vector3) -> float: return CameraRig.beyond(hero.global_position, p)
+		ab.fight(hero, ShamanBrain.level() if lv == 9 else AILevel.get_level(lv, school as AILevel.School)); foe.mercy = Balance.SHAMAN_MERCY if lv == 9 else 1.0
 	for i in many:
 		var id := kinds[i] if i < kinds.size() else "sword"; var kn: Knight = body_of[id].new(); if id.ends_with("_strong"): kn.set("veteran", true)
 		var k := _body(kn) as Knight; knights.append(k)

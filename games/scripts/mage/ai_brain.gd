@@ -95,6 +95,7 @@ var _lost := 0.0                  ## сколько не видит
 var _at_well := false             ## стоит в источнике маны
 var _now := 0.0
 var _dt := 0.0
+var edge := 1.2                   ## с каким запасом: на столько метров ближе края экрана
 var _shown := true                ## маг сейчас виден на экране игрока
 var _threats: Dictionary = {}
 
@@ -181,7 +182,7 @@ func think(it: Intent, dt: float) -> void:
 	_backs = _own.any(func(m: Fighter) -> bool: return m is Knight and not m is Archer)
 	_peers = _own.filter(func(m: Fighter) -> bool: return m is Mage)
 	# с запасом в шаг: пока он замахивается, край экрана не должен его спрятать
-	_shown = not view.is_valid() or view.call(mage.global_position + (mage.global_position - foe.global_position).normalized() * 1.2) <= 0.0
+	_shown = not view.is_valid() or view.call(mage.global_position + (mage.global_position - foe.global_position).normalized() * edge) <= 0.0
 	_observe(dt)
 	if drill == Drill.STAND or drill == Drill.SHIELD:
 		_aim = foe.global_position

@@ -7,7 +7,7 @@ from rig import Src,write_glb
 from glbinfo import G
 import build_knight as bk
 from build_knight import one,sword,helmet,pauldron
-from build_mage import hexc,part,flat,merge,skirt,belt,collar,blob,ring_part,grid,mantle,W4,ss
+from build_mage import hexc,sleeve,part,flat,merge,skirt,belt,collar,blob,ring_part,grid,mantle,W4,ss
 
 ANIMS={'Idle_Neutral','Idle_Sword','Run','Run_Back','Run_Left','Run_Right','Walk','Sword_Slash','HitRecieve','HitRecieve_2','Death'}
 
@@ -260,7 +260,7 @@ def pouch(src,leather,dark,stone):
     ps.append(ring_part(src,[[[x-.020,y+.016,z],[x+.020,y-.016,z]] for x,y,z in path],strap,dark,False))
     return ps
 
-def gob_head(src,green,dark,pale,bone,nose=1.0,ears=1.0,size=1.0):
+def gob_head(src,green,dark,pale,bone,nose=1.0,ears=1.0,size=1.0,fangs=True):
     """голова: широкий плоский череп, тяжёлые брови, острый подбородок, уши торчком, нос крючком, клыки снизу"""
     # голова: широкий плоский череп, тяжёлые брови, острый подбородок
     ps=[]; loop=lambda y,rx,rz,zc,n=12:[[rx*math.sin(2*math.pi*u/n),y,zc+rz*math.cos(2*math.pi*u/n)] for u in range(n)]
@@ -278,7 +278,7 @@ def gob_head(src,green,dark,pale,bone,nose=1.0,ears=1.0,size=1.0):
             M=[[(a[0]+b[0])/2,(a[1]+b[1])/2,a[2]-0.022] for a,b in zip(A,B)]
             return ring_part(src,[A,M,B],H,c,False,0.0,q<0)
         ps+=[ear(1.0,0.0,green),ear(0.62,0.012,hexc('#b08a55'))]
-        ps.append(tube(src,[[q*0.052,1.588,0.190],[q*0.056,1.622,0.203],[q*0.058,1.650,0.206]],[.013,.011,.001],'Head',bone,4))             # клык торчит снизу
+        if fangs: ps.append(tube(src,[[q*0.052,1.588,0.190],[q*0.056,1.622,0.203],[q*0.058,1.650,0.206]],[.013,.011,.001],'Head',bone,4))             # клык торчит снизу
     # длинный нос крючком и щель рта
     ps.append(tube(src,[[0,1.752+(y-1.752)*(0.4+0.6*nose),0.190+(z-0.190)*nose] for y,z in((1.752,0.190),(1.728,0.262),(1.690,0.335),(1.640,0.378),(1.612,0.372))],[.026,.036,.034,.024,.004],'Head',pale,7))
     for q in(-1,1): ps.append(blob(src,[q*0.026,1.690,0.258],0.022,'Head',pale,0.0,6))
@@ -288,7 +288,7 @@ def gob_head(src,green,dark,pale,bone,nose=1.0,ears=1.0,size=1.0):
     return ps
 
 GOB=dict(green='#668f38',dark='#466628',pale='#8aa950',rag='#7d5a36',rag_d='#45301d',rope='#b39a68')
-def gob_body(src,q,bulk=0.0,nose=1.0,ears=1.0,head=1.0):
+def gob_body(src,q,bulk=0.0,nose=1.0,ears=1.0,head=1.0,fangs=True):
     """голый лысый гоблин: из одежды тряпка на верёвке. bulk: 0 тощий с круглым животом, 1 здоровяк с широкой грудью"""
     q=dict(GOB,**q); green,dark,pale,rag,rag_d,rope=[hexc(q[k]) for k in('green','dark','pale','rag','rag_d','rope')]; bone=hexc('#e6dcb8'); m=bulk
     mix=lambda A,B:[tuple(np.array(a)*(1-m)+np.array(b)*m) for a,b in zip(A,B)]
@@ -324,7 +324,7 @@ def gob_body(src,q,bulk=0.0,nose=1.0,ears=1.0,head=1.0):
     h=part(src,('Medieval_Body','Skin'),green,grad=(0,1,1,1)); keep=(np.abs(h['V'][:,0])>0.50).reshape(-1,3).all(1); pick=np.repeat(keep,3); h={k:(v[pick] if k!='F' else np.arange(pick.sum()).reshape(-1,3)) for k,v in h.items()}
     for q_,s in((1,'L'),(-1,'R')): w=src.pos('Wrist.'+s); i=h['V'][:,0]*q_>0; h['V'][i]=(h['V'][i]-w)*[1.10,1.35+0.08*m,1.22+0.06*m]+w
     ps.append(h)
-    ps+=gob_head(src,green,dark,pale,bone,nose,ears,head)
+    ps+=gob_head(src,green,dark,pale,bone,nose,ears,head,fangs)
     # верёвка и тряпка: спереди длинный лоскут, сзади короткий
     k=1+0.30*m
     ps+=belt(src,1.045,0.035,0.140*k,0.118*k,0.070-0.006*m,rope,n=12); ps.append(blob(src,[0.075*k,1.045,0.070+0.112*k],0.028,'Hips',rope,0.0,6))
@@ -348,9 +348,43 @@ def goblin_big(src,out):
     knife=[weapon(src,'dagger','R',(1.9,1.75,2.0),-1)]
     write_glb(out,src,[merge('goblin_big',ps,True)],ANIMS,[merge('Bow',bow_set(src,c,1.2)[0],True),merge('Dagger',knife,True)])
 
+def goblin_shaman(src,out):
+    """шаман-самоучка: чужая мантия огненного мага велика, рвана и волочится, на поясе книга вверх ногами, в кулаке кривая палка с привязанным светящимся камнем"""
+    ps=gob_body(src,dict(green='#567d34',dark='#3a5725',pale='#74953f',rag='#6b4a34',rag_d='#38261b'),0.45,1.0,0.90,0.95,False)
+    red,red_d,patch,gold,wood,wood_d,rope=[hexc(c) for c in('#8a3428','#45201c','#6d6238','#a8853c','#7d5a36','#4c3622','#b39a64')]; glow=hexc('#ff7a1e')
+    # мантия: спереди распахнута, подол рваный и лежит на земле
+    ps+=skirt(src,1.16,0.035,0.172,0.47,0.34,0.62,20,8,red,red_d,folds=7,amp=0.13,rag=0.05,zoff=0.070)
+    top=lambda y,rx,rz,g:[[rx*math.sin(t),y,0.055+rz*math.cos(t)] for t in np.linspace(g,2*math.pi-g,15)]
+    def cw(V):
+        k=ss(1.16,1.30,V[:,1]); return W4(src,len(V)).add('Hips',1-k).add('Chest',k).out()
+    ps.append(ring_part(src,[top(1.50,.150,.110,.55),top(1.42,.202,.140,.50),top(1.30,.186,.146,.42),top(1.15,.176,.156,.36)],cw,red,False))
+    for s in 'LR': ps+=sleeve(src,s,red_d,None,0.075,0.165,0.30,0.60,droop=0.10)
+    ps+=mantle(src,red_d,None,y_top=1.535,drop=0.17,r_top=0.10,r_bot=0.275,front_open=0.5)+collar(src,red,y=1.475,r=0.125,h=0.075,lean=0.06)
+    ps+=belt(src,1.115,0.045,0.188,0.166,0.070,rope,n=12)
+    # заплаты и остатки золотой каймы
+    for x,y,z,a in((0.150,1.34,0.150,0.75),(-0.175,1.24,0.020,-1.5)):
+        u=np.array([math.cos(a),0,-math.sin(a)])*0.045; c=np.array([x,y,z])+np.array([math.sin(a),0,math.cos(a)])*0.018
+        ps.append(ring_part(src,[[c-u+[0,.05,0],c+u+[0,.042,0]],[c-u*0.9-[0,.045,0],c+u*1.05-[0,.05,0]]],one(src,'Chest'),patch,False))
+    for q in(-1,1): ps.append(tube(src,[[q*0.082,1.49,0.150],[q*0.090,1.36,0.196],[q*0.072,1.20,0.216]],[.013,.013,.010],'Chest',gold,5))
+    # книга вверх ногами: корешок вниз, страницы видны сверху
+    b=np.array([0.235,0.985,0.090])
+    def box(c,h,col): 
+        x,y,z=h; R=lambda yy:[[c[0]+a*x,c[1]+yy,c[2]+d*z] for a,d in((-1,-1),(-1,1),(1,1),(1,-1))]
+        return ring_part(src,[[[c[0],c[1]+y,c[2]]]*4,R(y),R(-y),[[c[0],c[1]-y,c[2]]]*4],one(src,'Hips'),col)
+    ps+=[box(b,(0.040,0.095,0.075),hexc('#4a2f5e')),box(b+[0.0,0.008,0.004],(0.030,0.098,0.070),hexc('#d8c9a0')),box(b+[0.042,-0.028,0],(0.004,0.030,0.030),gold)]
+    ps.append(tube(src,[b+[-.02,.10,0],b+[-.045,.145,-.01]],[.010,.010],'Hips',rope,4))
+    # палка: кривая, наверху рогулька, к ней верёвкой примотан камень
+    k=src.pos('Middle2.R'); f=np.array([k[0]+0.024,k[1]-0.033,(src.pos('Index2.R')[2]+src.pos('Pinky2.R')[2])/2]); at=lambda z,x=0.0,y=0.0:f+[x,y,z]; B='Wrist.R'
+    ps.append(tube(src,[at(-0.98,.05),at(-0.70,-.02,.02),at(-0.38,.025),at(-0.10),at(0.12),at(0.34,.03,.015),at(0.52,-.015)],[.016,.023,.026,.026,.027,.030,.034],B,wood,6))
+    ps+=[tube(src,[at(0.50,-.015),at(0.62,.075),at(0.76,.085),at(0.84,.045)],[.030,.022,.016,.004],B,wood_d,5),tube(src,[at(0.50,-.015),at(0.60,-.090),at(0.70,-.100)],[.028,.020,.004],B,wood_d,5)]
+    ps.append(blob(src,at(0.665,-.005),0.074,B,glow,1.0,6,(0.95,0.85,1.15)))
+    for z in(0.60,0.665): ps.append(ring_part(src,[[at(z+dz,-.005+(0.080)*math.cos(2*math.pi*i/8),0.074*math.sin(2*math.pi*i/8)) for i in range(8)] for dz in(-.010,.010)],one(src,B),rope))
+    ps+=[tube(src,[at(0.47,-.012),at(0.54,-.012)],[.042,.042],B,rope,7),tube(src,[at(0.50,-.012,-.035),at(0.42,-.020,-.075),at(0.33,.0,-.070)],[.009,.008,.005],B,rope,4)]
+    write_glb(out,src,[merge('goblin_shaman',ps,True)],ANIMS|{'Punch_Right','Punch_Left'})
+
 def hobgoblin(src,out):
     """хобгоблин: просто большой, здоровый и тёмный гоблин. Та же тряпка, на шее меховое ожерелье, в кулаке большая гладкая дубина"""
-    ps=gob_body(src,dict(green='#435530',dark='#2b3a22',pale='#56693c',rag='#5a4030',rag_d='#2e2018',rope='#8d7a54'),1.0,0.85,0.80,0.90)
+    ps=gob_body(src,dict(green='#435530',dark='#2b3a22',pale='#56693c',rag='#5a4030',rag_d='#2e2018',rope='#8d7a54'),1.0,1.05,1.0,0.94,False)
     fur=hexc('#6d5a48'); r=np.random.default_rng(9)
     for k in range(14):
         t=2*math.pi*k/14; c=np.array([0.150*math.sin(t),1.520,0.030+0.120*math.cos(t)]); o=np.array([math.sin(t),0,math.cos(t)]); ps.append(tube(src,[c-o*0.05+[0,.02,0],c+o*0.02+[0,.012,0],c+o*0.075+[0,-0.05-0.03*r.random(),0]],[.026,.038,.003],'Chest',fur*(0.85+0.3*r.random()),5))
@@ -360,5 +394,5 @@ if __name__=='__main__':
     king=lambda:Src(sys.argv[2]); hood=lambda:Src(sys.argv[1]); out=sys.argv[3]
     made=dict(knight_shield=lambda f:shieldman(king(),hood(),f),knight_heavy=lambda f:heavy(king(),hood(),f),archer=lambda f:archer(hood(),f),
         knight_spear=lambda f:spearman(king(),f),knight_spear_strong=lambda f:spearman(king(),f,True),knight_hammer=lambda f:hammerer(king(),f),
-        marksman=lambda f:marksman(hood(),f),thief=lambda f:thief(hood(),f),thief_strong=lambda f:thief(hood(),f,True),goblin=lambda f:goblin(hood(),f),hobgoblin=lambda f:hobgoblin(hood(),f),goblin_big=lambda f:goblin_big(hood(),f))
+        marksman=lambda f:marksman(hood(),f),thief=lambda f:thief(hood(),f),thief_strong=lambda f:thief(hood(),f,True),goblin=lambda f:goblin(hood(),f),hobgoblin=lambda f:hobgoblin(hood(),f),goblin_big=lambda f:goblin_big(hood(),f),goblin_shaman=lambda f:goblin_shaman(hood(),f))
     for n in sys.argv[4:] or made: made[n](out+'/%s.glb'%n)

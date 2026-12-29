@@ -88,7 +88,7 @@ func _stage(at: Vector3, look: Vector3, does: Callable, who: Array) -> void:
 	b.f = does if does.is_valid() else func(it: Intent) -> void: it.aim = look + Vector3.UP * Balance.CHEST
 	hero.set_brain(b)
 	for i in who.size():
-		var k := men[i]
+		var k = duel.team[i]                  # шаман не Knight
 		var kb := Acts.new()
 		var act: Callable = who[i][2] if who[i].size() > 2 else Callable()
 		kb.f = func(it: Intent) -> void: it.aim = hero.chest(); if act.is_valid(): act.call(it, k)
@@ -354,9 +354,22 @@ func _knife_leap_1() -> Dictionary: return _knife_at("lunge", 4.8, 0.44, -5.6)
 func _knife_leap_2() -> Dictionary: return _knife_at("lunge", 4.8, 0.66, -5.6)
 func _knife_leap_3() -> Dictionary: _does("goblin_dagger", 4.4, "lunge", 0.0); _on(men[0].blow_landed, 2); return {after = 0.08, draw = 0.4}.merged(_side(-5.4))
 func _gob_all() -> Dictionary:
-	_stage(Vector3(0, 0, 16), Vector3.ZERO, Callable(), [["goblin", Vector3(-2.5, 0, 0.3)], ["goblin_stone", Vector3(-1.5, 0, 0.2)], ["goblin_archer", Vector3(-0.4, 0, 0)], ["goblin_dagger", Vector3(0.7, 0, 0.1)], ["hobgoblin", Vector3(2.0, 0, 0)]])
+	_stage(Vector3(0, 0, 16), Vector3.ZERO, Callable(), [["goblin", Vector3(-2.5, 0, 0.3)], ["goblin_stone", Vector3(-1.5, 0, 0.2)], ["goblin_archer", Vector3(-0.4, 0, 0)], ["goblin_dagger", Vector3(0.5, 0, 0.1)], ["goblin_shaman", Vector3(1.5, 0, 0)], ["hobgoblin", Vector3(2.8, 0, 0)]])
 	hero.visible = false
 	return {at = 0.7, draw = 0.7, eye = Vector3(-0.2, 1.8, 7.2), to = Vector3(-0.2, 0.95, 0), fov = 36.0}
+func _sham_near(turn: float, dist := 3.6) -> Dictionary:
+	_stage(Vector3(0, 0, 9), Vector3.ZERO, Callable(), [["goblin_shaman", Vector3(0, 0, 0)]]); hero.visible = false
+	return {at = 0.8, draw = 0.7}.merged(_near(duel.team[0], duel.team[0].yaw, turn, dist, 1.25, 0.85))
+func _sham_front() -> Dictionary: return _sham_near(22.0)
+func _sham_back() -> Dictionary: return _sham_near(155.0)
+func _sham_does(what: String, at: float) -> Dictionary:
+	var m := [null]
+	_stage(Vector3(0, 0, 6.5), Vector3.ZERO, Callable(), [["goblin_shaman", Vector3(0, 0, 0), func(it: Intent, _k: Fighter) -> void: it.set(what, true); it.ground = hero.global_position; it.shield = not (duel.team[0] as Mage).shield and what == "meteor"]])
+	return {at = at, draw = 0.5}.merged(_near(duel.team[0], duel.team[0].yaw, 50.0, 4.6, 1.4, 1.0, 40.0))
+func _sham_ball() -> Dictionary: return _sham_does("fireball", 1.9)
+func _sham_meteor() -> Dictionary: return _sham_does("meteor", 1.2)
+func _sham_flame() -> Dictionary: return _sham_does("flame", 0.9)
+func _sham_pack() -> Dictionary: return _fight(["goblin_shaman", "goblin", "goblin", "goblin_dagger", "goblin_dagger", "goblin_archer"], 4.2)
 func _hob_pack() -> Dictionary: return _fight(["hobgoblin", "goblin", "goblin", "goblin_stone", "goblin_stone"], 3.4)
 func _gob_pack() -> Dictionary: return _fight(["goblin", "goblin", "goblin", "goblin", "goblin"], 3.2)
 

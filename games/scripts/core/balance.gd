@@ -929,6 +929,13 @@ const STONE_SWIFT := 1.08                ## бежит как герой: дог
 const STONE_HOP_EVERY := 4.0
 const STONE_DROPS := 1.35                ## камень падает, пролетев во столько раз дальше того места, куда метил
 # гоблины покрупнее, с луком и с кинжалом: между мелким и хобгоблином
+static var SHAMAN_SLOW := 1.7            ## во столько раз дольше обычного мага колдует
+const SHAMAN_HP := 45.0                  ## пять мана-снарядов, но сначала щит
+const SHAMAN_MANA := 1.5                 ## запас во столько раз больше, чем у героя
+const SHAMAN_REGEN := 0.25               ## и возвращается на столько быстрее
+const SHAMAN_MERCY := 0.6                ## какую долю урона получают свои, если он промахнулся
+const SHAMAN_STICK: Array[float] = [4.0, 4.0, 7.0]
+static var SHAMAN_GUARDS := 4            ## больше стольких вокруг него не встанет
 static var BIG_GOBLIN_HP := 36.0         ## четыре мана-снаряда
 const BIG_GOBLIN_TALL := 0.88
 const BIG_GOBLIN_RADIUS := 0.38

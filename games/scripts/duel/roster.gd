@@ -43,7 +43,9 @@ static func _unplaced(from: Array) -> Array:
 static func count(kind: String, from: Array[Dictionary] = list) -> int: return from.filter(func(q: Dictionary) -> bool: return q.kind == kind).size()
 static func mages() -> Array[Dictionary]: return list.filter(func(q: Dictionary) -> bool: return q.kind == MAGE)
 ## Сколько ещё таких поместится.
-static func room(kind: String, from: Array[Dictionary] = list) -> int: return mini(MOST - from.size(), (MAGES if kind == MAGE else MOST) - count(kind, from))
+static func room(kind: String, from: Array[Dictionary] = list) -> int:
+	var casts := kind == MAGE or kind in Foes.MAGIC
+	return mini(MOST - from.size(), MAGES - from.filter(func(q: Dictionary) -> bool: return q.kind == MAGE or q.kind in Foes.MAGIC).size() if casts else MOST)
 
 ## Позвать ещё одного. false: больше не помещается.
 static func add(kind: String, level := 1, school := 0, temper := 0, at: Variant = null) -> bool:

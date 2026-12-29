@@ -1,6 +1,6 @@
 extends "res://tests/foes_test.gd"
 ## Копейщики, молотобоец, сильный лучник и воры: чем бьют, что их сбивает, от чего открыты. Без картинки.
-## godot --headless --fixed-fps 120 --path . res://tests/new_foes_test.tscn -- [part=spear|hammer|marksman|thief|goblin|stone|hob|bigs|tight|heads]
+## godot --headless --fixed-fps 120 --path . res://tests/new_foes_test.tscn -- [part=spear|hammer|marksman|thief|goblin|stone|hob|bigs|tight|shaman|heads]
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("part="): part = s.substr(5)
 	await open(Kit.FIRE)
@@ -11,7 +11,7 @@ func _ready() -> void:
 		if act != "": it.set(act, true)
 	h.set_brain(hh)
 	h.hurt.connect(func(_x: Hit, d: float) -> void: own += d)
-	for p: Array in [["spear", _spear], ["hammer", _hammer], ["marksman", _marksman], ["thief", _thief], ["goblin", _goblin], ["stone", _stones], ["hob", _hob], ["bigs", _bigs], ["tight", _tight], ["heads", _heads]]: if part in ["", p[0]]: await (p[1] as Callable).call()
+	for p: Array in [["spear", _spear], ["hammer", _hammer], ["marksman", _marksman], ["thief", _thief], ["goblin", _goblin], ["stone", _stones], ["hob", _hob], ["bigs", _bigs], ["tight", _tight], ["shaman", _shaman], ["heads", _heads]]: if part in ["", p[0]]: await (p[1] as Callable).call()
 	finish()
 ## Сколько мана-снарядов нужно, чтобы его убить.
 func bolts(id: String) -> int:
@@ -146,6 +146,42 @@ func _bigs() -> void:
 		await place(c[1]); h.shield = true; h.mana = 100.0; await strike(c[0]); await wait(c[3]); check("%s щит не пробивает: %s, мне %.0f" % [c[0], h.shield, own], h.shield and own == 0.0 and landed.size() == 1)
 	await place(5.0); await strike("lunge"); await wait(0.50); h.global_position.x += 2.2; await wait(1.0); check("от прыжка можно уйти вбок: %.0f" % own, own == 0.0)
 	check("снаряд сбивает прыжок на замахе", await swing_and("lunge", 0.2, func() -> void: shoot(Projectile.Kind.BOLT), 4.0))
+## Шаман со своими гоблинами против стоящего героя, потом один.
+func _shaman() -> void:
+	for x: Knight in [k, q]: if x: x.appear(false); x.queue_free()
+	k = null; q = null; h.set_brain(Brain.new())
+	duel.set_physics_process(true); duel.set_process(true); duel.squad.set_physics_process(true)
+	Roster.list = Roster.clean([{kind = "goblin_shaman"}, {kind = "goblin"}, {kind = "goblin"}, {kind = "goblin_dagger"}, {kind = "goblin_dagger"}, {kind = "goblin_archer"}]); check("словами: %s" % Roster.words(), Roster.words().contains("гоблин-шаман"))
+	duel.start(); await wait(1.7); h.endless_hp = true; var m := duel.mages[0] as GoblinShaman
+	check("маны %.0f, здоровья %.0f, зелий %d, умеет %d планов" % [m.mana_max(), m.hp_max, m.potions, duel.ai(m).knows.size()], m is GoblinShaman and near(m.mana_max(), 150.0) and m.hp_max < 60.0 and m.potions == 0)
+	print("  виден ли на экране: ", duel.camera.outside(m.global_position))
+	var cast := {}; m.act_started.connect(func(a: int) -> void: var n: String = Mage.Act.keys()[a]; cast[n] = cast.get(n, 0) + 1); m.spell_cast.connect(func(id: String) -> void: cast[id] = cast.get(id, 0) + 1)
+	for f_: Fighter in duel.team: f_.endless_hp = true
+	var far := []; var shut := 0; var cover := 0; var busy := 0; var sees := [0.0]; h.hurt.connect(func(x: Hit, d: float) -> void: if x.source == m: sees[0] += d)
+	var full := []; m.fireball_thrown.connect(func(p: Projectile) -> void: full.append(p.charge))
+	for i in 250:
+		await wait(0.1); var to := h.global_position - m.global_position; far.append(to.length()); shut += int(m.shield); busy += int(m.act != Mage.Act.NONE)
+		if duel.knights.any(func(g: Knight) -> bool: var off := g.global_position - m.global_position; return off.length() < 2.9 and off.normalized().dot(to.normalized()) > 0.45): cover += 1
+	far.sort(); check("за 25 с: %s, шары %s; мне от него %.0f" % [cast, full, sees[0]], cast.get("BOLT", 0) == 0 and not cast.has("PUNCH") and cast.get("CHARGE", 0) + cast.get("SPELL", 0) + cast.get("PILLAR", 0) >= 4 and sees[0] > 40.0)
+	check("огонь разный", int(cast.has("CHARGE")) + int(cast.has("meteor")) + int(cast.has("fire_wall")) + int(cast.has("PILLAR")) >= 2)
+	check("пока свои рядом, мелочи нет", not cast.has("fire_swarm") and not cast.has("fire_ring"))
+	check("держится далеко: обычно %.1f м, ближе всего %.1f" % [far[125], far[0]], far[125] > 7.5)
+	check("под щитом %d%% времени, колдует %d%%, свой впереди %d%%" % [shut / 2.5, busy / 2.5, cover / 2.5], shut > 60 and cover > 125)
+	# один: вспомнил мелочь
+	for g: Knight in duel.knights: g.endless_hp = false; g.hp = 1.0; g.take_hit(Hit.make(Hit.Kind.BOLT, 50.0, h, g.chest()))
+	cast.clear(); await wait(30.0); check("остался один: %s" % cast, cast.has("fire_swarm") or cast.has("fire_ring"))
+	# каст дольше обычного и срывается от одного снаряда
+	for who: Mage in [m, duel._fighter("mage", 0) as Mage]:
+		if who != m: who.appear(true)
+		var b := Hands.new(); b.does = func(it: Intent) -> void: it.fireball = true; it.aim = h.chest()
+		who.set_brain(b); who.reset(Vector3(-6, 0, -6), h.global_position); who.control = true; while who.act != Mage.Act.CHARGE: await wait(0.02)
+		var t0 := who.clock; while who.charge < 1.0 and who.clock - t0 < 6.0: await wait(0.02)
+		print("  полный шар копит %.2f с: %s" % [who.clock - t0, who.get_script().get_global_name()])
+		if who == m:
+			check("дольше обычного мага: %.2f с" % (who.clock - t0), near((who.clock - t0) / Balance.FIREBALL_CHARGE, Balance.SHAMAN_SLOW, 0.12))
+			who.take_hit(Hit.make(Hit.Kind.BOLT, 9.0, h, who.chest())); check("снаряд сорвал каст", who.act == Mage.Act.STAGGER)
+		who.appear(false)
+	h.endless_hp = false
 ## Герой со щитом встал впритык: центр врага внутри щита. Бить он должен всё равно (игрок, 0.17.1: гоблин стоял и не бил).
 func _tight() -> void:
 	for id: String in Foes.LIST:

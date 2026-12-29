@@ -1,6 +1,6 @@
 extends "res://tests/foes_test.gd"
 ## Копейщики, молотобоец, сильный лучник и воры: чем бьют, что их сбивает, от чего открыты. Без картинки.
-## godot --headless --fixed-fps 120 --path . res://tests/new_foes_test.tscn -- [part=spear|hammer|marksman|thief|goblin|stone|hob|bigs|tight|shaman|heads]
+## godot --headless --fixed-fps 120 --path . res://tests/new_foes_test.tscn -- [part=spear|hammer|marksman|thief|goblin|stone|hob|bigs|tight|shaman|aid|heads]
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("part="): part = s.substr(5)
 	await open(Kit.FIRE)
@@ -11,7 +11,7 @@ func _ready() -> void:
 		if act != "": it.set(act, true)
 	h.set_brain(hh)
 	h.hurt.connect(func(_x: Hit, d: float) -> void: own += d)
-	for p: Array in [["spear", _spear], ["hammer", _hammer], ["marksman", _marksman], ["thief", _thief], ["goblin", _goblin], ["stone", _stones], ["hob", _hob], ["bigs", _bigs], ["tight", _tight], ["shaman", _shaman], ["heads", _heads]]: if part in ["", p[0]]: await (p[1] as Callable).call()
+	for p: Array in [["spear", _spear], ["hammer", _hammer], ["marksman", _marksman], ["thief", _thief], ["goblin", _goblin], ["stone", _stones], ["hob", _hob], ["bigs", _bigs], ["tight", _tight], ["shaman", _shaman], ["aid", _aid], ["heads", _heads]]: if part in ["", p[0]]: await (p[1] as Callable).call()
 	finish()
 ## Сколько мана-снарядов нужно, чтобы его убить.
 func bolts(id: String) -> int:
@@ -181,6 +181,44 @@ func _shaman() -> void:
 			check("дольше обычного мага: %.2f с" % (who.clock - t0), near((who.clock - t0) / Balance.FIREBALL_CHARGE, Balance.SHAMAN_SLOW, 0.12))
 			who.take_hit(Hit.make(Hit.Kind.BOLT, 9.0, h, who.chest())); check("снаряд сорвал каст", who.act == Mage.Act.STAGGER)
 		who.appear(false)
+	h.endless_hp = false
+## Шаман лечит своих и приводит в ярость.
+func _aid() -> void:
+	# ярость на одном гоблине: больнее, быстрее, и сама проходит
+	for c: Array in [["goblin", "swing", 1.4, 5.0], ["goblin", "lunge", 4.4, 11.0], ["goblin_dagger", "lunge", 5.0, 20.0], ["goblin_archer", "shot", 7.0, 12.0], ["goblin_stone", "stone", 6.5, 8.0], ["hobgoblin", "swing", 1.8, 18.0]]:
+		call_out(c[0]); await place(c[2]); var calm: float = k.blow(Knight.BLOW.find_key(c[1])).windup; k.enrage(8.0); await strike(c[1]); await wait(1.6)
+		check("%s %s в ярости: %.1f, замах %.2f вместо %.2f" % [c[0], c[1], own, k.blow(Knight.BLOW.find_key(c[1])).windup, calm], near(own, c[3] * Balance.RAGE_DAMAGE))
+	call_out("goblin"); await place(6.0); k.enrage(0.5); await wait(0.3); var on := k.raging(); await wait(0.4); check("ярость проходит, числа прежние", on and not k.raging() and near(k.blow(A.SWING).damage, 5.0))
+	for x: Knight in [k, q]: if x: x.appear(false); x.queue_free()
+	k = null; q = null; h.set_brain(Brain.new())
+	duel.set_physics_process(true); duel.set_process(true); duel.squad.set_physics_process(true)
+	Roster.list = Roster.clean([{kind = "goblin_shaman"}, {kind = "goblin"}, {kind = "goblin"}, {kind = "goblin_dagger"}, {kind = "goblin_dagger"}, {kind = "goblin_archer"}, {kind = "sword"}])
+	duel.start(); await wait(1.7); h.endless_hp = true; var m := duel.mages[0] as GoblinShaman; var cast := {}; m.spell_cast.connect(func(id: String) -> void: cast[id] = cast.get(id, 0) + 1)
+	# сам каст: ручной шаман, гоблины стоят по местам
+	var brain := m.brain; m.remove_child(brain); m.brain = null; var hands := Hands.new(); var press := [""]; hands.does = func(it: Intent) -> void: it.aim = h.chest(); if press[0] != "": it.set(press[0], true)
+	m.set_brain(hands); duel.squad.set_physics_process(false); for g: Knight in duel.knights: g.control = false
+	var stand := func() -> void:
+		m.reset(Vector3(0, 0, -6), h.global_position); m.control = true; m.mana = 150.0; m.hp = 10.0
+		for i in duel.knights.size(): duel.knights[i].reset(m.global_position + Vector3(1.5 * (i - 3), 0, 1.5) if i != 0 else m.global_position + Vector3(0, 0, 8.5), h.global_position); duel.knights[i].hp = 5.0
+	stand.call(); var t0 := m.clock; press[0] = "goblin_heal"; await wait(0.1); press[0] = ""; while m.act == Mage.Act.SPELL and not cast.has("goblin_heal"): await wait(0.02)
+	var hps := duel.knights.map(func(g: Knight) -> int: return roundi(g.hp)); var sorts := duel.knights.map(func(g: Knight) -> String: return g.sort())
+	check("лечение за %.2f с: %s %s, шаман %.0f, маны %.0f" % [m.clock - t0, sorts, hps, m.hp, m.mana], hps[0] == 5 and hps[sorts.find("sword")] == 5 and near(m.hp, 30.0) and hps[sorts.find("goblin_archer")] == 25 and m.clock - t0 > 1.4)
+	await wait(1.0); press[0] = "goblin_rage"; await wait(0.1); press[0] = ""; await wait(1.6); var mad := duel.knights.map(func(g: Knight) -> bool: return g.raging())
+	check("ярость: %s" % [mad], not mad[0] and not mad[sorts.find("sword")] and mad.count(true) == 4)
+	stand.call(); cast.clear(); press[0] = "goblin_heal"; await wait(0.1); press[0] = ""; await wait(0.6); m.take_hit(Hit.make(Hit.Kind.BOLT, 1.0, h, m.chest())); await wait(1.5); check("снаряд срывает лечение", cast.is_empty() and near(m.hp, 9.0))
+	# и своей головой: сколько лезет в драку в ярости и без неё
+	m.set_brain(ShamanBrain.new()); duel.squad.set_physics_process(true); duel.start(); await wait(1.7); m = duel.mages[0] as GoblinShaman; cast.clear()
+	var most := [0, 0]; var near_ := [0.0, 0.0]; var ticks := [0, 0]
+	for i in 400:
+		await wait(0.1); m.endless_hp = true; h.endless_hp = true; h.hp = maxf(h.hp, 60.0); for g: Knight in duel.knights: g.hp = maxf(g.hp, g.hp_max * 0.35); g.burn_left = 0.0
+		if i < 20: continue
+		if i % 10 == 0 and "trace" in OS.get_cmdline_user_args(): var b_ := m.brain as ShamanBrain; print("   %.0f план %s маны %.0f круг %d ярость через %.1f лечение через %.1f потерян %.1f до героя %.1f роли %s" % [i * 0.1, AIBrain.Plan.keys()[b_.plan], m.mana, m.kin().size(), b_._rage_at - b_._now, b_._heal_at - b_._now, b_._lost, b_._foe_dist(), duel.knights.map(func(g: Knight) -> String: return KnightBrain.Role.keys()[Squad.head(g).role][0] + ("+" if g.raging() else "") + ("x" if not g.alive() else ""))])
+		if i % 60 == 30: for g: Knight in duel.knights: if g.alive(): g.hp = g.hp_max * 0.4
+		var mad_ := int(duel.knights.any(func(g: Knight) -> bool: return g.raging() and not g is Archer)); ticks[mad_] += 1
+		var press_ := duel.knights.filter(func(g: Knight) -> bool: return g.alive() and not g is Archer and Squad.head(g).role == KnightBrain.Role.PRESS).size(); most[mad_] = maxi(most[mad_], press_); near_[mad_] += press_
+	print("  нападают: без ярости в среднем %.1f (до %d), в ярости %.1f (до %d); долей времени в ярости %.2f" % [near_[0] / maxf(1, ticks[0]), most[0], near_[1] / maxf(1, ticks[1]), most[1], ticks[1] / 400.0])
+	check("за 40 с сам: %s" % cast, cast.get("goblin_heal", 0) >= 2 and cast.get("goblin_rage", 0) >= 2 and cast.size() >= 3)
+	check("в ярости нападает на одного больше", near_[1] / maxf(1, ticks[1]) > near_[0] / maxf(1, ticks[0]) + 0.6)
 	h.endless_hp = false
 ## Герой со щитом встал впритык: центр врага внутри щита. Бить он должен всё равно (игрок, 0.17.1: гоблин стоял и не бил).
 func _tight() -> void:

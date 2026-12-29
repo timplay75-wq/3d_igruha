@@ -57,6 +57,24 @@ static func quake(at: Vector3) -> void:
 	Fx.add_shake(0.55)
 	Fx.hit_stop(0.05)
 
+## Красные искры от того, кто в ярости.
+static func embers(on: Node3D) -> GPUParticles3D:
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.UP
+	pm.spread = 30.0
+	pm.initial_velocity_min = 1.0
+	pm.initial_velocity_max = 2.4
+	pm.gravity = Vector3(0, 1.5, 0)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.2
+	pm.particle_flag_align_y = true
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.28, 0.5, 0.22)
+	var p := Fx.particles(18, 0.55, Fx.quad(Vector2(0.05, 0.24)), Fx.spark_mat(ShamanCircle.RAGE), pm)
+	p.position.y = 0.8
+	on.add_child(p)
+	return p
+
 ## Молот погасил снаряд.
 static func swat(at: Vector3) -> void:
 	Fx.glow(at, IRON, 2.0, 0.16, 3.0)

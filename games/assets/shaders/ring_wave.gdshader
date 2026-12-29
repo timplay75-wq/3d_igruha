@@ -4,6 +4,8 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 // Потом тот же круг рисует черту бегущего вала и остывающий камень за ним.
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 color : source_color = vec3(1.0, 0.35, 0.06);
+uniform vec3 hot : source_color = vec3(1.0, 0.75, 0.4);
+uniform float teeth = 1.0;     // зубцы наружу: сюда ударит. У круга, который героя не ранит, их нет
 uniform float radius = 5.5;
 uniform float margin = 0.4;
 uniform float pull = 0.0;      // 0..1 сколько набрал
@@ -41,9 +43,9 @@ void fragment() {
 	float vein = smoothstep(0.060, 0.012, abs(n - 0.55));
 	float wake = step(0.0, behind) * exp(-behind * 0.55) * (vein * 0.75 + 0.35 * exp(-behind * 1.6)) * smoothstep(radius, radius - 0.5, r);
 	float edge = line(behind - 0.02, 0.09) * (0.35 + 0.65 * smoothstep(0.35, 0.65, texture(noise_tex, vec2(a * 5.0, TIME * 0.7)).g));
-	float v = (rim * 0.9 + tooth * 0.55) * before + gather + (1.0 - waits) * (wake + edge);
+	float v = (rim * 0.9 + tooth * 0.55 * teeth) * before + gather + (1.0 - waits) * (wake + edge);
 	float turn = atan(p.y, p.x);
 	for (int i = 0; i < hole_n; i++) v *= smoothstep(holes[i].y * 0.75, holes[i].y, abs(mod(turn - holes[i].x + 9.42478, 6.28318) - 3.14159));
-	ALBEDO = mix(color, vec3(1.0, 0.75, 0.4), clamp(edge * (1.0 - waits) * 0.45 + heat * 0.6 + pull * pull * waits * 0.3, 0.0, 1.0)) * energy;
+	ALBEDO = mix(color, hot, clamp(edge * (1.0 - waits) * 0.45 + heat * 0.6 + pull * pull * waits * 0.3, 0.0, 1.0)) * energy;
 	ALPHA = clamp(v, 0.0, 1.0) * fade * step(r, radius + 0.04);
 }

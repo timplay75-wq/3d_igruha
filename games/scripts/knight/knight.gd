@@ -11,6 +11,7 @@ signal act_started(a: Act)
 signal blow_fell(a: Act)              ## замах кончился, меч пошёл
 signal blow_landed(m: Fighter, a: Act)
 signal blow_broken(a: Act)            ## замах сбили
+signal enraged                         ## шаман привёл его в ярость
 
 var act := Act.NONE
 var backhand := false                 ## взмах слева направо: удары подряд идут с разных сторон
@@ -31,6 +32,8 @@ var _got: Array[Fighter] = []         ## кого этот удар уже за�
 var _way := Vector3.FORWARD           ## куда несёт рывок
 var _left := 0.0                      ## и сколько метров ему осталось
 
+var rage_left := 0.0                   ## в ярости: бьёт больнее и чаще, бегает быстрее (enrage)
+var _wild := {}                       ## числа ударов в ярости
 var _blows := {}                      ## числа всех его ударов: общие и то, чем отличается этот вид
 
 func _ready() -> void:
@@ -53,14 +56,30 @@ func reset(at: Vector3, look: Vector3) -> void:
 	_measure()
 	_set_act(Act.NONE)
 	hop_in = 0.0
+	rage_left = 0.0
 	super(at, look)
 
 # ------------------------------------------------------------ полезное снаружи
 func visual() -> KnightVisual: return get_node_or_null("Visual") as KnightVisual
 const BLOW := {Act.SWING: "swing", Act.CHOP: "chop", Act.LUNGE: "lunge", Act.BASH: "bash", Act.SHOT: "shot", Act.FAN: "fan", Act.PIERCE: "pierce", Act.THROW: "throw", Act.FLURRY: "flurry", Act.SPIN: "spin", Act.STONE: "stone"}
 const SHOTS := [Act.SHOT, Act.FAN, Act.PIERCE, Act.THROW, Act.STONE]
-## Числа удара: у каждого вида врагов они свои.
-func blow(a: Act) -> Dictionary: return _blows[BLOW[a]]
+## Числа удара: у каждого вида врагов они свои. Начатый удар идёт по тем числам, с какими начался, даже если ярость пришла или прошла.
+func blow(a: Act) -> Dictionary: return _blow if a == act and not _blow.is_empty() else _numbers(a)
+func _numbers(a: Act) -> Dictionary: return (_wild if raging() else _blows)[BLOW[a]]
+
+func raging() -> bool: return rage_left > 0.0
+## Ярость на sec секунд.
+func enrage(sec: float) -> void:
+	if not alive() or sec <= 0.0: return
+	_wild.clear()
+	for n: String in _blows:
+		var b: Dictionary = (_blows[n] as Dictionary).duplicate()
+		for t: String in ["windup", "lock", "lasts", "time", "hit_to", "gap"]: if b.has(t): b[t] /= Balance.RAGE_PACE
+		if b.has("damage"): b.damage *= Balance.RAGE_DAMAGE
+		if n == "lunge": b.speed *= Balance.RAGE_PACE                 # прыгает так же далеко, но быстрее
+		_wild[n] = b
+	rage_left = maxf(rage_left, sec)
+	enraged.emit()
 func striking() -> bool: return BLOW.has(act)
 ## Стреляет или бросает: удар полетит сам, рядом с ним стоять не страшно.
 func aiming() -> bool: return act in SHOTS
@@ -86,6 +105,7 @@ func _live(dt: float) -> void:
 	_upkeep(dt)
 	if not alive(): return
 	hop_in = maxf(0.0, hop_in - dt)
+	rage_left = maxf(0.0, rage_left - dt)
 	if control and intent.hop and can_hop(): _hop()
 	match act:
 		Act.SWING, Act.CHOP, Act.LUNGE, Act.BASH, Act.SHOT, Act.FAN, Act.PIERCE, Act.THROW, Act.FLURRY, Act.SPIN, Act.STONE: _strike()
@@ -104,7 +124,7 @@ func _turn_rate() -> float: return Balance.KNIGHT_TURN
 func _set_act(a: Act) -> void:
 	act = a
 	act_time = 0.0
-	_blow = blow(a) if striking() else {}
+	_blow = _numbers(a) if striking() else {}
 	_fell = false
 	_got.clear()
 	if a != Act.NONE: act_started.emit(a)
@@ -214,7 +234,7 @@ func _flinch(h: Hit) -> void:
 		_stagger = h.stagger
 		_set_act(Act.STAGGER)
 
-func _fall() -> void: _set_act(Act.DEAD)
+func _fall() -> void: rage_left = 0.0; _set_act(Act.DEAD)
 func _stiffen(sec: float) -> void: _stagger = sec; _set_act(Act.STAGGER)
 func _loosen() -> void: if act == Act.STAGGER: _set_act(Act.NONE)
 
@@ -223,6 +243,7 @@ func move_mult() -> float:
 	var k := 1.0
 	if act == Act.STAGGER or act == Act.DEAD or act == Act.HOP: k = 0.0
 	elif striking(): k = _blow.walk if not _fell else 0.12
+	if raging(): k *= Balance.RAGE_SWIFT
 	return k * super()
 
 func _darting() -> bool: return act == Act.HOP and act_time < hop_time or act == Act.LUNGE and _fell and _left > 0.0 and act_time < _blow.windup + _blow.lasts

@@ -17,7 +17,7 @@ var _creaked := false                 ## тетива уже скрипнула
 func _ready() -> void:
 	knight = get_parent() as Knight
 	position.y = 1.0
-	_gob = knight is Goblin or knight is StoneGoblin or knight is GoblinArcher or knight is Hobgoblin
+	_gob = Foes.goblin(knight)
 	if knight is GoblinArcher or knight is DaggerGoblin: _voice = 1.3
 	if knight is Hobgoblin: _voice = 0.95
 	knight.act_started.connect(func(a: Knight.Act) -> void:
@@ -32,6 +32,7 @@ func _ready() -> void:
 		if a == Knight.Act.CHOP: _here("armor", 0.0, 0.85)
 		elif a == Knight.Act.HOP: _here("dash", -5.0, 0.9)
 		elif a == Knight.Act.LUNGE or a == Knight.Act.BASH: _here("armor", -2.0, 1.1))
+	knight.enraged.connect(func() -> void: get_tree().create_timer(randf() * 0.25, false).timeout.connect(func() -> void: _here("hurt", 1.0, _voice * 0.7)))
 	knight.blow_fell.connect(func(a: Knight.Act) -> void:
 		if a == Knight.Act.THROW: _here("throw", 2.0, 0.7); return
 		if a in Knight.SHOTS: return

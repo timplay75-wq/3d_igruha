@@ -6,10 +6,11 @@ extends RefCounted
 static var ROWS: Array[Array] = [["bolt", "Снаряд"], ["fireball", "Фаербол"], ["pillar", "Столб огня"], ["flame", "Огнемёт"], ["blade", "Разрез"], ["vortex", "Вихрь"], ["gust", "Порыв"], ["drill", "Сверло"], ["sweep", "Взмах"], ["rift", "Рассечение"], ["wave", "Волна"], ["punch", "Удары"]]
 
 ## Эти сами никого не ранят: попаданий у них не считаем, только сколько раз пригодились.
-const HELPERS: Array[String] = ["ice_wall", "ice_mode", "fire_mode"]
+const HELPERS: Array[String] = ["ice_wall", "ice_mode", "fire_mode", "goblin_heal", "goblin_rage"]
 
 static func _static_init() -> void:
 	for id: String in Spells.FILES: ROWS.insert(ROWS.size() - 1, [id, Kit.SKILLS[id][Kit.TITLE]])
+	ROWS.append_array([["goblin_heal", "Лечение"], ["goblin_rage", "Ярость"]])       # это умеет только шаман
 
 var used := {}
 var hit := {}

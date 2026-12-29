@@ -72,7 +72,7 @@ func _share() -> void:
 		for i in _guards(m):
 			if rest.size() < 2: break
 			var post := guard_post(m, i)
-			rest.sort_custom(func(a: Knight, b: Knight) -> bool: return _cost(a, post) < _cost(b, post))
+			rest.sort_custom(func(a: Knight, b: Knight) -> bool: return _cost(a, post, m) < _cost(b, post, m))
 			var k: Knight = rest.pop_front()
 			head(k).ward = m
 			head(k).take_role(KnightBrain.Role.GUARD, i)
@@ -208,8 +208,11 @@ func _off(k: Knight) -> Vector3:
 	return Vector3(v.x, 0, v.z)
 
 ## Кто уже стоит на посту, того не меняют на соседа, который на шаг ближе. А со щитом прикрывать лучше всего.
-func _cost(k: Knight, post: Vector3) -> float:
-	return k.global_position.distance_to(post) - (2.0 if head(k).role == KnightBrain.Role.GUARD else 0.0) - (4.0 if k is ShieldKnight else 0.0)
+## К шаману на пост охотнее идут раненые: там он их и подлечит. А кто в ярости, того с поста отпускают первым.
+func _cost(k: Knight, post: Vector3, m: Mage) -> float:
+	var kin := 0.0
+	if m is GoblinShaman: kin = (2.0 if k.raging() else 0.0) - (5.0 if k.hp < k.hp_max * 0.6 and (m as GoblinShaman).can_heal() else 0.0)
+	return kin + k.global_position.distance_to(post) - (2.0 if head(k).role == KnightBrain.Role.GUARD else 0.0) - (4.0 if k is ShieldKnight else 0.0)
 
 func _eager(k: Knight, waiting: bool) -> float:
 	var h := head(k)
@@ -218,14 +221,15 @@ func _eager(k: Knight, waiting: bool) -> float:
 	# раненого подменяет тот, кто целее
 	if waiting and Balance.KNIGHT_TEAM and k.hp < k.hp_max * 0.35: e -= 3.0
 	if h.ready_to_hit(): e += 2.5
+	if k.raging(): e += 3.0
 	if h.role != KnightBrain.Role.PRESS: return e + minf(h.role_time, 6.0) * 0.5
 	if waiting and (h.blows >= h.turn_blows or h.role_time > TURN): return e - 4.0
 	return e + 3.0
 
-## Сколько рыцарей нужно этому магу сейчас: пока заряжает сильное, а осторожному двое всегда. Шамана закрывает половина отряда.
+## Сколько рыцарей нужно этому магу сейчас: пока заряжает сильное, а осторожному двое всегда. Шамана закрывает половина отряда, а пока гоблины в ярости, на одного меньше: он нужен в драке.
 func _guards(m: Mage) -> int:
 	if not m.alive() or Balance.KNIGHT_GUARDS == 0: return 0
-	if m is GoblinShaman: return clampi((living().filter(func(k: Knight) -> bool: return not k is Archer).size() + 1) / 2, 1, Balance.SHAMAN_GUARDS)
+	if m is GoblinShaman: return clampi((living().filter(func(k: Knight) -> bool: return not k is Archer).size() + 1) / 2 - (Balance.RAGE_MORE if _rage() else 0), 1, Balance.SHAMAN_GUARDS)
 	if _careful(m): return maxi(2, Balance.KNIGHT_GUARDS)
 	return Balance.KNIGHT_GUARDS if _charges(m) else 0
 
@@ -251,8 +255,12 @@ func _close_in(m: GoblinShaman, i: int, way: Vector3, side: Vector3, far: float)
 	var off := (0.45 + 0.9 * (i / 2)) + (1.15 if m.about_to_fire() else 0.0)
 	return m.global_position + way * minf(1.6 - 0.25 * (i / 2), far * 0.5) + side * off
 
-## Сколько бьют разом. Гоблины слабые и берут числом: стаей лезут на одного больше.
-func at_once() -> int:
+## Есть ли с мечом или дубиной кто-то в ярости.
+func _rage() -> bool: return members.any(func(k: Knight) -> bool: return k.raging() and not k is Archer)
+
+## Сколько бьют разом. Гоблины слабые и берут числом: стаей лезут на одного больше. Гоблин в ярости влезает сверх этого.
+func at_once() -> int: return _calm_at_once() + (Balance.RAGE_MORE if _rage() else 0)
+func _calm_at_once() -> int:
 	var pack := members.filter(func(k: Knight) -> bool: return k.alive() and k is Goblin).size()
 	return Balance.KNIGHTS_AT_ONCE + (Balance.GOBLIN_PACK if pack >= 3 else 0)
 
@@ -265,7 +273,7 @@ func may_strike(k: Knight, a: Knight.Act) -> bool:
 		# мечи считаем отдельно, луки отдельно, но прилетать вместе не должно ничего
 		if q is Archer == k is Archer: busy += 1
 		if absf(float(_lands.get(q, -9.0)) - at) < GAP: return false
-	return busy < (Balance.ARCHERS_AT_ONCE if k is Archer else at_once())
+	return busy < (Balance.ARCHERS_AT_ONCE if k is Archer else _calm_at_once()) + (Balance.RAGE_MORE if k.raging() else 0)      # лишнее место только для того, кто в ярости
 
 func strikes(k: Knight, a: Knight.Act) -> void: _lands[k] = _lands_at(k, a)
 

@@ -26,5 +26,10 @@ func reset(at: Vector3, look: Vector3) -> void:
 func tall() -> float: return Balance.BIG_GOBLIN_TALL
 func dash_max() -> int: return 1
 
+func can_heal() -> bool: return alive() and Balance.SHAMAN_HEAL > 0.0 and mana >= Balance.SHAMAN_HEAL_COST
+## Гоблины в его круге, он сам тоже.
+func kin() -> Array[Fighter]:
+	return Combat.fighters(self).filter(func(f: Fighter) -> bool: return f.alive() and not against(f) and Foes.goblin(f) and Field.flat(f.global_position - global_position).length() < Balance.SHAMAN_CIRCLE)
+
 ## Огонь сейчас полетит по прямой: своим пора с дороги.
 func about_to_fire() -> bool: return act == Act.FLAME or act == Act.CHARGE and charge > 0.72

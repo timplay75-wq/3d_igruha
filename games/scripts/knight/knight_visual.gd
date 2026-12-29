@@ -24,6 +24,8 @@ var _now: Frame_                      ## поза сейчас
 var _from: Frame_                     ## и с какой начался этот удар
 var _glinted := false
 var _low := 0.0
+var _red := 0.0                       ## насколько виден гнев
+var _embers: GPUParticles3D
 
 func _ready() -> void:
 	knight = get_parent() as Knight
@@ -41,6 +43,14 @@ func _ready() -> void:
 
 func _skin_mat() -> ShaderMaterial: return Fx.mat(SH_BODY, {rim_color = Color(0.62, 0.70, 0.86), rim = 0.30, lift = 1.35, dissolve_color = Color(0.6, 0.72, 1.0), energy = 0.8})
 func _idle() -> String: return "Idle_Sword"
+## В ярости кожа наливается красным, а от тела летят красные искры.
+func _skin(dt: float) -> void:
+	super(dt)
+	var was := _red
+	_red = move_toward(_red, 1.0 if knight.raging() else 0.0, dt * 4.0)
+	if _red != was or _red > 0.0: _paint_all("rage", _red * (0.90 + 0.10 * sin(_t * 9.0)))
+	if _red > 0.0 and _embers == null: _embers = FoeFx.embers(self)
+	if _embers: _embers.emitting = knight.raging()
 func _shows_hit() -> bool: return not knight.striking()
 func _darting() -> bool: return knight._darting()
 func _leaning(v: Vector3) -> Vector3: return v.normalized() * 0.34 if _darting() else super(v)

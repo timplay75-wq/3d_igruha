@@ -55,7 +55,7 @@ func _ready() -> void:
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate()
 	add_child(duel)
 	while not duel.menu.visible: await get_tree().process_frame
-	while duel.get_node("Interface").get_children().any(func(n: Node) -> bool: return n is ColorRect): await get_tree().process_frame     # занавес перехватывает мышь
+	while duel.get_node("Interface").get_children().any(func(n: Node) -> bool: return n is ColorRect and (n as ColorRect).visible): await get_tree().process_frame     # занавес перехватывает мышь
 	await frames()                                                     # меню раскладывает кнопки только к следующему кадру
 	await shot("title")
 	if out != "": duel.menu.open("keys"); await shot("keys"); duel.menu.open("title"); await frames()

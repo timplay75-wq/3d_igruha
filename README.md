@@ -10,6 +10,7 @@ RPG с магией. Пока это прототип боя «Дуэль маг
 
 | Версия | Дата | Что нового | |
 |---|---|---|---|
+| [0.13.1](https://github.com/timplay75-wq/3d_igruha/tree/v0.13.1) | 29.12.2026 | Тяжёлая стрела сильного лучника гасит магию и берёт огонь или лёд | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.13.0...v0.13.1) |
 | [0.13.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.13.0) | 29.12.2026 | До 30 врагов, правки лучника, молотобойца, вора и копейщика | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.12.1...v0.13.0) |
 | [0.12.1](https://github.com/timplay75-wq/3d_igruha/tree/v0.12.1) | 29.12.2026 | Врагов снова можно расставлять на карте мышью | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.12.0...v0.12.1) |
 | [0.12.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.12.0) | 29.12.2026 | Деревня: манекены, жители, лавка и деньги | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.11.0...v0.12.0) |

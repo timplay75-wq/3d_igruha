@@ -23,9 +23,9 @@ func _ready() -> void:
 	print("добавить и убрать")
 	page.add("heavy", 0)
 	check("кнопка «+» добавляет, новый сразу выбран", Roster.list.size() == 5 and Roster.list[4].kind == "heavy" and page.picked == 4)
-	for i in 30: page.add("sword", 0)
-	check("одного вида не больше %d" % Roster.EACH, _many("sword") == Roster.EACH)
-	for i in 30: page.add("mage", 1); page.add("shield", 0)
+	for i in 14: page.add("sword", 0)
+	check("одного вида сколько угодно", _many("sword") == 16)
+	for i in 40: page.add("mage", 1); page.add("shield", 0)
 	check("всего не больше %d, магов не больше %d" % [Roster.MOST, Roster.MAGES], Roster.list.size() == Roster.MOST and _many("mage") <= Roster.MAGES)
 	spots = page.posts; check("и никто ни на ком не стоит", _apart())
 	page.less("mage", 2)
@@ -103,7 +103,7 @@ func _ready() -> void:
 	for id: String in Maps.LIST:
 		Settings.map = id; duel.parade()
 		var poor := {}
-		for many in range(1, Roster.MOST + 1):
+		for many in Array(range(1, 17)) + [18, 20, 22, 25, 28, Roster.MOST]:
 			Roster.list.clear()
 			for i in many: if not Roster.add(["mage", "sword", "archer", "shield", "heavy"][i % 5], 1 + i % 3): Roster.add("sword")
 			spots = Place.now.posts(Roster.list)

@@ -23,8 +23,8 @@ func _ready() -> void:
 func _words() -> void:
 	for q: Array in [[[mage(3, 1), {kind = "sword"}, {kind = "sword"}], "Архимаг бури и 2 рыцаря"], [[mage(), mage()] + men("sword", 3), "2 мага и 3 рыцаря"], [men("sword", 1) + men("archer", 2) + men("heavy", 1), "Рыцарь, сильный рыцарь и 2 лучника"], [men("shield", 5), "5 щитоносцев"], [[], "Никого"]]:
 		crew_of(q[0]); check("словами: %s" % Roster.words(), Roster.words() == q[1])
-	crew_of(men("sword", 30)); var many := Roster.count("sword"); crew_of([]); for i in 9: Roster.add("mage")
-	check("больше предела не помещается: рыцарей %d, магов %d" % [many, Roster.count("mage")], many == Roster.EACH and Roster.count("mage") == Roster.MAGES)
+	crew_of(men("sword", 90)); var many := Roster.count("sword"); crew_of([]); for i in 20: Roster.add("mage")
+	check("больше предела не помещается: рыцарей %d, магов %d" % [many, Roster.count("mage")], many == Roster.MOST and Roster.count("mage") == Roster.MAGES)
 	for k: String in Foes.LIST: Roster.set_count(k, 8)
 	check("всего не больше %d: %d" % [Roster.MOST, Roster.list.size()], Roster.list.size() == Roster.MOST)
 	crew_of([mage(1), {kind = "дракон"}, {kind = "sword", at = Vector3(1, 0, 2)}, 7]); check("чужое в файле не мешает: %s" % Roster.words(), Roster.list.size() == 2 and Roster.list[1].at == Vector3(1, 0, 2))
@@ -55,6 +55,9 @@ func _crowd() -> void:
 	# полное поле
 	h.endless_hp = false; crew_of([mage(2), mage(2), mage(2), mage(2), mage(2), mage(2)] + men("sword", 8) + men("archer", 2)); duel.start(); await wait(0.1)
 	check("16 врагов стоят порознь: ближе всех %.1f м, до героя %.1f м" % [closest(duel.enemies()), closest([h] + duel.enemies())], duel.enemies().size() == 16 and closest([h] + duel.enemies()) > 0.75)
+	check("16 врагов идут в полном темпе", Engine.physics_ticks_per_second == 120)
+	crew_of([mage(2), mage(2), mage(2), mage(2), mage(2), mage(2), mage(2), mage(2)] + men("sword", 12) + men("archer", 10)); duel.start(); await wait(0.1)
+	check("%d врагов стоят порознь: %.1f м, шагов в секунду %d" % [duel.enemies().size(), closest([h] + duel.enemies()), Engine.physics_ticks_per_second], duel.enemies().size() == 30 and closest([h] + duel.enemies()) > 0.7 and Engine.physics_ticks_per_second == 60)
 	crew_of(men("sword", 8) + men("shield", 8)); duel.start(); await wait(1.7); h.endless_hp = true; await wait(4.0)
 	var off := duel.knights.filter(func(k: Knight) -> bool: return k.global_position.distance_to(h.global_position) > 9.0).size()
 	check("16 мечников окружают героя, далеко остались %d" % off, off <= 3); h.endless_hp = false

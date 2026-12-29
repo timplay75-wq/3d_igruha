@@ -163,7 +163,29 @@ func _visit() -> void:
 # ================================================================ заставка и пауза
 func _village() -> Button: return Ui.entry("Деревня", "лавка, жители, манекены", _visit)
 
+## Обычная игра: ничего, кроме «Играть» и настроек.
+func _story(title: String, size_: int, rows: Array) -> void:
+	var v := Ui.column(460, 14)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_root.add_child(v)
+	v.add_child(Look.label(title, size_, Look.TITLE))
+	v.add_child(Ui.gap(26))
+	for i in rows.size(): v.add_child(Ui.button(rows[i][0], rows[i][1], Vector2(460, 66), i == 0))
+
+func _quit_to_title() -> void:
+	close()
+	duel.leave()
+
+func _play() -> void:
+	close()
+	duel.play()
+
 func _title() -> void:
+	if Story.on:
+		_story("Дуэль магов", 104, [["Играть", _play], ["Управление", open.bind("keys")], ["Звук и экран", open.bind("options")], ["Выйти", Settings.leave]])
+		_version()
+		return
 	var v := _left()
 	v.add_child(Look.label("Дуэль магов", 104, Look.TITLE))
 	v.add_child(Look.label("Прототип боя", 28, null, Look.DIM))
@@ -171,12 +193,18 @@ func _title() -> void:
 	v.add_child(_pair(["В бой", _fight], ["Тренировка", _train]))
 	v.add_child(_village())
 	_list(v)
+	_version()
+
+func _version() -> void:
 	var ver := Look.label("версия %s" % ProjectSettings.get_setting("application/config/version"), 20, null, Look.DIM)
 	ver.size_flags_horizontal = Control.SIZE_SHRINK_END
 	ver.size_flags_vertical = Control.SIZE_SHRINK_END
 	_root.add_child(ver)
 
 func _pause() -> void:
+	if Story.on:
+		_story("Пауза", 88, [["Продолжить", close], ["Управление", open.bind("keys")], ["Звук и экран", open.bind("options")], ["На главный экран", _quit_to_title]])
+		return
 	var v := _left()
 	v.add_child(Look.label("Пауза", 88, Look.TITLE))
 	v.add_child(Ui.gap(14))
@@ -263,10 +291,11 @@ func _keys() -> void:
 	g.add_theme_constant_override("v_separation", 5)
 	v.add_child(g)
 	for a: String in Settings.ACTIONS:
+		if Story.on and _later(a): continue
 		var l := Look.label(Settings.ACTIONS[a][0], 26, Look.BOLD)
 		l.custom_minimum_size.x = 380
 		g.add_child(l)
-		if a in Kit.KEYS: l.text += ": " + (Kit.SKILLS[Kit.slots[Kit.KEYS.find(a)]][Kit.TITLE] as String).to_lower()
+		if a in Kit.KEYS and Kit.slots[Kit.KEYS.find(a)] != "": l.text += ": " + (Kit.SKILLS[Kit.slots[Kit.KEYS.find(a)]][Kit.TITLE] as String).to_lower()
 		var c := Settings.codes(a)
 		for i in 2:
 			var b := Button.new()
@@ -295,6 +324,9 @@ func _keys() -> void:
 	h.add_child(Ui.button("Назад", back))
 	h.add_child(Ui.button("Вернуть как было", func() -> void: Settings.reset_keys(); open("keys")))
 	v.add_child(h)
+
+## Клавиша того, чего в обычной игре ещё нет. Откроется, вернётся в список.
+func _later(a: String) -> bool: return a in ["rules", "tree", "hero", "use"] or a == "potion" and duel.hero.potions_max == 0 or a in Kit.KEYS and Kit.slots[Kit.KEYS.find(a)] == ""
 
 func _options() -> void:
 	var v := Ui.column(760, 16)

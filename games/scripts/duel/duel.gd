@@ -92,7 +92,7 @@ func _ready() -> void:
 
 # ================================================================ карта
 ## Где герой сейчас: в деревне или на карте, выбранной в меню.
-func where() -> String: return Maps.VILLAGE if visiting else Settings.map
+func where() -> String: return Maps.WORLD if Story.on else Maps.VILLAGE if visiting else Settings.map
 
 ## Ставит нужную карту. Если она уже стоит, ничего не трогает.
 func _build_map() -> void:
@@ -193,7 +193,7 @@ func _brief(f: Fighter) -> void:
 
 ## Выводит на поле тех, кто в списке, и прячет остальных.
 func _muster() -> void:
-	crew.assign([] if visiting else Roster.list.duplicate(true))
+	crew.assign([] if visiting or Story.on else Roster.list.duplicate(true))
 	# толпа при полной частоте тормозила бы, а между шагами движок сглаживает сам
 	Engine.physics_ticks_per_second = mini(_rate, 60) if crew.size() > Roster.CROWD else _rate
 	team.clear()
@@ -394,6 +394,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and (e as InputEventKey).keycode == KEY_ESCAPE:
 		pause()
 		get_viewport().set_input_as_handled()
+	elif Story.on and (e.is_action("rules") or e.is_action("tree") or e.is_action("hero")): return   # этих страниц здесь ещё нет
 	elif e.is_action("rules") and not (e is InputEventKey and (e as InputEventKey).alt_pressed):
 		pause(menu.last)
 		get_viewport().set_input_as_handled()
@@ -459,6 +460,24 @@ func visit() -> void:
 	_go()
 	Sfx.music(0.2)
 	said.emit(arena.title, "Здесь мирно: магия действует только на площадке с манекенами", 4.5)
+
+## Обычная игра с начала: герой в пещере, ничего не выбирают.
+func play() -> void:
+	training = false
+	visiting = false
+	_begin()
+	_go()
+	Sfx.music(0.2)
+
+## Из игры на заставку.
+func leave() -> void:
+	get_tree().paused = false
+	_set_state(State.TITLE)
+	hero.control = false
+	parade()
+	camera.cinema = true
+	menu.open("title")
+	Sfx.music(0.5)
 
 ## Совсем без врагов боя не бывает.
 func _choose() -> void:
@@ -566,6 +585,7 @@ func _after(s: State) -> Array[Dictionary]:
 	return Roster.harder(crew) if s == State.WON and Settings.grow and Roster.list == crew else Roster.list
 
 func next() -> void:
+	if Story.on: play(); return
 	if not siege.on: Roster.list = _after(state)
 	start()
 

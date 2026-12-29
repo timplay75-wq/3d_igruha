@@ -48,7 +48,7 @@ const ICE: Array[String] = ["bolt", "shackles", "ice_beam", "ice_wall", "shield"
 const COLD: Array[String] = ["blade", "shackles", "ice_beam", "vortex", "shield"]
 const READY: Array[Array] = [["Огонь", FIRE], ["Огонь и ветер", BOTH], ["Ветер", WIND], ["Лёд", ICE], ["Лёд и ветер", COLD]]
 
-static var slots: Array[String] = BOTH.duplicate()
+static var slots: Array[String] = Story.START.duplicate() if Story.on else BOTH.duplicate()   ## "": место пустое
 
 ## Поставить скилл на место. Если он уже стоит на другом, они меняются местами.
 static func put(slot: int, id: String) -> void:

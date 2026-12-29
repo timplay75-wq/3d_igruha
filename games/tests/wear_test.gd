@@ -9,7 +9,7 @@ func check(what: String, ok: bool) -> void:
 	print("  %s   %s" % ["да " if ok else "НЕТ", what])
 
 func _ready() -> void:
-	var saved := FileAccess.get_file_as_bytes(Wardrobe.PATH) if FileAccess.file_exists(Wardrobe.PATH) else PackedByteArray()
+	var saved := FileAccess.get_file_as_bytes(Story.file("wardrobe")) if FileAccess.file_exists(Story.file("wardrobe")) else PackedByteArray()
 	var before := Wardrobe.worn.duplicate()
 	duel = (load("res://scenes/duel.tscn") as PackedScene).instantiate() as Duel
 	add_child(duel)
@@ -70,8 +70,8 @@ func _ready() -> void:
 			check("%s, %s: %s" % ["мужчины" if men else "прежние", AILevel.SCHOOLS[school].to_lower(), path], path == ({0: "mage_fire.glb", 1: "mage_wind.glb", 3: "mage_ice.glb", 4: "mage_wind.glb"}.get(school, path) if men else "mage_enemy.glb"))
 	Balance.MAGE_MEN = true
 	Wardrobe.worn = before
-	if saved.is_empty(): DirAccess.remove_absolute(ProjectSettings.globalize_path(Wardrobe.PATH))
-	else: FileAccess.open(Wardrobe.PATH, FileAccess.WRITE).store_buffer(saved)
+	if saved.is_empty(): DirAccess.remove_absolute(ProjectSettings.globalize_path(Story.file("wardrobe")))
+	else: FileAccess.open(Story.file("wardrobe"), FileAccess.WRITE).store_buffer(saved)
 	print("итог: да %d, нет %d" % [good, bad])
 	get_tree().quit(1 if bad > 0 else 0)
 

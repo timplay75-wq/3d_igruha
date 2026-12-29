@@ -16,11 +16,15 @@ const CHECK := Vector2(15.9, -33.4)    ## отсюда начинаешь зан
 const MOUTH := 30.6                    ## x, где кончается пещера
 const MIDDLE := -41.5                  ## z середины луга: севернее склон вверх, южнее вниз
 const CART := Vector2(60.5, -43.2)     ## разбитая телега
-## Гоблины. В лагере трое сидят на брёвнах у костра.
-const CAMP_FOES: Array[Vector2] = [Vector2(14.6, -40.3), Vector2(17.7, -41.0), Vector2(15.4, -43.4)]
-## У телеги первые трое колотят по куполу, четвёртый сторожит тропу, пятый роется в грузе.
-const CART_FOES: Array[Vector2] = [Vector2(64.15, -42.15), Vector2(62.3, -40.65), Vector2(62.6, -44.15), Vector2(57.0, -41.4), Vector2(58.0, -45.5)]
-const BEATS := 3
+## Гоблины. В лагере четверо сидят на брёвнах у костра: спереди двое с дубинками, за огнём двое с камнями.
+const CAMP_FOES: Array[Vector2] = [Vector2(14.6, -40.3), Vector2(17.7, -41.0), Vector2(15.0, -43.2), Vector2(17.5, -43.3)]
+const CAMP_KINDS: Array[String] = ["goblin", "goblin", THROWER, THROWER]
+## У телеги хобгоблин и гоблин ломают купол, ещё один сторожит тропу.
+const CART_FOES: Array[Vector2] = [Vector2(63.8, -43.9), Vector2(62.3, -40.65), Vector2(57.0, -41.4)]
+const CART_KINDS: Array[String] = [HOB, "goblin", "goblin"]
+const THROWER := "goblin_stone"
+const HOB := "hobgoblin"
+const BEATS := 2
 ## Кого там надо спасти: лекарь сидит под куполом своего амулета.
 const CART_FRIEND := Vector2(62.4, -42.4)
 
@@ -39,11 +43,10 @@ var _day := 0.0
 var ward: Ward                        ## купол над лекарем
 
 func calm(_p: Vector3) -> bool: return false
-## Куда смотрят гоблины: в огонь, на лекаря, на тропу, в груз.
+## Куда смотрят гоблины: в огонь, на лекаря, на тропу.
 func watch(p: Vector3) -> Vector3:
 	if p.x < 30.0: return v3(CAMP)
-	if v2(p).distance_to(CART_FOES[3]) < 0.6: return p + Vector3(-5, 0, 1.0)
-	return v3(CART + Vector2(-1.6, -0.9)) if v2(p).distance_to(CART_FOES[4]) < 0.6 else v3(CART_FRIEND)
+	return p + Vector3(-5, 0, 1.0) if v2(p).distance_to(CART_FOES[2]) < 0.6 else v3(CART_FRIEND)
 
 ## 0 в пещере, 1 под открытым небом.
 func day_at(p: Vector2) -> float: return smoothstep(29.6, 32.4, p.x + 0.8 * kit._noise.get_noise_2d(p.x * 1.4, p.y * 1.4))
@@ -257,7 +260,7 @@ func _camp() -> void:
 		var d := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 5.0)
 		_log(v3(CAMP) + d * 0.42, v3(CAMP) - d * 0.06 + Vector3.UP * 0.5, 0.06, "3a2a1e", 6)
 	kit.fire(v3(CAMP, 0.28))
-	for q: Array in [[Vector2(14.6, -40.3), 40.0], [Vector2(17.7, -41.0), -70.0], [Vector2(15.4, -43.4), -8.0]]:
+	for q: Array in [[Vector2(14.6, -40.3), 40.0], [Vector2(17.7, -41.0), -70.0], [Vector2(15.0, -43.2), 20.0], [Vector2(17.5, -43.3), -28.0]]:
 		var way := Vector2.from_angle(deg_to_rad(q[1])) * 0.7
 		_log(v3(q[0] - way, 0.17), v3(q[0] + way, 0.17), 0.19, "4b3829", 8)
 	# вертел над огнём
@@ -303,7 +306,7 @@ func _mouth() -> void:
 	# плечи прохода: груда камней от земли до верха, ничего не висит
 	for q: Array in [[Vector3(29.6, 0.5, -44.6), 1.5], [Vector3(31.0, 0.4, -44.9), 1.5], [Vector3(30.2, 1.7, -45.2), 1.5], [Vector3(28.6, 1.6, -45.4), 1.3], [Vector3(31.8, 0.2, -46.2), 1.3], [Vector3(30.8, 2.6, -46.0), 1.2], [Vector3(30.1, 0.1, -38.5), 0.95], [Vector3(31.4, 0.0, -38.0), 0.9], [Vector3(29.0, 0.1, -38.2), 0.8]]: kit.rock(q[0], q[1], art.pick(Land.CLIFF) * 0.8, 0.85)
 	# лёгкая дымка света в проходе; сам день снаружи даёт шейдер камня (beyond)
-	veil = _veil([[24.0, 1.3, 0.0], [27.0, 2.0, 0.10], [30.0, 2.6, 0.26], [32.0, 4.5, 0.20], [34.5, 9.0, 0.0]], 0.12, 0.0, Color(1.0, 0.96, 0.86), 1.1)
+	veil = _veil([[24.0, 1.3, 0.0], [27.0, 2.0, 0.015], [30.0, 2.6, 0.045], [32.0, 4.5, 0.05], [34.5, 9.0, 0.0]], 0.12, 0.0, Color(1.0, 0.96, 0.86), 1.1)
 	# а со двора внутри темно
 	gloom = _veil([[29.6, 14.0, 0.0], [27.0, 14.0, 0.55], [22.5, 14.0, 0.93], [18.0, 16.0, 1.0], [2.0, 30.0, 1.0]], 3.6, 0.0, Color(0.012, 0.016, 0.026), 1.0)
 	gloom.set_shader_parameter("power", 0.0)

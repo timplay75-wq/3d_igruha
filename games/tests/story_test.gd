@@ -28,7 +28,7 @@ func _walk(duel: Duel) -> void:
 func _kill(duel: Duel, list: Array[Fighter]) -> void:
 	for f in list: f.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, duel.hero, f.chest()))
 	await get_tree().physics_frame
-func _calm(duel: Duel) -> bool: return duel.enemies().size() == 8 and duel.enemies().all(func(f: Fighter) -> bool: return f.alive() and duel.journey.bands.calm(f))
+func _calm(duel: Duel) -> bool: return duel.enemies().size() == 7 and duel.enemies().all(func(f: Fighter) -> bool: return f.alive() and duel.journey.bands.calm(f))
 
 ## Трое в лагере, засада у телеги, лекарь и первое зелье.
 func _raid(duel: Duel, b: Goer) -> void:
@@ -36,7 +36,7 @@ func _raid(duel: Duel, b: Goer) -> void:
 	b.to = h.global_position
 	for i in 150: await get_tree().physics_frame
 	ok("восемь гоблинов, все спокойны", _calm(duel) and not duel.enemies().any(duel.shown))
-	ok("трое сидят у огня", q.camp.foes.size() == 3 and q.camp.foes.all(func(f: Fighter) -> bool: return (f as Goblin).seated == 1.0 and f.global_position.distance_to(BuiltArena.v3(OpenWorld.CAMP)) < 2.4))
+	ok("четверо сидят у огня", q.camp.foes.size() == 4 and q.camp.foes.all(func(f: Fighter) -> bool: return f.get("seated") == 1.0 and f.global_position.distance_to(BuiltArena.v3(OpenWorld.CAMP)) < 2.4))
 	ok("издалека купол молчит", w.ward._hits.is_empty() and w.ward.up)
 	b.to = BuiltArena.v3(OpenWorld.CAMP + Vector2(-0.5, 4.5))
 	h.endless_hp = true
@@ -53,7 +53,7 @@ func _raid(duel: Duel, b: Goer) -> void:
 	h.hp = 30.0
 	await _kill(duel, q.camp.foes)
 	ok("победой это не считается", duel.state == Duel.State.FIGHT and h.control)
-	ok("по пять монет", Purse.coins == 15)
+	ok("за каждого монеты", Purse.coins == OpenWorld.CAMP_KINDS.map(func(k: String) -> int: return Purse.PAY[k]).reduce(func(a: int, b: int) -> int: return a + b))
 	b.to = BuiltArena.v3(OpenWorld.CAMP + Vector2(-1.0, 1.2))
 	for i in 120 * 6: await get_tree().physics_frame
 	ok("у костра зажило: %d" % h.hp, h.hp == h.hp_max)
@@ -68,7 +68,7 @@ func _raid(duel: Duel, b: Goer) -> void:
 	for f in q.cart.foes: (f as Knight).blow_fell.connect(func(_a: Knight.Act) -> void: blows[0] += 1)
 	for i in 120 * 6: await get_tree().physics_frame
 	ok("ломают купол, героя не видят: %d ударов" % blows[0], blows[0] >= 6 and q.cart.foes.all(q.calm) and w.ward.up)
-	ok("у купола стоят на местах", range(3).all(func(i: int) -> bool: return q.cart.foes[i].global_position.distance_to(BuiltArena.v3(OpenWorld.CART_FOES[i])) < 0.9))
+	ok("у купола стоят на местах", range(OpenWorld.BEATS).all(func(i: int) -> bool: return q.cart.foes[i].global_position.distance_to(BuiltArena.v3(OpenWorld.CART_FOES[i])) < 0.9))
 	ok("с лекарем пока не поговорить", duel.village.on and w.folk[0].reach == 0.0)
 	h.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, null, h.chest()))
 	for i in 30: await get_tree().physics_frame
@@ -161,6 +161,6 @@ func _ready() -> void:
 	ok("снова заставка", duel.state == Duel.State.TITLE and duel.menu.page == "title" and not get_tree().paused)
 	duel.menu._play()
 	for i in 5: await get_tree().physics_frame
-	ok("новая игра забывает прежнюю", Purse.coins == 0 and duel.hero.potions == 0 and not duel.journey.bands.saved and duel.enemies().size() == 8)
+	ok("новая игра забывает прежнюю", Purse.coins == 0 and duel.hero.potions == 0 and not duel.journey.bands.saved and duel.enemies().size() == 7)
 	print("итог: %d из %d" % [n - bad, n])
 	get_tree().quit()

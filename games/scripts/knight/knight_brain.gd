@@ -15,6 +15,7 @@ var covers: Array[Vector3] = []       ## центры колонн, y = ради
 var view := Callable()                ## на сколько метров точка за краем экрана игрока
 var mood := Mood.FIGHT
 var errand := Vector3.INF             ## послан сюда: идёт и не бьёт
+var called := Vector3.INF             ## шаман зовёт сюда, в свой круг: бросает всё и бежит (Squad.call_of)
 
 var role := Role.FLANK
 var role_time := 0.0
@@ -103,11 +104,13 @@ func think(it: Intent, dt: float) -> void:
 	_rest = maxf(0.0, _rest - dt * pace)
 	_aside -= dt
 	_lunge_in -= dt * pace
+	called = squad.call_of(me) if mood == Mood.FIGHT and errand == Vector3.INF else Vector3.INF
+	var runs := errand != Vector3.INF or called != Vector3.INF and _flat(called - me.global_position).length() > 0.6
 	# герой только что отпрыгнул: сразу снова он не успеет, самое время рвануть второму
 	var m := foe as Mage
 	if m and m.act == Mage.Act.DASH: _open_until = _now + 0.45; _lunge_in = minf(_lunge_in, Balance.LUNGE_EVERY * 0.35 * me.lunge_rest)
 	if is_instance_valid(_hack): it.aim = _hack.nearest(me.global_position)
-	else: it.aim = _aim() if errand == Vector3.INF else me.chest() + (_move if _move.length() > 0.1 else me.facing()) * 3.0
+	else: it.aim = _aim() if not runs else me.chest() + (_move if _move.length() > 0.1 else me.facing()) * 3.0
 	if not foe.alive() or _now < _wake or mood == Mood.STAND: return
 	_brave_for -= dt
 	if _brave_for <= 0.0:
@@ -121,7 +124,7 @@ func think(it: Intent, dt: float) -> void:
 		_move = _steer()
 	it.move = Vector2(_move.x, _move.z)
 	if mood == Mood.FIGHT and _hop(it): return
-	if me.act == Knight.Act.NONE and mood == Mood.FIGHT and errand == Vector3.INF: _strike(it)
+	if me.act == Knight.Act.NONE and mood == Mood.FIGHT and not runs: _strike(it)
 
 func _flat(v: Vector3) -> Vector3: return Vector3(v.x, 0, v.z)
 func _off() -> Vector3: return _flat(foe.global_position - me.global_position)
@@ -276,7 +279,7 @@ func _past_zones(at: Vector3, way: Vector3, far: float) -> Vector3:
 
 func _steer() -> Vector3:
 	var at := _flat(me.global_position)
-	var g := _goal() if errand == Vector3.INF else [errand, 0.2]
+	var g := [errand, 0.2] if errand != Vector3.INF else [called, 0.4] if called != Vector3.INF else _goal()
 	var past := _past_ice(at, g[0])
 	var next := Place.now.toward(at, past, me.hit_radius(), _side)
 	# стену, которую рубит, видно прямо: к ней вплотную, по карте там уже не пройти

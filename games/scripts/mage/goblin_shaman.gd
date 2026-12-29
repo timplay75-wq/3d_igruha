@@ -26,10 +26,15 @@ func reset(at: Vector3, look: Vector3) -> void:
 func tall() -> float: return Balance.BIG_GOBLIN_TALL
 func dash_max() -> int: return 1
 
-func can_heal() -> bool: return alive() and Balance.SHAMAN_HEAL > 0.0 and mana >= Balance.SHAMAN_HEAL_COST
-## Гоблины в его круге, он сам тоже.
-func kin() -> Array[Fighter]:
-	return Combat.fighters(self).filter(func(f: Fighter) -> bool: return f.alive() and not against(f) and Foes.goblin(f) and Field.flat(f.global_position - global_position).length() < Balance.SHAMAN_CIRCLE)
+## Гоблины не дальше far от него, он сам тоже.
+func kin(far := Balance.SHAMAN_CIRCLE) -> Array[Fighter]:
+	return Combat.fighters(self).filter(func(f: Fighter) -> bool: return f.alive() and not against(f) and Foes.goblin(f) and Field.flat(f.global_position - global_position).length() < far)
+
+## Собирает круг и ждёт в него этого гоблина: на лечение раненых, даже тех, кто сейчас дерётся, а на ярость тех, кто не нападает.
+func calls(k: Knight, attacks: bool) -> bool:
+	var q := casting as GoblinSpell
+	if q == null or q.done() or not Foes.goblin(k) or Field.flat(k.global_position - global_position).length() > Balance.SHAMAN_CALLS: return false
+	return k.hp < k.hp_max * Balance.SHAMAN_HURT if q.id == "goblin_heal" else not attacks and not k.raging()
 
 ## Огонь сейчас полетит по прямой: своим пора с дороги.
 func about_to_fire() -> bool: return act == Act.FLAME or act == Act.CHARGE and charge > 0.72

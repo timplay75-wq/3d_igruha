@@ -24,6 +24,8 @@ static var FOE_MATES := 0.5            ## какую долю урона пол�
 static var FOE_EDGE := 0.5             ## насколько остёр архимаг: 0 как в 0.3.0, 1 как в 0.2.0
 static var DASH_TIME := 0.20
 static var DASH_DISTANCE := 4.0
+const MANA_DASH_COST := 10.0         ## мана-рывок: в нём урон не проходит
+const MANA_DASH_AFTER := 0.06         ## и ещё столько секунд после него
 
 # ---------- кулаки ----------
 static var PUNCH_DAMAGE: Array[float] = [4.0, 4.0, 8.0]

@@ -261,7 +261,7 @@ func _key_list() -> Control:
 	var rows := [
 		[walk, "Идти", "целишься мышью"],
 		[Settings.hint("punch"), "Удар", "три подряд кулаком или оружием, сбивают заклинание"],
-		[Settings.hint("dash"), "Рывок", "два подряд, маны не стоит"],
+		[Settings.hint("dash"), "Рывок", "два подряд, маны не стоит" if ReadyTree.dash() != ReadyTree.Way.SAME else "сквозь урон, %d маны" % Balance.MANA_DASH_COST],
 		[Settings.hint("potion"), "Зелье", "пьётся секунду, могут сбить"],
 		["Колесо", "Камера", "ближе и дальше"],
 		[Settings.hint("rules"), "Настройки боя", "меняются прямо посреди боя"],
@@ -299,7 +299,7 @@ func _keys() -> void:
 		var c := Settings.codes(a)
 		for i in 2:
 			var b := Button.new()
-			b.custom_minimum_size = Vector2(230, 42)
+			b.custom_minimum_size = Vector2(230, 40)
 			b.add_theme_font_size_override("font_size", 24)
 			for st: String in ["normal", "hover", "pressed", "focus"]:
 				var sb := theme.get_stylebox(st, "Button").duplicate() as StyleBoxFlat
@@ -326,7 +326,7 @@ func _keys() -> void:
 	v.add_child(h)
 
 ## Клавиша того, чего в обычной игре ещё нет. Откроется, вернётся в список.
-func _later(a: String) -> bool: return a in ["rules", "tree", "hero", "use"] or a == "potion" and duel.hero.potions_max == 0 or a in Kit.KEYS and Kit.slots[Kit.KEYS.find(a)] == ""
+func _later(a: String) -> bool: return a in ["rules", "tree", "hero", "use", "mana_dash"] or a == "potion" and duel.hero.potions_max == 0 or a in Kit.KEYS and Kit.slots[Kit.KEYS.find(a)] == ""
 
 func _options() -> void:
 	var v := Ui.column(760, 16)

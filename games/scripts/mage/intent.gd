@@ -22,6 +22,7 @@ var wave := false
 var drill := false
 # нажатия (на один тик)
 var dash := false
+var mana_dash := false                ## рывок сквозь урон, за ману
 var shield := false
 var potion := false
 # удары рыцаря, тоже нажатия
@@ -54,7 +55,7 @@ func clear() -> void:
 	move = Vector2.ZERO
 	bolt = false; fireball = false; flame = false; pillar = false; punch = false
 	blade = false; gust = false; vortex = false; sweep = false; rift = false; wave = false; drill = false
-	dash = false; shield = false; potion = false
+	dash = false; mana_dash = false; shield = false; potion = false
 	hop = false
 	swing = false; chop = false; lunge = false; bash = false; shot = false
 	fan = false; pierce = false; throw = false; smoke = false; flurry = false; spin = false; stone = false

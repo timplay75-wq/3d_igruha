@@ -4,12 +4,15 @@ extends Brain
 
 var camera: Camera3D
 var _dash := false
+var _mana_dash := false
 var _shield := false
 var _potion := false
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not mage.control: return
-	if e.is_action_pressed("dash"): _dash = true
+	var way := ReadyTree.dash()
+	if e.is_action_pressed("dash"): _dash = true; _mana_dash = _mana_dash or way == ReadyTree.Way.SAME
+	if way == ReadyTree.Way.OWN and e.is_action_pressed("mana_dash"): _mana_dash = true
 	var i := Kit.slots.find("shield")
 	if i >= 0 and e.is_action_pressed(Kit.KEYS[i]): _shield = true
 	if e.is_action_pressed("potion"): _potion = true
@@ -19,8 +22,8 @@ func think(it: Intent, _dt: float) -> void:
 	for i in Kit.KEYS.size():
 		if not Kit.slots[i] in ["", "shield"]: it.set(Kit.slots[i], Input.is_action_pressed(Kit.KEYS[i]))
 	it.punch = Input.is_action_pressed("punch")
-	it.dash = _dash; it.shield = _shield; it.potion = _potion
-	_dash = false; _shield = false; _potion = false
+	it.dash = _dash; it.mana_dash = _mana_dash; it.shield = _shield; it.potion = _potion
+	_dash = false; _mana_dash = false; _shield = false; _potion = false
 	if camera:
 		it.aim = _mouse_on(Balance.CHEST, it.aim)
 		it.ground = _mouse_on(0.0, it.ground)

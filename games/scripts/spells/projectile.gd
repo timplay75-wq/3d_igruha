@@ -157,12 +157,12 @@ func _physics_process(dt: float) -> void:
 		best = clampf((from.distance_to(w.position) - nose) / step.length(), 0.0, 1.0)
 		normal = w.normal
 	for m in Combat.fighters(self):
-		if m == source or not m.alive(): continue
+		if m == source or not m.alive() or m.ghostly(): continue
 		var t := _sweep(from, step, m.global_position, radius + m.hit_radius())
 		if t < best: best = t; target = m; wall = {}; normal = (from + step * t - m.chest()).normalized()
 	if kind == Kind.FIREBALL and target == null:
 		for m in Combat.fighters(self):
-			if not source.against(m) or not m.alive(): continue
+			if not source.against(m) or not m.alive() or m.ghostly(): continue
 			var t := _passes(from, step, m)
 			if t < best: best = t; wall = {}; normal = (from + step * t - m.chest()).normalized()
 	if best > 1.0 and Balance.SHOTS_MEET and _meets_shot(from, step, dt): return
@@ -198,7 +198,7 @@ func _slash(from: Vector3, dir: Vector3, far: float, dt: float) -> void:
 	if not lit and Combat.fire_across(self, from, from + dir * far, radius): catch_fire()
 	elif not iced and Combat.ice_across(self, from, from + dir * far, radius, false): ice_over()
 	for m in Combat.fighters(self):
-		if m == source or not m.alive() or _met.has(m) or not _reaches(from, dir, far, m.global_position, m.hit_radius()): continue
+		if m == source or not m.alive() or m.ghostly() or _met.has(m) or not _reaches(from, dir, far, m.global_position, m.hit_radius()): continue
 		if Combat.wall_between(self, from, m.chest()): continue
 		_met.append(m)
 		var due := _due(m)

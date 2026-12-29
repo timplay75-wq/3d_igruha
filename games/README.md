@@ -16,7 +16,8 @@
 | E, R, F, Z, X | пять скиллов, какие именно, выбираешь на странице «Магия» |
 | Q | зелье |
 | Колесо мыши | приблизить или отдалить камеру |
-| K | древо навыков: сам ставишь ячейки и соединяешь их в цепи, на бой пока не влияет |
+| K | древо навыков. «Моё древо»: сам ставишь ячейки и соединяешь их в цепи, на бой не влияет. «Древо Claude»: готовое, взятое в нём действует в бою |
+| Shift | мана-рывок, если он взят в готовом древе и ему выбрана своя клавиша: 10 маны, урон не проходит |
 | I | персонаж: вещи и характеристики |
 | Tab | настройки боя, прямо во время боя |
 | Esc | пауза |
@@ -272,6 +273,7 @@ godot --headless --fixed-fps 120 --path . res://tests/roster_test.tscn
 godot --headless --fixed-fps 120 --path . res://tests/outpost_test.tscn
 godot --headless --path . res://tests/placement_test.tscn
 godot --headless --path . res://tests/tree_test.tscn
+godot --headless --fixed-fps 120 --path . res://tests/mana_dash_test.tscn
 godot --headless --fixed-fps 60 --path . res://tests/wear_test.tscn
 timeout 20 godot --headless --path . res://tests/quit_test.tscn
 tests/run_arenas.sh

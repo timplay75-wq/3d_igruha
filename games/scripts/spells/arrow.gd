@@ -54,7 +54,7 @@ func _physics_process(dt: float) -> void:
 		best = from.distance_to(w.position) / step.length()
 		normal = w.normal
 	for m in Combat.fighters(self):
-		if m == source or not m.alive() or not Balance.KNIGHT_HITS_OWN and not source.against(m): continue
+		if m == source or not m.alive() or m.ghostly() or not Balance.KNIGHT_HITS_OWN and not source.against(m): continue
 		var t := _sweep(from, step, m.global_position, radius + m.hit_radius())
 		if t < best: best = t; target = m; normal = (from + step * t - m.chest()).normalized()
 	life -= dt

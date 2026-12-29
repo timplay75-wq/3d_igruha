@@ -421,6 +421,11 @@ func _listen() -> void:
 		_ghosts = 3
 		_ghost_in = 0.0
 		Fx.dust(mage.global_position + Vector3.UP * 0.15, -d, 10, 4.0, 1.0, 0.55))
+	mage.mana_dashed.connect(func() -> void:
+		_ghosts = 7
+		Fx.ring(mage.global_position, 1.5, mana_color, 0.3, 3.0)
+		Fx.glow(mage.chest(), mana_color, 2.0, 0.2, 2.2)
+		Fx.sparks(mage.chest(), Vector3.UP, mana_color, 22, 5.0, 180.0, 1.0, 0.5, 3.0))
 	mage.punch_swung.connect(func(i: int) -> void:
 		if not _armed(): _play_shot("punch", ["Jab_R", "Jab_L", "Hook"][i]); return
 		_from = KnightVisual.Frame_.new(0.0, pose.right.pos, _aim, pose.twist, pose.bend, pose.left.pos, pose.sink)
@@ -837,6 +842,7 @@ func _strike(dt: float) -> void:
 		l.curl = lerpf(l.curl, 0.6, e)
 
 func _skin(dt: float) -> void:
+	if mage.ghostly(): _flash = 1.0; _flash_color = mana_color         # в мана-рывке сам светится маной
 	super(dt)
 	var e := clampf(mage.mana / mage.mana_max(), 0.0, 1.0) if mage.alive() else 0.0
 	_paint_all("energy", e)
@@ -991,9 +997,9 @@ func _dash_fx(dt: float) -> void:
 	if _ghosts <= 0 or DisplayServer.get_name() == "headless": return
 	_ghost_in -= dt
 	if _ghost_in > 0.0: return
-	_ghost_in = 0.055
+	_ghost_in = 0.055 if not mage.ghostly() else 0.028
 	_ghosts -= 1
-	var gm := Fx.mat(Fx.SH_GHOST, {color = mana_color, a = 0.8})
+	var gm := Fx.mat(Fx.SH_GHOST, {color = mana_color, seen = 0.8})
 	var all := Node3D.new()
 	Fx.world.add_child(all)
 	for p in parts:
@@ -1006,5 +1012,5 @@ func _dash_fx(dt: float) -> void:
 		all.add_child(g)
 		g.global_transform = p.get_global_transform_interpolated()
 	var tw := all.create_tween()
-	tw.tween_method(func(v: float) -> void: gm.set_shader_parameter("a", v), 0.8, 0.0, 0.26)
+	tw.tween_method(func(v: float) -> void: gm.set_shader_parameter("seen", v), 0.8, 0.0, 0.26)
 	tw.tween_callback(all.queue_free)

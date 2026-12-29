@@ -97,6 +97,8 @@ func hit_radius() -> float: return Balance.BODY_RADIUS
 ## Во сколько раз он выше обычного человека.
 func tall() -> float: return 1.0
 func shielded() -> bool: return false
+## Сейчас его ничем не задеть: снаряды летят насквозь, урон не проходит.
+func ghostly() -> bool: return false
 func visual() -> BodyVisual: return get_node_or_null("Visual") as BodyVisual
 ## Скрыт дымом: полоски над ним нет, самого едва видно.
 func unseen() -> bool: return false
@@ -149,7 +151,7 @@ func _suffer(dt: float) -> void:
 
 # ------------------------------------------------------------ получить удар
 func take_hit(h: Hit) -> void:
-	if not alive() or not control: return
+	if not alive() or not control or ghostly(): return
 	if h.source is Mage and h.source != self and h.source.against(self) and Spells.school_of(h.kind) == Spells.School.WIND: (h.source as Mage).wind_hit()
 	# иначе у стены порывами можно забить, не дав пошевелиться
 	if h.kind == Hit.Kind.GUST and braced():

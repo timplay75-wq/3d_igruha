@@ -25,8 +25,9 @@ signal punch_swung(index: int)
 signal blow_fell(index: int)            ## удар дошёл до цели или до пустого места
 signal punch_landed(target: Fighter, index: int)
 signal dashed(dir: Vector3)
+signal mana_dashed                    ## и этот рывок был из маны
 signal healed(amount: float)
-signal no_mana(skill: Skill)
+signal no_mana(skill: int)            ## Skill, -1: мана-рывок
 signal spell_cast(id: String)         ## скилл из своего файла сработал
 signal mode_changed(m: Mode)
 signal rushed(n: int)                 ## разгон чистого ветра: столько попаданий подряд
@@ -58,6 +59,7 @@ var punch_index := 0
 var swept_with := 0                   ## что было в последнем взмахе: 1 огонь, -1 лёд, 0 один ветер
 
 var _dash_dir := Vector3.ZERO
+var _ghost_until := -9.0              ## до этого мига его ничем не задеть
 var _bolt_ready := 0.0                ## и снаряд, и разрез: быстрые броски идут в одном темпе
 var _struck := false                  ## порыв или взмах уже ударил
 var _blown: Array[Node] = []          ## что этот порыв уже подхватил
@@ -78,10 +80,10 @@ var _rush_at := -9.0
 var _no_mana_at := -9.0
 var _spells := {}                     ## id: Spell, создаются по первому нажатию
 var _held := {bolt = false, fireball = false, flame = false, pillar = false, punch = false, blade = false, gust = false, vortex = false, sweep = false, rift = false, wave = false, drill = false}
-var _buf := {bolt = 0.0, fireball = 0.0, flame = 0.0, pillar = 0.0, punch = 0.0, blade = 0.0, gust = 0.0, vortex = 0.0, sweep = 0.0, rift = 0.0, wave = 0.0, drill = 0.0, dash = 0.0, shield = 0.0, potion = 0.0}
+var _buf := {bolt = 0.0, fireball = 0.0, flame = 0.0, pillar = 0.0, punch = 0.0, blade = 0.0, gust = 0.0, vortex = 0.0, sweep = 0.0, rift = 0.0, wave = 0.0, drill = 0.0, dash = 0.0, mana_dash = 0.0, shield = 0.0, potion = 0.0}
 
 func reset(at: Vector3, look: Vector3) -> void:
-	mana = mana_max(); potions = potions_max; _ambush_until = -9.0; _fleet_until = -9.0
+	mana = mana_max(); potions = potions_max; _ambush_until = -9.0; _fleet_until = -9.0; _ghost_until = -9.0
 	dash_charges = dash_max(); charge = 0.0; _bolt_ready = 0.0; _hands_free_at = 0.0; _punch_chain = 0.0
 	for k: String in _buf: _buf[k] = 0.0
 	if shield: _drop_shield()
@@ -117,6 +119,7 @@ const MUZZLE := 0.62                  ## снаряд вылетает на ст
 func muzzle() -> Vector3: return chest() + facing() * MUZZLE
 func hit_radius() -> float: return Balance.SHIELD_RADIUS if shield else Balance.BODY_RADIUS
 func shielded() -> bool: return shield
+func ghostly() -> bool: return clock < _ghost_until
 func is_casting() -> bool:
 	return act == Act.CHARGE or act == Act.PILLAR or act == Act.FLAME or act == Act.DRINK or act == Act.BOLT or act == Act.BLADE or act >= Act.GUST
 func skill_cost(s: Skill) -> float:
@@ -234,6 +237,7 @@ func _read_presses(dt: float) -> void:
 		if now and not _held[k]: _buf[k] = Balance.INPUT_BUFFER
 		_held[k] = now
 	if intent.dash: _buf.dash = Balance.INPUT_BUFFER
+	if intent.mana_dash: _buf.mana_dash = Balance.INPUT_BUFFER
 	if intent.shield: _buf.shield = Balance.INPUT_BUFFER
 	if intent.potion: _buf.potion = Balance.INPUT_BUFFER
 
@@ -275,10 +279,13 @@ func _set_act(a: Act) -> void:
 	if a != Act.NONE: act_started.emit(a)
 
 func _try_start() -> void:
-	if _buf.dash > 0.0 and act != Act.DASH and act != Act.STAGGER and bound_left <= 0.0 and dash_charges >= 1.0:
-		_buf.dash = 0.0
-		_start_dash()
-		return
+	if maxf(_buf.dash, _buf.mana_dash) > 0.0 and act != Act.DASH and act != Act.STAGGER and bound_left <= 0.0 and dash_charges >= 1.0:
+		# на мана-рывок не хватило: на общей клавише выйдет обычный, на своей никакого
+		var ghost: bool = _buf.mana_dash > 0.0 and mana >= Balance.MANA_DASH_COST
+		var plain: bool = _buf.dash > 0.0
+		_buf.dash = 0.0; _buf.mana_dash = 0.0
+		if ghost or plain: _start_dash(ghost); return
+		_lack(-1)
 	if _buf.shield > 0.0 and act != Act.STAGGER and act != Act.DASH:
 		_buf.shield = 0.0
 		if shield: _drop_shield()
@@ -350,7 +357,7 @@ func _pay(s: Skill) -> bool:
 	_lack(s)
 	return false
 
-func _lack(s: Skill) -> void:
+func _lack(s: int) -> void:
 	if clock - _no_mana_at > 0.5:
 		_no_mana_at = clock
 		no_mana.emit(s)
@@ -675,8 +682,11 @@ func _aim_pillar() -> void:
 	to.y = 0
 	pillar_point = _ground_at(to.limit_length(Balance.PILLAR_RANGE))
 
-func _start_dash() -> void:
+func _start_dash(ghost := false) -> void:
 	perfect.dashed()
+	if ghost:
+		mana -= Balance.MANA_DASH_COST
+		_ghost_until = clock + Balance.DASH_TIME + Balance.MANA_DASH_AFTER
 	dash_charges -= 1.0
 	var d := Vector3(intent.move.x, 0, intent.move.y)
 	_dash_dir = d.normalized() if d.length() > 0.1 else -facing()
@@ -687,6 +697,7 @@ func _start_dash() -> void:
 	if gear.dash_run > 0.0: _fleet_until = clock + Balance.DASH_TIME + Balance.GEAR_FLEET
 	if gear.dash_mana > 0.0: gain(gear.dash_mana)
 	dashed.emit(_dash_dir)
+	if ghost: mana_dashed.emit()
 
 ## Плащ жжёт или холодит тех, мимо кого герой пронёсся. Каждого один раз за рывок.
 func _brush() -> void:

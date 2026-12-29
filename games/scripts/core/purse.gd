@@ -1,8 +1,7 @@
 class_name Purse
 ## Кошелёк героя: монеты, купленные вещи и лишние склянки. Хранится отдельным файлом. Список вещей и цены лежат в Wardrobe.THINGS.
 
-const PATH := "user://purse.cfg"
-const START := 150                    ## столько монет в самом начале, чтобы было на что купить первую вещь
+const START := 150                    ## столько монет в самом начале мастерской, чтобы было на что купить первую вещь. В обычной игре пусто
 ## Сколько монет падает с врага.
 const PAY := {sword = 10, shield = 14, heavy = 22, spear = 16, spear_strong = 28, hammer = 30, archer = 12, marksman = 24, thief = 14, thief_strong = 24, goblin = 5}
 const MAGE_PAY: Array[int] = [40, 70, 120]   ## с мага по его силе
@@ -13,7 +12,7 @@ const FLASKS := 2                     ## больше не продаёт
 const COIN: Array[String] = ["монета", "монеты", "монет"]
 
 static var keeps := true              ## проверки выключают запись, чтобы не трогать кошелёк игрока
-static var coins := START
+static var coins := 0 if Story.on else START
 static var owned := {}                ## id вещи: куплена
 static var flasks := 0                ## сколько зелий сверх обычных даётся на бой
 static var strict := false            ## на странице «Персонаж» надевать только купленное
@@ -75,12 +74,12 @@ static func save() -> void:
 	c.set_value("purse", "flasks", flasks)
 	c.set_value("purse", "strict", strict)
 	c.set_value("purse", "owned", owned.keys())
-	c.save(PATH)
+	c.save(Story.file("purse"))
 
 static func _load() -> void:
 	owned = {}
 	var c := ConfigFile.new()
-	if c.load(PATH) != OK: return
+	if c.load(Story.file("purse")) != OK: return
 	coins = maxi(0, int(c.get_value("purse", "coins", coins)))
 	flasks = clampi(int(c.get_value("purse", "flasks", 0)), 0, FLASKS)
 	strict = bool(c.get_value("purse", "strict", false))

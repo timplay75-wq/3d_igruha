@@ -54,9 +54,10 @@ func _ready() -> void:
 		if not InputMap.has_action(a): InputMap.add_action(a, 0.3)
 	reset_keys(false)
 	_load()
-	_load_rules()
-	_load_kit()
-	_load_roster()
+	if not Story.on:                                                 # выбранное в мастерской обычной игры не касается
+		_load_rules()
+		_load_kit()
+		_load_roster()
 	apply()
 
 # ------------------------------------------------------------ выход
@@ -153,11 +154,12 @@ func apply() -> void:
 
 func save() -> void:
 	var c := ConfigFile.new()
+	if Story.on: c.load(PATH)                                        # чужое в общем файле остаётся как было
 	for a: String in ACTIONS: c.set_value("keys", a, codes(a))
 	for b: String in volume: c.set_value("sound", b, volume[b])
 	c.set_value("game", "shake", shake)
 	c.set_value("game", "fullscreen", fullscreen)
-	c.set_value("game", "level", level)
+	if not Story.on: c.set_value("game", "level", level)
 	c.set_value("game", "seen_intro", seen_intro)
 	c.save(PATH)
 
@@ -199,6 +201,7 @@ func _load_rules() -> void:
 	if not fresh: save_rules()                                       # и в файле рядом с игрой тоже
 
 func save_rules() -> void:
+	if Story.on: return
 	var c := ConfigFile.new()
 	c.set_value("about", "edition", Rules.EDITION)
 	for id: String in Rules.chosen: c.set_value("now", id, Rules.chosen[id])
@@ -209,6 +212,7 @@ func save_rules() -> void:
 # ------------------------------------------------------------ набор скиллов
 ## Тоже отдельным файлом и по той же причине.
 func save_kit() -> void:
+	if Story.on: return
 	var c := ConfigFile.new()
 	c.set_value("kit", "slots", Kit.slots)
 	c.set_value("foe", "school", school)
@@ -229,6 +233,7 @@ func _load_kit() -> void:
 # ------------------------------------------------------------ карта и враги
 ## Полный список врагов и карта. В kit.cfg остаётся короткая запись о них: её понимают прежние версии, а эта берёт её в первый запуск.
 func save_roster() -> void:
+	if Story.on: return
 	var c := ConfigFile.new()
 	c.set_value("game", "map", map)
 	c.set_value("game", "posts", posts)

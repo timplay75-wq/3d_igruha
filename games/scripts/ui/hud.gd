@@ -126,7 +126,7 @@ func _draw() -> void:
 	if duel.state == Duel.State.TITLE: return
 	for q in duel.enemies(): if duel.shown(q): _draw_foe(q)
 	_draw_message()
-	_draw_coins()
+	if not Story.on or Purse.coins > 0 or _coin_t < 2.0: _draw_coins()
 	if duel.training or duel.state == Duel.State.WON or duel.state == Duel.State.LOST: _draw_score()
 	if (duel.state == Duel.State.FIGHT or duel.state == Duel.State.WON and hero.control) and not get_tree().paused and not duel.village.busy(): _draw_cursor()
 
@@ -175,7 +175,7 @@ func _draw_console() -> void:
 	if cold != "": _text(Look.BOLD, Vector2(x0 - 40, hp_y - 14), cold, 24, Look.ICE, HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 5)
 	elif hero.slow_left > 0.0: _text(Look.BOLD, Vector2(x0 - 40, hp_y - 14), "Ноги вязнут", 24, Color(0.55, 0.8, 1.0), HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 5)
 	for i in 5: _draw_slot(i, Vector2(x0 + i * (SLOT + GAP), slots_y))
-	_draw_potion(Vector2(x0 - 40 - SLOT - 18, slots_y))
+	if hero.potions_max > 0: _draw_potion(Vector2(x0 - 40 - SLOT - 18, slots_y))
 	_draw_dash(Vector2(x0 + BAR_W + 40 + 18, slots_y))
 
 func _keycap(at: Vector2, w: float, s: String) -> void:
@@ -193,6 +193,13 @@ func _cap_box() -> StyleBoxFlat:
 var _slot_box: StyleBoxFlat
 func _draw_slot(i: int, at: Vector2) -> void:
 	var key: String = Kit.slots[i]
+	if key == "":
+		# место под будущий скилл
+		if _slot_box == null: _slot_box = Look.box(Color(0.06, 0.08, 0.12, 0.88), Look.LINE, 2, 8)
+		_slot_box.border_color = Color(Look.LINE, 0.4)
+		_slot_box.set_border_width_all(2)
+		layer.draw_style_box(_slot_box, Rect2(at, Vector2(SLOT, SLOT)))
+		return
 	var skill: Mage.Skill = Kit.SKILLS[key][Kit.SKILL]
 	var need := hero.skill_cost(skill)
 	var have := clampf(hero.mana / maxf(need, 0.01), 0.0, 1.0)

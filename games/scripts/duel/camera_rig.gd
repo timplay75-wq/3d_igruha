@@ -13,6 +13,9 @@ var target: Node3D
 var zoom := 1.0                       ## колесо мыши
 var cinema := false                   ## заставка: медленный облёт двора
 var show_at := Vector3.ZERO           ## вокруг чего летает на заставке
+var hold := 0.0                       ## сцена ведёт камеру сама: 1 стоит в shot, 0 обычная игра, между ними плавно
+var shot := Transform3D()
+var shot_fov := 40.0
 var _t := 0.0
 
 func _ready() -> void:
@@ -35,6 +38,9 @@ func _process(dt: float) -> void:
 	var sh := Vector3(sin(_t * 71.0) + sin(_t * 43.0), sin(_t * 59.0 + 1.0), sin(_t * 67.0 + 2.0) + sin(_t * 37.0)) * 0.13 * k
 	look_at_from_position(at + offset * zoom, at)
 	position += sh
+	if hold <= 0.0: return
+	global_transform = global_transform.interpolate_with(shot, hold)
+	fov = lerpf(fov, shot_fov, hold)
 
 ## На сколько метров точка вышла за край экрана игрока. 0 = её видно. Панель внизу тоже считаем краем.
 func outside(p: Vector3) -> float:

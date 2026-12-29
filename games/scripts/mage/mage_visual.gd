@@ -68,6 +68,8 @@ var bubble: MeshInstance3D
 var bubble_mat: ShaderMaterial
 var bubble_light: OmniLight3D
 var flask: Node3D
+var acted := Callable()               ## сцена ставит руки сама: acted(pose, dt)
+var palm := 0.0                       ## и зажигает ману на правой ладони
 var _bubble_raise := 0.0
 var _shatter := -1.0
 var _hits: Array[Dictionary] = []
@@ -600,6 +602,7 @@ func _next_hand() -> void: _hand = -1.0 if _right != "" or _left != "" else -_ha
 
 ## Куда поставить руки. Для каждого действия своя поза, между ними плавный переход.
 func _arms(dt: float) -> void:
+	if acted.is_valid(): acted.call(pose, dt); return
 	for i in 2: _thrust[i] = maxf(0.0, _thrust[i] - dt * 5.0)
 	_throw = maxf(0.0, _throw - dt * 3.2)
 	_fling = maxf(0.0, _fling - dt * 3.0)
@@ -857,6 +860,7 @@ func _cast_fx(dt: float) -> void:
 		var want := 0.0
 		var col := mana_color
 		if charging: want = 0.0
+		elif palm > 0.0: want = palm * i
 		elif act == Mage.Act.FLAME: want = 1.6; col = Fx.FIRE
 		elif pil: want = 0.6 + 1.6 * mage.act_time / Balance.PILLAR_CAST; col = Fx.FIRE
 		elif act == Mage.Act.SPELL and mage.casting: col = mage.casting.hands()[0]; want = mage.casting.hands()[1]

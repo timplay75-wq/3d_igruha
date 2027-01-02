@@ -58,6 +58,7 @@ func cleared() -> void:
 	duel.said.emit("Врагов больше нет", "Подойди к знамени", 4.0)
 
 func _mine() -> void:
+	if not on: return                                                   # на общей карте это дело шаек (Bands)
 	duel.captured()
 	duel.said.emit(Place.now.title + " твой", "У синего огня вернутся здоровье, мана и зелья", 6.0)
 	marks.hint = "Enter: напасть ещё раз     Esc: меню"

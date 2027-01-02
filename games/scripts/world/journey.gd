@@ -8,6 +8,8 @@ const STUMBLE := 4.4
 const EVE := 20.0                     ## столько метров до шайки: пора сохраниться перед боем
 const DRY := 100.0                    ## за столько секунд высыхает одежда
 
+signal camped(id: String)             ## новое место возрождения после деревни: outpost костёр перед ним, outpost_hall его зал, village деревня
+
 enum Scene { NONE, WAKE, STUMBLE }
 
 var duel: Duel
@@ -48,6 +50,7 @@ func setup(d: Duel, face: CanvasLayer) -> void:
 	add_child(bands)
 	bands.setup(d, face)
 	bands.saved_him.connect(func() -> void: _lead(BuiltArena.v3(OpenWorld.CART_FRIEND, 1.4)))
+	bands.captured.connect(func(_id: String) -> void: _settle_at("outpost_hall"))
 	d.village.came.connect(func() -> void: if on(): keep())
 	add_child(guide)
 	map_.setup(d)
@@ -147,6 +150,30 @@ func _lead(from: Vector3) -> void:
 		way.append(p)
 	guide.lead(hero, way, from)
 
+## Где герой начинает заново, когда деревня уже отстроена: там, где был последним. Имя -> [место, куда смотрит].
+const CAMPS := {
+	village = [OpenWorld.HOME + Hamlet.GUEST, OpenWorld.HOME + Hamlet.HEALER],
+	outpost = [Wilds.CAMP, Wilds.FORT],
+	outpost_hall = [Wilds.FORT + Vector2(0, -13.4), Wilds.FORT + Vector2(0, -22.9)],
+}
+func _settle_at(id: String) -> void:
+	if home_at == CAMPS[id][0]: return
+	home_at = CAMPS[id][0]
+	home_look = CAMPS[id][1]
+	camped.emit(id)
+	keep()
+
+func _wander() -> void:
+	if Story.stage != Story.Stage.HOME or duel.homecoming.busy or bands.fighting(): return
+	var p := BuiltArena.v2(hero.global_position)
+	if Rect2(Hamlet.BOX.position + OpenWorld.HOME, Hamlet.BOX.size).has_point(p): _settle_at("village")
+	elif Story.taken.has(Fort.ID):
+		if p.distance_to(CAMPS.outpost_hall[0]) < 8.0: _settle_at("outpost_hall")
+	elif p.distance_to(Wilds.CAMP) < 6.0 and home_at != Wilds.CAMP:
+		_settle_at("outpost")
+		duel.said.emit("Костёр у аванпоста", "Погибнешь, начнёшь отсюда. У огня заживают раны", 4.5)
+		Sfx.play("rest", BuiltArena.v3(Wilds.CAMP_FIRE, 1.0))
+
 ## Дошёл до следующего места, откуда можно начать заново.
 func _reach() -> void:
 	for i in range(OpenWorld.RESTS.size() - 1, rest, -1):
@@ -180,7 +207,7 @@ func _process(dt: float) -> void:
 		q[1] += Vector3.DOWN * 9.0 * dt
 		(q[0] as Node3D).position += q[1] * dt
 		(q[0] as Node3D).rotate_x(dt * 5.0)
-	if hero.alive(): _reach(); _keep_now()
+	if hero.alive(): _reach(); _wander(); _keep_now()
 	if Story.stage == Story.Stage.HOME: guide.rest()
 	guide.shy = bands.fighting()
 	if guide.shy:

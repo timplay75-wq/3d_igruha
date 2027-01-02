@@ -1,7 +1,7 @@
 class_name OpenWorld
 extends "res://scripts/arena/maps/village.gd"
 ## Общая карта обычной игры, один сплошной мир: зал с ручьём, где герой приходит в себя, карниз над пропастью,
-## лагерь гоблинов у выхода, луг на склоне горы, дорога на восток с двумя засадами и место деревни. Дорогу рисует Road. Что здесь происходит с героем (сцены, свет, звуки), ведёт Journey. Картинку делает Land.
+## лагерь гоблинов у выхода, луг на склоне горы, дорога на восток с двумя засадами и место деревни. Дорогу рисует Road. За южными воротами деревни большая зелёная зона с аванпостом (Wilds, Fort). Что здесь происходит с героем (сцены, свет, звуки), ведёт Journey. Картинку делает Land.
 ##
 ##   лагерь ── выход ── луг, тропа, разбитая телега ── засада гоблинов ── костёр солдат ── деревня
 ##     │
@@ -45,6 +45,7 @@ const BANDS: Array[Dictionary] = [
 	{id = "fire", kinds = FIRE_KINDS, spots = FIRE_FOES, land = Rect2(126, -60, 46, 40), done_by = ["fire"]},
 	{id = "village", kinds = TOWN_KINDS, spots = TOWN_FOES, land = Rect2(176, -62, 60, 44), done_by = ["village", "village_chief"]},
 	{id = "village_chief", kinds = CHIEF_KINDS, spots = CHIEF_FOES, land = Rect2(176, -62, 60, 44), done_by = ["village", "village_chief"]},
+	{id = Fort.ID, kinds = Fort.KINDS, spots = Fort.SPOTS, land = Fort.LAND, done_by = [Fort.ID]},
 ]
 ## Откуда герой начинает после гибели: самое дальнее место, до которого он дошёл. stone: где стоит камень с синими прожилками, INF: без камня.
 const RESTS: Array[Dictionary] = [
@@ -75,6 +76,10 @@ var _day := 0.0
 
 var ward: Ward                        ## купол над лекарем
 
+var wilds: Wilds
+var fort: Fort                        ## первый аванпост
+var paved := Rect2()                  ## землю здесь кладёт Land, дальше свою рисует Wilds
+
 var hamlet: Hamlet                    ## деревня, разрушенная или отстроенная
 var _own: Array[int] = []             ## сколько препятствий и жителей на карте без деревни
 
@@ -93,12 +98,17 @@ func settle(whole: bool) -> void:
 	hamlet.lend(self)
 	if _wide == 0: return                                               # карта ещё строится, поле посчитает сама
 	var box := Rect2(Hamlet.BOX.position + HOME, Hamlet.BOX.size).grow(3.0)
-	_survey(Rect2i(Vector2i(((box.position - _box.position) / CELL).floor()), Vector2i((box.size / CELL).ceil())).intersection(_grid.region))
+	survey_box(box)
+
+## Заново посчитать поле в этом прямоугольнике: там что-то появилось или исчезло.
+func survey_box(box: Rect2) -> void:
+	if _wide > 0: _survey(Rect2i(Vector2i(((box.position - _box.position) / CELL).floor()), Vector2i((box.size / CELL).ceil())).intersection(_grid.region))
 
 func calm(p: Vector3) -> bool: return hamlet.calm(p)
 ## Куда смотрят гоблины: в огонь, на лекаря, на тропу.
 func watch(p: Vector3) -> Vector3:
 	if p.x < 30.0: return v3(CAMP)
+	if fort.holds(v2(p)): return fort.watch(p)
 	if p.x > 86.0:
 		var at := v2(p)
 		if at in AMBUSH_FOES: return v3(AMBUSH)
@@ -107,9 +117,10 @@ func watch(p: Vector3) -> Vector3:
 	return p + Vector3(-5, 0, 1.0) if v2(p).distance_to(CART_FOES[2]) < 0.6 else v3(CART_FRIEND)
 
 ## 0 в пещере, 1 под открытым небом.
-func day_at(p: Vector2) -> float: return smoothstep(29.6, 32.4, p.x + 0.8 * kit._noise.get_noise_2d(p.x * 1.4, p.y * 1.4))
+func day_at(p: Vector2) -> float: return 1.0 if p.x > 40.0 else smoothstep(29.6, 32.4, p.x + 0.8 * kit._noise.get_noise_2d(p.x * 1.4, p.y * 1.4))
 func wet_at(p: Vector2) -> float: return _to_poly(p, river)
 func path_at(p: Vector2) -> float:
+	if p.x > 226.0 or p.y > -26.0 and p.x > 100.0: return Wilds.path_at(p)
 	var d := INF
 	for i in TRAIL.size() - 1: d = minf(d, _to_line(p, TRAIL[i], TRAIL[i + 1]))
 	return minf(d, Hamlet.path_at(p - HOME))
@@ -142,6 +153,7 @@ func build() -> void:
 	show_at = Vector3(-1.2, 0, -0.5)
 	art = Land.new(self)
 	river = strip(STREAM, 2.5, 0.16)
+	wilds = Wilds.new(self)
 	_shape_of_world()
 	pits = [chasm_edge, river]
 	rim_wall(0.0)
@@ -151,6 +163,11 @@ func build() -> void:
 	_meadow()
 	road = Road.new(self)
 	road.build()
+	wilds.build()
+	fort = Fort.make(self)
+	add_child(fort)
+	banner_at = fort.banner_at
+	rest_at = fort.rest_at
 	settle(Story.stage == Story.Stage.HOME)
 
 func _shape_of_world() -> void:
@@ -162,13 +179,15 @@ func _shape_of_world() -> void:
 	gallery.append_array(PackedVector2Array([Vector2(17.7, -37), Vector2(17.9, -33.6), Vector2(18.6, -31.4), Vector2(24, -31.7), Vector2(30.6, -31.2), Vector2(30.9, -20), Vector2(30.5, -8), Vector2(30.3, 1.8), Vector2(24, 1.6), Vector2(18.2, 2.9)]))
 	var parts: Array[PackedVector2Array] = [oval(Vector2(0, 0), Vector2(8.8, 6.4), 26, 0.06), strip([Vector2(6.5, 0.9), Vector2(10.5, 1.5), Vector2(15.4, 0.9)], 2.9, 0.18), gallery,
 		oval(CAMP + Vector2(0.2, 0.2), Vector2(8.4, 6.3), 26, 0.06), strip([Vector2(22.5, -41), Vector2(27, -41.5), Vector2(32.5, -41)], 3.2, 0.15),
-		PackedVector2Array([Vector2(31.6, -44.4), Vector2(35, -45.8), Vector2(41, -45.2), Vector2(47, -46.4), Vector2(52, -49.2), Vector2(58, -50.8), Vector2(66, -50.2), Vector2(71, -47.4), Vector2(76.5, -47.6), Vector2(77, -36.8), Vector2(71, -35.6), Vector2(65, -33.4), Vector2(56, -33.6), Vector2(50, -36.2), Vector2(43, -34.6), Vector2(36, -35.8), Vector2(31.6, -38.4)]), Road.shape(), rect(HOME, HOME_SIZE)]
+		PackedVector2Array([Vector2(31.6, -44.4), Vector2(35, -45.8), Vector2(41, -45.2), Vector2(47, -46.4), Vector2(52, -49.2), Vector2(58, -50.8), Vector2(66, -50.2), Vector2(71, -47.4), Vector2(76.5, -47.6), Vector2(77, -36.8), Vector2(71, -35.6), Vector2(65, -33.4), Vector2(56, -33.6), Vector2(50, -36.2), Vector2(43, -34.6), Vector2(36, -35.8), Vector2(31.6, -38.4)]), Road.shape(), rect(HOME, HOME_SIZE), wilds.zone]
 	outline = parts[0]
 	for i in range(1, parts.size()):
 		var got := Geometry2D.merge_polygons(outline, parts[i])
 		got = got.filter(func(q: PackedVector2Array) -> bool: return not Geometry2D.is_polygon_clockwise(q))
 		got.sort_custom(func(a: PackedVector2Array, b: PackedVector2Array) -> bool: return MapKit._area(a) > MapKit._area(b))
 		outline = got[0]
+		if i == parts.size() - 2: paved = Rect2(outline[0], Vector2.ZERO); for p in outline: paved = paved.expand(p)
+	paved = paved.grow(1.5)
 
 ## Мелочь ставим только там, где под ней пол.
 func _free(mid: Vector2, r: Vector2, spare := 0.4) -> Vector2:
@@ -454,6 +473,32 @@ func _wheel(o: Transform3D) -> void:
 		if i % 2 == 0 and i != 4: _log(o.origin, o * Vector3(cos(a) * 0.44, sin(a) * 0.44, 0), 0.028, null, 4)
 	_log(o * Vector3(0, 0, -0.1), o * Vector3(0, 0, 0.1), 0.09, DARK, 8)
 
+# ------------------------------------------------------------ аванпост
+func hidden(p: Vector3) -> bool: return fort.hidden(p)
+func in_sight(from: Vector3, to: Vector3) -> Vector3:
+	if not hidden(to): return to
+	var n := ceili(from.distance_to(to) / 0.2)
+	var out := flat(from)
+	for i in range(1, n):
+		var p := from.lerp(to, float(i) / n)
+		if hidden(p): break
+		out = p
+	return hold(out)
+func lair() -> Rect2: return Rect2(fort.lair().position + Wilds.FORT, fort.lair().size)
+func at_lair(p: Vector3) -> bool: return fort.at_lair(p)
+## Единственный маг со своим местом на этой карте сидит в аванпосте.
+func spot(i: int, n: int, mage: bool) -> Vector3: return v3(Fort.SPOTS[0]) if mage and i == 0 else super(i, n, mage)
+func chair(k: float) -> void: fort.chair(k)
+func paint(k: float) -> void: fort.paint(k)
+
+const FORT_WAKES := 70.0               ## дальше этого от героя аванпост замирает
+func _process(dt: float) -> void:
+	super(dt)
+	if hero == null: return
+	fort.hero = hero
+	var near := v2(hero.global_position).distance_to(Wilds.FORT) < FORT_WAKES
+	fort.process_mode = Node.PROCESS_MODE_INHERIT if near else Node.PROCESS_MODE_DISABLED
+
 # ------------------------------------------------------------ сборка
 func _ready() -> void:
 	super()
@@ -471,6 +516,7 @@ func _fences() -> void:
 
 func restart() -> void:
 	hamlet.restart()
+	fort.restart()
 	for id: Variant in _guests.keys(): free_way(id)
 	for t in traps: t.restart()
 
@@ -510,6 +556,7 @@ func chart() -> Image:
 					if _room[k] < 0.0: c = Color("5b5a55") if day > 0.5 else Color("2b303a")
 				elif day < 0.5 and _to_poly(p, river) < 0.0: c = Color("2f6f9c")
 				elif day < 0.5 and _to_poly(p, chasm_edge) < 0.0: c = Color("16324a")
+				elif day > 0.5 and wilds.in_pond(p): c = Color("3f86a8")
 				elif e > -0.8: c = c.darkened(0.35)
 			out.set_pixel(x, y, c)
 	return out

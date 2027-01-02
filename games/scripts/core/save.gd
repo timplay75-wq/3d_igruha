@@ -30,6 +30,7 @@ static func take(d: Duel) -> Dictionary:
 		coins = Purse.coins, owned = Purse.owned.keys(), flasks = Purse.flasks, worn = Wardrobe.worn.duplicate(),
 		level = Level.level, xp = Level.xp, got = Level.got.keys(),
 		points = ReadyTree.points, taken = Array(ReadyTree._taken), passives = Array(ReadyTree.passives), way = int(ReadyTree.way), slots = Array(Kit.slots),
+		taken_posts = Story.taken.keys(),
 	}
 
 ## Вернуть всё, кроме места героя: его ставит Journey.begin, когда карта готова.
@@ -42,6 +43,7 @@ static func restore(d: Duel, q: Dictionary) -> void:
 	j.home_at = q.home_at
 	j.home_look = q.home_look
 	j.bands.done = _keys(q.done)
+	Story.taken = _keys(q.get("taken_posts", []))
 	j.bands.recall(_keys(q.won), q.dead)
 	d.homecoming.given = _keys(q.given)
 	Purse.coins = q.coins
@@ -70,6 +72,10 @@ static func _keys(from: Array) -> Dictionary:
 
 ## Где это, словами для списка.
 static func place(p: Vector3) -> String:
+	var at := BuiltArena.v2(p)
+	if Wilds.FORT_BOX.has_point(at): return "Аванпост" if Story.taken.has(Fort.ID) else "У аванпоста"
+	if Wilds.path_at(at) < 2.0 and at.distance_to(Wilds.GLADE) < 12.0: return "Поляна за деревней"
+	if p.x > OpenWorld.HOME.x + 20.5 or p.z > OpenWorld.HOME.y + 13.5 and p.x > OpenWorld.GATE.x: return "Луг за деревней"
 	if p.x < 30.0: return "Пещера" if p.z > -33.0 else "Лагерь гоблинов"
 	return "Луг у телеги" if p.x < 86.0 else "Лесная дорога" if p.x < 126.0 else "Дорога к деревне" if p.x < 176.0 else "Деревня"
 

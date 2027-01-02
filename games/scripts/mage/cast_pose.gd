@@ -5,6 +5,7 @@ extends SkeletonModifier3D
 ## говорим, где кисть, куда смотрят пальцы и ладонь, а плечо и локоть считаются по двум костям (IK).
 ## Координаты в пространстве мага: x влево, y вверх, z вперёд, метры.
 
+const FOLLOW := 0.35                  ## какую часть поворота ног подхватывает грудь; голова не подхватывает
 const FINGER: Array[float] = [0.0, 1.35, 1.75, 1.0]     ## насколько сгибается каждая кость пальца в полном кулаке, радианы
 const THUMB: Array[float] = [0.35, 0.50, 0.60]
 const THUMB_AXIS := Vector3(0.48, 0.87, 0.08)               ## большой палец заходит под ладонь и к остальным
@@ -38,6 +39,8 @@ var twist := 0.0                      ## поворот корпуса, ради
 var bend := 0.0                       ## наклон корпуса вперёд
 var nod := 0.0                        ## наклон головы вперёд
 var sink := 0.0                       ## насколько присел, метры
+var stride := 0.0                     ## куда повёрнуты таз и ноги, пока грудь смотрит на цель, радианы
+var _roots: Array[int] = []           ## кости без родителя: вместе с ними поворачивается весь низ
 var _spine: Array[int] = []
 var _head := -1
 var _body := -1
@@ -66,6 +69,7 @@ func bind() -> void:
 		a.rest_l = _frame(out, Vector3.BACK * -1.0).inverse() * l.basis.orthonormalized()
 		a.rest_w = _frame(out, Vector3.DOWN).inverse() * w.basis.orthonormalized()
 	for n: String in ["Abdomen", "Torso", "Chest"]: _spine.append(_bone(s, n))
+	_roots.assign(s.get_parentless_bones())
 	_head = _bone(s, "Head")
 	_body = _bone(s, "Body")
 	for t: String in [".L", ".R"]:
@@ -88,6 +92,7 @@ static func _frame(a: Vector3, b: Vector3) -> Basis:
 func _process_modification_with_delta(_delta: float) -> void:
 	var s := get_skeleton()
 	if s == null or left.upper < 0: return
+	if absf(stride) > 0.001: _stride(s)
 	if sink > 0.005: _crouch(s)
 	if absf(twist) + absf(bend) > 0.001:
 		var q := Quaternion(Vector3.UP, twist / 3.0) * Quaternion(Vector3.RIGHT, bend / 3.0)
@@ -98,6 +103,14 @@ func _process_modification_with_delta(_delta: float) -> void:
 		if a.weight > 0.002: _solve(s, a)
 		a.turned = s.get_bone_global_pose(a.wrist)
 		a.hand = a.turned.origin
+
+## Поворачивает низ тела по ходу бега, а грудь и голову возвращает к цели.
+func _stride(s: Skeleton3D) -> void:
+	var at := s.get_bone_global_rest(_body).origin if _body >= 0 else Vector3.ZERO
+	var turn := Transform3D(Basis(Vector3.UP, stride), at) * Transform3D(Basis(), -at)
+	for b in _roots: s.set_bone_global_pose(b, turn * s.get_bone_global_pose(b))
+	for b in _spine: _turn_bone(s, b, Quaternion(Vector3.UP, -stride * (1.0 - FOLLOW) / _spine.size()))
+	_turn_bone(s, _head, Quaternion(Vector3.UP, -stride * FOLLOW))
 
 ## Таз уходит вниз и чуть назад, ступни остаются где были, колени сгибаются вперёд.
 func _crouch(s: Skeleton3D) -> void:
@@ -114,7 +127,7 @@ func _crouch(s: Skeleton3D) -> void:
 		var n := (ankle - hip).normalized()
 		var d := clampf(ankle.distance_to(hip), absf(up - low) + 0.02, (up + low) * 0.995)
 		var along := (up * up - low * low + d * d) / (2.0 * d)
-		var out := Vector3(signf(hip.x) * 0.25, 0, 1)
+		var out := Vector3((1.0 if l == _legs[0] else -1.0) * 0.25, 0, 1).rotated(Vector3.UP, stride)
 		out = (out - n * out.dot(n)).normalized()
 		var at := hip + n * along + out * sqrt(maxf(0.0, up * up - along * along))
 		_turn_bone(s, l[0], Quaternion((knee.origin - hip).normalized(), (at - hip).normalized()))

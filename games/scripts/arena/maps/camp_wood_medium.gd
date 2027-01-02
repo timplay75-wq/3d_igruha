@@ -10,7 +10,7 @@ func form() -> void:
 	hearth(m(-6.2, -2.8), 4, 30.0); hearth(m(8.0, -3.6), 4, 10.0, false)
 	fallen(m(-13.4, 2.0), m(-6.6, 4.4), 0.6); fallen(m(8.8, 5.6), m(0.0, 3.2), 0.65); fallen(m(1.4, -4.6), m(2.6, 0.6), 0.6); fallen(m(-3.6, -10.0), m(-9.4, -7.4), 0.5)
 	hedgehog(m(-4.9, 5.9), turn_(-20), 1.8); hedgehog(m(12.4, 2.0), turn_(60)); hedgehog(m(3.4, 1.9), turn_(15), 1.6)
-	hut(m(1.6, -11.0))
+	hut(m(0.6, -11.0))
 	thrones.append(m(8.4, -8.4))
 	_tent(m(-11.8, -4.2), turn_(-70)); _tent(m(12.6, -5.8), turn_(60)); _tent(m(-7.0, -10.6), turn_(-20))
 	loot(m(5.6, -10.8), true); _wood(m(-12.0, -0.6)); hides(m(11.2, -9.2), turn_(35))

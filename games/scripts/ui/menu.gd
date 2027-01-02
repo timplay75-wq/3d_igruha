@@ -10,6 +10,7 @@ signal closed
 const SCREENS := {
 	map = ["Карта", "res://scripts/ui/pages/map_page.gd"],
 	foes = ["Противники", "res://scripts/ui/pages/foes_page.gd"],
+	camps = ["Лагеря", "res://scripts/ui/pages/camps_page.gd"],
 	magic = ["Магия", "res://scripts/ui/pages/magic_page.gd"],
 	practice = ["Тренировка", "res://scripts/ui/pages/practice_page.gd"],
 	hero = ["Персонаж", "res://scripts/ui/hero_page.gd"],
@@ -18,8 +19,8 @@ const SCREENS := {
 	rules = ["Правила магии", "res://scripts/ui/pages/rules_page.gd"],
 	place = ["Расстановка", "res://scripts/ui/placement.gd"],
 }
-const TABS: Array[String] = ["map", "foes", "magic", "practice"]             ## между ними ходят по вкладкам
-const LISTED: Array[String] = ["map", "foes", "magic", "hero", "tree"]   ## строки заставки и паузы
+const TABS: Array[String] = ["map", "foes", "camps", "magic", "practice"]             ## между ними ходят по вкладкам
+const LISTED: Array[String] = ["map", "foes", "camps", "magic", "hero", "tree"]   ## строки заставки и паузы
 
 var duel: Duel
 var page := ""                        ## открытая страница

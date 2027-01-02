@@ -273,7 +273,7 @@ func _pair(a: Array, b: Array, first := true) -> Control:
 ## Что можно настроить перед боем и что там выбрано, под этим остальное.
 func _list(v: Control) -> void:
 	v.add_child(Ui.gap(8))
-	var now := {map = Maps.about(Settings.map).title, foes = Roster.words(), magic = "набор «%s»" % Kit.title().to_lower()}
+	var now := {map = Maps.about(Settings.map).title, foes = Roster.words(), camps = "размер и сложность", magic = "набор «%s»" % Kit.title().to_lower()}
 	for id in LISTED: if has_screen(id): v.add_child(Ui.entry(SCREENS[id][0], now.get(id, ""), open.bind(id)))
 	v.add_child(Ui.gap(8))
 	var low := Ui.line(12)

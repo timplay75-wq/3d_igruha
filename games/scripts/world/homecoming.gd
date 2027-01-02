@@ -1,6 +1,6 @@
 class_name Homecoming
 extends Node
-## Деревня отбита: темнеет, и вот она уже отстроена. Лекарь благодарит, даёт монеты, показывает площадку и лавки, даёт очко навыков на мана-щит.
+## Деревня отбита: темнеет, и вот она уже отстроена. Лекарь благодарит, даёт монеты, показывает площадку и лавки, подсказывает, что выучить за новый уровень.
 ## Слова лежат в Talks (healer_home), сама деревня в Hamlet.
 
 const COINS := 40                     ## сколько собрали жители
@@ -17,7 +17,7 @@ const VIEWS := {
 var duel: Duel
 var hero: Mage
 var busy := false                     ## темнота: герой не ходит и меню боя не нужно
-var given := {}                       ## что лекарь уже отдал: coins, point
+var given := {}                       ## что лекарь уже отдал: coins, point (разбудил ману)
 var _run := 0                         ## вышли из игры посреди сцены: прежний прогон это заметит и замолчит
 var _black := ColorRect.new()
 var _hold := 0.0
@@ -143,7 +143,7 @@ func _parted(who: Villager) -> void:
 	who.greets = "after"
 	_coins()
 	_wake_mana()
-	if not ReadyTree.has("shield"): duel.said.emit("Очко навыков", "%s: открыть древо и выучить мана-щит" % Settings.hint("tree"), 6.0)
+	if ReadyTree.points > 0 and not ReadyTree.has("shield"): duel.said.emit("Очко навыков", "%s: открыть древо и выучить мана-щит" % Settings.hint("tree"), 6.0)
 	duel.journey.keep()
 
 func _coins() -> void:
@@ -155,7 +155,6 @@ func _coins() -> void:
 func _wake_mana() -> void:
 	if given.has("point"): return
 	given.point = true
-	ReadyTree.points += 1
 	var at := hero.chest()
 	Sfx.play("mana_wake", at, 1.0)
 	Sfx.play("shield_up", at, -4.0)

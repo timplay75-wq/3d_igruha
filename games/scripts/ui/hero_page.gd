@@ -228,7 +228,7 @@ func _stats() -> void:
 	var rows := [
 		["Здоровье", _num(duel.hero.hp_max), hot.call(g.hp > 0.0, Look.HP)],
 		["Мана", _num(duel.hero.mana_max()), hot.call(g.mana > 0.0, Look.MANA)],
-		["Возврат маны", "%s в секунду" % _num(Balance.MANA_REGEN * (1.0 + g.regen)), hot.call(g.regen > 0.0, Look.MANA)],
+		["Возврат маны", "%s в секунду" % _num(Balance.MANA_REGEN * (1.0 + g.regen + Level.regen())), hot.call(g.regen > 0.0, Look.MANA)],
 		["Скорость", "%s м/с" % _num(Balance.SPEED * (1.0 + g.speed)), Look.HP if g.speed < 0.0 else hot.call(g.speed > 0.0, Look.PALE)],
 		["Рывок", "%d по %s м" % [duel.hero.dash_max(), _num(duel.hero.dash_far())], hot.call(g.dashes + g.dash_far > 0.0, Look.PALE)],
 		["Мана-рывок", "%d маны, %s" % [Balance.MANA_DASH_COST, Settings.hint("dash" if ReadyTree.dash() == ReadyTree.Way.SAME else "mana_dash")], Look.MANA],

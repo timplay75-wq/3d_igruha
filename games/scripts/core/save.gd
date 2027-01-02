@@ -58,6 +58,7 @@ static func restore(d: Duel, q: Dictionary) -> void:
 	Level.xp = q.xp
 	Level.got = _keys(q.got)
 	ReadyTree.points = q.points
+	Level.catch_up(d.homecoming.given.has("point"))
 	ReadyTree._taken.assign(q.taken.filter(func(id: Variant) -> bool: return ReadyTree.CELLS.has(id)))
 	ReadyTree.passives = ReadyTree._bare()
 	for i in mini(ReadyTree.PLACES, q.passives.size()): if q.passives[i] in ReadyTree.PASSIVES and ReadyTree.has(q.passives[i]): ReadyTree.passives[i] = q.passives[i]

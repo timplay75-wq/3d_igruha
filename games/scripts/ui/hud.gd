@@ -36,6 +36,11 @@ var _coin_more := 0
 var _coin_pop := 0.0
 var _coin_t := 9.0
 
+var _xp := [0, 0]                     ## уровень и опыт в прошлом кадре
+var _xp_pop := 0.0
+var _note := ""                        ## короткая строка в углу: «Игра сохранена»
+var _note_t := 9.0
+
 func setup(d: Duel) -> void:
 	duel = d
 	hero = d.hero
@@ -86,7 +91,12 @@ func _meet(q: Fighter) -> void:
 func say(big: String, small: String, time: float) -> void:
 	_big = big; _small = small; _say_t = 0.0; _say_len = time
 
+func note(s: String) -> void: _note = s; _note_t = 0.0
+
 func _process(dt: float) -> void:
+	_note_t += dt
+	_xp_pop = maxf(0.0, _xp_pop - dt * 1.2)
+	if _xp != [Level.level, Level.xp]: _xp = [Level.level, Level.xp]; _xp_pop = 1.0
 	_t += dt
 	_say_t += dt
 	_coin_t += dt
@@ -126,6 +136,7 @@ func _draw() -> void:
 	if duel.state == Duel.State.TITLE: return
 	for q in duel.enemies(): if duel.shown(q): _draw_foe(q)
 	_draw_message()
+	_draw_note()
 	if not Story.on or Purse.coins > 0 or _coin_t < 2.0: _draw_coins()
 	if duel.training or duel.state == Duel.State.WON or duel.state == Duel.State.LOST: _draw_score()
 	if (duel.state == Duel.State.FIGHT or duel.state == Duel.State.WON and hero.control) and not get_tree().paused and not duel.village.busy(): _draw_cursor()
@@ -175,6 +186,7 @@ func _draw_console() -> void:
 	var cold := "Ты замёрз" if hero.frozen() else "Ноги примёрзли" if hero.bound_left > 0.0 else "Холод сковывает" if hero.chill > 0.35 else ""
 	if cold != "": _text(Look.BOLD, Vector2(x0 - 40, hp_y - 14), cold, 24, Look.ICE, HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 5)
 	elif hero.slow_left > 0.0: _text(Look.BOLD, Vector2(x0 - 40, hp_y - 14), "Ноги вязнут", 24, Color(0.55, 0.8, 1.0), HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 5)
+	if Story.on: _draw_xp(Rect2(x0, size.y - 17, BAR_W, 7))
 	for i in 5: _draw_slot(i, Vector2(x0 + i * (SLOT + GAP), slots_y))
 	if hero.potions_max > 0: _draw_potion(Vector2(x0 - 40 - SLOT - 18, slots_y))
 	var side := Vector2(x0 + BAR_W + 40 + 18, slots_y)
@@ -182,6 +194,17 @@ func _draw_console() -> void:
 	elif ReadyTree.dash() == ReadyTree.Way.OWN: _draw_mana_dash(side)
 	if ReadyTree.beckons() and not duel.fighting():
 		_text(Look.BOLD, Vector2(x0 - 40, hp_y - 14 - (30 if cold != "" or hero.slow_left > 0.0 else 0)), "%s: есть очко навыков" % Settings.hint("tree"), 24, Look.MANA.lerp(Color.WHITE, 0.35 + 0.35 * sin(_t * 3.0)), HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 5)
+
+## Опыт: тонкая полоска под скиллами, слева уровень, справа сколько набрано.
+func _draw_xp(r: Rect2) -> void:
+	var c := Look.XP.lerp(Color.WHITE, _xp_pop * 0.7)
+	_bar(r, float(Level.xp) / Level.need(), c)
+	_text(Look.BOLD, Vector2(r.position.x - 132, r.end.y + 2), "Уровень %d" % Level.level, 20, Look.PALE, HORIZONTAL_ALIGNMENT_RIGHT, 120, 4)
+	_text(Look.BOLD, Vector2(r.end.x + 12, r.end.y + 2), "%d / %d" % [Level.xp, Level.need()], 20, c, HORIZONTAL_ALIGNMENT_LEFT, -1, 4)
+
+func _draw_note() -> void:
+	if _note_t > 2.6: return
+	_text(Look.BOLD, Vector2(40, 62), _note, 28, Color(Look.PALE, clampf((2.6 - _note_t) / 0.5, 0.0, 1.0)))
 
 func _keycap(at: Vector2, w: float, s: String) -> void:
 	var tw := Look.BOLD.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 14.0

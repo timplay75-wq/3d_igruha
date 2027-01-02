@@ -5,6 +5,7 @@ extends Node
 
 const WAKE := 14.6                    ## сколько длится пробуждение
 const STUMBLE := 4.4
+const EVE := 20.0                     ## столько метров до шайки: пора сохраниться перед боем
 const DRY := 100.0                    ## за столько секунд высыхает одежда
 
 enum Scene { NONE, WAKE, STUMBLE }
@@ -27,6 +28,9 @@ var map_ := MiniMap.new()
 var day := 0.0                        ## сколько света вокруг
 var eye := 0.0                        ## к какому свету привыкли глаза
 
+var _due := false                     ## пора сохраниться, как только будет можно
+var _eve := {}                        ## перед этими шайками уже сохранились
+
 var _lids := ColorRect.new()
 var _glare := ColorRect.new()
 var _rise: RisePose
@@ -44,6 +48,7 @@ func setup(d: Duel, face: CanvasLayer) -> void:
 	add_child(bands)
 	bands.setup(d, face)
 	bands.saved_him.connect(func() -> void: _lead(BuiltArena.v3(OpenWorld.CART_FRIEND, 1.4)))
+	d.village.came.connect(func() -> void: if on(): keep())
 	add_child(guide)
 	map_.setup(d)
 	face.add_child(map_)
@@ -70,17 +75,29 @@ func forget() -> void:
 	Story.potions = 0
 	Purse.coins = 0
 	duel.hud._coins = 0                                                # иначе экран покажет, будто их отняли
+	Purse.owned.clear()
 	Purse.save()
+	Wardrobe.worn = {look = Wardrobe.worn.look}
+	if Purse.keeps: Wardrobe._save()
+	hero.equip()
+	Level.forget()
 	bands.forget()
 
-## Герой выходит на карту. fresh: игра с самого начала, иначе ещё одна попытка.
-func begin(fresh: bool) -> void:
+## Герой выходит на карту. fresh: игра с самого начала, иначе ещё одна попытка. saved: сохранение, герой встаёт туда, где был.
+func begin(fresh: bool, saved := {}) -> void:
 	world = duel.arena as OpenWorld
 	if world == null: return
 	_stop_scene()
 	_listen()
 	for i: int in world.road.stones: (world.road.stones[i] as Road.Waystone).light(rest >= i)
-	if home_at != Vector2.INF:
+	if not saved.is_empty():
+		hero.reset(saved.at, saved.at + saved.facing)
+		hero.visual().reset()
+		hero.hp = clampf(saved.hp, 1.0, hero.hp_max)
+		hero.mana = clampf(saved.mana, 0.0, hero.mana_max())
+		hero.potions = clampi(saved.potions, 0, hero.potions_max)
+		wet = saved.wet
+	elif home_at != Vector2.INF:
 		hero.reset(BuiltArena.v3(home_at), BuiltArena.v3(home_look))
 		hero.visual().reset()
 		wet = 0.0
@@ -96,7 +113,18 @@ func begin(fresh: bool) -> void:
 	guide.rest()
 	guide.hide()
 	if Story.stage == Story.Stage.ROAD: _lead(hero.global_position + Vector3(1.0, 1.5, 0))
+	_soak()
+	_due = false
+	_eve.clear()
+	for b in bands.ahead(EVE): _eve[b.id] = true                         # здесь он уже сохранён
 	if fresh: _start(Scene.WAKE)
+
+## Сохраниться при первой возможности.
+func keep() -> void: _due = true
+
+func _keep_now() -> void:
+	for b in bands.ahead(EVE): if not _eve.has(b.id): _eve[b.id] = true; _due = true
+	if _due and Save.blocked(duel) == "": _due = false; duel.autosave()
 
 ## Ушёл на заставку.
 func stop() -> void:
@@ -127,6 +155,7 @@ func _reach() -> void:
 		var here := p.z < at.y + 1.0 and p.x < 20.0 if i == 0 else bands.saved if i == 1 else p.x > at.x - 0.5
 		if not here: continue
 		rest = i
+		keep()
 		for k: int in world.road.stones:
 			var s: Road.Waystone = world.road.stones[k]
 			if k > i or s.lit: continue
@@ -151,7 +180,7 @@ func _process(dt: float) -> void:
 		q[1] += Vector3.DOWN * 9.0 * dt
 		(q[0] as Node3D).position += q[1] * dt
 		(q[0] as Node3D).rotate_x(dt * 5.0)
-	if hero.alive(): _reach()
+	if hero.alive(): _reach(); _keep_now()
 	if Story.stage == Story.Stage.HOME: guide.rest()
 	guide.shy = bands.fighting()
 	if guide.shy:

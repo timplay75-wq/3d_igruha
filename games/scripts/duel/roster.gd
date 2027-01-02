@@ -19,7 +19,7 @@ static var _school := AILevel.School.FIRE   ## стихия для мага, к�
 ## Список карты. На новой карте сначала те, кого назначила она сама, иначе такие же, как на арене.
 static func of(map: String) -> Array[Dictionary]:
 	if not all.has(map):
-		var own: Array = Maps.LIST[map].get("foes", []) if Maps.has(map) else []
+		var own: Array = Maps.about(map).get("foes", []) if Maps.has(map) else []
 		all[map] = clean(own if not own.is_empty() else _unplaced(all.get("arena", [{kind = "sword"}])))
 	return all[map]
 

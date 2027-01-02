@@ -10,6 +10,7 @@ signal closed
 const SCREENS := {
 	map = ["Карта", "res://scripts/ui/pages/map_page.gd"],
 	foes = ["Противники", "res://scripts/ui/pages/foes_page.gd"],
+	camps = ["Лагеря", "res://scripts/ui/pages/camps_page.gd"],
 	magic = ["Магия", "res://scripts/ui/pages/magic_page.gd"],
 	practice = ["Тренировка", "res://scripts/ui/pages/practice_page.gd"],
 	hero = ["Персонаж", "res://scripts/ui/hero_page.gd"],
@@ -18,8 +19,8 @@ const SCREENS := {
 	rules = ["Правила магии", "res://scripts/ui/pages/rules_page.gd"],
 	place = ["Расстановка", "res://scripts/ui/placement.gd"],
 }
-const TABS: Array[String] = ["map", "foes", "magic", "practice"]             ## между ними ходят по вкладкам
-const LISTED: Array[String] = ["map", "foes", "magic", "hero", "tree"]   ## строки заставки и паузы
+const TABS: Array[String] = ["map", "foes", "camps", "magic", "practice"]             ## между ними ходят по вкладкам
+const LISTED: Array[String] = ["map", "foes", "camps", "magic", "hero", "tree"]   ## строки заставки и паузы
 
 var duel: Duel
 var page := ""                        ## открытая страница
@@ -272,7 +273,7 @@ func _pair(a: Array, b: Array, first := true) -> Control:
 ## Что можно настроить перед боем и что там выбрано, под этим остальное.
 func _list(v: Control) -> void:
 	v.add_child(Ui.gap(8))
-	var now := {map = Maps.LIST[Settings.map].title, foes = Roster.words(), magic = "набор «%s»" % Kit.title().to_lower()}
+	var now := {map = Maps.about(Settings.map).title, foes = Roster.words(), camps = "размер и сложность", magic = "набор «%s»" % Kit.title().to_lower()}
 	for id in LISTED: if has_screen(id): v.add_child(Ui.entry(SCREENS[id][0], now.get(id, ""), open.bind(id)))
 	v.add_child(Ui.gap(8))
 	var low := Ui.line(12)

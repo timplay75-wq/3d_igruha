@@ -1,6 +1,6 @@
 class_name Land
 extends RefCounted
-## Рисует общую карту: скалы пещеры, склон горы, воду, сталактиты, грибы. Только картинка, столкновения описывает карта (maps/world.gd).
+## Рисует общую карту и лагеря гоблинов: скалы пещеры, склон горы, воду, сталактиты, грибы. Только картинка, столкновения описывает карта (Wildland).
 ## Земля и стены это одна сетка высот. Скала над стенами уходит в черноту, поэтому потолка не видно, но понятно, что он есть.
 
 const STEP := 0.66
@@ -17,12 +17,12 @@ const CLIFF: Array[String] = ["7d7a70", "8a867a", "6f6d66"]
 const GREEN: Array[String] = ["5f7d38", "6f8b3e", "527033", "7c9446"]
 const PATH := "9a7f56"
 
-var map: OpenWorld
+var map: Wildland
 var kit: MapKit
 var glow := MapKit.Batch.new()
 var tall := MapKit.Batch.new()        ## колонны и глыбы, которые кверху растворяются
 
-func _init(m: OpenWorld) -> void:
+func _init(m: Wildland) -> void:
 	map = m
 	kit = m.kit
 
@@ -42,11 +42,10 @@ func height(p: Vector2, o: float, s: float) -> float:
 		cave = HIGH * smoothstep(0.0, 1.15, u) + 1.1 * n2(p, 1.5, 40.0) * smoothstep(0.2, 1.4, u) + minf(o * 0.22, 1.2)
 		cave = minf(cave, 0.22 + 0.95 * s)                               # скалу южнее пола держим низкой: камера смотрит с юга
 	if day > 0.0:
-		var north := clampf((map.MIDDLE - p.y) / 7.0, -1.0, 1.0)
+		var north := clampf((map.middle - p.y) / 7.0, -1.0, 1.0)
 		if north > 0.0: hill = lerpf(0.05, 0.62, north) * o + maxf(0.0, n2(p, 0.9, 20.0)) * minf(o, 3.0) * 0.8
 		else: hill = lerpf(0.05, -0.34, -north) * o + 0.3 * n2(p, 1.0, 20.0) * minf(o, 1.5)
-		# к дороге гора отступает, дальше ровный луг с кочками
-		var away := smoothstep(74.0, 92.0, p.x)
+		var away := map.away_at(p.x)
 		if away > 0.0: hill = lerpf(hill, (0.35 + 0.9 * n2(p, 0.45, 20.0)) * minf(o * 0.35, 1.0), away)
 	return flat_ + lerpf(cave, hill, day)
 
@@ -63,14 +62,14 @@ func colour(p: Vector2, h: float, o: float) -> Color:
 			c = pick(ROCK) * 0.95
 			# стена темнеет вверх и вглубь, но остаётся камнем: сплошная чернота начинается далеко за ней
 			var lit := 1.0 - maxf(smoothstep(1.0, HIGH, h), smoothstep(0.9, 3.2, o))
-			c *= lerpf(maxf(lit, 0.40 * (1.0 - smoothstep(3.0, 9.0, o))), 1.0, smoothstep(26.5, 30.0, p.x))  # у самого выхода скалу видно и снаружи
-			c = c.lerp(pick(CLIFF), smoothstep(26.5, 31.0, p.x))
+			c *= lerpf(maxf(lit, 0.40 * (1.0 - smoothstep(3.0, 9.0, o))), 1.0, map.mouth_at(p.x, 30.0))  # у самого выхода скалу видно и снаружи
+			c = c.lerp(pick(CLIFF), map.mouth_at(p.x, 31.0))
 	if day > 0.0:
 		var g := MapKit.tint(GREEN[0]).lerp(MapKit.tint(GREEN[1]), clampf(n2(p, 0.5, 5.0) * 1.5 + 0.5, 0.0, 1.0)).lerp(MapKit.tint(GREEN[2]), clampf(n2(p, 1.3, 30.0) * 1.4, 0.0, 0.8))
-		if o > 1.5 and p.y < map.MIDDLE and p.x < 86.0: g = g.lerp(pick(CLIFF), smoothstep(0.02, 0.3, n2(p, 0.8, 77.0) + (o - 6.0) * 0.05))
+		if o > 1.5 and map.crags_at(p): g = g.lerp(pick(CLIFF), smoothstep(0.02, 0.3, n2(p, 0.8, 77.0) + (o - 6.0) * 0.05))
 		var way := map.path_at(p) + 0.35 * n2(p, 2.3, 11.0)
 		g = MapKit.tint(PATH).lerp(g, smoothstep(0.75, 1.25, way))
-		c = c.lerp(g, day)
+		c = c.lerp(g * map.shade, day)
 	return kit._vary(c, 0.07)
 
 func ground() -> void:
@@ -89,7 +88,7 @@ func ground() -> void:
 		for i in wide:
 			var p := box.position + Vector2(i + kit.r(-0.3, 0.3), j + kit.r(-0.3, 0.3)) * STEP
 			if p.x > OPEN.position.x + 2.0 and (p.y < OPEN.position.y or p.y > OPEN.end.y): out[j * wide + i] = INF; continue
-			var o := BuiltArena._to_poly(p, map.outline_at(p.x))
+			var o := map.out_of(p)
 			since[i] = 0.0 if o <= 0.0 else since[i] + STEP
 			var k := j * wide + i
 			var h := height(p, o, since[i])
@@ -222,19 +221,22 @@ func eave(at: Vector2, out: Vector2, k := 1.0) -> void:
 
 ## Зубья вдоль стен пещеры: у дальних стен высокие, у ближних к камере по колено.
 func teeth() -> void:
+	_teeth_along(map.outline, false)
+	for q in map.isles: _teeth_along(q, true)
+
+func _teeth_along(line: PackedVector2Array, isle: bool) -> void:
 	var since_eave := Vector2.INF
-	var line := map.outline
 	for i in line.size():
 		var a := line[i]
 		var b := line[(i + 1) % line.size()]
 		var way := (b - a).normalized()
 		var out := way.orthogonal()
-		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + out * 0.2, line): out = -out
+		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + out * 0.2, line) != isle: out = -out
 		var x := kit.r(0.0, 0.8)
 		# козырьки только на дальних стенах: ближние видно сверху
 		if out.y < -0.45 and a.distance_to(b) > 1.2:
 			var e := a.lerp(b, kit.r(0.35, 0.65))
-			if e.x < 24.5 and since_eave.distance_to(e) > 3.4 and not map.pits.any(func(w: PackedVector2Array) -> bool: return BuiltArena._to_poly(e, w) < 0.4): eave(e, out, kit.r(0.85, 1.15)); since_eave = e
+			if map.day_at(e) == 0.0 and e.x < 24.5 and since_eave.distance_to(e) > 3.4 and not map.pits.any(func(w: PackedVector2Array) -> bool: return BuiltArena._to_poly(e, w) < 0.4): eave(e, out, kit.r(0.85, 1.15)); since_eave = e
 		while x < a.distance_to(b):
 			var p := a + way * x + out * kit.r(0.05, 0.75)
 			x += kit.r(0.55, 1.5)
@@ -357,6 +359,13 @@ func shroom(at: Vector3, tall: float, c: Color) -> void:
 		_glow_tri(mid[i], mid[j], tip, d + lean * 3.0, Color(c * 0.75, 0.72))
 		_glow_tri(low[i], low[j], top - lean * cap * 0.05, -lean, Color(c, 0.55))
 
+## Светящаяся бусина.
+func glow_bead(at: Vector3, r: float, c: Color) -> void:
+	for a: float in [0.0, PI * 0.5, PI, PI * 1.5]:
+		var d := Vector3(cos(a), 0, sin(a))
+		var e := Vector3(-sin(a), 0, cos(a))
+		for y: float in [-1.0, 1.0]: _glow_tri(at + d * r, at + e * r, at + Vector3.UP * y * r, d + e + Vector3.UP * y, Color(c, 1.0))
+
 ## Семейка грибов. lamp: сколько света вокруг, 0 без лампы.
 func patch(at: Vector2, n: int, size := 0.3, lamp := 0.0, spread := 0.55, y := -0.05) -> void:
 	if not kit.on: return
@@ -375,9 +384,9 @@ func patch(at: Vector2, n: int, size := 0.3, lamp := 0.0, spread := 0.55, y := -
 	map.add_child(l)
 
 ## Бледный папоротник: растёт там, где есть свет от грибов.
-func fern(at: Vector2, k := 1.0) -> void:
+func fern(at: Vector2, k := 1.0, colors: Array = ["2f6b5e", "3a7a66", "2b5f63"]) -> void:
 	if not kit.on: return
-	var c := MapKit.tint(kit.pick(["2f6b5e", "3a7a66", "2b5f63"]))
+	var c := MapKit.tint(kit.pick(colors))
 	for i in 7:
 		var d := BuiltArena.v3(Vector2.from_angle(TAU * i / 7.0 + kit.r(-0.3, 0.3)))
 		var side := d.cross(Vector3.UP) * 0.07 * k
@@ -390,9 +399,11 @@ func fern(at: Vector2, k := 1.0) -> void:
 func finish() -> void:
 	if not kit.on: return
 	_batch(glow, Fx.mat(SH_GLOW))
-	_batch(tall, Fx.mat(SH_FADE)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var m := _batch(tall, Fx.mat(SH_FADE))
+	if m: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 func _batch(b: MapKit.Batch, m: Material) -> MeshInstance3D:
+	if b.v.is_empty(): return null
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = b.v

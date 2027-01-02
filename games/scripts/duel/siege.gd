@@ -23,9 +23,9 @@ func setup(d: Duel, screen: Node, under: Node) -> void:
 	screen.move_child(marks, under.get_index())
 	trophy.taken.connect(_mine)
 	d.hero.died.connect(func(_h: Hit) -> void: if on and duel.state == Duel.State.WON: fell())   # свой же взрыв, когда всё уже взято
-	garrison.alarmed.connect(func(_who: Fighter) -> void: duel.said.emit("Тревога", "Теперь знают все", 1.6); Sfx.music(1.0))
+	garrison.alarmed.connect(func(_who: Fighter) -> void: duel.said.emit("Тревога", "Теперь знают все" if not Place.now.wild else "Поднялся весь лагерь", 1.6); Sfx.music(1.0))
 	garrison.noticed.connect(func(_who: Fighter) -> void: Sfx.music(1.0))
-	garrison.gave_up.connect(func() -> void: duel.said.emit("Стража отстала", "На постах они залечат раны", 2.6))
+	garrison.gave_up.connect(func() -> void: duel.said.emit("Стража отстала" if not Place.now.wild else "Гоблины отстали", "На местах они залечат раны", 2.6))
 	garrison.calmed.connect(func() -> void: Sfx.music(0.45))
 
 ## Все расставлены: дальше за врагов до боя решает стража.
@@ -33,13 +33,28 @@ func begin() -> void:
 	trophy.close()
 	on = Place.now.posted
 	marks.visible = on
+	var wild := on and Place.now.wild
+	garrison.together = wild
+	garrison.sight = Bands.SIGHT if wild else 1.0
+	marks.cry = "hurt" if wild else ""
 	if on: garrison.post(duel.hero, duel.enemies(), duel.squad, _free())
 	else: garrison.stop()
+	for g in garrison.guards: if g.who is Goblin: g.who.seated = 1.0 if _sits(g) else 0.0
+	# на светлой траве гоблин темнее, как на общей карте; в пещере и на аренах обычный
+	var pale := wild and (Place.now as Wildland).day_at(Vector2.ZERO) > 0.5
+	if on: for f in duel.enemies(): if Foes.goblin(f): f.visual()._paint_all("lift", 0.62 if pale else 1.40); f.visual()._paint_all("rim", 0.05 if pale else 0.32)
+
+## Гоблин греется у костра, пока спокоен. Шаман при деле и не сидит.
+func _sits(g: Garrison.Guard) -> bool: return Place.now.wild and g.who is Goblin and g.mood == Garrison.Mood.CALM and Place.now.seat_at(g.home)
+
+func _physics_process(dt: float) -> void:
+	if not on or not Place.now.wild: return
+	for g in garrison.guards: if g.who is Goblin: g.who.seated = move_toward(g.who.seated, 1.0 if _sits(g) and g.who.alive() and g.who.global_position.distance_to(g.home) < 0.8 else 0.0, dt / 0.45)
 
 ## На тренировке стража стоит на постах только в режиме «дерутся», иначе все делают, что велено.
 func _free() -> bool: return duel.training and duel.drill != AIBrain.Drill.FIGHT
 
-func hello() -> void: duel.said.emit(Place.now.title, "Войди в ворота. Заметит один: есть две секунды, потом узнают все", 4.5)
+func hello() -> void: duel.said.emit(Place.now.title, Place.now.hello, 4.5)
 
 ## Герой погиб: темнеет, и он снова у костра. true: дуэль сама ничего показывать не должна.
 func fell() -> void:
@@ -54,6 +69,11 @@ func fell() -> void:
 ## Последний враг упал.
 func cleared() -> void:
 	duel.hero.burn_left = 0.0
+	if Place.now.banner_at == Vector3.INF:                              # знамени нет: победа сразу
+		duel.captured()
+		duel.said.emit("Лагерь пуст", "", 5.0)
+		marks.hint = ("Enter: новый такой же лагерь" if Camps.untouched() else "Enter: напасть ещё раз") + "     Esc: меню"
+		return
 	trophy.open(duel.hero)
 	duel.said.emit("Врагов больше нет", "Подойди к знамени", 4.0)
 
@@ -67,4 +87,4 @@ func _process(dt: float) -> void:
 	_dark = move_toward(_dark, _dark_want, dt / DARK)
 	marks.dark = _dark
 	if on and _free() and not garrison.awake: garrison.wake()
-	if on and trophy.step != Trophy.Step.TAKEN: marks.hint = ""
+	if on and duel.state != Duel.State.WON: marks.hint = ""

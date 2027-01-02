@@ -422,10 +422,18 @@ func _side_made() -> void:
 	if c.kind != SkillTree.Kind.ROOT:
 		_text("Есть с самого начала" if born else "Взято" if has else "Цена: %d %s" % [c.cost, "очко" if c.cost == 1 else "очка"], 22, Look.HEAL if has else Look.MANA)
 	_text(c.note, 24, Look.PALE)
-	if born: return
+	if not born: _side_learn(id, c, has, lacks)
+	_side.add_child(_gap(18))
+	_side.add_child(HSeparator.new())
+	var b := _small("Сбросить прокачку", _reset)
+	b.disabled = not ReadyTree.grown()
+	_side.add_child(b)
+	_text("Пока бесплатно: всё выученное забудется, очки вернутся." if Story.on else "Отдаст разом всё, что взято.", 21)
+
+func _side_learn(id: String, c: Dictionary, has: bool, lacks: String) -> void:
 	if id == "mana_dash": _text("Стоит %d маны и один заряд рывка." % Balance.MANA_DASH_COST, 23, SkillTree.COLORS[c.school])
 	_side.add_child(_gap(6))
-	if has and Story.on: pass                                         # выученное в игре остаётся с героем
+	if has and Story.on: pass                                         # в игре по одному не отдают, только сброс
 	elif has: _side.add_child(_small("Отдать", _own.bind(_shown, false)))
 	elif lacks != "": _text(lacks, 23, Look.PALE)
 	elif made.opens(_shown, made.taken): _side.add_child(_small("Выучить" if Story.on else "Взять", _own.bind(_shown, true)))
@@ -436,6 +444,15 @@ func _own(id: int, on: bool) -> void:
 	else: made.give_back(id)
 	ReadyTree.keep(made)
 	_tap(id)
+
+## Забыть всё выученное и начать древо с чистого листа.
+func _reset() -> void:
+	ReadyTree.reset()
+	if duel and duel.hero.shield and not ReadyTree.has("shield"): duel.hero._drop_shield()
+	made = ReadyTree.build()
+	canvas.tree = made
+	canvas.check()
+	_tap(_pinned)
 
 func _side_dash() -> void:
 	_side.add_child(_gap(6))

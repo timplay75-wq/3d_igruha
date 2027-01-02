@@ -1,6 +1,6 @@
 class_name ReadyTree
 ## Готовое древо. В отличие от того, что собирают в редакторе, оно действует в бою: взял ячейку, и герой это умеет.
-## В мастерской всё берут и отдают даром. В обычной игре на это нужны очки, взятое остаётся насовсем и живёт, пока не начнут игру заново.
+## В мастерской всё берут и отдают даром. В обычной игре на это нужны очки, взятое живёт, пока не сбросят прокачку (reset) или не начнут игру заново.
 
 const PATH := "user://ready_tree.cfg"
 
@@ -57,6 +57,21 @@ static func forget() -> void:
 	way = Way.SAME
 	passives = _bare()
 	_taken.clear()
+
+## Сбросить прокачку: всё выученное забыто, очки вернулись. Пока даром, чтобы пробовать древо.
+static func reset() -> void:
+	_load()
+	for id: String in _taken:
+		if Story.on: points += CELLS[id].cost
+		if Kit.SKILLS.has(id) and not born(id): Kit.unlearn(id)
+	_taken.clear()
+	passives = _bare()
+	_save()
+
+## Есть что сбрасывать.
+static func grown() -> bool:
+	_load()
+	return not _taken.is_empty()
 
 # ------------------------------------------------------------ пассивки
 static func known_passives() -> Array: return PASSIVES.filter(has)

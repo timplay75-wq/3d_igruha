@@ -9,6 +9,7 @@ extends BodyVisual
 const HAIR: Array[StringName] = [&"Hair", &"HairTop"]   ## волосы отдельно: шлем прячет их все, шляпа только макушку
 const SH_CAPE := preload("res://assets/shaders/cape.gdshader")
 const SH_SHIELD := preload("res://assets/shaders/shield.gdshader")
+const SH_SPIRIT := preload("res://assets/shaders/spirit.gdshader")
 const OLD := preload("res://assets/models/mage_enemy.glb")
 const FIRE := preload("res://assets/models/mage_fire.glb")
 const WIND := preload("res://assets/models/mage_wind.glb")
@@ -42,6 +43,7 @@ var _slam := 0.0
 var _block := 0.0
 var _ghost_in := 0.0
 var _ghosts := 0
+var _solid := {}                      ## чем покрашены части тела, пока герой прозрачный
 
 # эффекты на теле
 var orb: MeshInstance3D
@@ -422,10 +424,7 @@ func _listen() -> void:
 		_ghost_in = 0.0
 		Fx.dust(mage.global_position + Vector3.UP * 0.15, -d, 10, 4.0, 1.0, 0.55))
 	mage.mana_dashed.connect(func() -> void:
-		_ghosts = 7
-		Fx.ring(mage.global_position, 1.5, mana_color, 0.3, 3.0)
-		Fx.glow(mage.chest(), mana_color, 2.0, 0.2, 2.2)
-		Fx.sparks(mage.chest(), Vector3.UP, mana_color, 22, 5.0, 180.0, 1.0, 0.5, 3.0))
+		_ghosts = 7)
 	mage.punch_swung.connect(func(i: int) -> void:
 		if not _armed(): _play_shot("punch", ["Jab_R", "Jab_L", "Hook"][i]); return
 		_from = KnightVisual.Frame_.new(0.0, pose.right.pos, _aim, pose.twist, pose.bend, pose.left.pos, pose.sink)
@@ -842,7 +841,7 @@ func _strike(dt: float) -> void:
 		l.curl = lerpf(l.curl, 0.6, e)
 
 func _skin(dt: float) -> void:
-	if mage.ghostly(): _flash = 1.0; _flash_color = mana_color         # в мана-рывке сам светится маной
+	_melt(mage.ghostly())
 	super(dt)
 	var e := clampf(mage.mana / mage.mana_max(), 0.0, 1.0) if mage.alive() else 0.0
 	_paint_all("energy", e)
@@ -851,6 +850,16 @@ func _skin(dt: float) -> void:
 		cape.mat.set_shader_parameter("flash", Color(_flash_color, _flash * 0.5))
 		cape.transparency = _dissolve
 		cape.visible = _dissolve < 0.95
+
+## В мана-рывке герой полупрозрачный и синеватый.
+func _melt(on: bool) -> void:
+	if on == not _solid.is_empty(): return
+	if on:
+		var m := Fx.mat(SH_SPIRIT, {color = mana_color})
+		for p: MeshInstance3D in parts + ([cape] if cape else []): _solid[p] = p.material_override; p.material_override = m
+		return
+	for p: Variant in _solid: if is_instance_valid(p): (p as MeshInstance3D).material_override = _solid[p]
+	_solid.clear()
 
 func _cast_fx(dt: float) -> void:
 	var hl := tilt.transform * pose.left.hand

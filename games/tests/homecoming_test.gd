@@ -63,7 +63,9 @@ func _menu(duel: Duel) -> void:
 	await tap(KEY_K)
 	var t := m._root as TreePage
 	ok("древо на K, видно только готовое", t != null and get_tree().paused and t.canvas.ready_made and not t._bar.mine.is_visible_in_tree())
-	ok("мана-рывок только после щита", ReadyTree.lacks("mana_dash").contains("мана-щит") and ReadyTree.lacks("shield") == "")
+	t._own(4, true)
+	ok("мана-рывок учится и без щита", ReadyTree.has("mana_dash") and not ReadyTree.has("shield") and ReadyTree.points == 1 and ReadyTree.dash() == ReadyTree.Way.SAME)
+	t._reset()
 	t._own(3, true)
 	ok("щит выучен и стоит на своём месте", ReadyTree.has("shield") and ReadyTree.points == 1 and Kit.slots == (["bolt", "", "", "", "shield"] as Array[String]))
 	t._own(4, true)

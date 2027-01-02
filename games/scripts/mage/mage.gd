@@ -104,11 +104,11 @@ func equip() -> void:
 ## Только числа. Здоровья и маны на ходу не прибавляет: иначе можно лечиться, переодеваясь.
 func suit_up() -> void:
 	gear = Gear.of(Wardrobe.worn) if Balance.GEAR else Gear.new()
-	hp_max = Balance.HP + gear.hp
+	hp_max = Balance.HP + gear.hp + (Level.hp() if is_player else 0.0)
 	potions_max = (Story.potions if Story.on and is_player else Balance.POTIONS) + int(gear.potions) + Purse.flasks
 	hp = minf(hp, hp_max); mana = minf(mana, mana_max()); potions = mini(potions, potions_max); dash_charges = minf(dash_charges, dash_max())
 
-func mana_max() -> float: return Balance.MANA + gear.mana
+func mana_max() -> float: return Balance.MANA + gear.mana + (Level.mana() if is_player else 0.0)
 func dash_max() -> int: return Balance.DASH_CHARGES + int(gear.dashes)
 func dash_far() -> float: return Balance.DASH_DISTANCE * (1.0 + gear.dash_far)
 func gain(m: float) -> void: mana = minf(mana_max(), mana + m)
@@ -253,7 +253,7 @@ func _turn(dt: float) -> void:
 		yaw = rotate_toward(yaw, want, (casting.turn() if casting else 22.0) * dt)
 
 func _upkeep(dt: float) -> void:
-	mana = mana_max() if endless_mana else minf(mana_max(), mana + Balance.MANA_REGEN * (1.0 + gear.regen) * (1.0 if mode == Mode.NONE else Balance.MODE_REGEN) * dt)
+	mana = mana_max() if endless_mana else minf(mana_max(), mana + Balance.MANA_REGEN * (1.0 + gear.regen + (Level.regen() if is_player else 0.0)) * (1.0 if mode == Mode.NONE else Balance.MODE_REGEN) * dt)
 	dash_charges = minf(dash_max(), dash_charges + dt * dash_back * (1.0 + gear.dash_back) / (Balance.DASH_RECHARGE if is_player else Balance.DASH_RECHARGE_FOE))
 	_punch_chain = maxf(0.0, _punch_chain - dt)
 	if gear.heals > 0.0 and alive() and control and clock - _hurt_at > Balance.GEAR_REST: hp = minf(hp_max, hp + gear.heals * dt)

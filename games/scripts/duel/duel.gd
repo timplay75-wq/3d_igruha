@@ -207,10 +207,12 @@ func _learn(n: int, why: String) -> int:
 	var was := Level.level
 	n = Level.gain(n, why)
 	if Level.level == was: return n
+	hero.suit_up()
+	if hero.alive(): hero.hp += Level.HP * (Level.level - was); hero.gain(Level.MANA * (Level.level - was))
 	Sfx.play("mana_wake", hero.chest(), 1.0)
 	Fx.ring(hero.global_position, 2.0, Look.XP, 0.9, 1.6)
 	Fx.sparks(hero.chest(), Vector3.UP, Look.XP, 26, 2.6, 80.0, 0.8, 1.1, 0.5)
-	said.emit("Уровень %d" % Level.level, "%s: есть очко навыков" % Settings.hint("tree"), 4.0)
+	said.emit("Уровень %d" % Level.level, "Здоровья и маны чуть больше. %s: есть очко навыков" % Settings.hint("tree"), 4.0)
 	return n
 
 ## Рассказывает врагу, где на этой карте камни и где край экрана игрока.

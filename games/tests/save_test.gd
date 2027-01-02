@@ -60,13 +60,13 @@ func _ready() -> void:
 	put(duel, Vector2(43, -40)); Save.part(); var some := autos(); await sec(0.4)
 	ok("перед телегой само", autos() == some + 1 and Save.list()[0].place == "Луг у телеги")
 	kill(duel, q.cart.foes); await sec(0.3)
-	ok("телега и лекарь: %d" % Level.xp, Level.xp == 6 + 6 + 8)
+	ok("телега и лекарь: %d" % Level.xp, Level.xp == 6 + 6 + 18)
 	ok("после боя место возрождения сохранено", Save.list()[0].rest == 1 and Save.list()[0].done.has("cart"))
 	put(duel, OpenWorld.CART_FRIEND + Vector2(-2, 1)); q._give(); q._depart()
 	put(duel, Vector2(92.6, -42.0)); Save.part(); await sec(0.3)
 	ok("камень: зелье и огонёк в сохранении", Save.list()[0].rest == 2 and Save.list()[0].flask == 1 and Save.list()[0].stage == Story.Stage.ROAD)
 	kill(duel, q.ambush.foes); await sec(0.2); kill(duel, q.fire.foes); await sec(0.2)
-	ok("дорога: %d" % Level.xp, Level.xp == 20 + 9 + 8)
+	ok("дорога: %d" % Level.xp, Level.xp == 30 + 9 + 8)
 	put(duel, Vector2(177.5, -42)); await sec(0.3)
 	ok("перед деревней", Save.list()[0].rest == 4 and Save.list()[0].place == "Деревня")
 	# убиты все, кроме двоих последних, герой отошёл
@@ -78,17 +78,22 @@ func _ready() -> void:
 	ok("остался последний лучник", town.foes.size() == 1 and town.who == ([3] as Array[int]))
 	h.reset(BuiltArena.v3(OpenWorld.HOME + Vector2(-6, 3)), Vector3.ZERO); h.control = true
 	kill(duel, town.foes)
-	ok("деревня: %d" % Level.xp, Level.xp == 37 + 13 + 10 and Level.level == 0)
+	ok("деревня: 47 + 13 + 40, первый уровень и очко", Level.level == 1 and Level.xp == 0 and ReadyTree.points == 1)
+	ok("здоровья и маны больше", h.hp_max == Balance.HP + Level.HP and h.mana_max() == Balance.MANA + Level.MANA and duel.foe.mana_max() == Balance.MANA)
 	await sec(0.3); ok("в темноте не сохраняет", Save.blocked(duel) != "")
 	await sec(7.0)
 	var life := duel.village
 	ok("лекарь говорит", life.busy())
 	Save.part(); var pts := ReadyTree.points
 	life.stop_talk(); await sec(0.3)
-	ok("очко от лекаря", ReadyTree.points == 1 and pts == 0)
-	duel.deed("outpost"); await sec(0.2)
-	ok("аванпост добивает до первого уровня, ещё очко", Level.level == 1 and Level.xp == 0 and ReadyTree.points == 2)
-	duel.deed("outpost"); ok("аванпост платит раз", Level.xp == 0)
+	ok("лекарь второго очка не даёт", ReadyTree.points == 1 and pts == 1)
+	duel.deed("outpost"); duel.deed("outpost")
+	ok("аванпост платит раз", Level.level == 1 and Level.xp == 20)
+	# сохранение прежней версии: 60 опыта, уровня нет, очко от лекаря уже потрачено
+	var old := Save.take(duel); old.level = 0; old.xp = 60; old.points = 0; old.taken = ["shield"]
+	var now := Save.take(duel); duel.resume(old); await sec(0.2)
+	ok("прежнее сохранение получает уровень без второго очка", Level.level == 1 and ReadyTree.points == 0 and h.hp_max == Balance.HP + Level.HP)
+	duel.resume(now); await sec(0.2)
 	ok("после разговора сохранено", Save.list()[0].stage == Story.Stage.HOME and Save.list()[0].given.has("point"))
 	# мирная зона: вышел и вернулся
 	h.global_position = BuiltArena.v3(OpenWorld.GATE + Vector2(-8, 0)); await sec(0.3)

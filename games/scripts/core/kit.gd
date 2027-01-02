@@ -39,9 +39,6 @@ const SKILLS := {
 }
 enum { TITLE, SKILL, SCHOOL, NOTE }
 
-## В обычной игре рывок тоже занимает одно из пяти мест. Он слушается и своей клавиши, и клавиши места.
-const DASH := ["Рывок", -1, "мана", "отскочить, маны не стоит"]
-
 ## Клавиша места хранится в Settings под именем скилла, который стоял там сначала: так файл настроек понимают и прежние версии.
 const KEYS: Array[String] = ["bolt", "fireball", "flame", "pillar", "shield"]
 const FIRE: Array[String] = ["bolt", "fireball", "flame", "pillar", "shield"]
@@ -53,16 +50,13 @@ const READY: Array[Array] = [["Огонь", FIRE], ["Огонь и ветер", 
 
 static var slots: Array[String] = Story.START.duplicate() if Story.on else BOTH.duplicate()   ## "": место пустое
 
-static func row(id: String) -> Array: return DASH if id == "dash" else SKILLS[id]
+static func row(id: String) -> Array: return SKILLS[id]
 static func name_of(id: String) -> String: return row(id)[TITLE]
 
-## Что герой умеет: из этого собирают пятёрку.
+## Что герой умеет: из этого собирают пятёрку. Рывок сюда не входит: он у героя всегда и на своей клавише.
 static func known() -> Array:
 	if not Story.on: return SKILLS.keys()
-	return ["bolt", "dash"] + (["shield"] if ReadyTree.has("shield") else [])
-
-## Есть ли у героя обычный рывок. В мастерской он всегда при нём.
-static func dashes() -> bool: return not Story.on or slots.has("dash")
+	return ["bolt"] + (["shield"] if ReadyTree.has("shield") else [])
 
 ## Выучил новый скилл: он встаёт на любимое место или на первое пустое.
 static func learn(id: String, at: int) -> void:
@@ -70,8 +64,13 @@ static func learn(id: String, at: int) -> void:
 	var free := at if slots[at] == "" else slots.find("")
 	if free >= 0: slots[free] = id
 
+## Разучился: место пустеет.
+static func unlearn(id: String) -> void:
+	var at := slots.find(id)
+	if at >= 0: slots[at] = ""
+
 ## Клавиша места, как её подписать.
-static func cap(i: int) -> String: return Settings.hint("dash" if slots[i] == "dash" else KEYS[i])
+static func cap(i: int) -> String: return Settings.hint(KEYS[i])
 
 ## Поставить скилл на место. Если он уже стоит на другом, они меняются местами.
 static func put(slot: int, id: String) -> void:
@@ -102,7 +101,6 @@ static func key(id: String) -> String:
 
 ## Сколько стоит, словами. Числа берём из Balance: их меняют правила.
 static func cost(id: String) -> String:
-	if id == "dash": return "без маны"
 	if Spells.has(id): return Spells.make(id, null).price()
 	match id:
 		"shield": return "ману снимают удары"

@@ -178,8 +178,7 @@ func _draw_console() -> void:
 	for i in 5: _draw_slot(i, Vector2(x0 + i * (SLOT + GAP), slots_y))
 	if hero.potions_max > 0: _draw_potion(Vector2(x0 - 40 - SLOT - 18, slots_y))
 	var side := Vector2(x0 + BAR_W + 40 + 18, slots_y)
-	if not Story.on: _draw_dash(side)
-	elif ReadyTree.dash() == ReadyTree.Way.OWN: _draw_mana_dash(side)
+	_draw_dash(side)
 	if ReadyTree.beckons() and not duel.fighting():
 		_text(Look.BOLD, Vector2(x0 - 40, hp_y - 14 - (30 if cold != "" or hero.slow_left > 0.0 else 0)), "%s: есть очко навыков" % Settings.hint("tree"), 24, Look.MANA.lerp(Color.WHITE, 0.35 + 0.35 * sin(_t * 3.0)), HORIZONTAL_ALIGNMENT_CENTER, BAR_W + 80, 5)
 
@@ -205,7 +204,6 @@ func _draw_slot(i: int, at: Vector2) -> void:
 		_slot_box.set_border_width_all(2)
 		layer.draw_style_box(_slot_box, Rect2(at, Vector2(SLOT, SLOT)))
 		return
-	if key == "dash": _draw_dash_slot(at); return
 	var skill: Mage.Skill = Kit.SKILLS[key][Kit.SKILL]
 	var need := hero.skill_cost(skill)
 	var have := clampf(hero.mana / maxf(need, 0.01), 0.0, 1.0)
@@ -260,24 +258,6 @@ func _draw_mana_dash(at: Vector2) -> void:
 	layer.draw_texture_rect(icons.mana_dash, m, false, Color.WHITE if rich and hero.dash_charges >= 1.0 else Color(0.38, 0.42, 0.5, 0.75))
 	_dash_cost(m, rich)
 	_keycap(Vector2(m.position.x, at.y + SLOT - 8), 44, Settings.hint("mana_dash"))
-
-## Рывок на одном из пяти мест: внизу чёрточки зарядов, полная готова.
-func _draw_dash_slot(at: Vector2) -> void:
-	var ghost := ReadyTree.dash() == ReadyTree.Way.SAME and hero.mana >= Balance.MANA_DASH_COST
-	var r := Rect2(at, Vector2(SLOT, SLOT)).grow(3.0 * _dash_flash)
-	if _slot_box == null: _slot_box = Look.box(Color(0.06, 0.08, 0.12, 0.88), Look.LINE, 2, 8)
-	_slot_box.border_color = Look.LINE
-	_slot_box.set_border_width_all(2)
-	layer.draw_style_box(_slot_box, r)
-	layer.draw_texture_rect(icons.mana_dash if ghost else icons.dash, r.grow(-13), false, Color.WHITE if hero.dash_charges >= 1.0 else Color(0.38, 0.42, 0.5, 0.75))
-	var n := hero.dash_max()
-	var w := (r.size.x - 12.0 - 4.0 * (n - 1)) / n
-	for i in n:
-		var bar := Rect2(r.position + Vector2(6.0 + i * (w + 4.0), 6.0), Vector2(w, 4.0))
-		layer.draw_rect(bar, Color(0.32, 0.38, 0.47, 0.6))
-		layer.draw_rect(Rect2(bar.position, Vector2(w * clampf(hero.dash_charges - i, 0.0, 1.0), 4.0)), Look.PALE)
-	if ghost: _text(Look.BOLD, r.position + Vector2(0, 27), "%d" % Balance.MANA_DASH_COST, 17, Color(0.68, 0.86, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 6, 4)
-	_keycap(Vector2(at.x, at.y + SLOT - 8), SLOT, Settings.hint("dash"))
 
 func _dash_cost(r: Rect2, rich: bool) -> void:
 	var c := Color(1.0, 0.55, 0.5) if not rich or _no_mana > 0.0 and _no_mana_skill == -1 else Color(0.68, 0.86, 1.0)

@@ -174,6 +174,9 @@ func strikes_in(m: Fighter) -> float:
 	if far > _blow.far or facing().angle_to(to) > 0.35 or Combat.wall_between(self, chest(), m.chest()): return INF
 	return left + far / _blow.speed
 
+## Этот удар его уже не заденет: увернулся вовремя.
+func miss(m: Fighter) -> void: if not _got.has(m): _got.append(m)
+
 ## Меч в движении: каждого задевает один раз.
 func _cut() -> void:
 	for m in Combat.fighters(self):

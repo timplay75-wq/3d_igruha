@@ -64,7 +64,7 @@ func _order(it: Intent, dt: float) -> bool:
 	if not Place.now.calm(duel.hero.global_position): return true
 	var tried := false
 	for id in Kit.slots:
-		if id in ["", "shield", "dash"] or not it.get(id): continue
+		if id in ["", "shield"] or not it.get(id): continue
 		it.set(id, false)
 		tried = true
 	it.punch = false

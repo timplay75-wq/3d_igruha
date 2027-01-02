@@ -106,7 +106,7 @@ func _ready() -> void:
 	ok("новая игра с нуля", Level.level == 0 and not ReadyTree.has("shield") and not Purse.has("sword") and not Wardrobe.worn.has("right") and not (duel.arena as OpenWorld).hamlet.whole and q.camp.foes.size() == 4)
 	duel.menu._load(Save.read(Save.QUICK)); await sec(0.4)
 	var w := duel.arena as OpenWorld
-	ok("загрузка: деревня цела, врагов нет", w.hamlet.whole and duel.enemies().is_empty() and Story.stage == Story.Stage.HOME and life.quiet())
+	ok("загрузка: деревня цела, врагов нет", w.hamlet.whole and duel.enemies().size() == Fort.KINDS.size() and Story.stage == Story.Stage.HOME and life.quiet())
 	ok("меч, щит, уровень на месте", Wardrobe.worn.get("right") == "sword" and Purse.coins == 420 and ReadyTree.has("shield") and Kit.slots == slots and Level.level == 1)
 	life.meet(duel.homecoming.healer()); ok("лекарь помнит, что дарил", life._line == "after" and Purse.coins == 420); life.stop_talk()
 	h.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, null, h.chest())); await sec(0.2); duel.next(); await sec(0.2)

@@ -57,6 +57,8 @@ func _draw() -> void:
 		var p := BuiltArena.v3(OpenWorld.RESTS[i].stone)
 		if _seen(p): _gem(_at(p), 6.5, Road.VEIN if (w.road.stones[i] as Road.Waystone).lit else Color(0.30, 0.42, 0.58))
 	for f in w._fires: if _seen(f.global_position): draw_circle(_at(f.global_position), 4.0, Color(1.0, 0.60, 0.22))
+	if _seen(BuiltArena.v3(Wilds.CAMP_FIRE)): draw_circle(_at(BuiltArena.v3(Wilds.CAMP_FIRE)), 4.0, Color(1.0, 0.60, 0.22))
+	if _seen(w.banner_at): _gem(_at(w.banner_at), 7.0, Road.VEIN if Story.taken.has(Fort.ID) else RED)
 	for v in w.folk: if v.visible and _seen(v.global_position): _dot(v.global_position, 5.0, Color(0.98, 0.90, 0.62))
 	for f in duel.enemies(): if f.alive() and duel.journey.bands.awake(f) and _seen(f.global_position): _dot(f.global_position, 5.0, RED)
 	var g := duel.journey.guide

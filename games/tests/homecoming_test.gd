@@ -45,7 +45,9 @@ func _field(w: OpenWorld) -> void:
 		if not Geometry2D.is_point_in_polygon(p, w.outline): d = -d
 		for q: PackedVector2Array in w.pits: d = minf(d, BuiltArena._to_poly(p, q))
 		for q: Array in w.lows: d = minf(d, BuiltArena._to_line(p, q[0], q[1]) - q[2] * 0.5)
-		if absf(d - w._edge[i]) > 0.001: off += 1
+		var e := w._edge[i]
+		if absf(d) > BuiltArena.PLENTY and absf(e) >= BuiltArena.PLENTY and absf(e) < absf(d) + 0.001 and e * d > 0.0: continue   # далеко от всего: точно не считаем
+		if absf(d - e) > 0.001: off += 1
 	ok("поле сходится: мимо %d" % off, off == 0)
 
 func tap(k: Key) -> void:

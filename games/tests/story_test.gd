@@ -28,7 +28,7 @@ func _walk(duel: Duel) -> void:
 func _kill(duel: Duel, list: Array[Fighter]) -> void:
 	for f in list: f.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, duel.hero, f.chest()))
 	await get_tree().physics_frame
-func _calm(duel: Duel) -> bool: return duel.enemies().size() == 22 and duel.enemies().all(func(f: Fighter) -> bool: return f.alive() and duel.journey.bands.calm(f))
+func _calm(duel: Duel) -> bool: return duel.enemies().size() == 27 and duel.enemies().all(func(f: Fighter) -> bool: return f.alive() and duel.journey.bands.calm(f))
 
 ## Трое в лагере, засада у телеги, лекарь и первое зелье.
 func _raid(duel: Duel, b: Goer) -> void:
@@ -99,7 +99,7 @@ func _raid(duel: Duel, b: Goer) -> void:
 	for i in 30: await get_tree().physics_frame
 	duel.next()
 	for i in 5: await get_tree().physics_frame
-	ok("после спасения гоблинов у пещеры нет, зелье с ним", duel.enemies().size() == 15 and q.camp.foes.is_empty() and q.cart.foes.is_empty() and h.potions == 1 and h.alive() and h.global_position.distance_to(w.ward.global_position) < 8.0)
+	ok("после спасения гоблинов у пещеры нет, зелье с ним", duel.enemies().size() == 20 and q.camp.foes.is_empty() and q.cart.foes.is_empty() and h.potions == 1 and h.alive() and h.global_position.distance_to(w.ward.global_position) < 8.0)
 
 	await _road(duel, b)
 
@@ -161,7 +161,7 @@ func _road(duel: Duel, b: Goer) -> void:
 	b.to = BuiltArena.v3(OpenWorld.RESTS[3].at)
 	duel.next()
 	for i in 30: await get_tree().physics_frame
-	ok("погиб у костра: у второго камня, засады больше нет", h.global_position.distance_to(BuiltArena.v3(OpenWorld.RESTS[3].at)) < 1.0 and q.ambush.foes.is_empty() and q.fire.foes.size() == 4 and duel.enemies().size() == 9)
+	ok("погиб у костра: у второго камня, засады больше нет", h.global_position.distance_to(BuiltArena.v3(OpenWorld.RESTS[3].at)) < 1.0 and q.ambush.foes.is_empty() and q.fire.foes.size() == 4 and duel.enemies().size() == 14)
 	await _kill(duel, q.fire.foes)
 	ok("костёр отбит", won == ["ambush", "fire"])
 	b.to = BuiltArena.v3(OpenWorld.GATE + Vector2(-1, 0))
@@ -231,6 +231,6 @@ func _ready() -> void:
 	ok("снова заставка", duel.state == Duel.State.TITLE and duel.menu.page == "title" and not get_tree().paused)
 	duel.menu._play()
 	for i in 5: await get_tree().physics_frame
-	ok("новая игра забывает прежнюю", Purse.coins == 0 and duel.hero.potions == 0 and not duel.journey.bands.saved and duel.enemies().size() == 22)
+	ok("новая игра забывает прежнюю", Purse.coins == 0 and duel.hero.potions == 0 and not duel.journey.bands.saved and duel.enemies().size() == 27)
 	print("итог: %d из %d" % [n - bad, n])
 	get_tree().quit()

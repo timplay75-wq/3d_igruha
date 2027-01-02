@@ -74,7 +74,7 @@ func colour(p: Vector2, h: float, o: float) -> Color:
 	return kit._vary(c, 0.07)
 
 func ground() -> void:
-	var box := map._box.grow_individual(10.0, 14.0, 14.0, 8.0)
+	var box := map.paved.grow_individual(10.0, 14.0, 14.0, 8.0)
 	var nx := ceili(box.size.x / STEP)
 	var ny := ceili(box.size.y / STEP)
 	var wide := nx + 1

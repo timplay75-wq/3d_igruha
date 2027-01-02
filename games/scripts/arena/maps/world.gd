@@ -1,5 +1,5 @@
 class_name OpenWorld
-extends "res://scripts/arena/maps/village.gd"
+extends Wildland
 ## Общая карта обычной игры, один сплошной мир: зал с ручьём, где герой приходит в себя, карниз над пропастью,
 ## лагерь гоблинов у выхода, луг на склоне горы, дорога на восток с двумя засадами и место деревни. Дорогу рисует Road. За южными воротами деревни большая зелёная зона с аванпостом (Wilds, Fort). Что здесь происходит с героем (сцены, свет, звуки), ведёт Journey. Картинку делает Land.
 ##
@@ -66,10 +66,8 @@ const TRAIL: Array[Vector2] = [Vector2(29, -41.3), Vector2(33.5, -41.0), Vector2
 const DEEP := 13.0
 const LAKE := -12.0                    ## высота воды в пропасти
 
-var art: Land
 var road: Road
 var chasm_edge := PackedVector2Array()
-var river := PackedVector2Array()
 var veil: ShaderMaterial              ## сияние в устье, пока герой внутри
 var gloom: ShaderMaterial             ## и темнота внутри, пока он снаружи
 var _day := 0.0
@@ -78,7 +76,6 @@ var ward: Ward                        ## купол над лекарем
 
 var wilds: Wilds
 var fort: Fort                        ## первый аванпост
-var paved := Rect2()                  ## землю здесь кладёт Land, дальше свою рисует Wilds
 
 var hamlet: Hamlet                    ## деревня, разрушенная или отстроенная
 var _own: Array[int] = []             ## сколько препятствий и жителей на карте без деревни
@@ -117,6 +114,10 @@ func watch(p: Vector3) -> Vector3:
 	return p + Vector3(-5, 0, 1.0) if v2(p).distance_to(CART_FOES[2]) < 0.6 else v3(CART_FRIEND)
 
 ## 0 в пещере, 1 под открытым небом.
+## К дороге гора отступает, дальше ровный луг с кочками.
+func away_at(x: float) -> float: return smoothstep(74.0, 92.0, x)
+func crags_at(p: Vector2) -> bool: return p.y < MIDDLE and p.x < 86.0
+func mouth_at(x: float, to: float) -> float: return smoothstep(26.5, to, x)
 func day_at(p: Vector2) -> float: return 1.0 if p.x > 40.0 else smoothstep(29.6, 32.4, p.x + 0.8 * kit._noise.get_noise_2d(p.x * 1.4, p.y * 1.4))
 func wet_at(p: Vector2) -> float: return _to_poly(p, river)
 func path_at(p: Vector2) -> float:
@@ -152,6 +153,7 @@ func build() -> void:
 	foe_at = hero_at + Vector3(0.6, 0, 5)
 	show_at = Vector3(-1.2, 0, -0.5)
 	art = Land.new(self)
+	middle = MIDDLE
 	river = strip(STREAM, 2.5, 0.16)
 	wilds = Wilds.new(self)
 	_shape_of_world()
@@ -334,52 +336,14 @@ func _camp() -> void:
 	for q: Array in [[Vector2(19.0, -45.0), 0.34], [Vector2(18.5, -44.9), 0.28], [Vector2(22.0, -43.2), 0.32]]:
 		kit.rock(v3(q[0], q[1] * 0.45), q[1], MapKit.tint("8a7450"), 0.85)
 		kit.drum(Transform3D(Basis.IDENTITY, v3(q[0], q[1] * 1.0)), 0.08, 0.13, 0.12, MapKit.tint("6d5a3c"), 6)
-	# костёр: камни кругом, поленья шалашиком
-	for i in 11: kit.rock(v3(CAMP + Vector2.from_angle(TAU * i / 11.0) * 0.62, 0.05), kit.r(0.12, 0.18), MapKit.tint("4a4a4e"))
-	for i in 5:
-		var d := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 5.0)
-		_log(v3(CAMP) + d * 0.42, v3(CAMP) - d * 0.06 + Vector3.UP * 0.5, 0.06, "3a2a1e", 6)
-	kit.fire(v3(CAMP, 0.28))
+	_bonfire(CAMP)
 	for q: Array in [[Vector2(14.6, -40.3), 40.0], [Vector2(17.7, -41.0), -70.0], [Vector2(15.0, -43.2), 20.0], [Vector2(17.5, -43.3), -28.0]]:
-		var way := Vector2.from_angle(deg_to_rad(q[1])) * 0.7
-		_log(v3(q[0] - way, 0.17), v3(q[0] + way, 0.17), 0.19, "4b3829", 8)
-	# вертел над огнём
-	for s: float in [-1.0, 1.0]: _log(v3(CAMP + Vector2(s * 0.85, 0)), v3(CAMP + Vector2(s * 0.85, 0), 1.05), 0.04, DARK, 5)
-	_log(v3(CAMP + Vector2(-1.0, 0), 1.02), v3(CAMP + Vector2(1.0, 0), 1.02), 0.03, DARK, 5)
-	kit.rock(v3(CAMP, 1.02), 0.17, MapKit.tint("6b3b26"), 0.8)
+		_seat(q[0], q[1])
+	_spit(CAMP)
 	for q: Vector2 in [Vector2(14.0, -44.3), Vector2(18.6, -42.7), Vector2(13.0, -40.4), Vector2(20.6, -42.6)]: _bones(q)
 	_skull(Vector2(17.1, -39.7), 30.0); _skull(Vector2(13.4, -44.0), -40.0)
 	for q: Array in [[Vector2(8.7, -40.2), 6, 0.28, 0.8], [Vector2(22.4, -38.6), 4, 0.22, 0.0], [Vector2(11.7, -36.7), 5, 0.24, 0.6]]: art.patch(q[0], q[1], q[2], q[3])
 	_mouth()
-
-## Шатёр из шкур на двух кольях.
-func _tent(at: Vector2, turn: float) -> void:
-	solid_box(at, Vector2(2.3, 2.5), turn)
-	if not kit.on: return
-	var o := _spot(at, turn)
-	for s: float in [-1.0, 1.0]:
-		for z: float in [-1.15, 1.2]: _log(o * Vector3(s * 1.2, 0, z), o * Vector3(-s * 0.16, 2.0, z), 0.05, DARK, 5)
-		for k in 5:
-			var z := -1.05 + 0.52 * k
-			_board(o, Vector3(s * 0.56, 0.93, z), Vector3(0.05, 2.12, 0.55), ["7a5d3f", "6b5036", "856849"][k % 3], Basis(Vector3.BACK, s * 0.545) * Basis(Vector3.UP, kit.r(-0.05, 0.05)))
-	_log(o * Vector3(0, 1.84, -1.35), o * Vector3(0, 1.84, 1.45), 0.05, DARK, 5)
-	kit._tri(kit._at(o.origin), o * Vector3(-1.0, 0, -1.1), o * Vector3(1.0, 0, -1.1), o * Vector3(0, 1.8, -1.1), o.basis * Vector3.FORWARD, MapKit.tint("3d2e20"))
-	kit._tri(kit._at(o.origin), o * Vector3(-1.02, 0.02, 0.9), o * Vector3(1.02, 0.02, 0.9), o * Vector3(0, 1.8, 0.9), o.basis * Vector3.BACK, MapKit.tint("140f0b"))
-	_board(o, Vector3(0.62, 0.8, 1.22), Vector3(0.7, 1.5, 0.04), "7a5d3f", Basis(Vector3.BACK, 0.50) * Basis(Vector3.UP, -0.5))
-	kit.stone(o * Transform3D(Basis(Vector3.UP, 0.2), Vector3(0, 0.03, 1.9)), Vector3(1.3, 0.06, 0.9), MapKit.tint("5b4632"))
-
-func _bones(at: Vector2) -> void:
-	for i in 5:
-		var p := at + Vector2(kit.r(-0.45, 0.45), kit.r(-0.35, 0.35))
-		var d := Vector2.from_angle(kit.r(0, TAU)) * kit.r(0.13, 0.24)
-		_log(v3(p - d, 0.04), v3(p + d, 0.05), 0.028, "c9c2ab", 5)
-		for s: float in [-1.0, 1.0]: kit.rock(v3(p + d * s, 0.05), 0.05, MapKit.tint("d3ccb6"))
-
-func _skull(at: Vector2, turn: float) -> void:
-	var o := _spot(at, turn)
-	kit.rock(o * Vector3(0, 0.14, 0), 0.15, MapKit.tint("d3ccb6"), 0.95)
-	kit.stone(o * Transform3D(Basis.IDENTITY, Vector3(0, 0.06, 0.11)), Vector3(0.15, 0.1, 0.12), MapKit.tint("c4bda6"), 0.02)
-	for s: float in [-1.0, 1.0]: kit.rock(o * Vector3(s * 0.055, 0.155, 0.125), 0.036, MapKit.tint("17130f"))
 
 ## Устье пещеры: каменная арка и сияние снаружи.
 func _mouth() -> void:

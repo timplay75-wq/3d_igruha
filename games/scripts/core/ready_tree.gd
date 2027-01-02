@@ -19,7 +19,7 @@ const CELLS := {
 		note = "Сгусток чистой маны. Летит быстро, стоит дёшево. Держи клавишу, и маг бросает их подряд."},
 	shield = {at = Vector2(7, -4), after = "mana", name = "Мана-щит", kind = SkillTree.Kind.SKILL, icon = "shield", cost = 1, have = true, learn = true,
 		note = "Купол вокруг тебя. Пока он держится, удары тратят ману, а не здоровье. Слишком сильный удар его ломает."},
-	mana_dash = {at = Vector2(0, 9), after = "mana", name = "Мана-рывок", kind = SkillTree.Kind.SKILL, icon = "mana_dash", cost = 1, first = "shield",
+	mana_dash = {at = Vector2(0, 9), after = "mana", name = "Мана-рывок", kind = SkillTree.Kind.SKILL, icon = "mana_dash", cost = 1,
 		note = "На миг сам становишься маной: пока длится рывок, урон не проходит, снаряды пролетают насквозь."},
 }
 

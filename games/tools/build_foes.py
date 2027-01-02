@@ -390,9 +390,75 @@ def hobgoblin(src,out):
         t=2*math.pi*k/14; c=np.array([0.150*math.sin(t),1.520,0.030+0.120*math.cos(t)]); o=np.array([math.sin(t),0,math.cos(t)]); ps.append(tube(src,[c-o*0.05+[0,.02,0],c+o*0.02+[0,.012,0],c+o*0.075+[0,-0.05-0.03*r.random(),0]],[.026,.038,.003],'Chest',fur*(0.85+0.3*r.random()),5))
     write_glb(out,src,[merge('hobgoblin',ps+club(src,hexc('#6f4c2e'),hexc('#3f2b1a'),hexc('#5a4030'),1.22,1.50),True)],ANIMS)
 
+def cleaver(src):
+    """длинный тесак: толстый обух, широкое тёмное лезвие с рваной заточкой, скошенный конец. Режущая сторона туда, куда смотрят костяшки"""
+    k=src.pos('Middle2.R'); f=np.array([k[0]+0.024,k[1]-0.033,(src.pos('Index2.R')[2]+src.pos('Pinky2.R')[2])/2]); B='Wrist.R'; r=np.random.default_rng(4)
+    at=lambda z,x=0.0,y=0.0:f+[x,y,z]; iron,dark,edge,wrap,bone=[hexc(c) for c in('#4d4a4c','#2c2a2e','#c9c6bd','#5b3a26','#d6caa4')]
+    ps=[tube(src,[at(-.20),at(-.18),at(.10),at(.16)],[.020,.034,.031,.036],B,wrap,7),tube(src,[at(-.235),at(-.20),at(-.175)],[.012,.048,.030],B,dark,6)]
+    ps.append(tube(src,[at(.115,.060),at(.125,-.01),at(.120,-.105)],[.030,.036,.020],B,dark,5))
+    # станции вдоль клинка: z, обух, заточка без зубьев
+    Z=[.15,.22,.34,.47,.55,.68,.80,.90,1.02,1.12,1.22,1.30]; back=[.030,.046,.050,.042,.052,.056,.040,.050,.054,.046,.020,-.060]; cut=[-.040,-.075,-.100,-.118,-.112,-.135,-.150,-.158,-.170,-.168,-.172,-.150]
+    b=lambda z:np.interp(z,Z,back); c=lambda z:np.interp(z,Z,cut)
+    zs=sorted(set(Z+[.28,.41,.61,.74,.85,.96,1.07,1.17])); T=lambda z:.017*(1-.45*z/1.3)
+    ring=lambda z:[at(z,b(z),T(z)),at(z,c(z)+.045,T(z)*.9),at(z,c(z)+.012,.003),at(z,c(z)+.045,-T(z)*.9),at(z,b(z),-T(z))]
+    ps.append(ring_part(src,[ring(z) for z in zs]+[[at(1.31,-.10)]*5],one(src,B),iron,True,0.0,False,0.10))
+    # зубья: неровные, разной длины, смотрят чуть назад, часть выбита
+    z=.245
+    while z<1.25:
+        w=.052+.040*r.random(); h=.030+.040*r.random()
+        if r.random()>.14:
+            A=[at(z,c(z)+.022,.006),at(z+w,c(z+w)+.022,.006),at(z+w,c(z+w)+.022,-.006),at(z,c(z)+.022,-.006)]; tip=at(z+w*.22,c(z)-h)
+            ps.append(ring_part(src,[A,[tip]*4],one(src,B),edge,True,0.0,False,0.08))
+        z+=w*.94
+    for z0,x0 in((.50,.046),(.86,.046)): ps.append(tube(src,[at(z0-.03,x0-.012),at(z0,x0+.045),at(z0+.05,x0+.012)],[.016,.012,.003],B,dark,4))
+    ps.append(tube(src,[at(-.215,.0,-.02),at(-.27,.02,-.07),at(-.33,.0,-.09)],[.010,.010,.006],B,wrap,4)); ps.append(blob(src,at(-.345,.0,-.095),.028,B,bone,0.0,6))
+    return ps
+
+def orc(src,out):
+    """орк: серо-бурая кожа, тяжёлая челюсть с бивнями, чёрный хвост волос, шипастое плечо, ремни и мех, красная боевая раскраска, длинный зазубренный тесак"""
+    bk.STEEL,bk.STEEL_D,bk.IRON=hexc('#56535a'),hexc('#34323a'),hexc('#29272c')
+    skin=dict(green='#6f6a4a',dark='#4b4733',pale='#857e59',rag='#4a2d24',rag_d='#241512',rope='#3a2a20'); bone,red,hair,hide,fur=[hexc(c) for c in('#e8dfbe','#a3201c','#17141a','#4b3323','#5b4636')]; green,dark=hexc(skin['green']),hexc(skin['dark'])
+    ps=gob_body(src,skin,1.75,0.34,0.46,0.98,False); r=np.random.default_rng(3); H=one(src,'Head')
+    # челюсть вперёд и бивни
+    ps.append(blob(src,[0,1.612,0.125],0.105,'Head',green,0.0,8,(1.18,0.62,0.98))); ps.append(tube(src,[[-.082,1.640,.196],[0,1.632,.232],[.082,1.640,.196]],[.006,.014,.006],'Head',hexc('#2b1a16'),4,squash=0.8))
+    for q in(-1,1):
+        ps.append(tube(src,[[q*.068,1.618,.200],[q*.086,1.672,.232],[q*.090,1.728,.226]],[.024,.019,.002],'Head',bone,5))
+        ps.append(tube(src,[[q*.015,1.775,.206],[q*.080,1.786,.200],[q*.150,1.800,.118]],[.030,.036,.014],'Head',dark,5))
+        ps.append(ring_part(src,[[[q*x,y,z] for y,z in((1.735,.226),(1.700,.236))] for x,z in((.070,.0),)]+[[[q*.135,1.715,.170],[q*.135,1.690,.172]]],H,red,False,0.0,q<0))
+    # хвост волос: собран на макушке, падает на спину
+    ps.append(tube(src,[[0,1.875,.030],[0,1.945,.000]],[.056,.040],'Head',hair,7)); ps.append(tube(src,[[0,1.925,.008],[0,1.950,-.002]],[.046,.046],'Head',hide,7))
+    for k in range(7):
+        a=(k-3)/3.0; ps.append(tube(src,[[a*.020,1.945,0],[a*.045,2.015,-.055],[a*.075,1.930,-.160],[a*.085,1.760-.05*r.random(),-.200],[a*.080,1.600-.07*r.random(),-.185]],[.026,.034,.032,.024,.003],'Head',hair,5))
+    # меховой ворот
+    for k in range(18):
+        t=2*math.pi*k/18; c=np.array([0.200*math.sin(t),1.520+0.012*r.normal(),0.022+0.150*math.cos(t)]); o=np.array([math.sin(t),0,math.cos(t)]); ps.append(tube(src,[c-o*.05+[0,.03,0],c+o*.03+[0,.02,0],c+o*.10+[0,-.07-.04*r.random(),0]],[.034,.050,.004],'Chest',fur*(0.85+0.3*r.random()),5))
+    # ремни крест-накрест и пряжка
+    def strap(V):
+        w=W4(src,len(V)); k=ss(1.02,1.22,V[:,1]); return w.add('Hips',1-k).add('Chest',k).out()
+    for q in(-1,1):
+        path=[(-.19,1.06,.150),(-.11,1.18,.236),(.00,1.30,.238),(.11,1.41,.222),(.185,1.50,.090),(.13,1.42,-.110),(.00,1.28,-.124),(-.13,1.14,-.100),(-.205,1.06,.030)]
+        ps.append(ring_part(src,[[[q*(x-.026),y+.020,z],[q*(x+.026),y-.020,z]] for x,y,z in path],strap,hide,False,0.0,q<0))
+    ps.append(blob(src,[0,1.30,.246],.046,'Chest',bk.STEEL,0.0,8,(1,1,.5)))
+    # левое плечо: железо с шипами, на правом мех
+    for p in pauldron(src,'L'):
+        m=np.array([0.225,1.45,0.058]); p['V']=(p['V']-m)*[1.75,1.60,1.75]+m+[.045,.010,0]; ps.append(p)
+    for x,y,z,h in((.235,1.590,.058,.15),(.330,1.560,.110,.14),(.330,1.560,.0,.14),(.400,1.490,.058,.12)): ps.append(tube(src,[[x,y,z],[x+h*.30,y+h*.55,z],[x+h*.62,y+h,z]],[.032,.021,.002],'Shoulder.L',bone,5))
+    for s,q in(('L',1),('R',-1)):
+        l,w=src.pos('LowerArm.'+s),src.pos('Wrist.'+s); P=lambda t:l+(w-l)*t
+        ps.append(tube(src,[P(.30),P(.34),P(.92),P(.96)],[.074,.086,.066,.060],'LowerArm.'+s,bk.STEEL_D,8)); ps.append(tube(src,[P(.56),P(.68)],[.083,.080],'LowerArm.'+s,hide,8))
+        for t in(.44,.80): ps.append(tube(src,[P(t)+[0,.060,0],P(t)+[q*.02,.135,0]],[.022,.002],'LowerArm.'+s,bone,5))
+        k=src.pos('LowerLeg.'+s); ps.append(tube(src,[[k[0],.36,.030],[k[0],.33,.032],[k[0],.13,.040]],[.086,.094,.076],'LowerLeg.'+s,fur,8))
+        for y in(.30,.20): ps.append(tube(src,[[k[0],y+.014,.034],[k[0],y-.014,.036]],[.098,.096],'LowerLeg.'+s,hide,8))
+    # пояс с черепом и меховая юбка поверх тряпки
+    ps+=belt(src,1.060,.085,.205,.172,.056,hide,n=14)+skirt(src,1.040,.70,.196,.300,.55,.62,18,5,fur,fur*.55,folds=9,amp=.12,rag=.06)
+    sk=np.array([0,1.050,.236]); ps+=[blob(src,sk,.060,'Hips',bone,0.0,8,(1,1,.8)),blob(src,sk-[0,.050,-.008],.036,'Hips',bone,0.0,6,(1,.8,.8))]+[blob(src,sk+[q*.023,-.004,.040],.017,'Hips',hexc('#1a1512'),0.0,6) for q in(-1,1)]
+    # полосы краски на груди
+    for q,x in((-1,.085),(-1,.125),(-1,.165)): ps.append(tube(src,[[q*x,1.475,.155-.25*(x-.085)],[q*(x+.008),1.41,.205-.3*(x-.085)],[q*(x+.002),1.34,.212-.35*(x-.085)]],[.005,.011,.004],'Chest',red,4))
+    write_glb(out,src,[merge('orc',ps+cleaver(src),True)],ANIMS)
+
 if __name__=='__main__':
     king=lambda:Src(sys.argv[2]); hood=lambda:Src(sys.argv[1]); out=sys.argv[3]
     made=dict(knight_shield=lambda f:shieldman(king(),hood(),f),knight_heavy=lambda f:heavy(king(),hood(),f),archer=lambda f:archer(hood(),f),
         knight_spear=lambda f:spearman(king(),f),knight_spear_strong=lambda f:spearman(king(),f,True),knight_hammer=lambda f:hammerer(king(),f),
-        marksman=lambda f:marksman(hood(),f),thief=lambda f:thief(hood(),f),thief_strong=lambda f:thief(hood(),f,True),goblin=lambda f:goblin(hood(),f),hobgoblin=lambda f:hobgoblin(hood(),f),goblin_big=lambda f:goblin_big(hood(),f),goblin_shaman=lambda f:goblin_shaman(hood(),f))
+        marksman=lambda f:marksman(hood(),f),thief=lambda f:thief(hood(),f),thief_strong=lambda f:thief(hood(),f,True),goblin=lambda f:goblin(hood(),f),hobgoblin=lambda f:hobgoblin(hood(),f),orc=lambda f:orc(hood(),f),goblin_big=lambda f:goblin_big(hood(),f),goblin_shaman=lambda f:goblin_shaman(hood(),f))
     for n in sys.argv[4:] or made: made[n](out+'/%s.glb'%n)

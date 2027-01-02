@@ -683,7 +683,7 @@ func _aim_pillar() -> void:
 	pillar_point = _ground_at(to.limit_length(Balance.PILLAR_RANGE))
 
 func _start_dash(ghost := false) -> void:
-	perfect.dashed()
+	perfect.dashed(ghost)
 	if ghost:
 		mana -= Balance.MANA_DASH_COST
 		_ghost_until = clock + Balance.DASH_TIME + Balance.MANA_DASH_AFTER

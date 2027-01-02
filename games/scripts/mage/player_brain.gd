@@ -11,7 +11,7 @@ var _potion := false
 func _unhandled_input(e: InputEvent) -> void:
 	if not mage.control: return
 	var way := ReadyTree.dash()
-	if Kit.dashes() and (e.is_action_pressed("dash") or _on_place("dash", e)): _dash = true; _mana_dash = _mana_dash or way == ReadyTree.Way.SAME
+	if e.is_action_pressed("dash"): _dash = true; _mana_dash = _mana_dash or way == ReadyTree.Way.SAME
 	if way == ReadyTree.Way.OWN and e.is_action_pressed("mana_dash"): _mana_dash = true
 	if _on_place("shield", e): _shield = true
 	if e.is_action_pressed("potion"): _potion = true
@@ -24,7 +24,7 @@ func _on_place(id: String, e: InputEvent) -> bool:
 func think(it: Intent, _dt: float) -> void:
 	it.move = Input.get_vector("left", "right", "up", "down")
 	for i in Kit.KEYS.size():
-		if not Kit.slots[i] in ["", "shield", "dash"]: it.set(Kit.slots[i], Input.is_action_pressed(Kit.KEYS[i]))
+		if not Kit.slots[i] in ["", "shield"]: it.set(Kit.slots[i], Input.is_action_pressed(Kit.KEYS[i]))
 	it.punch = Input.is_action_pressed("punch")
 	it.dash = _dash; it.mana_dash = _mana_dash; it.shield = _shield; it.potion = _potion
 	_dash = false; _mana_dash = false; _shield = false; _potion = false

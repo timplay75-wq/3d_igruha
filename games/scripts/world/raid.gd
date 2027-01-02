@@ -28,18 +28,18 @@ func begin() -> void:
 	chief = duel.journey.bands.band("village_chief").garrison
 	home = BuiltArena.v3(OpenWorld.HOME)
 	_rest.clear()
-	_turn(crew, LOOKS)
-	_turn(chief, CHIEF)
+	_turn(crew, LOOKS, duel.journey.bands.band("village").who)
+	_turn(chief, CHIEF, duel.journey.bands.band("village_chief").who)
 	crew.pastime = _smash
 	chief.pastime = _smash
 	chief.deaf = true
 	chief.sight = 0.0
 	chief.squad = crew.squad                                          # вступит в тот же строй, иначе лезли бы вразнобой
 
-func _turn(g: Garrison, spots: Array[Vector2]) -> void:
-	for i in mini(g.guards.size(), spots.size()):
+func _turn(g: Garrison, spots: Array[Vector2], who: Array[int]) -> void:
+	for i in mini(g.guards.size(), who.size()):
 		var q := g.guards[i]
-		q.watch = home + BuiltArena.v3(spots[i])
+		q.watch = home + BuiltArena.v3(spots[who[i]])
 		q.who.yaw = Garrison._yaw(q.watch - q.home)
 		var k := q.knight()
 		if not k.blow_fell.is_connected(_struck): k.blow_fell.connect(_struck.bind(k))

@@ -28,6 +28,8 @@ class Band:
 	var squad := Squad.new()
 	var marks := GuardMarks.new()
 	var beat := {}                    ## пост: когда ударит снова
+	var who: Array[int] = []          ## каким по счёту в списке стоит каждый из foes
+	var lost: Array[int] = []         ## кого убили ещё до загрузки: их на карте нет
 	func over() -> bool: return foes.all(func(f: Fighter) -> bool: return not f.alive())
 
 var duel: Duel
@@ -44,6 +46,8 @@ var saved: bool:                      ## лекарь спасён: дальше
 var on := false
 var warm := false
 var _won := {}
+var _back := {}                       ## из сохранения: какие шайки уже перебиты
+var _gone := {}                       ## и кого в остальных нет, шайка: номера
 var _called := false
 var _cry := 0.0
 var _rustle := 1.0
@@ -82,14 +86,46 @@ func of(f: Fighter) -> Band:
 	return null
 
 ## Новая игра: все снова на местах.
-func forget() -> void: done.clear()
+func forget() -> void:
+	done.clear()
+	_back = {}
+	_gone = {}
+
+# ------------------------------------------------------------ сохранения
+func beaten() -> Array: return _won.keys()
+
+## Кто убит, шайка: номера по списку.
+func dead() -> Dictionary:
+	var out := {}
+	for b in all:
+		if done.has(b.id): continue
+		var n: Array = b.lost.duplicate()
+		for i in b.foes.size(): if not b.foes[i].alive(): n.append(b.who[i])
+		if not n.is_empty(): out[b.id] = n
+	return out
+
+## При следующей расстановке убитые не вернутся.
+func recall(won_: Dictionary, gone: Dictionary) -> void:
+	_back = won_
+	_gone = gone
+
+func _here(b: Band) -> Array: return range(b.plan.kinds.size()).filter(func(i: int) -> bool: return not (_gone.get(b.id, []) as Array).has(i))
+
+## Имя этого врага на карте, одно и то же в каждой попытке. Пусто: он не из шайки.
+func name_of(f: Fighter) -> String:
+	var b := of(f)
+	return "%s/%d" % [b.id, b.who[b.foes.find(f)]] if b else ""
+
+## Ближе near есть те, с кем ещё драться, и они пока не заметили: их шайки.
+func ahead(near: float) -> Array[Band]:
+	return all.filter(func(b: Band) -> bool: return not b.foes.is_empty() and not b.over() and not b.garrison.fighting() and b.mid.distance_to(hero.global_position) < near)
 
 ## Кого вывести на карту: строки, как в Roster.
 func crew() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for b in all:
 		if done.has(b.id): continue
-		for i in b.plan.kinds.size(): out.append(Roster.one(b.plan.kinds[i], 1, 0, 0, BuiltArena.v3(b.plan.spots[i])))
+		for i: int in _here(b): out.append(Roster.one(b.plan.kinds[i], 1, 0, 0, BuiltArena.v3(b.plan.spots[i])))
 	return out
 
 ## Все расставлены и ждут.
@@ -97,19 +133,23 @@ func begin(map: OpenWorld) -> void:
 	stop()
 	world = map
 	on = true
-	_won = {}
+	_won = _back
+	_back = {}
 	_called = false
 	_cry = 0.0
 	var team := duel.enemies()
 	var from := 0
 	for b in all:
 		b.beat.clear()
+		b.lost.assign(_gone.get(b.id, []))
 		if done.has(b.id): continue
-		b.foes.assign(team.slice(from, from + b.plan.kinds.size()))
+		b.who.assign(_here(b))
+		b.foes.assign(team.slice(from, from + b.who.size()))
 		from += b.foes.size()
 		b.squad.gather([] as Array[Knight], hero, [] as Array[Mage])
 		b.garrison.post(hero, b.foes, b.squad)
 		b.marks.show()
+	_gone = {}
 	for f in team: if not f.died.is_connected(_fell): f.died.connect(_fell)
 	for f in cart.foes: (f as Knight).blow_fell.connect(_struck.bind(f))
 	for f in team: f.show()
@@ -215,7 +255,7 @@ func _fell(_h: Hit) -> void:
 
 ## Пока героя не видят, двое по очереди бьют по куполу.
 func _beat(g: Garrison.Guard, it: Intent) -> void:
-	if cart.foes.find(g.who) >= OpenWorld.BEATS or hero.global_position.x < HEARD_FROM: return
+	if cart.who[cart.foes.find(g.who)] >= OpenWorld.BEATS or hero.global_position.x < HEARD_FROM: return
 	var t := cart.garrison.clock
 	if not cart.beat.has(g): cart.beat[g] = t + randf_range(0.0, 1.2)
 	if t < cart.beat[g]: return

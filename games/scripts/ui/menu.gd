@@ -85,6 +85,7 @@ func open(id: String) -> void:
 		"pause": _pause()
 		"keys": _keys()
 		"options": _options()
+		"saves": _saves()
 		_: _prep(own as Page)
 
 func close() -> void:
@@ -184,9 +185,41 @@ func _play() -> void:
 	close()
 	duel.play()
 
+func _load(q: Dictionary) -> void:
+	close()
+	duel.resume(q)
+
+func _keep() -> void:
+	close()
+	duel.quicksave()
+
+## Список сохранений, новые сверху.
+func _saves() -> void:
+	var v := Ui.column(760, 12)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_root.add_child(v)
+	v.add_child(Look.label("Загрузить", 72, Look.TITLE))
+	v.add_child(Ui.gap(10))
+	var all := Save.list()
+	if all.is_empty(): v.add_child(Look.label("Сохранений пока нет", 28, null, Look.DIM))
+	for q in all: v.add_child(Ui.entry(q.place, "%s, уровень %d, %s" % ["твоё" if q.slot == Save.QUICK else "авто", q.level, _ago(q.time)], _load.bind(q)))
+	v.add_child(Ui.gap(10))
+	v.add_child(Ui.button("Назад", back, Vector2(420, 58)))
+
+## Когда сохранено, по часам игрока.
+static func _ago(t: float) -> String:
+	var shift := int(Time.get_time_zone_from_system().bias) * 60
+	var d := Time.get_datetime_dict_from_unix_time(int(t) + shift)
+	var now := Time.get_datetime_dict_from_system()
+	var clock := "%02d:%02d" % [d.hour, d.minute]
+	return "сегодня в " + clock if d.day == now.day and d.month == now.month and d.year == now.year else "%02d.%02d в %s" % [d.day, d.month, clock]
+
 func _title() -> void:
 	if Story.on:
-		_story("Дуэль магов", 104, [["Играть", _play], ["Управление", open.bind("keys")], ["Звук и экран", open.bind("options")], ["Выйти", Settings.leave]])
+		var old := Save.list()
+		var first: Array = [["Играть", _play]] if old.is_empty() else [["Продолжить", _load.bind(old[0])], ["Новая игра", _play], ["Загрузить", open.bind("saves")]]
+		_story("Дуэль магов", 104, first + [["Управление", open.bind("keys")], ["Звук и экран", open.bind("options")], ["Выйти", Settings.leave]])
 		_version()
 		return
 	var v := _left()
@@ -206,7 +239,7 @@ func _version() -> void:
 
 func _pause() -> void:
 	if Story.on:
-		_story("Пауза", 88, [["Продолжить", close], ["Управление", open.bind("keys")], ["Звук и экран", open.bind("options")], ["На главный экран", _quit_to_title]])
+		_story("Пауза", 88, [["Продолжить", close], ["Сохранить", _keep], ["Загрузить", open.bind("saves")], ["Управление", open.bind("keys")], ["Звук и экран", open.bind("options")], ["На главный экран", _quit_to_title]])
 		return
 	var v := _left()
 	v.add_child(Look.label("Пауза", 88, Look.TITLE))
@@ -294,7 +327,7 @@ func _keys() -> void:
 	g.add_theme_constant_override("v_separation", 5)
 	v.add_child(g)
 	for a: String in Settings.ACTIONS:
-		if Story.on and _later(a): continue
+		if _later(a) if Story.on else a == "quicksave": continue
 		var l := Look.label(Settings.ACTIONS[a][0], 26, Look.BOLD)
 		l.custom_minimum_size.x = 380
 		g.add_child(l)

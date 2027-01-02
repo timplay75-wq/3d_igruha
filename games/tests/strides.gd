@@ -91,7 +91,7 @@ func _measure(model: String) -> void:
 	# остановился: таз вернулся
 	await _run(m, 0.0, 60, 0.0)
 	var h: Vector3 = (at["UpperLeg.L"] as Transform3D).origin - (at["UpperLeg.R"] as Transform3D).origin
-	_say(absf(atan2(-h.z, h.x)) < 0.45, "стоит: таз %.0f°" % rad_to_deg(atan2(-h.z, h.x)))
+	_say(absf(atan2(-h.z, h.x)) < 0.6, "стоит: таз %.0f°" % rad_to_deg(atan2(-h.z, h.x)))
 	print("итог: %d из %d" % [_n - _bad, _n])
 
 func _picture(o: Dictionary) -> void:

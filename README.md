@@ -10,6 +10,7 @@ RPG с магией. Пока это прототип боя «Дуэль маг
 
 | Версия | Дата | Что нового | |
 |---|---|---|---|
+| [0.23.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.23.0) | 02.01.2027 | Большая зелёная зона за деревней и первый аванпост | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.22.0...v0.23.0) |
 | [0.22.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.22.0) | 02.01.2027 | Сохранения, «Продолжить» и «Загрузить», опыт и уровни | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.21.1...v0.22.0) |
 | [0.21.1](https://github.com/timplay75-wq/3d_igruha/tree/v0.21.1) | 02.01.2027 | Рывок уводит от удара рыцаря, новый вид мана-рывка, сброс прокачки | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.21.0...v0.21.1) |
 | [0.21.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.21.0) | 29.12.2026 | Меню персонажа на N с вещами, скиллами и пассивками, древо навыков за очки | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.20.1...v0.21.0) |

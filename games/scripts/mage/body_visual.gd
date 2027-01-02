@@ -6,6 +6,8 @@ extends Node3D
 @export var model_scene: PackedScene
 
 const SH_BODY := preload("res://assets/shaders/mage.gdshader")
+const TO_BACK := deg_to_rad(115.0)     ## бежит дальше вбок, чем этот угол: пятится
+const TO_FRONT := deg_to_rad(97.0)     ## пятился, и угол стал меньше: снова бежит лицом. Зазор, чтобы ноги не метались на границе
 const RUN_LEN := 0.8                  ## все беговые анимации приводим к одной длине, чтобы ноги шли в такт
 
 static var _made := {}                ## анимации, пересобранные под нас: у одинаковых моделей они общие
@@ -26,6 +28,8 @@ var body_light: OmniLight3D
 
 var sway := Vector3.ZERO              ## сцена качнула его: куда и насколько, радианы
 var _lean := Vector3.ZERO
+var _backing := false                 ## пятится, а не бежит вперёд
+var _gait := 0.0                      ## какие ноги играть: 1 бег вперёд, 0 стоит, -1 пятится
 var _flash := 0.0
 var _flash_color := Color.WHITE
 var _dissolve := 0.0
@@ -116,12 +120,12 @@ func _build_animations() -> void:
 	if not _made.has(key): _made[key] = _build_library()
 	player.add_animation_library("m", _made[key])
 	var bt := AnimationNodeBlendTree.new()
-	var sp := AnimationNodeBlendSpace2D.new()
+	var sp := AnimationNodeBlendSpace1D.new()
 	sp.sync = true
-	sp.auto_triangles = true
-	sp.min_space = Vector2(-1.2, -1.2)
-	sp.max_space = Vector2(1.2, 1.2)
-	for q: Array in [["Idle", Vector2.ZERO], ["Run", Vector2(0, 1)], ["Run_Back", Vector2(0, -1)], ["Run_Left", Vector2(1, 0)], ["Run_Right", Vector2(-1, 0)]]:
+	sp.min_space = -1.0
+	sp.max_space = 1.0
+	# вбок и наискосок отдельных анимаций нет: ноги по ходу поворачивает _steer
+	for q: Array in [["Run_Back", -1.0], ["Idle", 0.0], ["Run", 1.0]]:
 		var an := AnimationNodeAnimation.new()
 		an.animation = "m/" + q[0]
 		sp.add_blend_point(an, q[1], -1, q[0])
@@ -155,7 +159,7 @@ func _build_animations() -> void:
 
 func _build_library() -> AnimationLibrary:
 	var lib := AnimationLibrary.new()
-	for n: String in ["Run", "Run_Back", "Run_Left", "Run_Right"]:
+	for n: String in ["Run", "Run_Back"]:
 		var a := player.get_animation(n)
 		lib.add_animation(n, _warp(a, RUN_LEN, func(t: float) -> float: return t / RUN_LEN * a.length, true))
 	var idle := player.get_animation(_idle())
@@ -238,6 +242,7 @@ func reset() -> void:
 	tree.active = true
 	for s: Array in _shots(): tree.set("parameters/%s/request" % s[0], AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 	_flash = 0.0; _dissolve = 0.0; _burn = 0.0; _lean = Vector3.ZERO; sway = Vector3.ZERO
+	_backing = false; _gait = 0.0; pose.stride = 0.0
 	rotation.y = who.yaw
 	reset_physics_interpolation()
 
@@ -271,14 +276,26 @@ static func _hold(a: CastPose.Arm, blade: Vector3, along: Vector3) -> void:
 func _leaning(v: Vector3) -> Vector3: return v / Balance.SPEED * 0.07
 func _darting() -> bool: return false
 
+## Ноги бегут ровно туда, куда движется тело. Смешивать бег вперёд с бегом вбок нельзя: ступни идут крест-накрест
+## и не достают до земли. Поэтому играем один бег, вперёд или назад, а таз с ногами поворачивает CastPose.stride.
+func _steer(w: Vector2, dt: float) -> void:
+	var fast := w.length()
+	var want := 0.0
+	if fast > 0.05:
+		var ang := atan2(w.x, w.y)
+		_backing = absf(ang) > (TO_FRONT if _backing else TO_BACK)
+		want = (wrapf(ang + PI, -PI, PI) if _backing else ang) * smoothstep(0.05, 0.3, fast)
+	_gait = lerpf(_gait, -fast if _backing else fast, _ease(16.0, dt))
+	pose.stride = lerpf(pose.stride, want, _ease(16.0, dt))
+	tree.set("parameters/move/blend_position", _gait)
+
 func _locomotion(dt: float) -> void:
 	var v := who.velocity if who.alive() else Vector3.ZERO
 	var local := v.rotated(Vector3.UP, -who.yaw)
 	var w := Vector2(local.x, local.z) / Balance.SPEED
 	if _darting(): w = w.limit_length(0.9)
 	w = w.limit_length(1.0)
-	var was: Vector2 = tree.get("parameters/move/blend_position")
-	tree.set("parameters/move/blend_position", was.lerp(w, _ease(16.0, dt)))
+	_steer(w, dt)
 	tree.set("parameters/speed/scale", 1.0 if w.length() < 0.05 else lerpf(1.15, 1.55, w.length()) * clampf(Balance.SPEED / 5.4, 0.7, 1.1))
 	_lean = _lean.lerp(_leaning(v) if who.alive() else Vector3.ZERO, _ease(26.0 if _darting() else 11.0, dt))
 	var ll := (_lean + sway).rotated(Vector3.UP, -who.yaw)

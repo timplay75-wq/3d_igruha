@@ -1,5 +1,6 @@
 extends Node
 ## Снимает общую карту из настоящей игры. xvfb-run -a godot --fixed-fps 60 --path . --resolution 960x540 res://tests/journey_shot.tscn -- play wake=3,6 fall=1.2 at=4:0,16:-20 out=/tmp/shots
+## zone=1 после деревни, zone=mine и аванпост уже взят
 ## road=1 начать сразу после телеги; fight=x:z:секунды встать и подождать боя
 ## wake, fall: секунды сцен пробуждения и у обрыва; at: поставить героя в точку x:z и снять; talk=1 отбить лекаря и поговорить; walk=1 снять выход на свет по дороге; home=fight бой в деревне и home=after отстроенную; title=1 заставку
 var arg := {}; var duel: Duel; var out := "/tmp/shots"
@@ -30,6 +31,12 @@ func _ready() -> void:
 	if arg.has("road"):                              # сразу после телеги: гоблинов пещеры нет, огонёк ведёт
 		if j.busy(): j._finish()
 		j.bands.done = {camp = true, cart = true}; Story.stage = Story.Stage.ROAD; Story.potions = 1; j.rest = 1
+		duel.play(false)
+	if arg.has("zone"):                              # деревня отстроена, за южными воротами зелёная зона
+		if j.busy(): j._finish()
+		for b in OpenWorld.BANDS: if b.id != Fort.ID: j.bands.done[b.id] = true
+		if arg.zone == "mine": j.bands.done[Fort.ID] = true; Story.taken[Fort.ID] = true
+		Story.stage = Story.Stage.HOME; Story.potions = 1; j.rest = 4; duel.homecoming._build(true)
 		duel.play(false)
 	if j.busy(): j._finish()
 	for q: String in arg.get("at", "").split(",", false):

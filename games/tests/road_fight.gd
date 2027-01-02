@@ -1,10 +1,20 @@
 extends Node
 ## Бот с одним мана-снарядом, кулаками и одним зельем против шайки с дороги, в настоящей игре. Живой игрок обычно сильнее.
-## godot --headless --fixed-fps 60 --path . res://tests/road_fight.tscn -- play band=ambush n=6 from=0. band=village: четверо и сильный рыцарь
+## godot --headless --fixed-fps 60 --path . res://tests/road_fight.tscn -- play band=ambush n=6 from=0. band=village: четверо и сильный рыцарь, band=outpost: аванпост
 class Boltman extends CrowdBot:
+	var hunts := false
 	func think(it: Intent, dt: float) -> void:
 		super(it, dt)
 		if it.flame or it.fireball: it.flame = false; it.fireball = false; it.bolt = _target != null and mage.mana > 9.0
+		if not hunts: return
+		# в аванпосте врагов не видно за стенами: идём к ближайшему, пока между нами стена
+		var live := foes.filter(func(f: Fighter) -> bool: return f.alive())
+		if live.is_empty(): return
+		live.sort_custom(func(a: Fighter, c: Fighter) -> bool: return a.global_position.distance_to(mage.global_position) < c.global_position.distance_to(mage.global_position))
+		var at: Vector3 = live[0].global_position
+		if at.distance_to(mage.global_position) < 10.0 and not Combat.wall_between(mage, mage.chest(), live[0].chest()): return
+		var to := Place.now.toward(mage.global_position, at, mage.hit_radius(), 1.0) - mage.global_position
+		it.move = Vector2(to.x, to.z).normalized(); it.bolt = false
 func _ready() -> void:
 	var id := "ambush"; var n := 6; var from := 0
 	for s in OS.get_cmdline_user_args():
@@ -23,12 +33,17 @@ func _ready() -> void:
 		if id != "ambush": j.bands.done["ambush"] = true
 		if id == "village": j.bands.done["fire"] = true
 		Story.stage = Story.Stage.ROAD; Story.potions = 1; j.rest = rest
+		if id == "outpost":
+			for q in OpenWorld.BANDS: if q.id != id: j.bands.done[q.id] = true
+			Story.stage = Story.Stage.HOME; duel.homecoming._build(true); j.home_at = Wilds.CAMP; Story.taken.clear(); j.bands.done.erase(id)
+			Kit.slots[4] = "shield"
 		duel.play(false)
-		var b := Boltman.new(); b.sips = true; h.set_brain(b)
+		var b := Boltman.new(); b.sips = true; b.hunts = id == "outpost"; h.set_brain(b)
 		var band := j.bands.band(id)
-		var foes := band.foes + (j.bands.band("village_chief").foes if id == "village" else [] as Array[Fighter])
-		b.foes = foes.duplicate(); b.covers = duel.arena.covers
-		h.reset(band.mid + (Vector3(-11.0, 0, 4.0) if id == "village" else Vector3(-5.0, 0, 1.0)), band.mid)
+		var foes: Array[Fighter] = band.foes.duplicate()
+		if id == "village": foes.append_array(j.bands.band("village_chief").foes)
+		b.foes.assign(foes); b.covers = duel.arena.covers
+		h.reset(band.mid + (Vector3(-11.0, 0, 4.0) if id == "village" else Vector3(0, 0, 18.0) if id == "outpost" else Vector3(-5.0, 0, 1.0)), band.mid)
 		var t := 0.0
 		while t < 90.0 and h.alive() and not foes.all(func(f: Fighter) -> bool: return not f.alive()): await get_tree().physics_frame; t += 1.0 / Engine.physics_ticks_per_second; h.global_position.x = maxf(h.global_position.x, OpenWorld.GATE.x - 4.0) if id == "village" else h.global_position.x   # бот любит убегать до самой пещеры
 		var yes := h.alive() and foes.all(func(f: Fighter) -> bool: return not f.alive())

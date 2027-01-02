@@ -383,7 +383,7 @@ func in_sight(from: Vector3, to: Vector3) -> Vector3:
 ## Крыша и верх ворот пропадают, когда герой под ними, и возвращаются, когда вышел. У порога не мигают.
 func _look() -> void:
 	if hero == null or not is_instance_valid(hero): return
-	var p := hero.global_position
+	var p := hero.global_position - position
 	in_yard = p.z < (14.9 if in_yard else 14.5)
 	inside = p.z < (0.9 if inside else 0.35) and (absf(p.x) < 2.6 or p.z < -9.0)
 

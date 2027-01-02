@@ -11,6 +11,7 @@ var trophy: Trophy
 var camera: Camera3D
 var hero: Mage
 var cry := ""                         ## чем поднимают тревогу. Пусто: трубят в рог
+var leads := true                     ## показывать дорогу к знамени
 var hint := ""                        ## подсказка внизу, пока не уберут
 var dark := 0.0                       ## затемнение всего экрана
 var _flash := {}                      ## боец -> сколько ещё горит знак после крика
@@ -41,7 +42,7 @@ func _draw() -> void:
 	if garrison == null: return
 	if hero.alive():
 		for g in garrison.guards: _guard(g)
-		if trophy.step == Trophy.Step.WAITS: _way()
+		if trophy.step == Trophy.Step.WAITS and leads and hero.global_position.distance_to(Place.now.banner_at) < 60.0: _way()
 	if hint != "": _text(Look.TEXT, Vector2(0, 52), hint, 28, Look.PALE, 7)
 	if dark > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.02, dark))
 

@@ -35,6 +35,14 @@ func open(who: Mage) -> void:
 	if DisplayServer.get_name() == "headless": return
 	_mark(Place.now.banner_at, REACH * 0.8)
 
+## Знамя взято раньше: место отдыха уже горит.
+func keep(who: Mage) -> void:
+	close()
+	hero = who
+	step = Step.TAKEN
+	Place.now.paint(1.0)
+	if DisplayServer.get_name() != "headless": _rest()
+
 ## Новый бой: знамя снова чужое.
 func close() -> void:
 	step = Step.NONE

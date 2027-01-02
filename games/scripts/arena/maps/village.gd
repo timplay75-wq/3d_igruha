@@ -150,8 +150,11 @@ func _palisade() -> void:
 		var n := int(a.distance_to(b) / 0.34)
 		for k in n:
 			var p := a.lerp(b, (k + 0.5) / n)
-			if p.x < -19.0 and absf(p.y) < 2.6: continue
+			if p.x < -19.0 and absf(p.y) < 2.6 or _gap(p): continue
 			_post(p + p.normalized() * 0.25, lerpf(2.5, 0.75, smoothstep(-9.0, 9.0, p.y)) + kit.r(-0.1, 0.14))
+
+## Где в частоколе есть ещё проём.
+func _gap(_p: Vector2) -> bool: return false
 
 func _post(p: Vector2, high: float, color: Variant = null) -> void:
 	_log(v3(p, -0.1), v3(p, high), 0.165, color, 6)

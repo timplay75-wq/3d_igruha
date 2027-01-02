@@ -10,6 +10,8 @@ const START: Array[String] = ["bolt", "dash", "", "", ""]
 enum Stage { CAVE, CART, ROAD, HOME }
 static var stage := Stage.CAVE
 
+static var taken := {}                 ## какие аванпосты уже свои: имя шайки -> true
+
 static var potions := 0               ## сколько зелий герою уже подарили: столько у него в начале каждой попытки
 
 static var on := OS.get_cmdline_user_args().has("play")

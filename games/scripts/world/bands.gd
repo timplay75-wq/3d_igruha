@@ -16,6 +16,7 @@ const PAST := 85.0                    ## ушёл сюда, не поговор�
 const HEALS := 22.0                   ## здоровья в секунду
 
 signal won(id: String)                 ## перебита целиком
+signal captured(id: String)            ## знамя аванпоста теперь у героя
 signal saved_him                       ## лекарь отдал огонёк и исчез
 
 class Band:
@@ -61,6 +62,7 @@ func setup(d: Duel, face: CanvasLayer) -> void:
 		add_child(b.squad)
 		if not b.plan.kinds.has("sword") and not b.plan.kinds.has("heavy"): b.garrison.sight = SIGHT; b.marks.cry = "hurt"
 		b.marks.setup(b.garrison, d.siege.trophy, d.camera, hero)
+		b.marks.leads = b.id == Fort.ID
 		b.marks.hide()
 		face.add_child(b.marks)
 		face.move_child(b.marks, d.menu.get_index())
@@ -70,6 +72,7 @@ func setup(d: Duel, face: CanvasLayer) -> void:
 		b.garrison.land = func(p: Vector3) -> bool: return land.has_point(BuiltArena.v2(p))
 	camp = band("camp"); cart = band("cart"); ambush = band("ambush"); fire = band("fire")
 	cart.garrison.pastime = _beat
+	d.siege.trophy.taken.connect(_take)
 	ambush.garrison.sight = 0.25                                         # из куста видно плохо, их поднимает _spring
 	d.village.gift.connect(func(_v: Villager) -> void: _give())
 	d.village.left_us.connect(func(_v: Villager) -> void: _depart())
@@ -82,7 +85,9 @@ func of(f: Fighter) -> Band:
 	return null
 
 ## Новая игра: все снова на местах.
-func forget() -> void: done.clear()
+func forget() -> void:
+	done.clear()
+	Story.taken.clear()
 
 ## Кого вывести на карту: строки, как в Roster.
 func crew() -> Array[Dictionary]:
@@ -107,7 +112,7 @@ func begin(map: OpenWorld) -> void:
 		if done.has(b.id): continue
 		b.foes.assign(team.slice(from, from + b.plan.kinds.size()))
 		from += b.foes.size()
-		b.squad.gather([] as Array[Knight], hero, [] as Array[Mage])
+		b.squad.gather([] as Array[Knight], hero, [] as Array[Mage] if b.id != Fort.ID else ([b.foes[0]] as Array[Mage]))
 		b.garrison.post(hero, b.foes, b.squad)
 		b.marks.show()
 	for f in team: if not f.died.is_connected(_fell): f.died.connect(_fell)
@@ -118,6 +123,8 @@ func begin(map: OpenWorld) -> void:
 	# на светлой траве бледный гоблин теряется: там он темнее, чем у костра
 	for f in team: if not f in camp.foes: f.visual()._paint_all("lift", 0.62); f.visual()._paint_all("rim", 0.05)
 	for f in camp.foes: f.visual()._paint_all("lift", 1.40); f.visual()._paint_all("rim", 0.32)
+	if Story.taken.has(Fort.ID): duel.siege.trophy.keep(hero)
+	elif done.has(Fort.ID): duel.siege.trophy.open(hero)
 	_friend().greets = "hello" if Story.potions == 0 else "after"
 	if Story.stage >= Story.Stage.ROAD: _vanish()
 	else: _friend().show(); _free(saved)
@@ -132,7 +139,7 @@ func stop() -> void:
 		b.marks.hide()
 		for f in b.foes:
 			f.set("seated", 0.0)
-			if (f as Knight).blow_fell.is_connected(_struck): (f as Knight).blow_fell.disconnect(_struck)
+			if f is Knight and (f as Knight).blow_fell.is_connected(_struck): (f as Knight).blow_fell.disconnect(_struck)
 		b.foes.clear()
 
 ## Спокоен и цел: полоску над ним показывать незачем.
@@ -208,10 +215,20 @@ func _fell(_h: Hit) -> void:
 				"cart": duel.said.emit("Отбились", "Поговори с лекарем", 4.0)
 				"ambush": duel.said.emit("Засада отбита", "", 3.0)
 				"fire": duel.said.emit("Костёр твой", "У огня можно залечить раны", 4.0)
+				Fort.ID: duel.said.emit("Врагов больше нет", "Подойди к знамени в зале", 4.0)
+		if b.id == Fort.ID: duel.siege.trophy.open(hero)
 		if b == cart:
 			Story.stage = maxi(Story.stage, Story.Stage.CART) as Story.Stage
 			if Story.stage < Story.Stage.ROAD: _free(true)
 		won.emit(b.id)
+
+## Знамя аванпоста взято: он теперь свой, и возрождаться можно здесь.
+func _take() -> void:
+	if not on: return
+	Story.taken[Fort.ID] = true
+	Sfx.flat("win")
+	duel.said.emit("Аванпост твой", "У синего огня вернутся здоровье, мана и зелья", 6.0)
+	captured.emit(Fort.ID)
 
 ## Пока героя не видят, двое по очереди бьют по куполу.
 func _beat(g: Garrison.Guard, it: Intent) -> void:
@@ -259,6 +276,7 @@ func _rest_near() -> Vector3:
 	if fighting(): return Vector3.INF
 	var here := BuiltArena.v2(hero.global_position)
 	for q: Array in [[camp, OpenWorld.CAMP], [fire, OpenWorld.FIRE]]: if (_won.has(q[0].id) or done.has(q[0].id)) and here.distance_to(q[1]) < WARM: return BuiltArena.v3(q[1])
+	if here.distance_to(Wilds.CAMP_FIRE) < WARM: return BuiltArena.v3(Wilds.CAMP_FIRE)
 	for r in OpenWorld.RESTS: if here.distance_to(r.stone) < WARM: return BuiltArena.v3(r.stone)
 	return Vector3.INF
 

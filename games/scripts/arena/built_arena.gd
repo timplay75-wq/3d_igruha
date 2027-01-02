@@ -11,7 +11,7 @@ const TALL := 4.0                     ## высота столкновений: 
 var outline := PackedVector2Array()   ## край места, где ходят
 var pits: Array[PackedVector2Array] = []
 var pools: Array[PackedVector2Array] = []   ## лава
-var solids: Array = []                ## [«круг», середина, радиус] или [«брус», середина, половины сторон, угол]
+var solids: Array = []                ## [«круг», середина, радиус], [«брус», середина, половины сторон, угол] или [«форма», контур]
 var lows: Array = []                  ## низкие ограды: [от, до, толщина]
 var spots: Array[Vector3] = []        ## готовые места врагов, первое главное
 var traps: Array[Trap] = []
@@ -288,27 +288,45 @@ func _measure() -> void:
 	_survey(_grid.region)
 
 const BLOCK := 10                     ## поле считаем квадратами по столько клеток
+const BIN := 24.0                     ## препятствия разложены по ящикам такого размера
+const FAR := 24.0                     ## дальше этого от середины квадрата препятствие не ищем
+const PLENTY := 8.0                   ## столько места вокруг хватает всем: точнее не считаем
 
 ## Заполняет поле в этих клетках. Для каждого квадрата сначала отбираем то, что вообще может оказаться ближайшим: на длинной карте препятствий сотни.
+## Где до всего далеко, пишем одно число на весь квадрат, не больше настоящего расстояния.
 func _survey(part: Rect2i) -> void:
 	var far := BLOCK * CELL * 0.75                                      # от середины квадрата до любой его клетки
+	var area := Rect2(_box.position + Vector2(part.position) * CELL, Vector2(part.size) * CELL)
+	var n := outline.size()
+	var rims := _bins(range(n), func(i: int) -> Rect2: return Rect2(outline[i], Vector2.ZERO).expand(outline[(i + 1) % n]), area)
+	var pit_bins := _bins(pits, _around, area)
+	var low_bins := _bins(lows, func(q: Array) -> Rect2: return Rect2(q[0], Vector2.ZERO).expand(q[1]).grow(q[2]), area)
+	var solid_bins := _bins(solids, func(q: Array) -> Rect2: return Rect2(q[1], Vector2.ZERO).grow(q[2]) if q[0] == "круг" else _around(q[1]) if q[0] == "форма" else Rect2(q[1], Vector2.ZERO).grow((q[2] as Vector2).length()), area)
 	for by in range(part.position.y, part.end.y, BLOCK):
 		for bx in range(part.position.x, part.end.x, BLOCK):
 			var cells := Rect2i(bx, by, BLOCK, BLOCK).intersection(part)
 			var mid := _box.position + (Vector2(cells.position) + Vector2(cells.size - Vector2i.ONE) * 0.5) * CELL
-			var rim := _nearest(range(outline.size()), func(i: int) -> float: return _to_line(mid, outline[i], outline[(i + 1) % outline.size()]), far)
+			var bin := Vector2i((mid / BIN).floor())
+			var near := [FAR]                                            # сколько от середины до ближайшего
+			var rim := _nearest(rims.get(bin, []), func(i: int) -> float: return _to_line(mid, outline[i], outline[(i + 1) % n]), far, near)
 			# край далеко от всего квадрата: внутри он или снаружи, хватит спросить один раз
-			var deep := rim.is_empty() or rim.all(func(i: int) -> bool: return _to_line(mid, outline[i], outline[(i + 1) % outline.size()]) > far)
+			var deep := rim.is_empty() or rim.all(func(i: int) -> bool: return _to_line(mid, outline[i], outline[(i + 1) % n]) > far)
 			var whole_in := deep and Geometry2D.is_point_in_polygon(mid, outline)
-			var holes := _nearest(pits, func(q: PackedVector2Array) -> float: return _to_poly(mid, q), far)
-			var bars := _nearest(lows, func(q: Array) -> float: return _to_line(mid, q[0], q[1]) - q[2] * 0.5, far)
-			var things := _nearest(solids, func(q: Array) -> float: return _to_solid(mid, q), far)
+			var holes := _nearest(pit_bins.get(bin, []), func(q: PackedVector2Array) -> float: return _to_poly(mid, q), far, near)
+			var bars := _nearest(low_bins.get(bin, []), func(q: Array) -> float: return _to_line(mid, q[0], q[1]) - q[2] * 0.5, far, near)
+			var things := _nearest(solid_bins.get(bin, []), func(q: Array) -> float: return _to_solid(mid, q), far, near)
+			if deep and near[0] - far > PLENTY and traps.is_empty() and pools.is_empty():
+				var all: float = near[0] - far if whole_in else far - near[0]
+				for y in range(cells.position.y, cells.end.y): for x in range(cells.position.x, cells.end.x): _edge[y * _wide + x] = all; _room[y * _wide + x] = all
+				_grid.fill_solid_region(cells, not whole_in)
+				_grid.fill_weight_scale_region(cells, 1.0)
+				continue
 			for y in range(cells.position.y, cells.end.y):
 				for x in range(cells.position.x, cells.end.x):
 					var c := Vector2i(x, y)
 					var p := _box.position + Vector2(c) * CELL
-					var e := INF
-					for i: int in rim: e = minf(e, _to_line(p, outline[i], outline[(i + 1) % outline.size()]))
+					var e := FAR - far
+					for i: int in rim: e = minf(e, _to_line(p, outline[i], outline[(i + 1) % n]))
 					if not (whole_in if deep else Geometry2D.is_point_in_polygon(p, outline)): e = -e
 					for q: PackedVector2Array in holes: e = minf(e, _to_poly(p, q))
 					for q: Array in bars: e = minf(e, _to_line(p, q[0], q[1]) - q[2] * 0.5)
@@ -323,13 +341,31 @@ func _survey(part: Rect2i) -> void:
 					_grid.set_point_solid(c, r < BODY + 0.05)
 					_grid.set_point_weight_scale(c, 1.0 if r < BODY + 0.05 else (1.5 if r < 0.9 else 1.0) * (14.0 if hot < 0.35 else _dear(p)))
 
-static func _to_solid(p: Vector2, q: Array) -> float: return p.distance_to(q[1]) - q[2] if q[0] == "круг" else _to_bar(p, q[1], q[2], q[3])
+static func _around(shape: PackedVector2Array) -> Rect2:
+	var out := Rect2(shape[0], Vector2.ZERO)
+	for p in shape: out = out.expand(p)
+	return out
 
-## Кто из списка может быть ближайшим к какой-нибудь точке не дальше far от той, до которой меряет dist.
-static func _nearest(all: Array, dist: Callable, far: float) -> Array:
+## Раскладывает препятствия по ящикам: в ящике всё, до чего от любой его точки не больше FAR. size: прямоугольник препятствия.
+static func _bins(all: Array, size: Callable, area: Rect2) -> Dictionary:
+	var out := {}
+	for q: Variant in all:
+		var box: Rect2 = (size.call(q) as Rect2).grow(FAR)
+		if not box.intersects(area): continue
+		box = box.intersection(area)
+		for x in range(floori(box.position.x / BIN), floori(box.end.x / BIN) + 1):
+			for y in range(floori(box.position.y / BIN), floori(box.end.y / BIN) + 1): (out.get_or_add(Vector2i(x, y), []) as Array).append(q)
+	return out
+
+static func _to_solid(p: Vector2, q: Array) -> float: return p.distance_to(q[1]) - q[2] if q[0] == "круг" else _to_poly(p, q[1]) if q[0] == "форма" else _to_bar(p, q[1], q[2], q[3])
+
+## Кто из списка может быть ближайшим к какой-нибудь точке не дальше far от той, до которой меряет dist. В least остаётся наименьшее расстояние.
+static func _nearest(all: Array, dist: Callable, far: float, least: Array) -> Array:
+	if all.is_empty(): return all
 	var d := all.map(dist)
 	var best := INF
 	for x: float in d: best = minf(best, x)
+	least[0] = minf(least[0], best)
 	var out := []
 	for i in all.size(): if d[i] <= best + far * 2.0: out.append(all[i])
 	return out
@@ -566,6 +602,7 @@ func fits(p: Vector3) -> bool: return space(p) > BODY + 0.05 and heat(p) > 0.2
 ## Струя огнемёта и искры разбиваются о стены.
 func _particle_walls() -> void:
 	for q: Array in solids:
+		if q[0] == "форма": continue                                      # у таких свои коробки
 		var b := GPUParticlesCollisionBox3D.new()
 		if q[0] == "круг": b.size = Vector3(q[2] * 1.75, 5.0, q[2] * 1.75)
 		else: b.size = Vector3(q[2].x * 2.0, 5.0, q[2].y * 2.0); b.rotation.y = -q[3]

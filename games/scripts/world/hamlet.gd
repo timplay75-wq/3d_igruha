@@ -11,6 +11,8 @@ const FRESH := "b9935f"               ## новые доски там, где ч
 ## Дома: место, размер, куда дверь, крыша, стены и сколько от дома осталось после налёта.
 const HOMES: Array[Array] = [[Vector2(-13.0, -10.9), Vector2(5.0, 4.0), 0.0, "7a4a38", "b7a586", 0.75], [Vector2(-5.6, -11.2), Vector2(5.0, 3.8), 0.0, "5f5a4a", "c0b195", 0.35],
 	[Vector2(12.6, -10.8), Vector2(5.2, 3.8), 0.0, "56594f", "b7a586", 0.6], [Vector2(-17.3, -5.6), Vector2(4.6, 4.2), -90.0, "6b5340", "c0b195", 0.2]]
+const SOUTH := Vector2(3.2, 13.0)     ## вторые ворота, к зелёной зоне (Wilds). В разрушенной деревне завалены
+const TO_SOUTH: Array[Vector2] = [Vector2(0, 0), Vector2(2.4, 5.0), Vector2(3.2, 10.0), Vector2(3.2, 15.6)]
 const HEALER := Vector2(-2.9, 2.2)    ## здесь лекарь встречает героя
 const GUEST := Vector2(-4.7, 3.0)     ## а здесь герой оказывается, когда деревню отстроили
 
@@ -29,10 +31,12 @@ func _ready() -> void:
 	_low_body = _still(Combat.LAYER_LOW)
 	_paints()
 	# у ворот контур разомкнут
-	outline = PackedVector2Array([Vector2(-20, -2.4), Vector2(-20, -10), Vector2(-17, -13), Vector2(17, -13), Vector2(20, -10), Vector2(20, 10), Vector2(17, 13), Vector2(-17, 13), Vector2(-20, 10), Vector2(-20, 2.4)])
-	rim_wall(0.0, 0, outline.size() - 1)
+	outline = PackedVector2Array([Vector2(-20, -2.4), Vector2(-20, -10), Vector2(-17, -13), Vector2(17, -13), Vector2(20, -10), Vector2(20, 10), Vector2(17, 13), SOUTH + Vector2(2.3, 0), SOUTH - Vector2(2.3, 0), Vector2(-17, 13), Vector2(-20, 10), Vector2(-20, 2.4)])
+	rim_wall(0.0, 0, 7)
+	if not whole: rim_wall(0.0, 7, 8)                                    # проём южных ворот завален
+	rim_wall(0.0, 8, outline.size() - 1)
 	_greens()
-	if whole: _settle(); _gate(false); _people(); _repairs()
+	if whole: _settle(); _gate(false); _south_gate(); _people(); _repairs()
 	else: _ruin()
 	pits.clear()
 	if not kit.on: return
@@ -59,11 +63,12 @@ func lend(to: BuiltArena) -> void:
 
 ## До ближайшей тропинки, по которой здесь ходят. p от колодца.
 static func path_at(p: Vector2) -> float:
-	if not BOX.has_point(p): return INF
+	if not BOX.grow_side(SIDE_BOTTOM, 3.0).has_point(p): return INF
 	var d := p.length() - 3.4
 	for w in WAYS:
 		var line: Array = w[0]
 		for i in line.size() - 1: d = minf(d, _to_line(p, line[i], line[i + 1]) - (w[1] as float) * 0.5 + 1.0)
+	for i in TO_SOUTH.size() - 1: d = minf(d, _to_line(p, TO_SOUTH[i], TO_SOUTH[i + 1]) + 0.1)
 	return d if not YARD.has_point(p) else 0.0
 
 func restart() -> void:
@@ -79,6 +84,17 @@ func _greens() -> void:
 		elif whole and kit._noise.get_noise_2d(p.x * 1.5 + 20.0, p.y * 1.5) > 0.05: _spray(v3(p, -0.05), kit.r(0.5, 0.8), MapKit.tint(kit.pick(["cfc8a4", "b98f9a", "c9ad5a"])))
 
 # ================================================================ отстроено
+func _gap(p: Vector2) -> bool: return p.y > 12.0 and absf(p.x - SOUTH.x) < 2.5
+
+## Южные ворота распахнуты внутрь, за ними луг.
+func _south_gate() -> void:
+	for s: float in [-1.0, 1.0]:
+		var x := SOUTH.x + s * 2.5
+		_log(Vector3(x, 0, 13.3), Vector3(x, 1.5, 13.3), 0.24, DARK, 9)
+		if kit.on: kit.drum(Transform3D(Basis.IDENTITY, Vector3(x, 1.5, 13.3)), 0.28, 0.06, 0.3, MapKit.tint("7a4a38"), 9)
+		_leaf(_spot(Vector2(x + s * 0.05, 12.0), 90.0 - 4.0 * s))
+		solid_box(Vector2(x + s * 0.05, 12.0), Vector2(0.2, 2.4)); covers.pop_back()
+
 ## Следы ремонта: светлые заплаты, штабель досок, леса у дома, который ещё не достроили.
 func _repairs() -> void:
 	solid_box(Vector2(-1.6, -9.4), Vector2(1.9, 0.8)); covers.pop_back()
@@ -122,6 +138,7 @@ func _ruin() -> void:
 	_trampled(Vector2(13.6, 10.2), Vector2(8.0, 3.2)); _trampled(Vector2(-15.4, 9.6), Vector2(5.4, 3.0))
 	_flipped_cart(Vector2(-9.4, 9.8), 24.0)
 	_gate_down()
+	_south_blocked()
 	# сено сгорело, бочки и ящики разбиты
 	for q: Vector2 in [Vector2(-6.0, 11.3), Vector2(-4.8, 11.5)]: _ashes(q, 0.9)
 	_hay(Vector2(-5.5, 10.0), 15.0)
@@ -234,6 +251,13 @@ func _gate_down() -> void:
 	if not kit.on: return
 	_leaf(Transform3D(Basis(Vector3.UP, 0.5) * Basis(Vector3.RIGHT, PI * 0.5), Vector3(-17.8, 0.06, 0.2)))
 	_leaf(Transform3D(Basis(Vector3.UP, -0.5) * Basis(Vector3.BACK, 0.22), Vector3(-19.5, 0.0, -2.3)))
+
+## Южные ворота завалены: брёвна, камни, обгорелая створка.
+func _south_blocked() -> void:
+	if not kit.on: return
+	for i in 9: kit.rock(v3(SOUTH + Vector2(kit.r(-2.2, 2.2), kit.r(-0.5, 0.7)), 0.1), kit.r(0.3, 0.6), MapKit.tint(kit.pick(["57534b", "4b453d", "6d6a60"])))
+	for q: Array in [[Vector2(-2.3, -0.7), Vector2(1.9, 0.5), 0.35], [Vector2(2.2, -0.6), Vector2(-1.6, 0.6), 0.62], [Vector2(-1.4, -1.0), Vector2(2.4, 0.1), 0.25]]: _log(v3(SOUTH + q[0], q[2] * 0.4), v3(SOUTH + q[1], q[2] * 1.5), 0.17, CHAR, 7)
+	_leaf(Transform3D(Basis(Vector3.UP, 0.3) * Basis(Vector3.RIGHT, PI * 0.5 - 0.35), v3(SOUTH + Vector2(0.4, -0.6), 0.35)))
 
 func _broken_well() -> void:
 	solid_round(Vector2.ZERO, 1.0); covers.pop_back()

@@ -30,6 +30,7 @@ const ACTIONS := {
 	tree = ["Древо навыков", KEY_K, null],
 	hero = ["Персонаж", KEY_N, KEY_I],
 	chart = ["Карта", KEY_M, null],
+	quicksave = ["Сохранить игру", KEY_F5, null],
 }
 
 var volume := {master = 0.8, sfx = 0.9, music = 0.35}

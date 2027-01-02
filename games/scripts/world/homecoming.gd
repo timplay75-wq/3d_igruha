@@ -60,6 +60,16 @@ func stop() -> void:
 func begin() -> void:
 	if duel.journey.bands.done.has("village") and Story.stage != Story.Stage.HOME: start()
 
+## Теперь герой возрождается здесь.
+func settle_hero() -> void:
+	duel.journey.home_at = OpenWorld.HOME + Hamlet.GUEST
+	duel.journey.home_look = OpenWorld.HOME + Hamlet.HEALER
+
+## Из сохранения: деревня такая, какой была, и лекарь помнит, что уже говорил.
+func recall() -> void:
+	_build(Story.stage == Story.Stage.HOME)
+	if world().hamlet.whole: healer().greets = "after" if given.has("coins") and given.has("point") else "hello"
+
 func _build(whole: bool) -> void:
 	if world().hamlet.whole == whole: return
 	world().settle(whole)
@@ -80,8 +90,7 @@ func start() -> void:
 	duel.clean_up()
 	_build(true)
 	Story.stage = Story.Stage.HOME
-	duel.journey.home_at = OpenWorld.HOME + Hamlet.GUEST
-	duel.journey.home_look = OpenWorld.HOME + Hamlet.HEALER
+	settle_hero()
 	hero.reset(_well() + BuiltArena.v3(Hamlet.GUEST), _well() + BuiltArena.v3(Hamlet.HEALER))
 	hero.visual().reset()
 	duel.village.begin()
@@ -135,6 +144,7 @@ func _parted(who: Villager) -> void:
 	_coins()
 	_wake_mana()
 	if not ReadyTree.has("shield"): duel.said.emit("Очко навыков", "%s: открыть древо и выучить мана-щит" % Settings.hint("tree"), 6.0)
+	duel.journey.keep()
 
 func _coins() -> void:
 	if given.has("coins"): return

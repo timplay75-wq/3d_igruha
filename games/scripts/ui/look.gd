@@ -14,6 +14,7 @@ const HP := Color(0.86, 0.22, 0.20)
 const POISON := Color(0.45, 0.72, 0.20)      ## здоровье, пока отравлен
 const HP_OLD := Color(0.98, 0.78, 0.62)
 const MANA := Color(0.25, 0.66, 1.0)
+const XP := Color(0.74, 0.56, 1.0)
 const MANA_FOE := Color(0.70, 0.42, 1.0)
 const FIRE := Color(1.0, 0.55, 0.20)
 const WIND := Color(0.50, 0.92, 0.76)

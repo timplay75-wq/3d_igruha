@@ -10,6 +10,7 @@ RPG с магией. Пока это прототип боя «Дуэль маг
 
 | Версия | Дата | Что нового | |
 |---|---|---|---|
+| [0.25.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.25.0) | 02.01.2027 | Орк с зазубренным тесаком | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.24.0...v0.25.0) |
 | [0.24.0](https://github.com/timplay75-wq/3d_igruha/tree/v0.24.0) | 02.01.2027 | Страница «Лагеря» в мастерской, лагерь гоблинов поднимается весь | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.23.2...v0.24.0) |
 | [0.23.2](https://github.com/timplay75-wq/3d_igruha/tree/v0.23.2) | 02.01.2027 | Ноги не скрещиваются при беге наискосок | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.23.1...v0.23.2) |
 | [0.23.1](https://github.com/timplay75-wq/3d_igruha/tree/v0.23.1) | 02.01.2027 | Мана-рывок учится без щита, первый уровень за деревню, уровни прибавляют здоровье и ману | [Что изменилось](https://github.com/timplay75-wq/3d_igruha/compare/v0.23.0...v0.23.1) |

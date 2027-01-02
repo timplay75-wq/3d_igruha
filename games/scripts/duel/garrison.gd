@@ -21,6 +21,7 @@ const CONE := 68.0                    ## и на столько градусов
 const FEELS := 2.3                    ## ближе этого замечает и спиной
 const PEERS := Vector2(0.3, 1.0)      ## сколько секунд присматривается: вблизи и издалека
 const SHOUT := 2.2                    ## столько есть, чтобы убить заметившего
+const YELL := 0.6                      ## а гоблин кричит так скоро
 const RISE := 0.7                     ## поворачивается к герою, маг встаёт из-за стола
 const LOSES := 2.5                    ## герой ушёл на столько секунд: погоня кончилась
 const ANGRY := 4.0                    ## но после удара гонится ещё столько
@@ -56,6 +57,7 @@ var awake := false                    ## тренировка: знают с с�
 var clock := 0.0
 var land := Callable()                 ## land(точка героя) -> bool: своя земля этой стражи. Пусто: спрашивает карту
 var sight := 1.0                      ## во сколько раз дальше обычного видит
+var together := false                 ## гоблины: задели одного, и сразу знают все, а кто заметил сам, кричит почти сразу
 var deaf := false                     ## занят своим: на шум и крики не отвлекается, только на удар по себе
 var pastime := Callable()             ## pastime(пост, Intent): чем занят, пока спокоен
 var _by := {}                         ## боец -> его пост
@@ -180,8 +182,10 @@ func _notice(g: Guard) -> void:
 	if g.mood == Mood.FIGHT or g.mood == Mood.NOTICED: return
 	_set_mood(g, Mood.NOTICED)
 	if alarm: return
-	g.shout = SHOUT
+	g.shout = shout_time()
 	noticed.emit(g.who)
+
+func shout_time() -> float: return YELL if together else SHOUT
 
 ## Крик слышат все. Но маг из-за стола не встаёт: ждёт, пока герой войдёт сам.
 func _raise(g: Guard) -> void:
@@ -313,6 +317,8 @@ func _on_hurt(f: Fighter) -> void:
 	var g: Guard = _by.get(f)
 	if g == null: return
 	g.angry = ANGRY
+	# убитого с одного удара тоже видно и слышно
+	if together and not alarm: _notice(g); _raise(g); return
 	if g.mood == Mood.CALM: _notice(g)
 	elif g.mood == Mood.HOME: _set_mood(g, Mood.NOTICED); g.since = RISE
 

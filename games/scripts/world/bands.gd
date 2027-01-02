@@ -64,7 +64,7 @@ func setup(d: Duel, face: CanvasLayer) -> void:
 		all.append(b)
 		add_child(b.garrison)
 		add_child(b.squad)
-		if not b.plan.kinds.has("sword") and not b.plan.kinds.has("heavy"): b.garrison.sight = SIGHT; b.marks.cry = "hurt"
+		if not b.plan.kinds.has("sword") and not b.plan.kinds.has("heavy"): b.garrison.sight = SIGHT; b.garrison.together = true; b.marks.cry = "hurt"
 		b.marks.setup(b.garrison, d.siege.trophy, d.camera, hero)
 		b.marks.leads = b.id == Fort.ID
 		b.marks.hide()

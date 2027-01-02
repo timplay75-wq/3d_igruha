@@ -65,7 +65,7 @@ func _guard(g: Garrison.Guard) -> void:
 	if p.y < 40.0: p = Vector2(p.x - (112.0 if g.who is Mage else 80.0) * (1.0 if p.x > 160.0 else -1.0), 50.0)
 	if g.shout > 0.0 and not garrison.alarm:
 		# «!» и кольцо, которое замыкается к крику
-		var k := 1.0 - g.shout / Garrison.SHOUT
+		var k := 1.0 - g.shout / garrison.shout_time()
 		var beat := 1.0 + 0.10 * sin(_t * (9.0 + 16.0 * k))
 		var c := ALERT.lerp(RED, k)
 		_disc(p, 25.0 * beat, c, k)

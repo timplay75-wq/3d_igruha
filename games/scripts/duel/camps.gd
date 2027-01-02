@@ -27,10 +27,13 @@ const SIZES := {
 }
 const MELEE: Array[String] = ["goblin", "goblin_dagger", "hobgoblin", "orc"]
 const FAR: Array[String] = ["goblin_stone", "goblin_archer"]
+const WHERE: Array[String] = ["Везде", "Лес", "Луг", "Пещера"]
+const LANDS: Array[String] = ["", "wood", "meadow", "cave"]   ## часть имени карты
 const OFFERS := 4                     ## столько составов предлагаем разом
 
 static var size := "small"            ## что выбрано на странице «Лагеря»
 static var step := 1
+static var where := 0                 ## где: 0 везде, дальше по WHERE
 static var look := 0                  ## вариант формы лагеря, который сейчас стоит
 static var offers: Array[Dictionary] = []
 static var now := {}                  ## какой из них взяли
@@ -91,7 +94,7 @@ static func deal(size_ := size, step_ := step, n := OFFERS, seed_ := randi()) ->
 	rng.seed = seed_
 	var pool: Array[Dictionary] = []
 	for i in n * 6: pool.append(roll(size_, step_, rng))
-	var maps := Maps.camps(size_)
+	var maps := Maps.camps(size_).filter(func(id: String) -> bool: return where == 0 or id.contains("_%s_" % LANDS[where]))
 	var first := rng.randi() % maps.size()
 	var out: Array[Dictionary] = []
 	for i in n:

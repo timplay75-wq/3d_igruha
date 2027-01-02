@@ -124,7 +124,7 @@ func _send_off() -> void:
 	duel.arena.light_up((duel.get_node("WorldEnvironment") as WorldEnvironment).environment, duel.get_node("Moon") as DirectionalLight3D)
 
 func _other_map(step: int) -> void:
-	var ids := Maps.LIST.keys()
+	var ids := Maps.camps(Maps.CAMPS[Settings.map].size) if Maps.CAMPS.has(Settings.map) else Maps.LIST.keys()   # из лагеря листаем лагеря того же размера
 	await duel.choose_map(ids[posmod(ids.find(Settings.map) + step, ids.size())])
 	if is_inside_tree(): _new_map()
 
@@ -397,14 +397,14 @@ func _map_row() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	var h := _row()
-	var name_ := Look.label(Maps.LIST[Settings.map].title, 28, Look.BOLD, Look.FIRE)
+	var name_ := Look.label(Maps.about(Settings.map).title, 28, Look.BOLD, Look.FIRE)
 	name_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_.size_flags_horizontal = SIZE_EXPAND_FILL
 	for s: int in [-1, 1]:
 		h.add_child(_step("‹" if s < 0 else "›", _other_map.bind(s)))
 		if s < 0: h.add_child(name_)
 	v.add_child(h)
-	var note := Look.label(Maps.LIST[Settings.map].note, 20, null, Look.DIM)
+	var note := Look.label(Maps.about(Settings.map).note, 20, null, Look.DIM)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(note)

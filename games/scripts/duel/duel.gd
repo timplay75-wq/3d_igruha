@@ -109,9 +109,11 @@ func _ready() -> void:
 ## Где герой сейчас: в деревне или на карте, выбранной в меню.
 func where() -> String: return Maps.WORLD if Story.on else Maps.VILLAGE if visiting else Settings.map
 
+func _same_map() -> bool: return arena.id == where() and arena.look == Maps.look_of(where())
+
 ## Ставит нужную карту. Если она уже стоит, ничего не трогает.
 func _build_map() -> void:
-	if arena and arena.id == where(): return
+	if arena and _same_map(): return
 	siege.garrison.stop()
 	if arena: arena.free()
 	arena = Maps.build(where())
@@ -124,10 +126,20 @@ func _build_map() -> void:
 ## Выбрали карту в меню. На заставке она меняется сразу, посреди боя ждёт следующего.
 func choose_map(id: String) -> void:
 	if id == Settings.map or not Maps.has(id): return
+	await _show_map(id)
+
+## Взяли готовый лагерь: его форма и его гоблины.
+func choose_camp(plan: Dictionary) -> void:
+	Camps.now = plan
+	Camps.look = plan.look
+	Roster.all[plan.map] = Camps.crew(plan.kinds)
+	await _show_map(plan.map)
+
+func _show_map(id: String) -> void:
 	Settings.map = id
 	Settings.save_roster()
 	if state != State.TITLE: return
-	var c := _curtain(Maps.LIST[id].title)
+	var c := _curtain(Maps.title_of(id))
 	for i in 2: await get_tree().process_frame
 	parade()
 	_lift(c, 0.4)
@@ -373,7 +385,7 @@ func _place() -> void:
 	clean_up()
 	hero.control = false
 	for f in team: f.control = false
-	if arena.id != where(): _lift(_curtain(Maps.title_of(where())), 0.4)
+	if not _same_map(): _lift(_curtain(Maps.title_of(where())), 0.4)
 	_build_map()
 	_muster()
 	arena.layout = Settings.posts
@@ -665,6 +677,8 @@ func _after(s: State) -> Array[Dictionary]:
 
 func next() -> void:
 	if Story.on: play(false); return
+	# после лагеря сразу новый, такого же размера и сложности
+	if siege.on and arena.wild and state == State.WON and Camps.untouched(): choose_camp(Camps.deal(Camps.now.size, Camps.now.step, 1)[0])
 	if not siege.on: Roster.list = _after(state)
 	start()
 

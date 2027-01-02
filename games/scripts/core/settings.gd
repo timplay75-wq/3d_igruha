@@ -242,6 +242,8 @@ func save_roster() -> void:
 	c.set_value("game", "map", map)
 	c.set_value("game", "posts", posts)
 	c.set_value("game", "grow", grow)
+	c.set_value("camp", "now", Camps.now)
+	c.set_value("camp", "look", Camps.look)
 	for id: String in Roster.all: c.set_value("foes", id, Array(Roster.all[id]))
 	c.save(ROSTER_PATH)
 
@@ -252,6 +254,12 @@ func _load_roster() -> void:
 	map = was if Maps.has(was) else "arena"
 	posts = maxi(0, int(c.get_value("game", "posts", posts)))
 	grow = bool(c.get_value("game", "grow", grow))
+	Camps.look = int(c.get_value("camp", "look", 0))
+	var camp: Variant = c.get_value("camp", "now", {})
+	if camp is Dictionary and Camps.SIZES.has(camp.get("size", "")) and Maps.CAMPS.has(camp.get("map", "")) and camp.get("kinds") is Dictionary:
+		Camps.now = camp
+		Camps.size = camp.size
+		Camps.step = clampi(int(camp.get("step", 1)), 0, Camps.STEPS.size() - 1)
 	if not c.has_section("foes"): return
 	Roster.all.clear()
 	for id in c.get_section_keys("foes"): Roster.all[id] = Roster.clean(c.get_value("foes", id))

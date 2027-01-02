@@ -1,6 +1,6 @@
 extends "res://tests/foes_test.gd"
 ## Копейщики, молотобоец, сильный лучник и воры: чем бьют, что их сбивает, от чего открыты. Без картинки.
-## godot --headless --fixed-fps 120 --path . res://tests/new_foes_test.tscn -- [part=spear|hammer|marksman|thief|goblin|stone|hob|bigs|tight|shaman|aid|heads]
+## godot --headless --fixed-fps 120 --path . res://tests/new_foes_test.tscn -- [part=spear|hammer|marksman|thief|goblin|stone|hob|orc|bigs|tight|shaman|aid|heads]
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("part="): part = s.substr(5)
 	await open(Kit.FIRE)
@@ -11,7 +11,7 @@ func _ready() -> void:
 		if act != "": it.set(act, true)
 	h.set_brain(hh)
 	h.hurt.connect(func(_x: Hit, d: float) -> void: own += d)
-	for p: Array in [["spear", _spear], ["hammer", _hammer], ["marksman", _marksman], ["thief", _thief], ["goblin", _goblin], ["stone", _stones], ["hob", _hob], ["bigs", _bigs], ["tight", _tight], ["shaman", _shaman], ["aid", _aid], ["heads", _heads]]: if part in ["", p[0]]: await (p[1] as Callable).call()
+	for p: Array in [["spear", _spear], ["hammer", _hammer], ["marksman", _marksman], ["thief", _thief], ["goblin", _goblin], ["stone", _stones], ["hob", _hob], ["orc", _orc], ["bigs", _bigs], ["tight", _tight], ["shaman", _shaman], ["aid", _aid], ["heads", _heads]]: if part in ["", p[0]]: await (p[1] as Callable).call()
 	finish()
 ## Сколько мана-снарядов нужно, чтобы его убить.
 func bolts(id: String) -> int:
@@ -133,6 +133,36 @@ func _hob() -> void:
 	check("снаряд сбивает взмах", await swing_and("swing", 0.2, func() -> void: shoot(Projectile.Kind.BOLT), 1.9))
 	for a: String in ["chop", "spin", "lunge"]: var gone: bool = await swing_and(a, 0.3, func() -> void: shoot(Projectile.Kind.BOLT), 3.2); check("%s: слабый снаряд не сбивает" % a, not gone and pain > 1.0)
 	check("полный фаербол сбивает раскрутку", await swing_and("spin", 0.2, func() -> void: shoot(Projectile.Kind.FIREBALL, 1.0), 3.0))
+## Орк: рубка, толчок, прыжок по кругу, воздушные разрезы и как трудно его сбить.
+func _orc() -> void:
+	var n := await bolts("orc"); check("орк: мана-снарядов %d" % n, n == 18)
+	call_out("orc"); var o := k as Orc; var out: Array[float] = []; o.loosed.connect(func(_p: Arrow) -> void: out.append(k.clock))
+	check("выше и шире хобгоблина: %.2f, %.2f" % [o.tall(), o.hit_radius()], o.tall() > Balance.BRUTE_TALL and o.hit_radius() > Balance.HOB_RADIUS and not Foes.goblin(o))
+	for c: Array in [["swing", 2.3, 24.0, 1.5], ["chop", 2.4, 42.0, 2.3]]: await place(c[1]); await strike(c[0]); await wait(c[3]); check("%s с %.1f м: %.0f" % [c[0], c[1], own], near(own, c[2]))
+	await place(1.3); var from := h.global_position; await strike("bash"); await wait(1.0); check("отпихивает кулаком: %.0f, на %.1f м" % [own, from.distance_to(h.global_position)], near(own, 10.0) and from.distance_to(h.global_position) > 1.2)
+	# рубка: стоящий на месте получает все три, последний сильнее
+	await place(1.9); h.endless_hp = true; await strike("flurry"); await wait(0.75); var first := own; await wait(0.55); var second := own; await wait(1.9); h.endless_hp = false; check("рубка: %.0f, %.0f, всего %.0f" % [first, second, own], near(first, 15.0) and near(second, 30.0) and near(own, 55.5, 1.5) and k.act == A.NONE)
+	# прыжок
+	for far: float in [4.0, 7.0]: await place(far); var at0 := k.global_position; await strike("lunge"); await wait(1.0); var up := o.flight(); await wait(1.6); check("прыжок с %.1f м: %.0f, пролетел %.1f, в воздухе %.2f" % [far, own, at0.distance_to(k.global_position), up], near(own, 36.0) and up > 0.0 and o.flight() < 0.0)
+	await place(6.0); h.shield = true; h.mana = 100.0; await strike("lunge"); await wait(2.0); check("прыжок ломает мана-щит: %s" % (not h.shield), not h.shield)
+	await place(6.0); await strike("lunge"); await wait(0.75); var spot := o.lands_at(); h.global_position.x += 3.4; await wait(0.9); check("круг не сдвигается, из него можно уйти: %.0f, сдвиг %.2f" % [own, spot.distance_to(o.lands_at())], own == 0.0 and spot.distance_to(o.lands_at()) < 0.15)
+	var stuck := 0.0; while k.act == A.LUNGE: await wait(0.05); stuck += 0.05
+	check("промахнулся: ещё %.2f с вытаскивает тесак" % stuck, stuck > 0.6 and stuck < 1.3)
+	var c0: Vector3 = duel.arena.covers[0]; var post := Vector3(c0.x, 0, c0.z); var way := -post.normalized()
+	await place(4.0); k.reset(post + way * (c0.y + 3.0), post); h.reset(post - way * (c0.y + 1.0), post); await strike("lunge"); await wait(2.0); check("сквозь колонну не перепрыгнет: до неё %.1f м, мне %.0f" % [k.global_position.distance_to(post) - c0.y, own], k.global_position.distance_to(post) > c0.y and own == 0.0)
+	# разрезы
+	await place(6.0); out.clear(); await strike("cuts"); await wait(0.7); var hang := o.hung; await wait(1.8); check("разрезы: висело %d, улетело %d, мне %.0f" % [hang, out.size(), own], hang == 2 and out.size() == 3 and near(own, 39.0) and out[1] - out[0] > 0.15)
+	await place(6.0); h.shield = true; h.mana = 100.0; await strike("cuts"); await wait(2.3); check("мана-щит разрезы держит: %s, маны %.0f, мне %.0f" % [h.shield, h.mana, own], h.shield and own == 0.0)
+	await place(6.0); await strike("cuts"); await wait(1.16); h.global_position.x += 3.0; await wait(1.3); check("отошёл вбок после первого: %.0f, остальные летят туда, где я сейчас" % own, near(own, 26.0))
+	await place(8.0); await strike("cuts"); await wait(1.20); var b := shoot(Projectile.Kind.BOLT); await wait(1.3); check("разрез рассекает мана-снаряд и летит дальше: мне %.0f, ему %.0f" % [own, pain], near(own, 39.0) and pain == 0.0 and not is_instance_valid(b))
+	await place(8.0); await strike("cuts"); await wait(1.20); shoot(Projectile.Kind.FIREBALL, 1.0); await wait(1.3); check("полный фаербол гасит разрез: мне %.0f" % own, own <= 26.5)
+	await place(6.0); await strike("cuts"); await wait(1.28); h._blow(); await wait(1.0); check("порыв разворачивает разрез: мне %.0f, ему %.0f" % [own, pain], pain > 10.0)
+	# сбить
+	for a: String in ["swing", "chop", "flurry", "lunge", "cuts"]: var gone: bool = await swing_and(a, 0.25, func() -> void: shoot(Projectile.Kind.BOLT), 2.4); check("%s: снаряд не сбивает" % a, not gone and pain > 1.0)
+	check("полный фаербол в одиночку не сбивает", not await swing_and("chop", 0.3, func() -> void: shoot(Projectile.Kind.FIREBALL, 1.0), 2.4))
+	check("фаербол и снаряд почти сразу сбивают", await swing_and("cuts", 0.1, func() -> void: shoot(Projectile.Kind.FIREBALL, 1.0); await wait(0.12); shoot(Projectile.Kind.BOLT); shoot(Projectile.Kind.BOLT), 2.4))
+	await place(4.0); k.take_hit(Hit.make(Hit.Kind.SWORD, 40.0, h, k.chest())); await wait(3.2); k.take_hit(Hit.make(Hit.Kind.SWORD, 40.0, h, k.chest())); check("через три секунды забыл", k.act != A.STAGGER); k.take_hit(Hit.make(Hit.Kind.SWORD, 40.0, h, k.chest())); await wait(0.1); check("два подряд: сбит", k.act == A.STAGGER)
+	await place(6.0); q.reset(Vector3(0, 0, -2.0), Vector3(0, 0, 9)); h.reset(Vector3(6, 0, 0), Vector3.ZERO); k.hp = k.hp_max; await strike("cuts"); await wait(0.4); check("нового боя не портит", o.hung <= 3)
 ## Гоблины покрупнее: с луком и с кинжалом.
 func _bigs() -> void:
 	for id: String in ["goblin_archer", "goblin_dagger"]: var n := await bolts(id); check("%s: мана-снарядов %d" % [id, n], n == 4)
@@ -258,7 +288,7 @@ func _tight() -> void:
 func _heads() -> void:
 	for x: Knight in [k, q]: if x: x.appear(false); x.queue_free()
 	k = null; q = null; h.set_brain(Brain.new()); h.endless_hp = true; duel.set_process(true)
-	for id: String in ["spear", "spear_strong", "hammer", "marksman", "thief", "thief_strong", "goblin", "goblin_stone", "goblin_archer", "goblin_dagger", "hobgoblin"]:
+	for id: String in ["spear", "spear_strong", "hammer", "marksman", "thief", "thief_strong", "goblin", "goblin_stone", "goblin_archer", "goblin_dagger", "hobgoblin", "orc"]:
 		var x := Foes.make(id); duel.add_child(x); Squad.head(x).covers = duel.arena.covers; Squad.head(x).view = duel.camera.outside
 		var acts := {}; x.act_started.connect(func(a: A) -> void: acts[A.keys()[a]] = acts.get(A.keys()[a], 0) + 1)
 		var sq := Squad.new(); add_child(sq); sq.count(x)

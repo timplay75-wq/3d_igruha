@@ -20,6 +20,7 @@ const LIST := {
 	goblin_dagger = {title = "Гоблин с кинжалом", words = ["гоблин с кинжалом", "гоблина с кинжалом", "гоблинов с кинжалом"], note = "Крупнее мелкого и бьёт больнее. В прыжке вонзает кинжал двумя руками", scene = "res://scenes/goblin_dagger.tscn"},
 	goblin_shaman = {title = "Гоблин-шаман", words = ["гоблин-шаман", "гоблина-шамана", "гоблинов-шаманов"], note = "Прячется за своими, долго колдует сильный огонь, лечит гоблинов вокруг и приводит их в ярость", scene = "res://scenes/goblin_shaman.tscn"},
 	hobgoblin = {title = "Хобгоблин", words = ["хобгоблин", "хобгоблина", "хобгоблинов"], note = "Большой, здоровый и тёмный, с тяжёлой дубиной. Раскручивается, а удар на бегу ломает мана-щит", scene = "res://scenes/hobgoblin.tscn"},
+	orc = {title = "Орк", words = ["орк", "орка", "орков"], note = "Огромный, слабое его не сбивает. Режет воздух тесаком, и следы летят в тебя. В прыжке ломает мана-щит", scene = "res://scenes/orc.tscn"},
 }
 
 ## На что смотреть, когда он выходит.
@@ -43,6 +44,7 @@ const HINTS := {
 	goblin_dagger = "Поднял кинжал над головой: уходи вбок",
 	goblin_shaman = "Шаман колдует долго: успей попасть",
 	hobgoblin = "Раскрутится хобгоблин: отойди и бей, когда встанет",
+	orc = "Орк приземлился: тесак застрял, бей",
 }
 
 ## Любой гоблин: таких шаман лечит и злит.
@@ -65,6 +67,7 @@ static func brain_for(k: Knight) -> KnightBrain:
 	if k is Marksman: return MarksmanBrain.new()
 	if k is StoneGoblin: return StoneGoblinBrain.new()
 	if k is Archer: return ArcherBrain.new()
+	if k is Orc: return OrcBrain.new()
 	if k is Hobgoblin: return HobgoblinBrain.new()
 	if k is SpearKnight: return SpearBrain.new()
 	if k is HammerKnight: return HammerBrain.new()

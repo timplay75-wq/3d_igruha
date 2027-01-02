@@ -29,6 +29,10 @@ func _ready() -> void:
 			elif a == Knight.Act.HOP: _here("dash", -8.0, 1.3)
 			elif a == Knight.Act.SPIN: _here("hurt", -1.0, _voice * 0.8)
 			return
+		if knight is Orc:
+			if a in [Knight.Act.LUNGE, Knight.Act.FLURRY]: _here("hurt", 2.0, 0.62)
+			elif a == Knight.Act.CUTS: _here("sword_ready", 0.0, 0.7)
+			return
 		if a == Knight.Act.CHOP: _here("armor", 0.0, 0.85)
 		elif a == Knight.Act.HOP: _here("dash", -5.0, 0.9)
 		elif a == Knight.Act.LUNGE or a == Knight.Act.BASH: _here("armor", -2.0, 1.1))
@@ -36,6 +40,9 @@ func _ready() -> void:
 	knight.blow_fell.connect(func(a: Knight.Act) -> void:
 		if a == Knight.Act.THROW: _here("throw", 2.0, 0.7); return
 		if a in Knight.SHOTS: return
+		if knight is Orc:
+			if a == Knight.Act.LUNGE: _here("dash", 2.0, 0.6); return
+			if a == Knight.Act.BASH: _here("swing_strong", 0.0, 0.8); return
 		if knight is Thief: _here("swing", -2.0, 1.25); return
 		if knight is DaggerGoblin: _here("swing", -1.0, 1.15 if a == Knight.Act.SWING else 0.9); return
 		if _gob:
@@ -50,18 +57,26 @@ func _ready() -> void:
 		if _gob and not knight is DaggerGoblin: Sfx.play("punch" if a == Knight.Act.SWING else "punch_strong", m.chest(), 0.0, (1.1 if a == Knight.Act.SWING else 1.0) * (1.0 if _voice > 1.0 else 0.8)); return
 		Sfx.play("sword_hit", m.chest(), 3.0 if a == Knight.Act.CHOP else -1.0, 0.85 if a == Knight.Act.CHOP else 1.0))
 	knight.blow_broken.connect(func(_a: Knight.Act) -> void: _here("fizzle" if _gob else "sword_broken"))
-	knight.hurt.connect(func(h: Hit, _d: float) -> void: if not h.held and not h.drips(): _here("hurt" if _gob else "armor_hit", 0.0, _voice if _gob else 1.0))
+	knight.hurt.connect(func(h: Hit, _d: float) -> void: if not h.held and not h.drips(): _here("hurt" if _gob or knight is Orc else "armor_hit", 0.0, _voice if _gob else 0.7 if knight is Orc else 1.0))
 	knight.slammed.connect(func(at: Vector3, _n: Vector3) -> void: Sfx.play("punch_strong", at, 1.0, 0.8))
-	knight.died.connect(func(_h: Hit) -> void: _here("death" if _gob else "knight_death", 0.0, _voice if _gob else 1.0))
+	knight.died.connect(func(_h: Hit) -> void: _here("death" if _gob else "knight_death", 0.0, _voice if _gob else 0.75 if knight is Orc else 1.0))
 	if knight is ShieldKnight:
 		(knight as ShieldKnight).blocked.connect(func(h: Hit) -> void: if h.kind != Hit.Kind.FLAME: _here("guard"))
 		(knight as ShieldKnight).opened.connect(func(_h: Hit) -> void: _here("guard_open"))
 	if knight is HammerKnight:
 		(knight as HammerKnight).quaked.connect(func(at: Vector3) -> void: Sfx.play("crash", at, 2.0, 0.8); Sfx.play("boom_small", at, -3.0, 0.7))
 		(knight as HammerKnight).swatted.connect(func(at: Vector3) -> void: Sfx.play("guard", at, 2.0, 0.8))
+	if knight is Orc:
+		var o := knight as Orc
+		o.slammed_down.connect(func(at: Vector3) -> void: Sfx.play("crash", at, 2.0, 0.7); Sfx.play("sword_ground", at, 2.0, 0.7))
+		o.carved.connect(func(i: int) -> void: _here("sword_heavy", 0.0, 1.15 - 0.1 * i))
 	if knight is Thief: (knight as Thief).vanished.connect(func() -> void: _here("boom_small", -8.0, 1.5); _here("ice_steam", -4.0, 0.8))
 	if knight is Hobgoblin: (knight as Hobgoblin).whirled.connect(func(n: int) -> void: if n % 3 == 0: _here("swing_strong", 0.0, 0.75))
 	if knight.has_signal("loosed"): knight.connect("loosed", func(p: Arrow) -> void:
+		if p is AirCut:
+			_here("blade", 1.0, 0.75)
+			p.burst.connect(func(at: Vector3, _n: Vector3, m: Fighter) -> void: Sfx.play("sword_hit" if m else "fizzle", at, 0.0 if m else -8.0, 1.0 if m else 1.4))
+			return
 		p.caught_fire.connect(func() -> void: Sfx.play("flame_start", p.global_position, -2.0, 1.2))
 		if p.stone:
 			_here("throw", -1.0, 1.3)

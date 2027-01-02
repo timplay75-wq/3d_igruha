@@ -7,6 +7,8 @@ const ARROW_LONG := 0.86
 const SH_AIM := preload("res://assets/shaders/aim.gdshader")
 const SH_QUAKE := preload("res://assets/shaders/quake_mark.gdshader")
 const SPEAR_LONG := 2.6
+const AIR := Color(1.0, 0.20, 0.30)          ## воздушный разрез орка
+const CUT_WIDE := 1.9                         ## серп рисуется во столько раз шире, чем задевает: концы у него тонкие
 const CHARGED := Color(1.0, 0.76, 0.32)       ## заряженная стрела сильного лучника
 
 ## Показать всё по разу, пока экран чёрный: видеокарта соберёт шейдеры заранее, а не посреди боя.
@@ -15,6 +17,9 @@ static func warm(at: Vector3) -> void:
 	Fx._add(spear_model(), at)
 	Fx._add(stone_model(), at)
 	smoke(at)
+	var mark := cut_mark(0.8, 0.5)
+	Fx._add(mark, at)
+	fade_mark(mark)
 	for m: Array in [[aim_mesh(), Fx.mat(SH_AIM)], [aim_mesh(), Fx.mat(SH_QUAKE)], [aim_mesh(), Fx.mat(ThiefVisual.SH_GHOST)], [_tail_mesh(), _tail_mat()]]:
 		var n := MeshInstance3D.new()
 		n.mesh = m[0]
@@ -44,8 +49,7 @@ static func bash(at: Vector3, way: Vector3) -> void:
 
 # ------------------------------------------------------------ молот и дым
 ## Молот ударил в землю: волна идёт по кругу, до самого края.
-static func quake(at: Vector3) -> void:
-	var r := Balance.QUAKE_RADIUS
+static func quake(at: Vector3, r := Balance.QUAKE_RADIUS) -> void:
 	Fx.ring(at, r * 1.05, Color(1.0, 0.78, 0.50), Balance.QUAKE_TIME * 1.7, 3.2)
 	Fx.ring(at, r * 0.65, Color(1.0, 0.92, 0.80), Balance.QUAKE_TIME * 1.2, 2.2)
 	Fx.scorch(at, r * 0.42, 6.0)
@@ -220,6 +224,56 @@ static func stone(p: Arrow, far: float) -> void:
 static func whirl(who: Fighter, way: Vector3, reach: float, time: float) -> void:
 	Fx._steel(who.global_position + Vector3.UP * 1.0 * who.tall(), Basis.looking_at(way) * Basis.from_scale(Vector3(-1.0, 1.0, 1.0)), reach, 62.0, time, 1.3)
 	Fx.dust(who.global_position + way * reach * 0.7 + Vector3.UP * 0.1, way.cross(Vector3.UP), 3, 3.0, 0.8, 0.45)
+
+# ------------------------------------------------------------ воздушные разрезы орка
+## След в воздухе: два серпа, остриём вперёд (-Z). tilt: наклон.
+static func cut_mark(tilt: float, size: float) -> Node3D:
+	var root := Node3D.new()
+	for q: Array in [[0.0, 6.0, 1.0], [0.16, 2.4, 0.88]]:
+		var m := MeshInstance3D.new()
+		m.mesh = Fx.shared("sickle", Fx._sickle)
+		m.material_override = Fx.mat(Fx.SH_BLADE, {color = AIR, energy = q[1]})
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.rotation.z = tilt + q[0]
+		m.position.z = q[0]
+		m.scale = Vector3(size, 1.0, size * 1.25) * q[2]
+		root.add_child(m)
+	return root
+
+static func fade_mark(root: Node3D, time := 0.16) -> void:
+	var tw := root.create_tween().set_parallel()
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", false, false): tw.tween_method(func(k: float) -> void: (m.material_override as ShaderMaterial).set_shader_parameter("fade", k), 1.0, 0.0, time)
+	tw.chain().tween_callback(root.queue_free)
+
+static func air_cut(p: AirCut) -> void:
+	var size := p.radius * CUT_WIDE
+	var root := cut_mark(AirCut.TILT[p.turn], size)
+	root.basis = Basis.looking_at(p.vel.normalized())
+	p.add_child(root)
+	# за ним тянутся бледные копии: вырастают уже на лету, чтобы не торчать из спины орка
+	for i in 2:
+		var g := cut_mark(AirCut.TILT[p.turn], size * (0.90 - 0.14 * i))
+		g.create_tween().tween_property(g, "position:z", 0.42 * (i + 1), 0.05 * (i + 1)).set_delay(0.06)
+		for m: MeshInstance3D in g.get_children(): (m.material_override as ShaderMaterial).set_shader_parameter("energy", 1.4 - 0.6 * i)
+		root.add_child(g)
+	var l := OmniLight3D.new()
+	l.light_color = AIR
+	l.light_energy = 2.2
+	l.omni_range = 4.0
+	root.add_child(l)
+	p.turned.connect(func() -> void: Fx._turned(p))
+	p.burst.connect(func(at: Vector3, normal: Vector3, target: Fighter) -> void:
+		p.remove_child(root)
+		root.basis = Basis.looking_at(p.vel.normalized())
+		Fx._add(root, at)
+		for g: Node in root.get_children(): if g is OmniLight3D: g.queue_free()
+		for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false): m.create_tween().tween_method(func(k: float) -> void: (m.material_override as ShaderMaterial).set_shader_parameter("fade", k), 1.0, 0.0, 0.14)
+		Fx._die(root, 0.2)
+		if target:
+			Fx._gash(at, AIR)
+			Fx.sparks(at, p.vel.normalized(), AIR, 18, 9.0, 45.0, 1.1, 0.35)
+			Fx.add_shake(0.16)
+		elif normal != Vector3.UP: Fx.sparks(at, normal, AIR, 10, 5.0, 70.0, 0.9, 0.3); Fx.dust(at, normal, 6, 2.5, 0.8, 0.5))
 
 static func _model_of(p: Arrow) -> Node3D:
 	if p.act == Knight.Act.THROW: return spear_model()

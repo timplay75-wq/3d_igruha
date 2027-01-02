@@ -488,6 +488,18 @@ const TABLE: Array[Array] = [
 		["иногда", {HOB_SPINS = 0.28}],
 		["часто", {HOB_SPINS = 0.55}],
 		["никогда", {HOB_SPINS = 0.0}]], 0],
+	["oc_hp", KNIGHTS, "Мана-снарядов на орка", [
+		["18", {ORC_HP = 162.0}],
+		["14", {ORC_HP = 126.0}],
+		["24", {ORC_HP = 216.0}]], 0],
+	["oc_poise", KNIGHTS, "Орка сбивает с ног", [
+		["сильный удар и ещё немного", {ORC_POISE = 75.0}],
+		["один сильный", {ORC_POISE = 40.0}],
+		["почти ничего", {ORC_POISE = 130.0}]], 0],
+	["oc_cuts", KNIGHTS, "Орк режет воздух", [
+		["раз в 6 с", {ORC_CUTS_EVERY = 6.0}],
+		["раз в 3,5 с", {ORC_CUTS_EVERY = 3.5}],
+		["никогда", {ORC_CUTS_EVERY = 0.0}]], 0],
 	["st_shield", STYLE, "Идеальный щит", [
 		["0,15 с", {PERFECT_SHIELD = 0.15}],
 		["0,1 с, трудно", {PERFECT_SHIELD = 0.10}],

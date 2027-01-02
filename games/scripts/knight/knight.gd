@@ -3,9 +3,9 @@ extends Fighter
 ## Рыцарь с мечом. Маны у него нет, каждый удар выдаёт замах: быстрый взмах, тяжёлый сверху и рывок с выпадом издалека.
 ## Быстрый и рывок сбивает любое попадание, тяжёлый только сильное. Картинка и звук отдельно: KnightVisual и KnightSound.
 ## Остальные враги без магии его наследники: сильный рыцарь (HeavyKnight), молотобоец (HammerKnight), рыцарь со щитом (ShieldKnight),
-## копейщик (SpearKnight), лучник (Archer), сильный лучник (Marksman), вор (Thief), гоблин (Goblin), гоблин с камнями (StoneGoblin), с луком (GoblinArcher), с кинжалом (DaggerGoblin), хобгоблин (Hobgoblin). Список видов: Foes.
+## копейщик (SpearKnight), лучник (Archer), сильный лучник (Marksman), вор (Thief), гоблин (Goblin), гоблин с камнями (StoneGoblin), с луком (GoblinArcher), с кинжалом (DaggerGoblin), хобгоблин (Hobgoblin), орк (Orc). Список видов: Foes.
 
-enum Act { NONE, SWING, CHOP, LUNGE, STAGGER, DEAD, BASH, SHOT, HOP, FAN, PIERCE, THROW, SMOKE, FLURRY, SPIN, STONE }
+enum Act { NONE, SWING, CHOP, LUNGE, STAGGER, DEAD, BASH, SHOT, HOP, FAN, PIERCE, THROW, SMOKE, FLURRY, SPIN, STONE, CUTS }
 
 signal act_started(a: Act)
 signal blow_fell(a: Act)              ## замах кончился, меч пошёл
@@ -61,8 +61,8 @@ func reset(at: Vector3, look: Vector3) -> void:
 
 # ------------------------------------------------------------ полезное снаружи
 func visual() -> KnightVisual: return get_node_or_null("Visual") as KnightVisual
-const BLOW := {Act.SWING: "swing", Act.CHOP: "chop", Act.LUNGE: "lunge", Act.BASH: "bash", Act.SHOT: "shot", Act.FAN: "fan", Act.PIERCE: "pierce", Act.THROW: "throw", Act.FLURRY: "flurry", Act.SPIN: "spin", Act.STONE: "stone"}
-const SHOTS := [Act.SHOT, Act.FAN, Act.PIERCE, Act.THROW, Act.STONE]
+const BLOW := {Act.SWING: "swing", Act.CHOP: "chop", Act.LUNGE: "lunge", Act.BASH: "bash", Act.SHOT: "shot", Act.FAN: "fan", Act.PIERCE: "pierce", Act.THROW: "throw", Act.FLURRY: "flurry", Act.SPIN: "spin", Act.STONE: "stone", Act.CUTS: "cuts"}
+const SHOTS := [Act.SHOT, Act.FAN, Act.PIERCE, Act.THROW, Act.STONE, Act.CUTS]
 ## Числа удара: у каждого вида врагов они свои. Начатый удар идёт по тем числам, с какими начался, даже если ярость пришла или прошла.
 func blow(a: Act) -> Dictionary: return _blow if a == act and not _blow.is_empty() else _numbers(a)
 func _numbers(a: Act) -> Dictionary: return (_wild if raging() else _blows)[BLOW[a]]
@@ -108,7 +108,7 @@ func _live(dt: float) -> void:
 	rage_left = maxf(0.0, rage_left - dt)
 	if control and intent.hop and can_hop(): _hop()
 	match act:
-		Act.SWING, Act.CHOP, Act.LUNGE, Act.BASH, Act.SHOT, Act.FAN, Act.PIERCE, Act.THROW, Act.FLURRY, Act.SPIN, Act.STONE: _strike()
+		Act.SWING, Act.CHOP, Act.LUNGE, Act.BASH, Act.SHOT, Act.FAN, Act.PIERCE, Act.THROW, Act.FLURRY, Act.SPIN, Act.STONE, Act.CUTS: _strike()
 		Act.HOP: if act_time >= hop_time + Balance.HOP_RECOVER: _set_act(Act.NONE)
 		Act.STAGGER: if act_time >= _stagger: _set_act(Act.NONE)
 	if act == Act.NONE and control: _start()
@@ -140,6 +140,7 @@ func _start() -> void:
 	elif intent.flurry: _set_act(Act.FLURRY)
 	elif intent.spin: _set_act(Act.SPIN)
 	elif intent.stone: _set_act(Act.STONE)
+	elif intent.cuts: _set_act(Act.CUTS)
 	elif intent.swing: backhand = not backhand; _set_act(Act.SWING)
 
 func _hop() -> void:

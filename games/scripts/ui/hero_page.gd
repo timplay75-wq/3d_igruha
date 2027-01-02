@@ -386,7 +386,6 @@ func _dash_way() -> void:
 		Ui.paint(b, ReadyTree.way == i)
 		h.add_child(b)
 	_body.add_child(_label("Каждый стоит %d маны. " % Balance.MANA_DASH_COST + ("Маны мало, выйдет обычный рывок." if ReadyTree.way == ReadyTree.Way.SAME else "Обычный остаётся на клавише %s." % Settings.hint("dash")), 22))
-	if ReadyTree.way == ReadyTree.Way.SAME and not Kit.dashes(): _body.add_child(_label("Сейчас не сработает: рывка нет среди пяти скиллов.", 22, Look.FIRE))
 
 # ================================================================ клавиши
 func _input(e: InputEvent) -> void:

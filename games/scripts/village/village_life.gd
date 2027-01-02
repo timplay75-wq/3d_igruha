@@ -7,6 +7,7 @@ const ON_FIGURE := 95.0               ## на столько точек от ф�
 
 signal gift(from: Villager)            ## житель отдал зелье
 signal spoke(who: Villager, id: String) ## прозвучала эта реплика
+signal came                            ## герой вошёл в мирное место снаружи
 signal parted(who: Villager)           ## разговор кончился
 signal left_us(from: Villager)         ## попрощался и уходит совсем
 
@@ -64,7 +65,7 @@ func _order(it: Intent, dt: float) -> bool:
 	if not Place.now.calm(duel.hero.global_position): return true
 	var tried := false
 	for id in Kit.slots:
-		if id in ["", "shield", "dash"] or not it.get(id): continue
+		if id in ["", "shield"] or not it.get(id): continue
 		it.set(id, false)
 		tried = true
 	it.punch = false
@@ -90,7 +91,9 @@ func _physics_process(dt: float) -> void:
 		var yard := now and Place.now.dummies.any(func(d: Dummy) -> bool: return d.global_position.distance_to(duel.hero.global_position) < 14.0)
 		if yard: marks.toast("Здесь магия действует. Манекенам всё нипочём")
 		elif now: marks.toast("За воротами магия снова действует")
-		else: _drop_magic(); marks.toast("Здесь мирно: магия действует только на площадке" if away else "Магия снова спит")
+		else:
+			if away: came.emit()
+			_drop_magic(); marks.toast("Здесь мирно: магия действует только на площадке" if away else "Магия снова спит")
 		away = now and not yard
 	# всё, что вылетело с площадки, гаснет у ограды
 	for g in Duel.LITTER:

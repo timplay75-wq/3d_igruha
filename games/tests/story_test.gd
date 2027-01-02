@@ -208,7 +208,7 @@ func _ready() -> void:
 	ok("монет нет", Purse.coins == 0)
 	ok("маны 100", h.mana_max() == 100.0)
 	ok("зелий нет", h.potions == 0)
-	ok("мана-снаряд и рывок", Kit.slots.filter(func(q: String) -> bool: return q != "") == ["bolt", "dash"])
+	ok("только мана-снаряд", Kit.slots.filter(func(q: String) -> bool: return q != "") == ["bolt"])
 	for a: String in ["flame", "pillar", "shield"]:
 		Input.action_press(a)
 		for i in 20: await get_tree().physics_frame

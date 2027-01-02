@@ -49,10 +49,17 @@ func _reward(at: Vector3) -> void:
 	me.perfected.emit(Kind.SHIELD, at)
 
 # ------------------------------------------------------------ рывок
-func dashed() -> void:
+## ghost: рывок из маны. Тогда мимо пройдёт каждый удар, который пришёлся бы на время неуязвимости: иначе долгий выпад догонял бы сразу после неё.
+func dashed(ghost := false) -> void:
+	if ghost: _slip(Balance.DASH_TIME + Balance.MANA_DASH_AFTER)
 	if not me.is_player or Balance.PERFECT_DODGE <= 0.0 or me.clock - _dodged_at < Balance.PERFECT_REST: return
 	var t := _threat(me.global_position, Balance.PERFECT_DODGE)
-	if t < INF: _escapes_at = me.clock + t + 0.03
+	if t < INF: _escapes_at = me.clock + t + 0.03; _slip(Balance.PERFECT_DODGE)
+
+## Клинки, что вот-вот попали бы, проходят мимо, в какую бы сторону герой ни рванул. Следующий удар того же врага бьёт как обычно.
+func _slip(soon: float) -> void:
+	for f in Combat.fighters(me):
+		if f is Knight and me.against(f) and f.alive() and not f.frozen() and (f as Knight).strikes_in(me) <= soon: (f as Knight).miss(me)
 
 ## Его всё-таки задело, хоть и в щит.
 func touched(h: Hit) -> void: if h.kind != Hit.Kind.BURN and not h.drips(): _escapes_at = INF

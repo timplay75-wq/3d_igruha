@@ -65,19 +65,19 @@ func _menu(duel: Duel) -> void:
 	ok("древо на K, видно только готовое", t != null and get_tree().paused and t.canvas.ready_made and not t._bar.mine.is_visible_in_tree())
 	ok("мана-рывок только после щита", ReadyTree.lacks("mana_dash").contains("мана-щит") and ReadyTree.lacks("shield") == "")
 	t._own(3, true)
-	ok("щит выучен и стоит на своём месте", ReadyTree.has("shield") and ReadyTree.points == 1 and Kit.slots == (["bolt", "dash", "", "", "shield"] as Array[String]))
+	ok("щит выучен и стоит на своём месте", ReadyTree.has("shield") and ReadyTree.points == 1 and Kit.slots == (["bolt", "", "", "", "shield"] as Array[String]))
 	t._own(4, true)
 	ok("мана-рывок выучен и стоит в пассивках", ReadyTree.points == 0 and ReadyTree.passives[0] == "mana_dash" and ReadyTree.dash() == ReadyTree.Way.SAME and not Kit.slots.has("mana_dash"))
 	await tap(KEY_N)
 	var p := m._root as HeroPage
 	ok("N листает на персонажа", p != null and m.page == "hero")
-	ok("скиллы только открытые", p._cards.keys() == ["bolt", "dash", "shield"])
+	ok("скиллы только открытые", p._cards.keys() == ["bolt", "shield"])
 	p._open("feet")
 	ok("ботинок нет: пусто", (p._body.get_child(0) as Label).text == "Пусто")
 	p._open("feet")
 	ok("второй щелчок закрывает", p._place == "")
 	HeroPage._slot = 0; p._put("shield")
-	ok("щит и снаряд поменялись", Kit.slots == (["shield", "dash", "", "", "bolt"] as Array[String]))
+	ok("щит и снаряд поменялись", Kit.slots == (["shield", "", "", "", "bolt"] as Array[String]))
 	HeroPage._part = "passives"; p._refresh()
 	ReadyTree.set_passive(3, "mana_dash")
 	ok("пассивка переехала", ReadyTree.passives[0] == "" and ReadyTree.passives[3] == "mana_dash")
@@ -89,12 +89,18 @@ func _menu(duel: Duel) -> void:
 	HeroPage._slot = 0; p._put("bolt")
 	await tap(KEY_M); ok("карта", m.page == "chart")
 	await tap(KEY_ESCAPE); ok("Esc закрывает всё сразу", not m.is_open() and not get_tree().paused)
-	# рывок: своя клавиша и клавиша места, без него среди пяти молчит
-	for q: Array in [[KEY_SPACE, true, true], [KEY_R, true, true], [KEY_SPACE, false, false]]:
-		if not q[1]: Kit.slots[1] = ""
-		h.dash_charges = 2.0; await tap(q[0]); await sec(0.3)
-		ok("рывок %s" % str(q), (h.dash_charges < 2.0) == q[2])
-	Kit.slots[1] = "dash"
+	# рывок всегда при герое, места среди пяти не занимает
+	h.dash_charges = 2.0; await tap(KEY_SPACE); await sec(0.3)
+	ok("рывок на своей клавише", h.dash_charges < 2.0 and not Kit.slots.has("dash"))
+	# сброс: всё забыто, очки вернулись, учить можно заново
+	ReadyTree.set_passive(0, "mana_dash"); h.shield = true
+	await tap(KEY_K); t = m._root as TreePage
+	t._reset()
+	ok("сброс: очки вернулись, щита и мана-рывка нет", ReadyTree.points == 2 and not ReadyTree.grown() and not Kit.slots.has("shield") and ReadyTree.dash() == ReadyTree.Way.OFF and not h.shield and t.made.taken.keys() == [1, 2])
+	t._reset(); ok("второй сброс очков не добавляет", ReadyTree.points == 2)
+	t._own(3, true); t._own(4, true)
+	ok("и выучено заново", ReadyTree.points == 0 and Kit.slots.has("shield") and ReadyTree.dash() == ReadyTree.Way.SAME)
+	await tap(KEY_ESCAPE)
 
 ## Окно разговора у всех стоит на одном месте, сколько ни говори и ни заходи в лавку.
 func _box(duel: Duel, w: OpenWorld) -> void:

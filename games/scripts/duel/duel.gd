@@ -93,6 +93,10 @@ func _ready() -> void:
 	journey.setup(self, $Interface)
 	add_child(homecoming)
 	homecoming.setup(self, $Interface)
+	journey.bands.won.connect(func(id: String) -> void:
+		if id == "cart": deed("healer")
+		elif id == "outpost": deed("outpost")
+		elif id.begins_with("village") and journey.bands.done.has("village"): deed("village"))
 	menu.setup(self)
 	menu.closed.connect(_resume)
 	get_window().focus_exited.connect(func() -> void: if state == State.FIGHT or state == State.INTRO: pause())
@@ -192,6 +196,22 @@ func _pay(f: Fighter) -> void:
 	Fx.word(f.global_position + Vector3.UP * 1.3, "+%d" % n, Color(1.0, 0.82, 0.38))
 	Fx.sparks(f.global_position + Vector3.UP * 0.8, Vector3.UP, Color(1.0, 0.72, 0.25), 12, 4.5, 50.0, 0.8, 0.7)
 	Sfx.play("coins", f.global_position, -4.0)
+	if not Story.on: return
+	var xp := _learn(Level.worth(crew[team.find(f)]), journey.bands.name_of(f))
+	if xp > 0: Fx.word(f.global_position + Vector3.UP * 1.85, "+%d XP" % xp, Look.XP)
+
+## Опыт за задание или отбитое место: список в Level.DEEDS.
+func deed(id: String) -> void: if Story.on: _learn(Level.prize(id), id)
+
+func _learn(n: int, why: String) -> int:
+	var was := Level.level
+	n = Level.gain(n, why)
+	if Level.level == was: return n
+	Sfx.play("mana_wake", hero.chest(), 1.0)
+	Fx.ring(hero.global_position, 2.0, Look.XP, 0.9, 1.6)
+	Fx.sparks(hero.chest(), Vector3.UP, Look.XP, 26, 2.6, 80.0, 0.8, 1.1, 0.5)
+	said.emit("Уровень %d" % Level.level, "%s: есть очко навыков" % Settings.hint("tree"), 4.0)
+	return n
 
 ## Рассказывает врагу, где на этой карте камни и где край экрана игрока.
 func _brief(f: Fighter) -> void:
@@ -415,6 +435,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and (e as InputEventKey).keycode == KEY_ESCAPE:
 		pause()
 		get_viewport().set_input_as_handled()
+	elif Story.on and state == State.FIGHT and e.is_action("quicksave"):
+		quicksave()
+		get_viewport().set_input_as_handled()
 	elif Story.on and e.is_action("rules"): return                       # этой страницы здесь нет
 	elif e.is_action("rules") and not (e is InputEventKey and (e as InputEventKey).alt_pressed):
 		pause(menu.last)
@@ -488,12 +511,38 @@ func play(fresh := true) -> void:
 	visiting = false
 	homecoming.stop()
 	if fresh: journey.forget(); homecoming.forget()
+	if fresh: Save.part()
+	_enter(fresh)
+
+func _enter(fresh: bool, saved := {}) -> void:
 	_begin()
 	_go()
-	journey.begin(fresh)
+	journey.begin(fresh, saved)
+	if Story.stage == Story.Stage.HOME: village.begin()                 # теперь герой на своём месте
 	raid.begin()
 	homecoming.begin()
 	Sfx.music(0.12)
+
+## Продолжить с сохранения.
+func resume(q: Dictionary) -> void:
+	training = false
+	visiting = false
+	homecoming.stop()
+	Save.restore(self, q)
+	homecoming.recall()
+	hero.equip()
+	Save.part()
+	_enter(false, q)
+
+func autosave() -> void: if Save.auto(Save.take(self)): hud.note("Игра сохранена")
+
+## Сохранить самому. Получилось ли.
+func quicksave() -> bool:
+	var no := Save.blocked(self)
+	if no == "" and not Save.write(Save.QUICK, Save.take(self)): no = "Не удалось записать сохранение"
+	hud.note(no if no != "" else "Игра сохранена")
+	Sfx.flat("no_mana" if no != "" else "coins", -8.0)
+	return no == ""
 
 ## Из игры на заставку.
 func leave() -> void:

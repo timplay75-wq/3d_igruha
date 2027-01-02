@@ -2,7 +2,7 @@ extends Node
 ## Снимает общую карту из настоящей игры. xvfb-run -a godot --fixed-fps 60 --path . --resolution 960x540 res://tests/journey_shot.tscn -- play wake=3,6 fall=1.2 at=4:0,16:-20 out=/tmp/shots
 ## zone=1 после деревни, zone=mine и аванпост уже взят
 ## road=1 начать сразу после телеги; fight=x:z:секунды встать и подождать боя
-## wake, fall: секунды сцен пробуждения и у обрыва; at: поставить героя в точку x:z и снять; talk=1 отбить лекаря и поговорить; walk=1 снять выход на свет по дороге; home=fight бой в деревне и home=after отстроенную; title=1 заставку
+## wake, fall: секунды сцен пробуждения и у обрыва; at: поставить героя в точку x:z и снять; talk=1 отбить лекаря и поговорить; walk=1 снять выход на свет по дороге; home=fight бой в деревне и home=after отстроенную; title=1 заставку; saves=1 опыт и сохранения
 var arg := {}; var duel: Duel; var out := "/tmp/shots"
 func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): if s.contains("="): arg[s.get_slice("=", 0)] = s.get_slice("=", 1)
@@ -88,6 +88,14 @@ func _ready() -> void:
 			for k in 24: await get_tree().process_frame
 			duel.hud.show()
 			await _shot("walk_%d" % i)
+	if arg.has("saves"):                              # опыт на экране, пауза, список сохранений, заставка
+		_put(OpenWorld.CAMP + Vector2(-1.0, 3.0))
+		for f in j.bands.camp.foes: f.take_hit(Hit.make(Hit.Kind.BOLT, 999.0, duel.hero, f.chest()))
+		await _wait(6); duel.quicksave(); await _shot("xp")
+		Purse.keeps = true; duel.quicksave(); duel.autosave(); Purse.keeps = false
+		for p: String in ["pause", "saves"]: duel.menu.open(p); await _shot("menu_" + p)
+		duel.menu.close(); duel.leave(); await _shot("menu_title")
+		duel.menu._load(Save.list()[0]); await _wait(30); duel.deed("outpost"); await _wait(20); await _shot("level")
 	Settings.leave()
 ## Ждёт с убранным экраном: без кадров он рисуется очень долго.
 func _wait(n: int) -> void:

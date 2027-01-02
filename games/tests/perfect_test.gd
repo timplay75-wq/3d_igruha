@@ -10,7 +10,7 @@ func _ready() -> void:
 	var hands := h.brain as Hands; var base := hands.does
 	hands.does = func(it: Intent) -> void: base.call(it); it.move = way
 	h.perfected.connect(func(k: P, _at: Vector3) -> void: seen.append(k))
-	await _shield(); await _dodge(); await _blades(); await _time()
+	await _shield(); await _dodge(); await _blades(); await _lunges(); await _time()
 	Rules.use("new")
 	finish()
 func clean(dist: float) -> void: await fresh(dist); await wait(0.5); h.mana = 60.0; seen.clear(); own = 0.0; hits.clear(); way = Vector2.ZERO
@@ -64,6 +64,24 @@ func _blades() -> void:
 			await wait(0.03); go[0] = false; await wait(q[1] - 0.03); way = Vector2(0, 1); await press(how); await wait(0.35)
 			check("%s рыцаря, %s вовремя: урон %.0f" % [q[0], how, own], seen == [P.DODGE if how == "dash" else P.SHIELD] and own == 0.0)
 			k.appear(false); k.queue_free()
+## Выпад рыцаря: вовремя рванул в любую сторону, и он мимо. from_mana: мана-рывком, заметно раньше «идеального» срока. Поздно не поможет, следующий выпад бьёт как обычно.
+func _lunges() -> void:
+	for q: Array in [["sword", 0.08, "dash", 4.5], ["heavy", 0.08, "dash", 4.5], ["heavy", 0.14, "dash", 2.5], ["heavy", 0.23, "mana_dash", 4.5]]:
+		var hurt := 0.0; var good := 0; var again := 0
+		for a in 4:
+			await clean(12.0); f.global_position = Vector3(9, 0, -9)
+			var k := Foes.make(q[0]); duel.add_child(k); var b := Hands.new(); var go := [true]
+			b.does = func(it: Intent) -> void: it.aim = h.chest(); it.lunge = go[0]
+			k.set_brain(b); k.reset(h.global_position + Vector3(0, 0, -q[3]), h.global_position); k.control = true
+			await wait(0.03); go[0] = false
+			for i in 200: if k.strikes_in(h) <= q[1]: break
+			else: await get_tree().physics_frame
+			way = Vector2(0, 1).rotated(TAU * a / 4.0 + 0.4); await press(q[2]); await wait(0.9)
+			hurt += own; good += int(seen == [P.DODGE]); way = Vector2.ZERO
+			k.reset(h.global_position + Vector3(0, 0, -3.0), h.global_position); k.control = true; go[0] = true; await wait(0.03); go[0] = false; await wait(0.9)
+			again += int(own > 0.0)
+			k.appear(false); k.queue_free()
+		check("выпад %s, %s за %.2f с, четыре стороны: урон %.0f, идеальных %d, следующий выпад попал %d" % [q[0], q[2], q[1], hurt, good, again], hurt == 0.0 and (good == 4 or q[2] == "mana_dash") and again == 4)
 ## Дольше всего стоял кадр и тянулось время, пока шли n кадров.
 func longest(n := 60) -> Vector2:
 	var most := Vector2.ZERO

@@ -825,6 +825,16 @@ static var BLOWS_OF := {
 		lunge = {damage = 28.0, windup = 0.58, lasts = 0.70, time = 1.95, reach = 1.60, angle = 55.0, lock = 0.14, turn = 4.5, walk = 0.20, push = 9.0, stagger = 0.35, far = 7.0, speed = 10.5},
 		spin = {damage = 14.0, windup = 0.75, lasts = 1.50, turns = 3, drift = 0.95, time = 3.10, reach = 2.15, angle = 180.0, lock = 0.20, turn = 4.0, walk = 0.45, step = 0.0, push = 6.0, stagger = 0.15},
 	},
+	# орк. Рубка: cuts ударов через gap, последний сильнее в last раз. Прыжок бьёт по кругу reach там, где приземлился, и ломает щит.
+	# Разрезы: carve, когда он режет воздух, потом следы через gap летят в героя
+	orc = {
+		swing = {damage = 24.0, windup = 0.62, lasts = 0.14, time = 1.35, reach = 2.55, angle = 85.0, turn = 4.0, walk = 0.6, push = 7.0, stagger = 0.18},
+		chop = {damage = 42.0, windup = 1.10, time = 2.10, reach = 2.70, angle = 28.0, turn = 2.6, push = 10.0, stagger = 0.45},
+		flurry = {damage = 15.0, windup = 0.58, lasts = 0.13, gap = 0.44, cuts = 3, last = 1.7, time = 1.50, reach = 2.40, angle = 75.0, lock = 0.10, turn = 3.6, walk = 0.55, step = 5.0, push = 3.5, stagger = 0.10},
+		bash = {damage = 10.0, windup = 0.34, lasts = 0.12, time = 0.90, reach = 1.50, angle = 55.0, lock = 0.08, turn = 6.0, walk = 0.5, step = 3.5, push = 13.0, stagger = 0.35},
+		lunge = {damage = 36.0, windup = 0.72, lasts = 0.56, time = 2.35, reach = 2.20, angle = 180.0, lock = 0.16, turn = 4.5, walk = 0.0, push = 11.0, stagger = 0.45, far = 7.5, speed = 13.0},
+		cuts = {damage = 13.0, windup = 1.16, lasts = 0.50, carve = [0.36, 0.64, 0.92], gap = 0.24, time = 2.15, reach = 0.0, angle = 0.0, lock = 0.10, turn = 3.4, walk = 0.10, step = 0.0, push = 4.0, stagger = 0.15, flies = 13.5, far = 10.5, wides = [0.50, 0.50, 0.85]},
+	},
 	thief_strong = {swing = {damage = 7.0, windup = 0.22, lasts = 0.07, time = 0.40, reach = 1.15, angle = 55.0, lock = 0.06, turn = 9.0, walk = 0.95, step = 3.0, push = 1.0, stagger = 0.0}},
 }
 
@@ -971,6 +981,20 @@ static var HOB_LUNGES := 2.6             ## бьёт на бегу во стол
 static var HOB_SPINS := 0.28             ## доля раскруток среди ударов вблизи; 0: не крутится
 const HOB_SPIN_FROM := 3.4               ## с такого расстояния до героя раскручивается заранее и идёт на него
 const HOB_SPIN_EVERY := 7.0              ## и так не чаще
+static var ORC_HP := 162.0               ## орк: восемнадцать мана-снарядов
+const ORC_SWIFT := 0.90
+const ORC_TALL := 1.28
+const ORC_RADIUS := 0.56
+const ORC_HEFT := 2.4
+const ORC_OWN := 0.5                     ## своих тесаком задевает вполсилы
+static var ORC_POISE := 75.0             ## столько урона надо нанести почти подряд, чтобы сбить его удар
+const ORC_POISE_BACK := 14.0             ## и столько этого урона он забывает за секунду
+const ORC_REELS := 1.1                   ## зато, если сбили, приходит в себя не меньше этого
+static var ORC_LEAPS := 3.4              ## прыгает во столько раз реже, чем рыцарь рвётся
+const ORC_FLURRIES := 0.35               ## доля рубки с шагом среди ударов вблизи
+static var ORC_CUTS_EVERY := 6.0         ## режет воздух не чаще; 0: не режет
+const ORC_CUTS_FROM := Vector2(3.2, 9.0) ## и только с такого расстояния
+const ORC_SHOVE_EVERY := 4.0             ## отпихивает кулаком того, кто вплотную, не чаще
 static var GOBLIN_PACK := 1              ## когда гоблинов трое и больше, разом бьют на столько больше
 
 const ARROW_MEETS := 0.30         ## в воздухе снаряд сбивает стрелу, пройдя от неё ближе этого, не считая своего размера

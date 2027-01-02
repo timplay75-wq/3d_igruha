@@ -437,3 +437,30 @@ func _poster() -> Dictionary:
 		["sword", Vector3(3.0, 0, 1.0), func(it: Intent, _k: Knight) -> void: it.swing = t > 0.78],
 		["archer", Vector3(2.05, 0, -3.0), func(it: Intent, _k: Knight) -> void: it.shot = t > 0.45]])
 	return {at = 1.08, draw = 0.5, eye = Vector3(2.2, 2.3, 8.2), to = Vector3(0.2, 1.0, 0.0), fov = 44.0}
+# ------------------------------------------------------------ орк
+func _orc_near(turn: float, far := 5.0) -> Dictionary: _alone("orc"); return {at = 0.7, draw = 0.7}.merged(_near(men[0], men[0].yaw, turn, far, 1.9, 1.2))
+func _orc_front() -> Dictionary: return _orc_near(24.0)
+func _orc_side() -> Dictionary: return _orc_near(-78.0)
+func _orc_back() -> Dictionary: return _orc_near(160.0)
+func _orc_row() -> Dictionary:
+	_stage(Vector3(0, 0, 16), Vector3.ZERO, Callable(), [["goblin", Vector3(-2.9, 0, 0.3)], ["goblin_dagger", Vector3(-1.9, 0, 0.2)], ["hobgoblin", Vector3(-0.7, 0, 0.1)], ["orc", Vector3(0.9, 0, 0)], ["heavy", Vector3(2.7, 0, 0)]])
+	hero.visible = false
+	return {at = 0.7, draw = 0.7, eye = Vector3(0.0, 2.0, 8.2), to = Vector3(0.0, 1.15, 0), fov = 36.0}
+func _orc_at(what: String, far: float, at: float, dist := -6.2) -> Dictionary: _does("orc", far, what, 0.0); return {at = 0.05 + at, draw = 0.1}.merged(_side(dist, 2.0))
+func _orc_swing_1() -> Dictionary: return _orc_at("swing", 2.4, 0.58)
+func _orc_swing_2() -> Dictionary: return _orc_at("swing", 2.4, 0.74)
+func _orc_chop() -> Dictionary: return _orc_at("chop", 2.4, 1.05)
+func _orc_rub_1() -> Dictionary: return _orc_at("flurry", 2.8, 0.66)
+func _orc_rub_2() -> Dictionary: return _orc_at("flurry", 2.8, 1.23)
+func _orc_rub_3() -> Dictionary: return _orc_at("flurry", 2.8, 1.73)
+func _orc_shove() -> Dictionary: return _orc_at("bash", 1.5, 0.41)
+func _orc_cut_1() -> Dictionary: return _orc_at("cuts", 6.0, 0.44, -8.0)
+func _orc_cut_2() -> Dictionary: return _orc_at("cuts", 6.0, 1.05, -8.0)
+func _orc_cut_3() -> Dictionary: return _orc_at("cuts", 6.0, 1.36, -8.0)
+func _orc_cut_top() -> Dictionary: _does("orc", 7.0, "cuts", 0.0); return {at = 1.50, draw = 0.2, zoom = 0.9}
+func _orc_leap_1() -> Dictionary: return _orc_at("lunge", 6.5, 0.66, -8.5)
+func _orc_leap_2() -> Dictionary: return _orc_at("lunge", 6.5, 0.98, -8.5)
+func _orc_leap_3() -> Dictionary: return _orc_at("lunge", 6.5, 1.38, -8.5)
+func _orc_leap_top() -> Dictionary: _does("orc", 6.5, "lunge", 0.0); return {at = 0.95, draw = 0.2, zoom = 0.9}
+func _orc_walk() -> Dictionary: _walks("orc"); return {at = 0.55, draw = 0.2}.merged(_near(men[0], 0.0, 40.0, 5.6, 2.0))
+func _orc_pack() -> Dictionary: return _fight(["orc", "hobgoblin", "goblin", "goblin", "goblin_stone", "goblin_dagger"], 3.6)

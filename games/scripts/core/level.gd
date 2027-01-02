@@ -4,7 +4,7 @@ class_name Level
 ## Опыт за врага даётся один раз: кто вернулся на место после гибели героя, второй раз опыта не принесёт.
 
 const STEP := 100                     ## на первый уровень 100, на второй 200, на третий 300
-const GIVES := {goblin = 1, goblin_stone = 2, goblin_archer = 2, goblin_dagger = 2, hobgoblin = 4, goblin_shaman = 5,
+const GIVES := {goblin = 1, goblin_stone = 2, goblin_archer = 2, goblin_dagger = 2, hobgoblin = 4, orc = 8, goblin_shaman = 5,
 	sword = 2, archer = 2, shield = 3, spear = 3, thief = 3, heavy = 5, spear_strong = 5, hammer = 5, marksman = 5, thief_strong = 5}
 const MAGE_GIVES: Array[int] = [12, 20, 35]   ## с мага по его силе
 ## Прибавка за каждый уровень. Маленькая: хорошо драться без вещей и пассивок герой должен нескоро. Рывка и возврата здоровья уровень не касается.

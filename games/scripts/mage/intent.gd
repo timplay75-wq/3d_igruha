@@ -38,6 +38,7 @@ var smoke := false                    ## разбить дымовую шашк�
 var flurry := false                   ## несколько быстрых уколов подряд
 var spin := false                     ## раскрутиться с дубиной
 var stone := false                    ## бросить камень
+var cuts := false                     ## прорезать воздух, следы полетят сами
 var hop := false                      ## отскочить туда, куда идёт (move)
 
 ## Скиллы из отдельных файлов (Spells): id: держит ли. Читать и писать можно как обычные: intent.set("ice_wall", true).
@@ -58,4 +59,4 @@ func clear() -> void:
 	dash = false; mana_dash = false; shield = false; potion = false
 	hop = false
 	swing = false; chop = false; lunge = false; bash = false; shot = false
-	fan = false; pierce = false; throw = false; smoke = false; flurry = false; spin = false; stone = false
+	fan = false; pierce = false; throw = false; smoke = false; flurry = false; spin = false; stone = false; cuts = false

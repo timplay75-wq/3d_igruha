@@ -15,7 +15,7 @@ const APART := 0.9                    ## ближе друг к другу вр�
 const CLEAR := 3.0                    ## и к герою
 const REACH := 30.0                   ## на сколько точек экрана можно промахнуться мимо врага
 ## Строки слева: вид врага и ранг, если это маг.
-const ROWS := [["sword", 0], ["shield", 0], ["spear", 0], ["spear_strong", 0], ["heavy", 0], ["hammer", 0], ["archer", 0], ["marksman", 0], ["thief", 0], ["thief_strong", 0], ["goblin", 0], ["goblin_stone", 0], ["goblin_archer", 0], ["goblin_dagger", 0], ["goblin_shaman", 0], ["hobgoblin", 0], ["mage", 1], ["mage", 2], ["mage", 3]]
+const ROWS := [["sword", 0], ["shield", 0], ["spear", 0], ["spear_strong", 0], ["heavy", 0], ["hammer", 0], ["archer", 0], ["marksman", 0], ["thief", 0], ["thief_strong", 0], ["goblin", 0], ["goblin_stone", 0], ["goblin_archer", 0], ["goblin_dagger", 0], ["goblin_shaman", 0], ["hobgoblin", 0], ["orc", 0], ["mage", 1], ["mage", 2], ["mage", 3]]
 
 var duel: Duel
 var board := Control.new()            ## ловит мышь и рисует метки поверх карты
@@ -140,7 +140,7 @@ static func title(q: Dictionary) -> String: return Roster.RANKS[q.level - 1] if 
 static func tint(q: Dictionary) -> Color:
 	if q.kind == "mage": return [Look.FIRE, Look.WIND, Color(0.93, 0.80, 0.42), Look.ICE, Color(0.45, 0.78, 0.95)][q.school]
 	return {sword = Color(0.78, 0.84, 0.92), shield = Color(0.45, 0.68, 0.98), heavy = Color(0.86, 0.46, 0.42), archer = Color(0.62, 0.86, 0.42),
-		spear = Color(0.42, 0.78, 0.76), spear_strong = Color(0.24, 0.62, 0.62), hammer = Color(0.90, 0.56, 0.28), marksman = Color(0.92, 0.76, 0.34), thief = Color(0.70, 0.60, 0.88), thief_strong = Color(0.52, 0.80, 0.34), goblin = Color(0.36, 0.66, 0.24), goblin_shaman = Color(0.93, 0.47, 0.20), goblin_stone = Color(0.62, 0.74, 0.40), goblin_archer = Color(0.70, 0.78, 0.26), goblin_dagger = Color(0.30, 0.56, 0.36), hobgoblin = Color(0.24, 0.42, 0.20)}[q.kind]
+		spear = Color(0.42, 0.78, 0.76), spear_strong = Color(0.24, 0.62, 0.62), hammer = Color(0.90, 0.56, 0.28), marksman = Color(0.92, 0.76, 0.34), thief = Color(0.70, 0.60, 0.88), thief_strong = Color(0.52, 0.80, 0.34), goblin = Color(0.36, 0.66, 0.24), goblin_shaman = Color(0.93, 0.47, 0.20), goblin_stone = Color(0.62, 0.74, 0.40), goblin_archer = Color(0.70, 0.78, 0.26), goblin_dagger = Color(0.30, 0.56, 0.36), hobgoblin = Color(0.24, 0.42, 0.20), orc = Color(0.62, 0.22, 0.20)}[q.kind]
 
 ## Можно ли поставить сюда врага i.
 func ok(p: Vector3, i: int) -> bool:
